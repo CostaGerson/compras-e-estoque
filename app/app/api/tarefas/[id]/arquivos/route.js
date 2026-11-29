@@ -50,6 +50,7 @@ export async function POST(req, { params }) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioAtivo(b.usuarioId);
   if (!u) return Response.json({ error: "Usuário inválido." }, { status: 403 });
+  { const { bloqueioColab } = await import("@/lib/tarefaColaboracao"); const bl = await bloqueioColab(params.id); if (bl) return Response.json({ error: bl }, { status: 400 }); }   // v1204
   const r = await anexar(params.id, b, u);
   return Response.json(r, { status: r.error ? 400 : 200 });
 }
@@ -61,6 +62,7 @@ export async function DELETE(req, { params }) {
   if (!u) return Response.json({ error: "Usuário inválido." }, { status: 403 });
   const a = await prisma.tarefaArquivo.findFirst({ where: { id: Number(b.arquivoId) || 0, tarefaId: Number(params.id) }, select: { id: true, criadoPorNome: true, tarefa: { select: { criadoPorId: true } } } });   // v1038 — sem o conteúdo
   if (!a) return Response.json({ ok: true });
+  { const { bloqueioColab } = await import("@/lib/tarefaColaboracao"); const bl = await bloqueioColab(params.id); if (bl && !ehMaster(u)) return Response.json({ error: bl }, { status: 400 }); }   // v1204
   const quem = [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase();
   if (!(ehMaster(u) || a.tarefa.criadoPorId === u.id || a.criadoPorNome === quem)) return Response.json({ error: "Só quem anexou, quem criou a demanda ou o master excluem." }, { status: 403 });
   await prisma.tarefaArquivo.delete({ where: { id: a.id } });

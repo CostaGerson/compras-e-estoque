@@ -336,6 +336,7 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
   const [buscaEnv, setBuscaEnv] = useState("");
   const [buscaConv, setBuscaConv] = useState("");
   const [buscaColab, setBuscaColab] = useState("");   // v992
+  const [verColab, setVerColab] = useState(null);   // v1204 — ver a colaboração pelo cartãozinho
   const ehColabFilha = !!inicial.colaboracao?.origemId;
   const [todos, setTodos] = useState(false);
   const [nova, setNova] = useState("");
@@ -529,6 +530,12 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
         </>}
       </div>
       </>}
+      {verColab && <div onClick={() => setVerColab(null)} className="fixed inset-0 z-[90] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.4)" }}>
+        <div onClick={(e) => e.stopPropagation()} className="w-full rounded-xl p-3" style={{ maxWidth: 560, maxHeight: "85vh", overflowY: "auto", background: "#FFFBEA", border: `1px solid ${OURO.borda}` }}>
+          <div className="flex items-center mb-2"><b className="text-sm flex items-center gap-1.5" style={{ color: OURO.texto }}><Users2 size={15} /> Colaboração</b><button className="ml-auto" onClick={() => setVerColab(null)}><X size={16} /></button></div>
+          <ColabCard c={verColab} user={user} />
+        </div>
+      </div>}
       {/* v992 — colaboradores: qualquer usuário do sistema; cada um recebe uma tarefa amarelo ouro, mensagem e e-mail */}
       {!ehColabFilha && !recorrente && <div className="rounded-lg p-3 mb-3" style={{ background: f.colab ? OURO.fundo : C.panel2, border: f.colab ? `1px solid ${OURO.borda}` : "1px solid transparent" }}>
         <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer" style={{ color: C.text }}>
@@ -540,7 +547,8 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
           {f.colabs.length > 0 && <div className="flex flex-wrap gap-1 mb-1">
             {f.colabs.map((id) => { const x = usuarios.find((u) => u.id === id); const c = (inicial.colaboracoes || []).find((c) => c.usuarioId === id);
               const [cor, fundo, rot] = c?.status === "CONCLUIDA" ? ["#3F8A5F", "#E3F4EA", "respondeu"] : c ? [OURO.texto, "#fff", "aguardando"] : [C.text, "#fff", "novo"];
-              return <span key={id} className="text-[11px] rounded-full pl-2 pr-1 py-0.5 flex items-center gap-1" style={{ background: fundo, color: cor, border: `1px solid ${C.line}` }}>{x?.nome || c?.nome || `#${id}`} · {rot}
+              return <span key={id} className="text-[11px] rounded-full pl-2 pr-1 py-0.5 flex items-center gap-1" style={{ background: fundo, color: cor, border: `1px solid ${C.line}` }}>
+                <button onClick={() => c && setVerColab(c)} title={c ? "Ver a colaboração e os anexos" : ""} style={{ cursor: c ? "pointer" : "default", textDecoration: c?.status === "CONCLUIDA" ? "underline" : "none" }}>{x?.nome || c?.nome || `#${id}`} · {rot}</button>
                 <button onClick={() => set("colabs", f.colabs.filter((y) => y !== id))}><X size={11} /></button></span>; })}
           </div>}
           <input value={buscaColab} onChange={(e) => setBuscaColab(e.target.value)} placeholder="Buscar qualquer usuário do sistema…" className="w-full rounded-lg px-2 py-1 text-xs outline-none" style={inpS} />
@@ -870,6 +878,8 @@ function ColaboracaoPainel({ t, user, anexar, tirarArq, onMudou }) {
   const [ocup, setOcup] = useState(false);
   const [sobre, setSobre] = useState(false);
   const o = t.colabOrigem;
+  const fechada = !!(t.colabEncerrada && c.respondidoEm);   // v1204 — depois do prazo, não altera mais
+  const pode = meu && !fechada;
   const enviar = async () => {
     if (!texto.trim() && !t.arquivos.length) return alerta("Escreva as informações ou anexe um arquivo.");
     setOcup(true);
@@ -884,22 +894,43 @@ function ColaboracaoPainel({ t, user, anexar, tirarArq, onMudou }) {
       <div className="mt-2 rounded-lg p-2.5 whitespace-pre-wrap" style={{ background: "#fff", border: `1px solid ${OURO.fundo}` }}>
         <div className="text-[11px] font-semibold mb-0.5" style={{ color: OURO.texto }}>O QUE FOI PEDIDO</div>{c.pedido}</div>
       {o?.descricao && <details className="mt-1 text-xs" style={{ color: C.sub }}><summary className="cursor-pointer">Detalhes da tarefa de origem</summary><div className="whitespace-pre-wrap mt-1">{o.descricao}</div></details>}
-      <div className="text-[11px] font-semibold mt-3 mb-1" style={{ color: OURO.texto }}>SUA COLABORAÇÃO{c.respondidoEm ? ` · enviada em ${quando(c.respondidoEm)}` : ""}</div>
-      {meu && editando
+      <div className="text-[11px] font-semibold mt-3 mb-1" style={{ color: OURO.texto }}>SUA COLABORAÇÃO{c.respondidoEm ? ` · ${Number(c.versao) > 1 ? "atualizada" : "enviada"} em ${quando(c.respondidoEm)}` : ""}</div>
+      {t.colabLimite && <div className="text-[11px] mb-1" style={{ color: fechada ? C.red : C.sub }}>{fechada ? `Prazo encerrado em ${quando(t.colabLimite)}: a colaboração não pode mais ser alterada.` : `Você pode atualizar até ${quando(t.colabLimite)}. Quem pediu vê sempre a versão mais recente; os anexos ficam até você removê-los.`}</div>}
+      {pode && editando
         ? <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} placeholder="Escreva as informações para quem pediu" className={inp} style={{ ...inpS, resize: "vertical" }} />
         : <div className="rounded-lg p-2.5 whitespace-pre-wrap" style={{ background: "#fff", border: `1px solid ${C.line}`, color: c.resposta ? C.text : C.sub }}>{c.resposta || (c.respondidoEm ? "(só anexos)" : "Aguardando a resposta do colaborador.")}</div>}
-      <div className="mt-2 rounded-lg" onDragOver={(e) => { if (meu && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); setSobre(true); } }} onDragLeave={() => setSobre(false)}
-        onDrop={(e) => { e.preventDefault(); setSobre(false); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length && meu) anexar(fs); }}
+      <div className="mt-2 rounded-lg" onDragOver={(e) => { if (pode && e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); setSobre(true); } }} onDragLeave={() => setSobre(false)}
+        onDrop={(e) => { e.preventDefault(); setSobre(false); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length && pode) anexar(fs); }}
         style={{ outline: sobre ? `2px dashed ${OURO.borda}` : "none", padding: sobre ? 6 : 0 }}>
         <div className="text-xs font-semibold mb-1 flex items-center gap-2" style={{ color: C.sub }}><Paperclip size={13} /> Anexos ({t.arquivos.length})
-          {meu && <label className="text-[11px] font-semibold cursor-pointer" style={{ color: OURO.texto }}>+ anexar<input type="file" multiple className="hidden" onChange={(e) => { anexar([...e.target.files]); e.target.value = ""; }} /></label>}
-          {meu && <span className="font-normal">· arraste ou cole (Ctrl+V)</span>}</div>
-        {t.arquivos.map((a) => <div key={a.id} className="flex items-center gap-2 text-xs py-0.5"><FileText size={12} style={{ color: OURO.borda }} /><a href={`/api/tarefas/${t.id}/arquivos?u=${user.id}&arquivo=${a.id}`} target="_blank" rel="noreferrer" className="flex-1 truncate" style={{ color: C.blue }}>{a.nome}</a>{meu && <button onClick={() => tirarArq(a)} style={{ color: C.sub }}><Trash2 size={12} /></button>}</div>)}
+          {pode && <label className="text-[11px] font-semibold cursor-pointer" style={{ color: OURO.texto }}>+ anexar<input type="file" multiple className="hidden" onChange={(e) => { anexar([...e.target.files]); e.target.value = ""; }} /></label>}
+          {pode && <span className="font-normal">· arraste ou cole (Ctrl+V)</span>}</div>
+        {t.arquivos.map((a) => <div key={a.id} className="flex items-center gap-2 text-xs py-0.5"><FileText size={12} style={{ color: OURO.borda }} /><a href={`/api/tarefas/${t.id}/arquivos?u=${user.id}&arquivo=${a.id}`} target="_blank" rel="noreferrer" className="flex-1 truncate" style={{ color: C.blue }}>{a.nome}</a>{pode && <button onClick={() => tirarArq(a)} style={{ color: C.sub }}><Trash2 size={12} /></button>}</div>)}
       </div>
-      {meu && <div className="flex justify-end gap-2 mt-2">
+      {pode && <div className="flex justify-end gap-2 mt-2">
         {editando ? <Btn cor={OURO.borda} disabled={ocup} onClick={enviar}>{ocup ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {c.respondidoEm ? "Reenviar colaboração" : "Enviar colaboração"}</Btn>
           : <Btn fundo={C.panel} cor={C.text} onClick={() => setEditando(true)} style={{ border: `1px solid ${C.line}` }}><Pencil size={12} /> Editar resposta</Btn>}
       </div>}
+    </div>
+  );
+}
+/* v1204 — cartão da colaboração de um colaborador (só a versão mais recente, com os anexos que ficaram) */
+function ColabCard({ c, user }) {
+  const quando = (x) => (x ? new Date(x).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+  return (
+    <div className="rounded-lg p-2.5" style={{ background: "#fff", border: `1px solid ${C.line}`, borderLeft: `4px solid ${c.respondidoEm ? C.green : OURO.borda}` }}>
+      <div className="flex items-center gap-2 text-xs flex-wrap"><b className="text-sm" style={{ color: C.text }}>{c.nome}</b>
+        <span className="px-1.5 py-0.5 rounded font-semibold text-[11px]" style={c.respondidoEm ? { background: C.greenSoft, color: C.green } : { background: OURO.fundo, color: OURO.texto }}>
+          {c.respondidoEm ? (c.versao > 1 ? `atualizada em ${quando(c.respondidoEm)}` : `respondeu em ${quando(c.respondidoEm)}`) : "aguardando"}</span>
+        {c.limite && <span className="text-[11px]" style={{ color: C.sub }}>{c.encerrada ? `prazo encerrado em ${quando(c.limite)}` : `pode atualizar até ${quando(c.limite)}`}</span>}</div>
+      {c.resposta && <div className="text-sm whitespace-pre-wrap mt-1">{c.resposta}</div>}
+      {c.subtarefas?.length > 0 && <div className="mt-1.5">   {/* v1116 — subtarefas criadas pelo colaborador */}
+        <div className="text-[11px] font-semibold flex items-center gap-1" style={{ color: C.sub }}><ListChecks size={12} /> Subtarefas ({c.subtarefas.filter((s) => s.feita).length}/{c.subtarefas.length})</div>
+        {c.subtarefas.map((s, i) => <div key={i} className="flex items-start gap-1.5 text-sm" style={{ color: s.feita ? C.sub : C.text, textDecoration: s.feita ? "line-through" : "none" }}><span>{s.feita ? "☑" : "☐"}</span><span className="whitespace-pre-wrap">{s.texto}</span></div>)}
+      </div>}
+      {!c.resposta && !c.subtarefas?.length && !(c.arquivos || []).length && c.respondidoEm && <div className="text-xs mt-1 italic" style={{ color: C.sub }}>Respondeu sem texto, anexo ou subtarefa.</div>}
+      {!c.respondidoEm && <div className="text-xs mt-1 italic" style={{ color: C.sub }}>Ainda não respondeu.</div>}
+      {(c.arquivos || []).length > 0 && <div className="flex flex-col gap-0.5 mt-1">{c.arquivos.map((a) => <a key={a.id} href={`/api/tarefas/${c.id}/arquivos?u=${user.id}&arquivo=${a.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs truncate" style={{ color: C.blue }}><FileText size={12} style={{ color: OURO.borda }} /> {a.nome}</a>)}</div>}
     </div>
   );
 }
@@ -912,17 +943,7 @@ function ColaboracoesOrigem({ t, user }) {
       <div className="font-bold flex items-center gap-1.5" style={{ color: OURO.texto }}><Users2 size={15} /> Colaboradores · {n} de {t.colaboracoes.length} responderam</div>
       {t.colaboracao?.pedido && <div className="text-xs mt-1 whitespace-pre-wrap" style={{ color: C.sub }}><b>Pedido:</b> {t.colaboracao.pedido}</div>}
       <div className="flex flex-col gap-2 mt-2">
-        {t.colaboracoes.map((c) => <div key={c.id} className="rounded-lg p-2.5" style={{ background: "#fff", border: `1px solid ${C.line}`, borderLeft: `4px solid ${c.respondidoEm ? C.green : OURO.borda}` }}>
-          <div className="flex items-center gap-2 text-xs flex-wrap"><b className="text-sm" style={{ color: C.text }}>{c.nome}</b>
-            <span className="px-1.5 py-0.5 rounded font-semibold text-[11px]" style={c.respondidoEm ? { background: C.greenSoft, color: C.green } : { background: OURO.fundo, color: OURO.texto }}>{c.respondidoEm ? `respondeu em ${quando(c.respondidoEm)}` : "aguardando"}</span></div>
-          {c.resposta && <div className="text-sm whitespace-pre-wrap mt-1">{c.resposta}</div>}
-          {c.subtarefas?.length > 0 && <div className="mt-1.5">   {/* v1116 — subtarefas criadas pelo colaborador */}
-            <div className="text-[11px] font-semibold flex items-center gap-1" style={{ color: C.sub }}><ListChecks size={12} /> Subtarefas ({c.subtarefas.filter((s) => s.feita).length}/{c.subtarefas.length})</div>
-            {c.subtarefas.map((s, i) => <div key={i} className="flex items-start gap-1.5 text-sm" style={{ color: s.feita ? C.sub : C.text, textDecoration: s.feita ? "line-through" : "none" }}><span>{s.feita ? "☑" : "☐"}</span><span className="whitespace-pre-wrap">{s.texto}</span></div>)}
-          </div>}
-          {!c.resposta && !c.subtarefas?.length && !c.arquivos.length && c.respondidoEm && <div className="text-xs mt-1 italic" style={{ color: C.sub }}>Respondeu sem texto, anexo ou subtarefa.</div>}
-          {c.arquivos.length > 0 && <div className="flex flex-col gap-0.5 mt-1">{c.arquivos.map((a) => <a key={a.id} href={`/api/tarefas/${c.id}/arquivos?u=${user.id}&arquivo=${a.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs truncate" style={{ color: C.blue }}><FileText size={12} style={{ color: OURO.borda }} /> {a.nome}</a>)}</div>}
-        </div>)}
+        {t.colaboracoes.map((c) => <ColabCard key={c.id} c={c} user={user} />)}
       </div>
     </div>
   );

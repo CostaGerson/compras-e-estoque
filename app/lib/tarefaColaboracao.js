@@ -57,6 +57,20 @@ export async function sincronizarColaboradores(t, b, u) {
 }
 
 // colaborador envia (ou reenvia) a resposta: texto + anexos já subidos na tarefa dele
+// v1204 — prazo da colaboração: fim do dia do prazo da tarefa do colaborador (ou a hora marcada), horário de Brasília
+export function limiteColab(f) {
+  if (!f?.prazo) return null;
+  const d = iso(f.prazo), h = /^\d{2}:\d{2}/.test(String(f.hora || "")) ? String(f.hora).slice(0, 5) : "23:59";
+  return new Date(`${d}T${h}:59-03:00`);
+}
+export const colabEncerrada = (f) => { const l = limiteColab(f); return !!l && Date.now() > l.getTime(); };
+// depois do prazo, quem já respondeu não altera mais (texto nem anexos)
+export async function bloqueioColab(tarefaId) {
+  const f = await prisma.tarefa.findUnique({ where: { id: Number(tarefaId) || 0 }, select: { colaboracao: true, prazo: true, hora: true } });
+  if (!f || !ehFilha(f) || !f.colaboracao?.respondidoEm || !colabEncerrada(f)) return null;
+  return "O prazo desta colaboração terminou: ela não pode mais ser alterada.";
+}
+
 export async function responderColaboracao(id, texto, u) {
   const f = await prisma.tarefa.findUnique({ where: { id: Number(id) || 0 }, include: { _count: { select: { arquivos: true } } } });
   if (!f || !ehFilha(f)) return { error: "Tarefa de colaboração não encontrada." };
@@ -64,7 +78,9 @@ export async function responderColaboracao(id, texto, u) {
   const resposta = String(texto || "").trim().slice(0, 8000);
   if (!resposta && !f._count.arquivos) return { error: "Escreva as informações ou anexe um arquivo." };
   const reenvio = !!f.colaboracao.respondidoEm;
-  await prisma.tarefa.update({ where: { id: f.id }, data: { colaboracao: { ...f.colaboracao, resposta, respondidoEm: new Date().toISOString() },
+  if (reenvio && colabEncerrada(f)) return { error: "O prazo desta colaboração terminou: ela não pode mais ser alterada." };   // v1204
+  const agora = new Date().toISOString();
+  await prisma.tarefa.update({ where: { id: f.id }, data: { colaboracao: { ...f.colaboracao, resposta, respondidoEm: agora, primeiroEnvioEm: f.colaboracao.primeiroEnvioEm || f.colaboracao.respondidoEm || agora, versao: (Number(f.colaboracao.versao) || 0) + 1 },
     status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: nome(u), retorno: resposta || null, emAndamentoDesde: null } });
   const o = await prisma.tarefa.findUnique({ where: { id: Number(f.colaboracao.origemId) }, select: { id: true, titulo: true, responsavelId: true, criadoPorId: true } });
   const txt = `🤝 ${nome(u)} ${reenvio ? "atualizou" : "enviou"} a colaboração em "${o?.titulo || f.titulo}"${resposta ? `: ${resposta.slice(0, 400)}` : ""}${f._count.arquivos ? ` (${f._count.arquivos} anexo(s))` : ""} — veja na tarefa.`;
@@ -76,13 +92,16 @@ export async function responderColaboracao(id, texto, u) {
 export async function dadosColaboracao(t) {
   if (ehFilha(t)) {
     const o = await prisma.tarefa.findUnique({ where: { id: Number(t.colaboracao.origemId) }, select: { id: true, titulo: true, descricao: true, responsavelNome: true, prazo: true, hora: true } });
-    return { colabOrigem: o ? { ...o, prazo: iso(o.prazo) } : null };
+    const l = limiteColab(t);
+    return { colabOrigem: o ? { ...o, prazo: iso(o.prazo) } : null, colabLimite: l ? l.toISOString() : null, colabEncerrada: colabEncerrada(t) };
   }
   if (!t.colaboracao?.colaboradores?.length) return {};
   const fs = await prisma.tarefa.findMany({ where: { colaboracao: { path: ["origemId"], equals: t.id } }, orderBy: { id: "asc" },
     include: { arquivos: { select: { id: true, nome: true, tamanho: true, createdAt: true } } } });
   return { colaboracoes: fs.filter((f) => f.status !== "CANCELADA").map((f) => ({ id: f.id, usuarioId: f.responsavelId, nome: f.responsavelNome, status: f.status,
     resposta: f.colaboracao?.resposta || "", respondidoEm: f.colaboracao?.respondidoEm || null, arquivos: f.arquivos,
+    primeiroEnvioEm: f.colaboracao?.primeiroEnvioEm || null, versao: Number(f.colaboracao?.versao) || (f.colaboracao?.respondidoEm ? 1 : 0),
+    limite: limiteColab(f)?.toISOString() || null, encerrada: colabEncerrada(f),
     subtarefas: Array.isArray(f.subtarefas) ? f.subtarefas : [] })) };   // v1116 — as subtarefas que o colaborador criou na tarefa dele
 }
 
