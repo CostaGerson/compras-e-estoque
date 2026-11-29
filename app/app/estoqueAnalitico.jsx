@@ -112,7 +112,7 @@ export default function AnaliticoArtigo({ itens, master, Bolinha, onClose }) {
                   return (
                     <div key={c.id} className="rounded-lg p-2" style={{ border: `1px solid ${baixo ? C.red : C.line}`, opacity: c.quantidade > 0 ? 1 : 0.5 }}>
                       <div className="flex items-center gap-1.5">
-                        <span style={{ transform: "scale(1.6)", transformOrigin: "left center", display: "inline-flex", marginRight: 8 }}>{Bolinha ? <Bolinha cor={c.cor} /> : null}</span>
+                        <span style={{ transform: "scale(1.6)", transformOrigin: "left center", display: "inline-flex", marginRight: 8 }}>{Bolinha ? <Bolinha cor={c.cor} hex={c.corHex} mescla={c.corMescla} /> : null}</span>
                         <span className="text-xs font-semibold truncate" title={c.cor}>{c.cor || "sem cor"}</span>
                       </div>
                       <div className="flex items-baseline justify-between mt-1">

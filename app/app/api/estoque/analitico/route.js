@@ -2,6 +2,7 @@
 //   entradas/saídas por mês e preço pago ao longo do tempo (itens das NFs de compra)
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { hexDoArtigo } from "@/lib/corCasamento";
 
 const n = (v) => (v == null ? null : Number(v));
 const mesBR = (d) => new Date(new Date(d).getTime() - 3 * 3600e3).toISOString().slice(0, 7);
@@ -32,7 +33,7 @@ export async function GET(req) {
   return Response.json({
     artigos: arts.map((a) => ({ id: a.id, nome: a.nome, interno: a.artigoInterno, cor: a.cor, codigo: a.codigo, unidade: a.unidade, quantidade: n(a.quantidade), volumes: vPor[a.id] || 0,
       valorUnitario: n(a.valorUnitario), estoqueMinimo: a.estoqueMinimoAtivo ? n(a.estoqueMinimo) : null, composicao: a.composicao, largura: n(a.largura), gramatura: n(a.gramatura),
-      categoria: a.categoria, tipoEstoque: a.tipoEstoque, fornecedor: a.fornecedor?.nome || a.fornecedor?.razaoSocial || null, dataCompra: a.dataCompra })),
+      categoria: a.categoria, tipoEstoque: a.tipoEstoque, fornecedor: a.fornecedor?.nome || a.fornecedor?.razaoSocial || null, dataCompra: a.dataCompra, corHex: hexDoArtigo(a).hex, corMescla: hexDoArtigo(a).mescla })),
     serie, precos, precoMedio: medio, ultimoMovimento: ultMov, totalEntradas: totEnt, totalSaidas: totSai,
   });
 }

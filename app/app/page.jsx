@@ -2325,7 +2325,7 @@ function AutocompleteArtigo({ artigos, onPick, onNovo }) {
               className="w-full text-left px-3 py-2" style={{ borderBottom: `1px solid ${C.line}` }}>
               <div className="text-sm font-medium" style={{ color: C.text }}>{a.nome}{a.artigoInterno ? ` · ${a.artigoInterno}` : ""}</div>
               <div className="text-xs flex items-center gap-1" style={{ color: C.sub }}>
-                <Bolinha cor={a.cor} /> {a.cor || "—"} · saldo {Number(a.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {a.unidade}
+                <Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> {a.cor || "—"} · saldo {Number(a.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {a.unidade}
               </div>
             </button>
           ))}
@@ -2707,14 +2707,15 @@ function In({ label, ...p }) {
     </div>
   );
 }
-function InCor({ label, value, onChange }) {
+function InCor({ label, value, onChange, hex, extra }) {
   return (
     <div>
       <div className="text-xs mb-1" style={{ color: C.sub }}>{label}</div>
       <div className="flex items-center gap-2 px-2 py-1.5 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
-        <Bolinha cor={value} />
+        <Bolinha cor={value} hex={hex} />
         <input value={value} onChange={onChange} placeholder="Ex.: AZUL MARINHO"
           className="flex-1 outline-none" style={{ background: "transparent", color: C.text, textTransform: "uppercase" }} />
+        {extra}
       </div>
     </div>
   );
@@ -3019,15 +3020,15 @@ function corParaCss(nome) {
   for (const k of chaves) if (n.includes(k)) return MAPA_COR[k];
   return null;
 }
-function Bolinha({ cor }) {
-  const css = corParaCss(cor);
+function Bolinha({ cor, hex, mescla }) {   // v1206 — hex do servidor (cartelas/Pantone/dicionário); nunca vazia
+  const css = hex || corParaCss(cor) || "#B8BCC4";
   return (
     <span style={{
       display: "inline-block", width: 12, height: 12, borderRadius: "50%",
-      background: css || "transparent",
-      border: css ? "1px solid rgba(0,0,0,0.25)" : "1px dashed #C7CBD1",
+      background: mescla ? `repeating-linear-gradient(45deg, ${css}, ${css} 2px, rgba(255,255,255,.45) 2px, rgba(255,255,255,.45) 3px)` : css,
+      border: "1px solid rgba(0,0,0,0.25)",
       flexShrink: 0,
-    }} title={cor || "sem cor"} />
+    }} title={cor || "sem cor cadastrada"} />
   );
 }
 
@@ -3163,8 +3164,9 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
   const COLS_NOME = { categoria: "Categoria", nome: "Artigo NF", interno: "Artigo interno", fornecedor: "Fornecedor", cor: "Cor", codigo: "Código", saldo: "Saldo", volumes: "Volumes",
     composicao: "Composição", movimento: "Movimento", preco: "Preço", valor: "Valor total", ultima: "Última compra" };
   // v994 — tabela: título alinhado ao conteúdo, todas as colunas ordenam
+  const ESTILO_TH = { saldo: { width: 120, borderLeft: `1px solid ${C.line}` }, volumes: { width: 80 } };   // v1206 — título alinhado com o conteúdo
   const Th = ({ k, label, campoKey, dir }) => !vis(k) ? null : (
-    <ThO key={k} label={label} k={campoKey} sort={sort} onSort={onSort} dir={dir} />
+    <ThO key={k} label={label} k={campoKey} sort={sort} onSort={onSort} dir={dir} style={ESTILO_TH[k]} />
   );
 
   const campos = {
@@ -3245,7 +3247,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
             {vis("fornecedor") && <td className="px-3 py-2" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
               {a.fornecedor ? (a.fornecedor.nome || "⚠ definir nome") : "—"}
             </td>}
-            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center gap-1"><Bolinha cor={a.cor} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
+            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center gap-1"><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
             {vis("codigo") && <td className="px-3 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{a.codigo || "—"}</td>}
 
             {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }} title={[a.composicao, a.largura && `${a.largura} m`, gramRend(a) !== "—" && gramRend(a)].filter(Boolean).join(" · ")}>{linhaTecnica(a)}</td>}
@@ -3288,7 +3290,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
         {vis("nome") && <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: baixo ? "#E5484D" : C.text }}><span style={{ display: "inline-block", width: 14, color: C.accent }}>{aberto ? "▾" : "▸"}</span>{g.itens.length} cores</td>}
         {vis("interno") && <td className="px-3 py-2 font-semibold" style={{ color: C.text, minWidth: 120 }}>{internoDe(a0) || a0.nome}</td>}
         {vis("fornecedor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}>{a0.fornecedor ? (a0.fornecedor.nome || "⚠ definir nome") : "—"}</td>}
-        {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
+        {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
         {vis("codigo") && <td className="px-3 py-2" style={{ color: C.line }}>—</td>}
         {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }}>{[comp.composicao, comp.largura && `${comp.largura} m`, comp.gramatura && `${comp.gramatura} g/m²`].filter(Boolean).join(" · ") || "—"}</td>}
         {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>{ult ? <MovimentoCell a={ult} onOpen={() => setVerMov(ult)} /> : <span style={{ color: C.line }}>—</span>}</td>}
@@ -3399,7 +3401,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
               {/* v1202 — saldo e volumes em colunas próprias, na lateral direita */}
               {modoEstoque && Th({ k: "saldo", label: "Saldo", campoKey: "quantidade", dir: "right" })}
               {modoEstoque && Th({ k: "volumes", label: "Volumes", campoKey: "volumes", dir: "right" })}
-              {modoEstoque && <th className="px-2 py-2" style={{ width: 36 }} />}
+              {modoEstoque && <th className="px-2 py-2" style={{ width: 64 }} />}
             </tr>
           </thead>
           <tbody>
@@ -3465,7 +3467,7 @@ function DuplicadosModal({ artigos, fornecedores, onClose, onSaved }) {
                 <div key={a.id} className="px-3 py-2 flex items-center gap-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
                   <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span>
                   <span style={{ color: C.text }}>{a.nome}</span>
-                  <span className="flex items-center gap-1" style={{ color: C.sub }}><Bolinha cor={a.cor} /> {a.cor || "—"}</span>
+                  <span className="flex items-center gap-1" style={{ color: C.sub }}><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> {a.cor || "—"}</span>
                   <span style={{ color: C.sub, marginLeft: "auto" }}>saldo {fmt(a)}{a.valorUnitario ? ` · R$ ${Number(a.valorUnitario).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : ""}</span>
                 </div>
               ))}
@@ -3480,6 +3482,28 @@ function DuplicadosModal({ artigos, fornecedores, onClose, onSaved }) {
 
 function ArtigoEditModal({ artigo, fornecedores, master, onClose, onSaved }) {
   const val = (v) => (v === null || v === undefined ? "" : String(v));
+  // v1206 — cor manual × catálogo do fornecedor: pergunta ao abrir (se houver correspondência forte) e botão "⇄ catálogo"
+  const [equiv, setEquiv] = useState(null);
+  const casarCor = async (c) => {
+    const r = await fetch(`/api/artigos/${artigo.id}/cores`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId(), catalogoId: c.id }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    if (r.error) return alerta(r.error);
+    setF((o) => ({ ...o, cor: r.artigo.cor, codigo: r.artigo.codigo || o.codigo })); setEquiv(null); onSaved && onSaved();
+  };
+  const buscarEquivCor = async (manual) => {
+    const r = await fetch(`/api/artigos/${artigo.id}/cores`).then((x) => x.json()).catch(() => null);
+    if (!r) return manual && alerta("Não foi possível buscar o catálogo.");
+    if (!manual) {
+      if (!r.forte || r.artigo?.casamento) return;
+      const c = r.forte;
+      const sim = await confirmar(`A cor "${artigo.cor || "—"}" parece ser a cor do catálogo de ${artigo.fornecedor?.nome || "fornecedor"}:\n\n${c.cor}${c.codigo ? ` (cód. ${c.codigo})` : ""} · ${c.nome}\n\nDeseja casar? O artigo passa a usar a cor e o código do catálogo.`, { titulo: "Casar cor com o catálogo" });
+      if (sim) return casarCor(c);
+      await fetch(`/api/artigos/${artigo.id}/cores`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId(), acao: "recusar" }) }).catch(() => null);
+      return;
+    }
+    if (!r.sugestoes?.length) return alerta(r.motivo || "Nenhuma cor parecida no catálogo deste fornecedor.");
+    setEquiv(r.sugestoes);
+  };
+  useEffect(() => { if (artigo.origem !== "CARTELA" && artigo.fornecedorId && artigo.cor && !artigo.corCasamento) buscarEquivCor(false); }, [artigo.id]);
   const [f, setF] = useState({
     categoria: artigo.categoria || "MALHA",
     tipoEstoque: tipoEstoqueDe(artigo),   // v1203 — categorias = guias do estoque
@@ -3522,6 +3546,18 @@ function ArtigoEditModal({ artigo, fornecedores, master, onClose, onSaved }) {
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(3,10,22,0.55)", zIndex: 50 }} className="flex items-center justify-center p-4">
+      {equiv && <div onClick={(e) => { e.stopPropagation(); setEquiv(null); }} className="fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: 60, background: "rgba(3,10,22,0.35)" }}>
+        <div onClick={(e) => e.stopPropagation()} className="w-full rounded-xl p-4" style={{ maxWidth: 520, maxHeight: "80vh", overflowY: "auto", background: C.panel }}>
+          <div className="flex items-center mb-1"><b style={{ color: C.text }}>Cores do catálogo · {artigo.fornecedor?.nome}</b><button className="ml-auto" onClick={() => setEquiv(null)} style={{ color: C.sub }}>×</button></div>
+          <div className="text-xs mb-3" style={{ color: C.sub }}>Cor atual: <b>{f.cor || "—"}</b>. Escolha a cor equivalente do catálogo (as mais parecidas primeiro).</div>
+          {equiv.map((c) => (
+            <button key={c.id} onClick={() => casarCor(c)} className="w-full flex items-center gap-2 text-left px-2 py-2 rounded-lg hover:bg-gray-50" style={{ border: `1px solid ${C.line}`, marginBottom: 6 }}>
+              <Bolinha cor={c.cor} hex={c.hex} />
+              <span className="flex-1 min-w-0"><b className="text-sm">{c.cor}</b>{c.codigo ? <span className="text-xs" style={{ color: C.sub }}> · cód. {c.codigo}</span> : null}<div className="text-[11px] truncate" style={{ color: C.sub }}>{c.nome}{c.especificacao ? ` · ${c.especificacao}` : ""}</div></span>
+              <span className="text-[11px] font-semibold" style={{ color: c.score >= 70 ? C.green : C.sub }}>{c.score >= 70 ? "muito parecida" : c.score >= 50 ? "parecida" : "possível"}</span>
+            </button>))}
+        </div>
+      </div>}
       <div onClick={(e) => e.stopPropagation()} className="w-full rounded-xl overflow-hidden"
         style={{ maxWidth: 640, maxHeight: "90vh", overflowY: "auto", background: C.panel, border: `1px solid ${C.line}`, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}`, background: C.panel2 }}>
@@ -3547,7 +3583,8 @@ function ArtigoEditModal({ artigo, fornecedores, master, onClose, onSaved }) {
             <CampoInterno categoria={f.categoria} value={f.artigoInterno} onChange={(v) => set("artigoInterno", v)} />
           </div>
           <div className="grid grid-cols-3 gap-3 mb-3">
-            <InCor label="Cor" value={f.cor} onChange={(e) => set("cor", e.target.value)} />
+            <InCor label="Cor" value={f.cor} onChange={(e) => set("cor", e.target.value)} hex={f.cor === artigo.cor ? artigo.corHex : null}
+              extra={artigo.origem !== "CARTELA" && artigo.fornecedorId ? <button type="button" onClick={() => buscarEquivCor(true)} title="Buscar a cor no catálogo do fornecedor" className="text-[11px] font-semibold whitespace-nowrap px-1.5 py-0.5 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>⇄ catálogo</button> : null} />
             <In label="Código" value={f.codigo} onChange={(e) => set("codigo", e.target.value)} />
             <In label="Quantidade" value={f.quantidade} onChange={(e) => set("quantidade", e.target.value)} inputMode="decimal" />
           </div>
