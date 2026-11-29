@@ -1,6 +1,7 @@
 "use client";
 import EntradaManualEstoque, { EtiquetasArtigo, LixeiraEstoque } from "./estoqueManual";   // v1152 · v1173 etiquetas do artigo
 import React, { useState, useEffect, useRef } from "react";
+import AnaliticoArtigo, { BotaoA } from "./estoqueAnalitico";   // v1205
 import { useMobile, useGaveta } from "./useMobile";   // v550
 import { COMPONENTES, TAMANHOS } from "@/lib/componentesPedido";   // v1006
 import { ETIQUETAS } from "@/lib/msgEtiquetas";   // v862
@@ -3223,6 +3224,82 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
     }
     return { v, m, kg, seg };
   })();
+  // v1205 — saldo de estoque agrupado: mesmo artigo interno + mesmo fornecedor numa linha; clique abre as cores
+  const [abertos, setAbertos] = useState({});
+  const [analitico, setAnalitico] = useState(null);
+  const grupos = (() => {
+    const m = new Map();
+    for (const a of lista) {
+      const k = `${String(internoDe(a) || a.nome || "").toUpperCase().trim()}|${a.fornecedorId || 0}|${tipoEstoqueDe(a)}`;
+      if (!m.has(k)) m.set(k, { chave: k, itens: [] });
+      m.get(k).itens.push(a);
+    }
+    return [...m.values()];
+  })();
+  const linha = (a, filho) => (
+          <tr key={a.id} onClick={() => setEditando(a)} className="cursor-pointer hover:bg-gray-50 align-middle" style={{ borderTop: `1px solid ${C.line}`, overflowWrap: "break-word", verticalAlign: "middle", ...(filho ? { background: "#FAFBFC" } : {}) }}>
+            {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span></td>}
+            {vis("nome") && <td className="px-3 py-2 font-medium" style={{ color: modoEstoque && abaixoMin(a) ? "#E5484D" : C.text, minWidth: 160 }}>{/* v1143 — C verde: veio do catálogo · M vermelho: cadastrado manualmente */}
+              <span title={a.origem === "CARTELA" ? "Do catálogo do fornecedor" : "Cadastrado manualmente"} className="inline-flex items-center justify-center rounded text-[10px] font-black mr-1.5 align-middle" style={{ width: 16, height: 16, background: a.origem === "CARTELA" ? "#12A150" : "#D92D20", color: "#fff" }}>{a.origem === "CARTELA" ? "C" : "M"}</span>{a.nome}{a.origem === "FPP" && !modoEstoque && <span title="Cadastrado a partir de uma FPP" className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>FPP{a.origemFppNumero ? ` ${String(a.origemFppNumero).padStart(5, "0")}` : ""}</span>}</td>}
+            {vis("interno") && <td className="px-3 py-2" style={{ color: internoDe(a) ? C.text : C.sub, minWidth: 120, ...(filho ? { paddingLeft: 28 } : {}) }} title={semInterno(a.categoria) ? "Aviamentos e outros não têm artigo interno: vale o nome da NF" : ""}>{internoDe(a) || "—"}</td>}
+            {vis("fornecedor") && <td className="px-3 py-2" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
+              {a.fornecedor ? (a.fornecedor.nome || "⚠ definir nome") : "—"}
+            </td>}
+            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center gap-1"><Bolinha cor={a.cor} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
+            {vis("codigo") && <td className="px-3 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{a.codigo || "—"}</td>}
+
+            {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }} title={[a.composicao, a.largura && `${a.largura} m`, gramRend(a) !== "—" && gramRend(a)].filter(Boolean).join(" · ")}>{linhaTecnica(a)}</td>}
+            {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}><MovimentoCell a={a} onOpen={() => setVerMov(a)} /></td>}
+            {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.accent }}>{a.valorUnitario ? money(Number(a.valorUnitario)) : "—"}</td>}
+            {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{a.valorUnitario && a.quantidade != null ? money(Number(a.valorUnitario) * Number(a.quantidade)) : "—"}</td>}
+            {!modoEstoque && vis("ultima") && (
+              <td className="px-3 py-2" style={{ color: C.sub, minWidth: 160 }}>
+                {(master && a.valorUnitario) || ultimaCompraResto(a) ? (
+                  <>
+                    {master && a.valorUnitario && (
+                      <span style={{ color: C.accent, fontWeight: 600 }}>{money(Number(a.valorUnitario))}</span>
+                    )}
+                    {master && a.valorUnitario && ultimaCompraResto(a) ? " · " : ""}
+                    {ultimaCompraResto(a)}
+                  </>
+                ) : "—"}
+              </td>
+            )}
+            {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: abaixoMin(a) ? "#E5484D" : C.text, fontWeight: abaixoMin(a) ? 700 : 600, borderLeft: `1px solid ${C.line}` }} title={abaixoMin(a) ? `Abaixo do mínimo (${fmtQtd(a.estoqueMinimo, a.unidade)})` : ""}>{a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}{abaixoMin(a) ? " ⚠" : ""}</td>}
+            {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: a.volumes ? C.text : C.line }} title="Cada etiqueta emitida é um volume">{a.volumes || "—"}</td>}
+            {/* v1186 — excluir do estoque (zera o saldo; o cadastro continua em Artigos registrados) */}
+            {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+              <span className="inline-flex items-center gap-2">{!filho && <BotaoA onClick={() => setAnalitico([a])} />}<button title="Excluir do estoque" onClick={() => excluirDoEstoque(a)} style={{ color: C.sub }}><Trash2 size={14} /></button></span></td>}
+          </tr>
+  );
+  const linhaGrupo = (g) => {
+    const a0 = g.itens[0], aberto = !!abertos[g.chave];
+    const unids = [...new Set(g.itens.map((a) => a.unidade))];
+    const saldo = g.itens.reduce((s, a) => s + (Number(a.quantidade) || 0), 0);
+    const vols = g.itens.reduce((s, a) => s + (a.volumes || 0), 0);
+    const valor = g.itens.reduce((s, a) => s + (Number(a.valorUnitario) || 0) * (Number(a.quantidade) || 0), 0);
+    const ult = g.itens.filter((a) => a.movimentacoes?.[0]).sort((x, y) => new Date(y.movimentacoes[0].createdAt) - new Date(x.movimentacoes[0].createdAt))[0];
+    const baixo = g.itens.some((a) => abaixoMin(a));
+    const comp = g.itens.find((a) => a.composicao || a.largura || a.gramatura) || a0;
+    const toggle = () => setAbertos((o) => ({ ...o, [g.chave]: !o[g.chave] }));
+    return (
+      <tr key={`g-${g.chave}`} onClick={toggle} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "middle", background: aberto ? C.accentSoft : C.panel }}>
+        {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a0.categoria}</span></td>}
+        {vis("nome") && <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: baixo ? "#E5484D" : C.text }}><span style={{ display: "inline-block", width: 14, color: C.accent }}>{aberto ? "▾" : "▸"}</span>{g.itens.length} cores</td>}
+        {vis("interno") && <td className="px-3 py-2 font-semibold" style={{ color: C.text, minWidth: 120 }}>{internoDe(a0) || a0.nome}</td>}
+        {vis("fornecedor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}>{a0.fornecedor ? (a0.fornecedor.nome || "⚠ definir nome") : "—"}</td>}
+        {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
+        {vis("codigo") && <td className="px-3 py-2" style={{ color: C.line }}>—</td>}
+        {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }}>{[comp.composicao, comp.largura && `${comp.largura} m`, comp.gramatura && `${comp.gramatura} g/m²`].filter(Boolean).join(" · ") || "—"}</td>}
+        {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>{ult ? <MovimentoCell a={ult} onOpen={() => setVerMov(ult)} /> : <span style={{ color: C.line }}>—</span>}</td>}
+        {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-right" style={{ color: C.line }}>—</td>}
+        {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{valor ? money(valor) : "—"}</td>}
+        {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: baixo ? "#E5484D" : C.text, fontWeight: 700, borderLeft: `1px solid ${C.line}` }}>{unids.length === 1 ? fmtQtd(saldo, unids[0]) : "várias un."}</td>}
+        {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: vols ? C.text : C.line, fontWeight: 600 }}>{vols || "—"}</td>}
+        {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}><BotaoA onClick={() => setAnalitico(g.itens)} /></td>}
+      </tr>
+    );
+  };
   const temFiltro = busca || filtroForn || dataDe || dataAte || classe || tipoMov;
   const limpar = () => { setBusca(""); setFiltroForn(""); setDataDe(""); setDataAte(""); setClasse(""); setTipoMov(""); };
 
@@ -3327,41 +3404,11 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
           </thead>
           <tbody>
         {lista.length === 0 && <tr><td colSpan={12} className="px-4 py-6 text-sm normal-case" style={{ color: C.sub }}>Nenhum artigo ainda. Use a entrada manual ou suba uma NF.</td></tr>}
-        {lista.map((a) => (
-          <tr key={a.id} onClick={() => setEditando(a)} className="cursor-pointer hover:bg-gray-50 align-middle" style={{ borderTop: `1px solid ${C.line}`, overflowWrap: "break-word", verticalAlign: "middle" }}>
-            {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span></td>}
-            {vis("nome") && <td className="px-3 py-2 font-medium" style={{ color: modoEstoque && abaixoMin(a) ? "#E5484D" : C.text, minWidth: 160 }}>{/* v1143 — C verde: veio do catálogo · M vermelho: cadastrado manualmente */}
-              <span title={a.origem === "CARTELA" ? "Do catálogo do fornecedor" : "Cadastrado manualmente"} className="inline-flex items-center justify-center rounded text-[10px] font-black mr-1.5 align-middle" style={{ width: 16, height: 16, background: a.origem === "CARTELA" ? "#12A150" : "#D92D20", color: "#fff" }}>{a.origem === "CARTELA" ? "C" : "M"}</span>{a.nome}{a.origem === "FPP" && !modoEstoque && <span title="Cadastrado a partir de uma FPP" className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>FPP{a.origemFppNumero ? ` ${String(a.origemFppNumero).padStart(5, "0")}` : ""}</span>}</td>}
-            {vis("interno") && <td className="px-3 py-2" style={{ color: internoDe(a) ? C.text : C.sub, minWidth: 120 }} title={semInterno(a.categoria) ? "Aviamentos e outros não têm artigo interno: vale o nome da NF" : ""}>{internoDe(a) || "—"}</td>}
-            {vis("fornecedor") && <td className="px-3 py-2" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
-              {a.fornecedor ? (a.fornecedor.nome || "⚠ definir nome") : "—"}
-            </td>}
-            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center gap-1"><Bolinha cor={a.cor} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
-            {vis("codigo") && <td className="px-3 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{a.codigo || "—"}</td>}
-
-            {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }} title={[a.composicao, a.largura && `${a.largura} m`, gramRend(a) !== "—" && gramRend(a)].filter(Boolean).join(" · ")}>{linhaTecnica(a)}</td>}
-            {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}><MovimentoCell a={a} onOpen={() => setVerMov(a)} /></td>}
-            {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.accent }}>{a.valorUnitario ? money(Number(a.valorUnitario)) : "—"}</td>}
-            {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{a.valorUnitario && a.quantidade != null ? money(Number(a.valorUnitario) * Number(a.quantidade)) : "—"}</td>}
-            {!modoEstoque && vis("ultima") && (
-              <td className="px-3 py-2" style={{ color: C.sub, minWidth: 160 }}>
-                {(master && a.valorUnitario) || ultimaCompraResto(a) ? (
-                  <>
-                    {master && a.valorUnitario && (
-                      <span style={{ color: C.accent, fontWeight: 600 }}>{money(Number(a.valorUnitario))}</span>
-                    )}
-                    {master && a.valorUnitario && ultimaCompraResto(a) ? " · " : ""}
-                    {ultimaCompraResto(a)}
-                  </>
-                ) : "—"}
-              </td>
-            )}
-            {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: abaixoMin(a) ? "#E5484D" : C.text, fontWeight: abaixoMin(a) ? 700 : 600, borderLeft: `1px solid ${C.line}` }} title={abaixoMin(a) ? `Abaixo do mínimo (${fmtQtd(a.estoqueMinimo, a.unidade)})` : ""}>{a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}{abaixoMin(a) ? " ⚠" : ""}</td>}
-            {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: a.volumes ? C.text : C.line }} title="Cada etiqueta emitida é um volume">{a.volumes || "—"}</td>}
-            {/* v1186 — excluir do estoque (zera o saldo; o cadastro continua em Artigos registrados) */}
-            {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
-              <button title="Excluir do estoque" onClick={() => excluirDoEstoque(a)} style={{ color: C.sub }}><Trash2 size={14} /></button></td>}
-          </tr>
+        {(modoEstoque ? grupos : lista.map((a) => ({ chave: a.id, itens: [a] }))).map((g) => g.itens.length === 1 ? linha(g.itens[0], false) : (
+          <React.Fragment key={g.chave}>
+            {linhaGrupo(g)}
+            {abertos[g.chave] && g.itens.map((a) => linha(a, true))}
+          </React.Fragment>
         ))}
           </tbody>
         </table>
@@ -3371,6 +3418,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
         <ArtigoEditModal artigo={editando} fornecedores={fornecedores} master={master}
           onClose={() => setEditando(null)} onSaved={() => { setEditando(null); onSaved(); }} />
       )}
+      {analitico && <AnaliticoArtigo itens={analitico} master={master} Bolinha={Bolinha} onClose={() => setAnalitico(null)} />}
       {verMov && <MovimentoModal artigo={verMov} onClose={() => { setVerMov(null); onSaved && onSaved(); }} />}
       {verDup && <DuplicadosModal artigos={artigos} fornecedores={fornecedores} onClose={() => setVerDup(false)} onSaved={onSaved} />}
     </div>
