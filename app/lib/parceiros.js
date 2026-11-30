@@ -1,7 +1,7 @@
 // v1212 — cadastro de parceiros (factorings, FIDCs, gestoras, bancos…)
 import { prisma } from "@/lib/prisma";
 
-export const AREAS = { FACTORING: "Factoring / fomento", FIDC: "FIDC", GESTORA: "Gestora", ADMINISTRADORA: "Administradora / corretora", CONSULTORIA: "Consultoria de crédito", BANCO: "Banco", LOGISTICA: "Logística / frete", OUTRO: "Outro" };
+export const AREAS = { FACTORING: "Factoring / fomento", FIDC: "FIDC", GESTORA: "Gestora", ADMINISTRADORA: "Administradora / corretora", CONSULTORIA: "Consultoria de crédito", BANCO: "Banco", LOGISTICA: "Logística / frete", CONTABILIDADE: "Contabilidade", OUTRO: "Outro" };
 const so = (s) => String(s || "").replace(/\D/g, "");
 const fmt = (d) => (d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : d || null);
 
@@ -24,7 +24,7 @@ const INICIAIS = [
   { nome: "KOLI CRED CREDITO E FOMENTO LTDA", cnpj: null, contato: "RODRIGO VARELLA RIBEIRO / ALCINDO LUIZ DA COSTA FRANÇA", email: "rodrigo.varella@kolicred.com.br", area: "CONSULTORIA", obs: "Consultoria especializada da cessão CREDX · também alcindo.franca@kolicred.com.br" },
 ];
 export async function semearParceiros() {
-  for (const [flag, lista] of [["PARCEIROS|SEED|1", INICIAIS], ["PARCEIROS|SEED|BANCOS", BANCOS], ["PARCEIROS|SEED|MELHORENVIO", [{ nome: "MELHOR ENVIO LTDA", cnpj: "15165312000122", area: "LOGISTICA", obs: "Plataforma de fretes · Av. República do Líbano, 849 — Pelotas/RS" }]]]) {
+  for (const [flag, lista] of [["PARCEIROS|SEED|1", INICIAIS], ["PARCEIROS|SEED|BANCOS", BANCOS], ["PARCEIROS|SEED|DECTA", [{ nome: "DECTA ASSESSORIA LTDA", cnpj: "21867809000195", area: "CONTABILIDADE", contato: "Mariana Mendes", email: "mariana.mendes@dectaweb.com.br", telefone: "(31) 3292-7400", obs: "Decta Gestão Contábil — Belo Horizonte/MG · e-mail de envio da documentação contábil do mês" }]], ["PARCEIROS|SEED|MELHORENVIO", [{ nome: "MELHOR ENVIO LTDA", cnpj: "15165312000122", area: "LOGISTICA", obs: "Plataforma de fretes · Av. República do Líbano, 849 — Pelotas/RS" }]]]) {
     if (await prisma.finConfig.findUnique({ where: { chave: flag } }).catch(() => null)) continue;
     for (const p of lista) {
       const ja = p.cnpj ? await prisma.parceiro.findFirst({ where: { cnpj: p.cnpj } }) : await prisma.parceiro.findFirst({ where: { nome: p.nome } });

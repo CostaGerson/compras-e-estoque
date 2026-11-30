@@ -193,7 +193,13 @@ export async function montarZip(competencia) {
 // ---------------- config simples (e-mail da contabilidade) ----------------
 export const CFG_EMAIL = "EMAIL_CONTABILIDADE";
 
+// v1221 — contabilidade DECTA (BH): e-mail de envio da documentação contábil do mês (uma vez; depois vale o que for salvo)
+export const EMAIL_DECTA = "mariana.mendes@dectaweb.com.br";
 export async function lerConfig(chave) {
+  if (chave === CFG_EMAIL && !(await prisma.finConfig.findUnique({ where: { chave: "CONTAB|EMAIL|DECTA" } }).catch(() => null))) {
+    await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor: EMAIL_DECTA }, update: { valor: EMAIL_DECTA } }).catch(() => null);
+    await prisma.finConfig.create({ data: { chave: "CONTAB|EMAIL|DECTA", valor: new Date().toISOString() } }).catch(() => null);
+  }
   const c = await prisma.finConfig.findUnique({ where: { chave } });
   return c ? c.valor : null;
 }
