@@ -288,7 +288,13 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
     for (const c of clientes) { const s = Math.max(parecido(nome, c.razaoSocial), parecido(nome, c.nomeFantasia || "")); if (s > sc) { sc = s; melhor = soDig(c.cnpj); } }
     if (sc >= 0.6) cnpjDig = melhor;
   }
-  const doCli = (n) => (cnpjDig && n.cnpjDig && raiz(n.cnpjDig) === raiz(cnpjDig)) || (nome && parecido(nome, n.destNome) >= 0.6);
+  const doCli0 = (n) => (cnpjDig && n.cnpjDig && raiz(n.cnpjDig) === raiz(cnpjDig)) || (nome && parecido(nome, n.destNome) >= 0.6);
+  // v1208 — grupo do cliente (ex.: TOP SERVICE paga notas da GRABER, as duas do grupo GPS): NFs e contas de todas as empresas do grupo
+  const cliPag = cnpjDig ? clientes.find((c) => raiz(soDig(c.cnpj)) === raiz(cnpjDig)) : null;
+  const grupoId = cliPag?.grupoId || null, grupoNome = cliPag?.grupo?.nome || null;
+  const raizesGrupo = new Set(grupoId ? clientes.filter((c) => c.grupoId === grupoId).map((c) => raiz(soDig(c.cnpj))) : []);
+  const doGrupo = (doc) => !!grupoId && !!doc && raizesGrupo.has(raiz(soDig(doc)));
+  const doCli = (n) => doCli0(n) || doGrupo(n.cnpjDig);
   const abertas = [];
   for (const n of notas) {
     const em = n.emissao ? new Date(n.emissao).getTime() : null;
@@ -296,7 +302,7 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
     const u = uso.get(n.numero);
     const resta = cent(n.valor) - cent(u.soma);
     if (u.fechada || resta <= 0) continue;
-    abertas.push({ n, resta, recebido: u.soma, cliente: doCli(n) });
+    abertas.push({ n, resta, recebido: u.soma, cliente: doCli(n), grupo: !doCli0(n) && doGrupo(n.cnpjDig) });
   }
   const doCliente = abertas.filter((a) => a.cliente).sort((a, b) => new Date(b.n.emissao) - new Date(a.n.emissao));
   const sug = [];
@@ -306,11 +312,11 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
     const cheia = a.recebido === 0 && cent(a.n.valor) === v, falta = a.recebido > 0 && Math.abs(a.resta - v) <= 1, parc = a.n.parcelas.some((p) => cent(p) === v);
     if (!cheia && !falta && !parc) continue;
     if (!a.cliente && !cheia && !falta) continue;
-    push({ nfs: [{ ...desc(a), valor: v / 100, tipo: cheia ? "TOTAL" : falta ? "RESTANTE" : "ENTRADA" }], motivo: cheia ? "valor da NF" : falta ? "saldo que faltava" : "parcela da NF",
-      cliente: a.cliente, score: (a.cliente ? 5 : 0) + (cheia || falta ? 3 : 2) + (a.n.emissao ? Math.max(0, 1 - (dt - new Date(a.n.emissao)) / (180 * 864e5)) : 0) });
+    push({ nfs: [{ ...desc(a), valor: v / 100, tipo: cheia ? "TOTAL" : falta ? "RESTANTE" : "ENTRADA" }], motivo: (cheia ? "valor da NF" : falta ? "saldo que faltava" : "parcela da NF") + (a.grupo ? ` · NF de ${a.n.destNome} (grupo ${grupoNome})` : ""),
+      cliente: a.cliente, score: (a.cliente ? (a.grupo ? 4.5 : 5) : 0) + (cheia || falta ? 3 : 2) + (a.n.emissao ? Math.max(0, 1 - (dt - new Date(a.n.emissao)) / (180 * 864e5)) : 0) });
   }
   // soma de 2 a 4 NFs do mesmo cliente (pagamento de várias notas de uma vez)
-  const pool = doCliente.slice(0, 22);
+  const pool = doCliente.slice(0, 24);
   const combos = [];
   const rec = (ini, esc, soma) => {
     if (combos.length > 20) return;
@@ -319,9 +325,9 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
     for (let i = ini; i < pool.length; i++) { esc.push(pool[i]); rec(i + 1, esc, soma + pool[i].resta); esc.pop(); }
   };
   if (v > 0) rec(0, [], 0);
-  for (const c of combos) push({ nfs: c.map((a) => ({ ...desc(a), tipo: a.recebido === 0 ? "TOTAL" : "RESTANTE" })), motivo: `soma de ${c.length} NFs`, cliente: true, score: 6 - c.length * 0.3 });
+  for (const c of combos) push({ nfs: c.map((a) => ({ ...desc(a), tipo: a.recebido === 0 ? "TOTAL" : "RESTANTE" })), motivo: `soma de ${c.length} NFs${c.some((a) => a.grupo) ? ` (grupo ${grupoNome})` : ""}`, cliente: true, score: 6 - c.length * 0.3 - (c.some((a) => a.grupo) ? 0.2 : 0) });
   // contas a receber em aberto (qualquer mês) do cliente: a mesma conta, ou a soma de 2–4 contas — com NF ou não (entrada de pedido, serviço…)
-  const contaDoCli = (t) => (cnpjDig && t.documento && raiz(soDig(t.documento)) === raiz(cnpjDig)) || (nome && parecido(nome, t.parceiro || "") >= 0.6);
+  const contaDoCli = (t) => (cnpjDig && t.documento && raiz(soDig(t.documento)) === raiz(cnpjDig)) || (nome && parecido(nome, t.parceiro || "") >= 0.6) || doGrupo(t.documento);
   const nfDaConta = (t) => { const m = String(t.numeroDoc || "").match(/^(\d{3,})/) || String(t.titulo || "").match(/\bNF\s*(\d{3,})/i); return m ? m[1] : null; };
   const contas = titulos.filter((t) => contaDoCli(t)).sort((a, b) => Math.abs(new Date(a.vencimento) - dt) - Math.abs(new Date(b.vencimento) - dt));
   const daConta = (t) => {
@@ -331,7 +337,7 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
       conta: { id: t.id, titulo: t.titulo, vencimento: t.vencimento, valor: Number(t.valor) } };
   };
   const venc = (t) => new Date(t.vencimento).toLocaleDateString("pt-BR");
-  for (const t of contas) if (cent(t.valor) === v) push({ nfs: [daConta(t)], motivo: `conta a receber em aberto: ${t.titulo} (venc. ${venc(t)})`, cliente: true, score: 7 + (Math.abs(new Date(t.vencimento) - dt) < 15 * 864e5 ? 1 : 0) });
+  for (const t of contas) if (cent(t.valor) === v) push({ nfs: [daConta(t)], motivo: `conta a receber em aberto: ${t.titulo} (venc. ${venc(t)})${doGrupo(t.documento) && !(cnpjDig && raiz(soDig(t.documento)) === raiz(cnpjDig)) ? ` · ${t.parceiro} (grupo ${grupoNome})` : ""}`, cliente: true, score: 7 + (Math.abs(new Date(t.vencimento) - dt) < 15 * 864e5 ? 1 : 0) });
   const poolC = contas.slice(0, 18), combC = [];
   const recC = (ini, esc, soma) => {
     if (combC.length > 12) return;
@@ -342,13 +348,13 @@ function analisarLinha(lin, notas, uso, clientes, titulos) {
   if (v > 0) recC(0, [], 0);
   for (const c of combC) push({ nfs: c.map(daConta), motivo: `soma de ${c.length} contas a receber em aberto`, cliente: true, score: 6.5 - c.length * 0.3 });
   sug.sort((a, b) => b.score - a.score);
-  return { cnpj: cnpjDig ? formatarCnpj(cnpjDig) : null, sugestoes: sug.slice(0, 8).map(({ k, ...s }) => s),
-    abertas: doCliente.slice(0, 40).map((a) => ({ numero: a.n.numero, valorNf: a.n.valor, saldo: a.resta / 100, emissao: a.n.emissao, destNome: a.n.destNome })) };
+  return { cnpj: cnpjDig ? formatarCnpj(cnpjDig) : null, grupo: grupoNome, sugestoes: sug.slice(0, 8).map(({ k, ...s }) => s),
+    abertas: doCliente.slice(0, 60).map((a) => ({ numero: a.n.numero, valorNf: a.n.valor, saldo: a.resta / 100, emissao: a.n.emissao, destNome: a.n.destNome, destCnpj: a.n.destCnpj, grupo: a.grupo })) };
 }
 async function contexto(excetoId) {
   const [{ uso, notas }, clientes, titulos] = await Promise.all([
     usoAtual(excetoId),
-    prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { razaoSocial: true, nomeFantasia: true, cnpj: true } }),
+    prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { razaoSocial: true, nomeFantasia: true, cnpj: true, grupoId: true, grupo: { select: { nome: true } } } }),
     prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: { in: ["ABERTO", "EXECUCAO"] } }, select: { id: true, titulo: true, numeroDoc: true, valor: true, documento: true, parceiro: true, vencimento: true } }),
   ]);
   return { uso, notas, clientes, titulos };

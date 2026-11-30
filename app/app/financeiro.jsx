@@ -4312,12 +4312,12 @@ function SugestoesNf({ linha, user, onClose, onAplicado }) {
               </div>
               <button disabled={ap} onClick={() => aplicar(s.nfs)} className="px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
             </div>))}
-          <div className="font-bold mt-3 mb-1" style={{ color: C.navy }}>NFs do cliente com saldo a receber ({r.abertas.length})</div>
+          <div className="font-bold mt-3 mb-1" style={{ color: C.navy }}>NFs {r.grupo ? `do grupo ${r.grupo}` : "do cliente"} com saldo a receber ({r.abertas.length})</div>
           {!r.abertas.length ? <div style={{ color: C.sub }}>Nenhuma NF em aberto encontrada para este cliente{!r.cnpj ? " (sem CNPJ/nome reconhecido — preencha o CNPJ da linha)" : ""}.</div> : (
             <table className="w-full"><tbody>{r.abertas.map((a) => (
               <tr key={a.numero} style={{ borderTop: `1px solid ${C.line}` }}>
-                <td className="py-1"><b>NF {a.numero}</b></td><td>{dBR(a.emissao)}</td><td className="text-right">R$ {brl(a.valorNf)}</td><td className="text-right" style={{ color: C.green }}>saldo R$ {brl(a.saldo)}</td>
-                <td className="text-right"><button disabled={ap} onClick={() => aplicar([{ numero: a.numero, valor: linha.valor, tipo: Math.abs(a.saldo - Number(linha.valor)) < 0.02 ? (a.saldo === a.valorNf ? "TOTAL" : "RESTANTE") : "ENTRADA", destNome: a.destNome }])} className="underline" style={{ color: C.navy }}>usar</button></td>
+                <td className="py-1"><b>NF {a.numero}</b>{a.grupo ? <div className="truncate" style={{ color: C.sub, maxWidth: 200 }}>{a.destNome}</div> : null}</td><td>{dBR(a.emissao)}</td><td className="text-right">R$ {brl(a.valorNf)}</td><td className="text-right" style={{ color: C.green }}>saldo R$ {brl(a.saldo)}</td>
+                <td className="text-right"><button disabled={ap} onClick={() => aplicar([{ numero: a.numero, valor: linha.valor, tipo: Math.abs(a.saldo - Number(linha.valor)) < 0.02 ? (a.saldo === a.valorNf ? "TOTAL" : "RESTANTE") : "ENTRADA", destNome: a.destNome, destCnpj: a.destCnpj }])} className="underline" style={{ color: C.navy }}>usar</button></td>
               </tr>))}</tbody></table>)}
         </>}
       </div>
