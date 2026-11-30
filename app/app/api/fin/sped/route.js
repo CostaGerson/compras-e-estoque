@@ -5,7 +5,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioMaster, negado, competenciaValida } from "@/lib/fin";
-import { gerarEfd, latin1, compararEfd, datasEntradaEfd } from "@/lib/spedEfd";
+import { gerarEfd, latin1, compararEfd, datasEntradaEfd, lerResumoEfd } from "@/lib/spedEfd";
+import { zipSync, strToU8 } from "fflate";
 
 // v1036 — SPED do período guardado na Contabilidade (o do KM / contador). O de um mês vai no pacote do mês seguinte
 // (SET/26 fica em OUT/26): procura no mês e nos dois seguintes e escolhe pelo período do 0000 (DT_INI).
@@ -44,6 +45,24 @@ export async function GET(req) {
     }
     if (guardado) Object.assign(datas, datasEntradaEfd(guardado.texto));
     const r = await gerarEfd(competencia, { datasEntrada: datas });
+    // v1241 — ZIP com os XMLs das entradas do mês que não estão no SPED guardado (o do KM)
+    if (sp.get("xmlsFaltantes")) {
+      const noArq = guardado ? lerResumoEfd(guardado.texto) : new Map();
+      const falta = r.entradasDocs.filter((n) => !n.chave || !noArq.has(n.chave));
+      if (!falta.length) return new Response("Nenhuma entrada do mês fora do SPED guardado.", { status: 404 });
+      const [a, m] = competencia.split("-");
+      const arv = {}, linhas = ["TIPO;NUMERO;EMITENTE;CHAVE"];
+      for (const n of falta) {
+        const limpo = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .-]+/g, "").trim().slice(0, 40);
+        const nome = `${n.modelo === "CT-e" ? "CTE" : "NFE"} ${n.numero} - ${limpo(n.parceiro)}${n.chave ? ` - ${n.chave}` : ""}.xml`;
+        arv[nome] = strToU8(n.xml);
+        linhas.push([n.modelo, n.numero, String(n.parceiro || "").replace(/;/g, ","), n.chave || ""].join(";"));
+      }
+      arv["LISTA.csv"] = strToU8("\ufeff" + linhas.join("\r\n"));
+      const z = zipSync(arv, { level: 6 });
+      return new Response(z, { headers: { "content-type": "application/zip",
+        "content-disposition": `attachment; filename="XML ENTRADAS FORA DO SPED KM ${m}-${a} (${falta.length}).zip"` } });
+    }
     if (sp.get("baixar")) {
       const [a, m] = competencia.split("-");
       return new Response(latin1(r.texto), { headers: { "content-type": "text/plain; charset=ISO-8859-1", "content-disposition": `attachment; filename="SPED_EFD_ERP_${m}_${a}.txt"` } });

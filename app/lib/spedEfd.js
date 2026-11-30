@@ -462,6 +462,8 @@ export async function gerarEfd(competencia, opcoes = {}) {
 
   return {
     competencia, versao, texto, criticas,
+    // v1241 — documentos de entrada do mês (para o ZIP dos XMLs que faltam no SPED guardado)
+    entradasDocs: entradasDb.filter((n) => n.xml).map((n) => ({ chave: n.chave, numero: n.numero, modelo: n.modelo, parceiro: n.parceiro, xml: n.xml })),
     resumo: {
       saidas: saidasDb.length, entradas: nfesEnt.length, porOrigem: nfesEnt.reduce((m, n) => ({ ...m, [n.origem]: (m[n.origem] || 0) + 1 }), {}),
       datasDoArquivoGuardado: Object.keys(datasKm).length, ctes: ctes.length, participantes: part.size, itens: itensCad.size, linhas: regs.length,

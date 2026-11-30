@@ -45,6 +45,8 @@ export default function SpedErp({ user, comp }) {
         <div className="font-bold text-sm flex-1" style={{ color: C.navy }}>SPED Fiscal (EFD ICMS/IPI) gerado pelo ERP</div>
         <button disabled={carregando} onClick={gerar} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>
           {carregando ? <Loader2 size={13} className="animate-spin" /> : <GitCompare size={13} />} {d ? "Gerar de novo" : "Gerar prévia"}</button>
+        <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&xmlsFaltantes=1`} title="XMLs das entradas do mês que não estão no SPED guardado (o do KM), para mandar à contabilidade"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Download size={13} /> XMLs fora do SPED do KM</a>
         <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1`} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
       </div>
       <div className="text-[11px] mt-1" style={{ color: C.sub }}>
