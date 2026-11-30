@@ -205,6 +205,9 @@ export async function gerarEfd(competencia, opcoes = {}) {
   };
   const doMes = (s) => s && s >= isoD(ini) && s <= isoD(fim);
   const entradasDb = entradasCand.filter((n) => doMes(dataEntrada(n)));
+  // v1240 — notas que um SPED já entregue escriturou num mês anterior ficam fora (senão o crédito entra duas vezes)
+  const jaAnt = entradasCand.filter((n) => n.chave && datasKm[n.chave] && datasKm[n.chave] < isoD(ini));
+  if (jaAnt.length) crit("ESCRITURADA", `${jaAnt.length} nota(s) de entrada já escriturada(s) em SPED de mês anterior ficaram fora deste mês (ex.: ${jaAnt.slice(0, 5).map((n) => n.numero).join(", ")}).`);
   const ctes = entradasDb.filter((n) => n.modelo === "CT-e");
   const nfesEnt = entradasDb.filter((n) => n.modelo === "NF-e");
 

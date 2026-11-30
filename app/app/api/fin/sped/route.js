@@ -34,7 +34,16 @@ export async function GET(req) {
   try {
     const guardado = await spedGuardado(competencia);
     // v1037 — a data de entrada de cada nota segue a do SPED já entregue (quando a nota está nele)
-    const r = await gerarEfd(competencia, { datasEntrada: guardado ? datasEntradaEfd(guardado.texto) : {} });
+    // v1240 — data de entrada também dos SPEDs já entregues dos 3 meses anteriores: nota escriturada lá não entra de novo (crédito em dobro)
+    const [a0, m0] = competencia.split("-").map(Number);
+    const datas = {};
+    for (const k of [3, 2, 1]) {
+      const ant = new Date(Date.UTC(a0, m0 - 1 - k, 1)).toISOString().slice(0, 7);
+      const g = await spedGuardado(ant).catch(() => null);
+      if (g) Object.assign(datas, datasEntradaEfd(g.texto));
+    }
+    if (guardado) Object.assign(datas, datasEntradaEfd(guardado.texto));
+    const r = await gerarEfd(competencia, { datasEntrada: datas });
     if (sp.get("baixar")) {
       const [a, m] = competencia.split("-");
       return new Response(latin1(r.texto), { headers: { "content-type": "text/plain; charset=ISO-8859-1", "content-disposition": `attachment; filename="SPED_EFD_ERP_${m}_${a}.txt"` } });
