@@ -56,7 +56,8 @@ function parecido(a, b) {
 }
 
 // ---------------- v361 — base inteira de NFs de saída (XMLs da contabilidade + movimento fiscal) ----------------
-const soDig = (s) => String(s || "").replace(/\D/g, "");
+// v1218 — CNPJ salvo sem os zeros à esquerda (ex.: 973749002240 = 00.973.749/0002-40) volta a ter 14 dígitos
+const soDig = (s) => { const d = String(s || "").replace(/\D/g, ""); return d.length === 12 || d.length === 13 ? d.padStart(14, "0") : d; };
 export async function baseNfs() {
   const { motivoSemConta } = await import("@/lib/fiscal");
   const [xs, fs] = await Promise.all([
@@ -130,12 +131,12 @@ export async function montar(competencia) {
   const uso = novoUso();
   const hist = await prisma.finRecebimento.findMany({
     where: { nf: { not: null }, OR: [{ competencia: { not: competencia } }, { editado: true }, { origem: "MANUAL" }] },
-    select: { nf: true, valor: true, tipoReceb: true, bloco: true },
+    select: { nf: true, valor: true, tipoReceb: true, bloco: true, obs: true },
   });
   const valorNf = new Map(notas.map((n) => [chaveNf(n.numero), n.valor]));
-  await usoDescontos(uso);
   for (const r of hist) {
     if (r.bloco === "CONFIRMAR") continue;
+    if (/^REF\. NF/.test(r.obs || "")) continue;   // v1218 — NF descontada no banco não fecha a NF: o cliente pode pagar direto à Meridian
     // linha antiga sem tipo: valor cheio da NF conta como TOTAL
     const t = r.tipoReceb || (valorNf.has(chaveNf(r.nf)) && Math.abs(cent(valorNf.get(chaveNf(r.nf))) - cent(r.valor)) <= 1 ? "TOTAL" : null);
     uso.add(r.nf, r.valor, t);
@@ -289,10 +290,10 @@ async function usoAtual(excetoId) {
   const uso = novoUso();
   const notas = await baseNfs();
   const valorNf = new Map(notas.map((n) => [chaveNf(n.numero), n.valor]));
-  await usoDescontos(uso);
-  const hist = await prisma.finRecebimento.findMany({ where: { nf: { not: null }, ...(excetoId ? { id: { not: excetoId } } : {}) }, select: { nf: true, valor: true, tipoReceb: true, bloco: true } });
+  const hist = await prisma.finRecebimento.findMany({ where: { nf: { not: null }, ...(excetoId ? { id: { not: excetoId } } : {}) }, select: { nf: true, valor: true, tipoReceb: true, bloco: true, obs: true } });
   for (const r of hist) {
     if (r.bloco === "CONFIRMAR") continue;
+    if (/^REF\. NF/.test(r.obs || "")) continue;   // v1218 — NF descontada no banco não fecha a NF: o cliente pode pagar direto à Meridian
     const t = r.tipoReceb || (valorNf.has(chaveNf(r.nf)) && Math.abs(cent(valorNf.get(chaveNf(r.nf))) - cent(r.valor)) <= 1 ? "TOTAL" : null);
     uso.add(r.nf, r.valor, t);
   }
@@ -400,7 +401,15 @@ export async function sugerirNfsLinha(id) {
       aviso: d ? null : "Contrato de desconto não encontrado: suba o PDF do contrato na Importação (Antecipação) e tente de novo." };
   }
   const cx = await contexto(lin.id);
-  return { linha: { id: lin.id, valor: Number(lin.valor), nomePagador: lin.nomePagador, cnpj: lin.cnpj }, ...analisarLinha(lin, cx.notas, cx.uso, cx.clientes, cx.titulos) };
+  const r = analisarLinha(lin, cx.notas, cx.uso, cx.clientes, cx.titulos);
+  // v1218 — NF que foi descontada no banco: avisa (o cliente pagou direto à Meridian → quitar o título com o banco)
+  const desc = new Map();
+  for (const x of await prisma.finRecebimento.findMany({ where: { obs: { startsWith: "REF. NF" } }, select: { nf: true, obs: true, data: true } })) {
+    const n = x.nf || (x.obs.match(/^REF\. NF\s+(\d+)/) || [])[1]; const c = (x.obs.match(/CONTRATO\s+(\S+)/) || [])[1];
+    if (n) desc.set(chaveNf(n), `descontada no banco${c ? ` (contrato ${c}` : " ("}${x.data ? ` em ${new Date(x.data).toLocaleDateString("pt-BR", { timeZone: "UTC" })}` : ""})`);
+  }
+  for (const sg of r.sugestoes || []) { const ds = sg.nfs.map((n) => n.numero && desc.get(chaveNf(n.numero))).filter(Boolean); if (ds.length) sg.motivo += ` · NF ${ds[0]} — se o cliente pagou à Meridian, quitar o título no banco`; }
+  return { linha: { id: lin.id, valor: Number(lin.valor), nomePagador: lin.nomePagador, cnpj: lin.cnpj }, ...r };
 }
 
 // aplica a sugestão: uma NF → preenche a linha; várias NFs → a linha vira uma por NF (mesmo crédito, valores de cada nota)
@@ -562,6 +571,8 @@ export async function normalizarNaturezas(competencia) {
     const data = {};
     if (l.titulo !== titulo && !(l.titulo === "DESCONTO DE DUPLICATAS" && !l.editado)) data.titulo = titulo;
     if (l.bloco === "CONFIRMAR" && l.editado && !incompleta({ ...l, titulo })) data.bloco = blocoDaNatureza(titulo);
+    const dg = String(l.cnpj || "").replace(/\D/g, "");   // v1218 — CNPJ sem zeros à esquerda
+    if (dg.length === 12 || dg.length === 13) data.cnpj = formatarCnpj(dg.padStart(14, "0"));
     if (Object.keys(data).length) await prisma.finRecebimento.update({ where: { id: l.id }, data });
   }
 }
