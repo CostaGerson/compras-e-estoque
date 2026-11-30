@@ -48,7 +48,7 @@ export default function SpedErp({ user, comp }) {
         <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1`} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
       </div>
       <div className="text-[11px] mt-1" style={{ color: C.sub }}>
-        Gerado dos XMLs do Movimento fiscal: notas de entrada e saída e CT-e do mês. Etapa 1: blocos 0, C, D e 9. A apuração com o RET (Bloco E) e o estoque escriturado (Bloco K) entram nas próximas etapas.
+        Gerado dos XMLs do Movimento fiscal: notas de entrada e saída e CT-e do mês. Blocos 0, C, D, E (apuração normal), 1 (sub-apuração do RET) e 9. O estoque escriturado (Bloco K) entra na próxima etapa.
       </div>
       {erro && <div className="text-xs mt-2" style={{ color: C.red }}>{erro}</div>}
       {d && (
