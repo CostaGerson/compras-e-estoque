@@ -1,7 +1,7 @@
 "use client";
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3 } from "lucide-react";
+import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -218,6 +218,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           {d?.sync?.erro && <span className="flex items-center gap-1" style={{ color: C.red }}><AlertTriangle size={12} /> {d.sync.erro}</span>}
           <button onClick={carregar} title="Atualizar" className="p-1 rounded" style={{ color: C.sub }}><RefreshCw size={13} /></button>
         </div>
+        {/* v1240 — o pedido NORT agora chega como solicitação (tarefa "LANÇAR PEDIDO NORT") e é lançado aqui pelo PCP */}
+        {podeLancar && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy || "#001E41", color: "#fff" }} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={15} /> Lançar pedido NORT</button>}
         {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={15} /> Lançar pedido</button>}
       </div>
       {podeLancar && portalPend.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid ${C.yellow}55` }}>

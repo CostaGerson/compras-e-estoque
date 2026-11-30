@@ -11,7 +11,8 @@ const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733
 const semAc = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export default function SolicitarLancamento({ user, onClose }) {
+// v1240 — nort: solicitação de pedido NORT (mesmos campos; a tarefa sai como "LANÇAR PEDIDO NORT" e o PCP lança em Produção › Lançar pedido NORT)
+export default function SolicitarLancamento({ user, onClose, nort = false }) {
   const [leandro, setLeandro] = useState(undefined);
   const [obs, setObs] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -39,7 +40,7 @@ export default function SolicitarLancamento({ user, onClose }) {
     setEnviando(true);
     const quem = nome(user).toUpperCase();
     const tarefa = {
-      titulo: `LANÇAR PEDIDO · solicitado por ${quem}`,
+      titulo: `${nort ? "LANÇAR PEDIDO NORT" : "LANÇAR PEDIDO"} · solicitado por ${quem}`,
       descricao: obs.trim() ? obs.trim() : null,
       setor: setorTarefaDe(leandro), responsavelId: leandro.id, prazo: hojeIso(), tipo: "PADRAO",
     };
@@ -59,7 +60,7 @@ export default function SolicitarLancamento({ user, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
       <div className="rounded-xl w-full max-w-xl max-h-[92vh] flex flex-col" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
-          <b style={{ color: C.navy }}>Solicitar lançamento de pedido</b>
+          <b style={{ color: C.navy }}>Solicitar lançamento de pedido{nort ? " NORT" : ""}</b>
           <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
         </div>
         {feito ? <div className="p-6 text-sm text-center">
@@ -76,7 +77,8 @@ export default function SolicitarLancamento({ user, onClose }) {
             </div>
             <div>
               <div className="text-xs mb-1.5" style={{ color: C.sub }}>Observações</div>
-              <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={6} placeholder="Algo que o PCP precise saber para lançar (opcional)"
+              {nort && <div className="text-xs mb-2 px-3 py-2 rounded-lg" style={{ background: C.panel2, color: C.text }}>Venda da NORT, até 70 peças. Informe o <b>cliente final</b> (nome, CPF/CNPJ, WhatsApp e endereço), a <b>forma de pagamento</b> dele e o <b>prazo de entrega</b>. Anexe a solicitação gerada pela skill, o layout e as artes de DTF/sublimação, como no pedido Meridian.</div>}
+              <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={6} placeholder={nort ? "Cliente final, pagamento, prazo e o que o PCP precise saber para lançar" : "Algo que o PCP precise saber para lançar (opcional)"}
                 className="w-full px-3 py-2 rounded-lg text-sm outline-none leading-6" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text }} />
             </div>
             <div>
