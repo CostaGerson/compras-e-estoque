@@ -23,6 +23,7 @@ import ConferenciaIntegracao from "./conferencia";
 import PedidosAndamento from "./pedidosAndamento";
 import SpedErp from "./spedErp";   // v1035
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
+import { gruposPorTipo, tipoRecebimento } from "@/lib/recebTipo";   // v1213
 
 /* Paleta Meridian (igual ao restante do sistema) */
 const C = {
@@ -4450,7 +4451,7 @@ function Recebimentos({ user, comp, setComp }) {
     return m;
   }, [d]);
 
-  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf).length;
+  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && tipoRecebimento(l) !== "DESCONTO DE DUPLICATAS").length;   // v1213: desconto tem a NF só como referência na OBS
   const semCnpj = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.cnpj).length;
   const totalConc = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR").reduce((s, l) => s + Number(l.valor), 0);
 
@@ -4534,7 +4535,14 @@ function Recebimentos({ user, comp, setComp }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {ls.map((l) => (
+                  {gruposPorTipo(ls).map((g) => (<React.Fragment key={g.tipo}>
+                  <tr style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}>
+                    <td colSpan={10} className="px-2 py-1">
+                      <span className="font-bold" style={{ color: C.navy }}>{g.tipo}</span>
+                      <span className="ml-2" style={{ color: C.sub }}>{g.linhas.length} linha(s) · R$ {brl(g.linhas.reduce((s, l) => s + Number(l.valor), 0))}</span>
+                    </td>
+                  </tr>
+                  {g.linhas.map((l) => (
                     <tr key={l.id} style={{ borderTop: `1px solid ${C.line}`, background: sel.has(l.id) ? C.redSoft : undefined }}>
                       <td className="px-2 py-0.5"><input type="checkbox" checked={sel.has(l.id)} onChange={(e) => marcar([l.id], e.target.checked)} /></td>
                       <td className="px-1 py-0.5" style={{ width: 120 }}>
@@ -4573,6 +4581,7 @@ function Recebimentos({ user, comp, setComp }) {
                       </td>
                     </tr>
                   ))}
+                  </React.Fragment>))}
                 </tbody>
                 <tfoot>
                   <tr style={{ borderTop: `2px solid ${C.line}`, background: C.panel2 }}>

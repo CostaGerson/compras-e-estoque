@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { usuarioMaster, negado, competenciaValida } from "@/lib/fin";
 import { gravarDoc, mesAno } from "@/lib/finContab";
+import { ordenarPorTipo } from "@/lib/recebTipo";   // v1213
 
 const dBR = (d) => (d ? new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/") : "");
 
@@ -15,8 +16,9 @@ async function planilha(competencia) {
   });
   if (!linhas.length) return null;
 
-  const conc = linhas.filter((l) => l.bloco !== "CONFIRMAR");
-  const conf = linhas.filter((l) => l.bloco === "CONFIRMAR");
+  // v1213 — organizado por tipo (PIX, TED, desconto de duplicatas, boleto…); boletos depois dos créditos
+  const conc = [...ordenarPorTipo(linhas.filter((l) => l.bloco === "CREDITO")), ...ordenarPorTipo(linhas.filter((l) => l.bloco === "BOLETO"))];
+  const conf = ordenarPorTipo(linhas.filter((l) => l.bloco === "CONFIRMAR"));
 
   const linha = (l) => [dBR(l.data), l.titulo || "", Number(l.valor), l.nf || "", l.nomePagador || "", l.cnpj || "", l.tipoReceb || "", l.obs || ""];
   const soma = (ls) => ls.reduce((s, l) => s + Number(l.valor), 0);
