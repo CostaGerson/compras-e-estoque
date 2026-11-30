@@ -159,6 +159,9 @@ export async function atualizarStatus(b) {
   const n = await prisma.personalizacaoDemanda.update({ where: { id: d.id }, data: { status: st, statusEm: em, statusObs: obs, statusPor: b.por ? String(b.por).slice(0, 80) : "SISTEMA NORT",
     ...(b.refExterna ? { refExterna: String(b.refExterna).slice(0, 80) } : {}),
     historico: [...(Array.isArray(d.historico) ? d.historico : []), { em: em.toISOString(), por: b.por || "SISTEMA NORT", txt: `${st}${obs ? ` · ${obs}` : ""}` }].slice(-50) } });
+  if (st === "PRONTA" || st === "ENTREGUE") {   // v1241 — loja (só personalizar peça do estoque): DTF/sublimação pronto = pedido pronto → restante
+    try { await (await import("@/lib/entradaPedido")).restantePelaPersonalizacao(d.pedidoNumero); } catch (e) { console.log("perso/restante:", e.message); }
+  }
   if (st === "PROBLEMA") {   // avisa a gestão e o PCP
     const us = await prisma.usuario.findMany({ where: { ativo: true, OR: [{ isMaster: true }, { setor: "PCP" }] }, select: { id: true } }).catch(() => []);
     if (us.length) await prisma.mensagem.createMany({ data: us.map((u) => ({ deId: u.id, paraId: u.id, texto: `⚠️ ${d.metodo === "DTF" ? "DTF" : "SUBLIMAÇÃO"} — PEDIDO ${d.pedidoNumero} ITEM ${d.itemSeq}: o sistema da NORT marcou PROBLEMA${obs ? `: ${obs}` : ""}.`.slice(0, 2000) })) }).catch(() => null);

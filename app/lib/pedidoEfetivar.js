@@ -272,6 +272,12 @@ export async function efetivarPedido(id, quem) {
     if ((await ppsRecebendoDetalhes([pp.id]))[pp.id]) erros.push("Pedido recebendo detalhes: há link de preenchimento aberto. Feche o preenchimento e traga as respostas para a lista antes de enviar para a produção.");
   }
   if (erros.length) return { ok: false, erros, avisos };
+  // v1241 — pedido NORT / loja com entrada: a conta da entrada nasce aberta e o pedido espera a baixa do financeiro
+  if (!pp.efetivadoEm && pp.canalVenda) {
+    const g = await (await import("@/lib/entradaPedido")).portaoEntrada(pp, quem);
+    if (g) return { ...g, avisos: [...avisos, ...(g.avisos || [])] };
+    pp.numero = (await prisma.pp.findUnique({ where: { id: pp.id }, select: { numero: true } }))?.numero || pp.numero;   // o portão pode ter reservado o número
+  }
   let numero = pp.numero;
   if (!numero) {
     for (let t = 0; t < 5 && !numero; t++) {

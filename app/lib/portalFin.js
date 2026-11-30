@@ -76,7 +76,7 @@ function descMeridian(t, portalDe) {
   const qual = tipo === "ENTRADA" ? "entrada" : tipo === "PARC" ? `parcela ${n}` : tipo === "SEMNOTA" ? `parcela ${n || ""}`.trim() : tipo.toLowerCase();
   return `PEDIDO ${numero}${pt} · ${qual}`.toUpperCase();
 }
-export async function espelhoMeridian(cliente) {
+export async function espelhoMeridian(cliente, empresa = null) {
   const pps = await prisma.pp.findMany({ where: { portalClienteId: cliente.id, numero: { not: null }, efetivadoEm: { not: null } }, select: { numero: true, portalNumero: true } });
   const portalDe = Object.fromEntries(pps.filter((p) => p.numero).map((p) => [p.numero, fmtNumPortal(p.portalNumero)]));
   const nomes = [...new Set([cliente.nomeFantasia, cliente.razaoSocial].filter(Boolean).map((s) => String(s).trim().toUpperCase()))];
@@ -90,8 +90,14 @@ export async function espelhoMeridian(cliente) {
     ...nomes.map((n) => ({ parceiro: { equals: n, mode: "insensitive" } })),
   ];
   if (!OR.length) return [];
-  const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: { not: "CANCELADO" }, OR },
+  let ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: { not: "CANCELADO" }, OR },
     select: { id: true, titulo: true, chaveImport: true, valor: true, valorPago: true, vencimento: true, dataPagamento: true, status: true, previsao: true, numeroDoc: true } });
+  // v1241 — seletor NORT / LOJA no financeiro: o acerto de pedido da loja física é da LOJA
+  if (nort && empresa) {
+    const daLoja = new Set((await prisma.pp.findMany({ where: { canalVenda: "LOJA", numero: { not: null } }, select: { numero: true } })).map((p) => p.numero));
+    const ehLoja = (t) => String(t.chaveImport || "").startsWith("NORTPED|LOJA") || daLoja.has(String(t.chaveImport || "").split("|")[1]);
+    ts = ts.filter((t) => (empresa === "LOJA" ? ehLoja(t) : !ehLoja(t)));
+  }
   return ts.map((t) => ({
     id: `M${t.id}`, meridian: true, tipo: "PAGAR", descricao: descMeridian(t, portalDe), parceiro: "MERIDIAN", numeroDoc: t.numeroDoc || null,
     valor: r2(t.valor), vencimento: iso(t.vencimento), status: t.status === "PAGO" ? "PAGO" : "ABERTO",
@@ -106,19 +112,32 @@ const tituloOut = (t, contas) => ({
   valor: r2(t.valor), vencimento: iso(t.vencimento), status: t.status, dataPagamento: iso(t.dataPagamento), valorPago: t.valorPago != null ? r2(t.valorPago) : null,
   contaId: t.contaId, conta: contas[t.contaId]?.codigo || null, formaPagamento: t.formaPagamento, ppId: t.ppId, observacao: t.observacao,
   criadoPorNome: t.criadoPorNome, atualizadoPorNome: t.atualizadoPorNome, createdAt: t.createdAt,
+  empresa: t.empresa || "NORT", entrada: /\|VF\|E$|^LOJA\|\d+\|P\d+$/.test(String(t.chave || "")), automatica: !!t.chave,
 });
 
 // período por vencimento (de/ate AAAA-MM-DD) + todas as contas em aberto vencidas antes dele
-export async function listarTitulos(cliente, { tipo, de, ate }) {
+// v1241 — empresa (NORT | LOJA): financeiro da NORT separado da loja física (seletor do financeiro da Meridian)
+export const EMPRESAS = ["NORT", "LOJA"];
+export async function ajustarEmpresaLoja() {   // uma vez: contas antigas da loja física → LOJA
+  if (globalThis.__empLoja) return; globalThis.__empLoja = true;
+  const k = "PORTAL|EMPRESA_LOJA_V1241";
+  if (await prisma.finConfig.findUnique({ where: { chave: k } }).catch(() => null)) return;
+  const daLoja = (await prisma.pp.findMany({ where: { canalVenda: "LOJA" }, select: { id: true } })).map((p) => p.id);
+  const a = await prisma.portalFinTitulo.updateMany({ where: { OR: [{ chave: { startsWith: "LOJA|" } }, ...(daLoja.length ? [{ ppId: { in: daLoja } }] : [])] }, data: { empresa: "LOJA" } });
+  await prisma.finConfig.create({ data: { chave: k, valor: JSON.stringify({ loja: a.count, em: new Date().toISOString() }) } }).catch(() => null);
+}
+export async function listarTitulos(cliente, { tipo, de, ate, empresa = null }) {
+  const emp = EMPRESAS.includes(empresa) ? empresa : null;
+  if (emp) await ajustarEmpresaLoja().catch((e) => console.log("empresa loja:", e.message));
   const tp = tipo === "RECEBER" ? "RECEBER" : "PAGAR";
   const ini = okData(de) ? de : `${hoje().slice(0, 7)}-01`;
   const fim = okData(ate) ? ate : somaMeses(ini, 1);
   const contasL = await listarContas(cliente.id);
   const contas = Object.fromEntries(contasL.map((c) => [c.id, c]));
-  const proprios = await prisma.portalFinTitulo.findMany({ where: { clienteId: cliente.id, tipo: tp, status: { not: "CANCELADO" },
+  const proprios = await prisma.portalFinTitulo.findMany({ where: { clienteId: cliente.id, tipo: tp, status: { not: "CANCELADO" }, ...(emp ? { empresa: emp } : {}),
     OR: [{ vencimento: { gte: dUTC(ini), lte: dUTC(fim) } }, { status: "ABERTO", vencimento: { lt: dUTC(ini) } }] }, orderBy: [{ vencimento: "asc" }, { id: "asc" }] });
   let l = proprios.map((t) => tituloOut(t, contas));
-  if (tp === "PAGAR") l = l.concat((await espelhoMeridian(cliente)).filter((t) => (t.vencimento >= ini && t.vencimento <= fim) || (t.status === "ABERTO" && t.vencimento < ini)));
+  if (tp === "PAGAR") l = l.concat((await espelhoMeridian(cliente, emp)).filter((t) => (t.vencimento >= ini && t.vencimento <= fim) || (t.status === "ABERTO" && t.vencimento < ini)));
   l.sort((a, b) => (a.vencimento < b.vencimento ? -1 : a.vencimento > b.vencimento ? 1 : 0));
   const h = hoje();
   const soma = (f) => r2(l.filter(f).reduce((s, t) => s + t.valor, 0));
@@ -130,7 +149,8 @@ export async function listarTitulos(cliente, { tipo, de, ate }) {
   return { tipo: tp, de: ini, ate: fim, hoje: h, titulos: l, resumo, contas: contasL.filter((c) => c.ativo) };
 }
 
-export async function salvarTitulo(cliente, b, u) {
+export async function salvarTitulo(cliente, b, u, { empresa = null } = {}) {
+  const emp = EMPRESAS.includes(empresa) ? empresa : null;
   const tp = b.tipo === "RECEBER" ? "RECEBER" : "PAGAR";
   const descricao = String(b.descricao || "").trim().toUpperCase().slice(0, 160);
   const valor = r2(num(b.valor));
@@ -151,9 +171,10 @@ export async function salvarTitulo(cliente, b, u) {
   };
   const quem = nomeU(u) || null;
   if (b.id) {
-    const t = await prisma.portalFinTitulo.findFirst({ where: { id: Number(b.id), clienteId: cliente.id } });
+    const t = await prisma.portalFinTitulo.findFirst({ where: { id: Number(b.id), clienteId: cliente.id, ...(emp ? { empresa: emp } : {}) } });
     if (!t) return { error: "Conta não encontrada." };
     const d = { ...base, valor, vencimento: dUTC(b.vencimento), atualizadoPorNome: quem };
+    if (t.chave && t.ppId && !b.ppId) d.ppId = t.ppId;   // v1241 — conta do pedido continua ligada a ele
     if (t.status === "PAGO" && b.dataPagamento !== undefined) {
       if (!okData(b.dataPagamento)) return { error: "Data do pagamento inválida." };
       d.dataPagamento = dUTC(b.dataPagamento); d.valorPago = r2(num(b.valorPago)) || valor;
@@ -171,7 +192,7 @@ export async function salvarTitulo(cliente, b, u) {
   for (let i = 0; i < n; i++) {
     const v = i === n - 1 ? r2(valor - cada * (n - 1)) : cada;
     criadas.push(await prisma.portalFinTitulo.create({ data: {
-      clienteId: cliente.id, tipo: tp, ...base, valor: v, vencimento: dUTC(somaMeses(b.vencimento, i)),
+      clienteId: cliente.id, tipo: tp, ...base, ...(emp ? { empresa: emp } : {}), valor: v, vencimento: dUTC(somaMeses(b.vencimento, i)),
       ...(n > 1 ? { parcela: i + 1, parcelas: n, grupoParcelas: grupo, descricao: `${descricao} ${i + 1}/${n}`.slice(0, 160) } : {}),
       ...(pago ? { status: "PAGO", dataPagamento: dUTC(b.dataPagamento), valorPago: r2(num(b.valorPago)) || v } : {}),
       criadoPorNome: quem } }));
@@ -180,8 +201,9 @@ export async function salvarTitulo(cliente, b, u) {
 }
 
 // acao: BAIXAR { data, valor } | ESTORNAR | EXCLUIR
-export async function acaoTitulo(cliente, { id, acao, data, valor }, u) {
-  const t = await prisma.portalFinTitulo.findFirst({ where: { id: Number(id) || 0, clienteId: cliente.id } });
+export async function acaoTitulo(cliente, { id, acao, data, valor, empresa = null }, u) {
+  const emp = EMPRESAS.includes(empresa) ? empresa : null;
+  const t = await prisma.portalFinTitulo.findFirst({ where: { id: Number(id) || 0, clienteId: cliente.id, ...(emp ? { empresa: emp } : {}) } });
   if (!t) return { error: String(id).startsWith("M") ? "Conta da Meridian: a baixa é feita pela Meridian quando ela recebe." : "Conta não encontrada." };
   const quem = nomeU(u) || null;
   if (acao === "BAIXAR") {
@@ -189,13 +211,22 @@ export async function acaoTitulo(cliente, { id, acao, data, valor }, u) {
     const dt = okData(data) ? data : hoje();
     const v = r2(num(valor)) || r2(t.valor);
     await prisma.portalFinTitulo.update({ where: { id: t.id }, data: { status: "PAGO", dataPagamento: dUTC(dt), valorPago: v, atualizadoPorNome: quem } });
-    return { ok: true };
+    // v1241 — entrada de pedido NORT/loja baixada: o pedido segue para layout, compras, PCP e DTF/sublimação
+    let liberado = null;
+    try { liberado = await (await import("@/lib/entradaPedido")).aposBaixa(t, u); } catch (e) { console.log("entrada/baixa:", e.message); }
+    return { ok: true, ...(liberado ? { liberado } : {}) };
   }
   if (acao === "ESTORNAR") {
     await prisma.portalFinTitulo.update({ where: { id: t.id }, data: { status: "ABERTO", dataPagamento: null, valorPago: null, atualizadoPorNome: quem } });
     return { ok: true };
   }
-  if (acao === "EXCLUIR") { await prisma.portalFinTitulo.delete({ where: { id: t.id } }); return { ok: true }; }
+  if (acao === "EXCLUIR") {
+    if (t.chave && /\|VF\|E$|^LOJA\|\d+\|P\d+$/.test(t.chave)) {   // v1241 — entrada de pedido: excluir destravaria o pedido sem receber
+      const pp = t.ppId ? await prisma.pp.findUnique({ where: { id: t.ppId }, select: { status: true, efetivadoEm: true } }) : null;
+      if (pp && !pp.efetivadoEm && pp.status === "AGUARDANDO_ENTRADA") return { error: "Esta é a entrada de um pedido que aguarda o recebimento. Baixe a conta (ou cancele o pedido) em vez de excluir." };
+    }
+    await prisma.portalFinTitulo.delete({ where: { id: t.id } }); return { ok: true };
+  }
   return { error: "Ação inválida." };
 }
 
@@ -284,15 +315,28 @@ export async function clienteNortRow() {
 }
 export const CANAIS_NORT = { NORT: "VENDA NORT", LOJA: "LOJA FÍSICA" };
 // limpa a venda final vinda da tela: { valorTotal, parcelas: [{ vencimento, valor, forma }], obs }
+// v1241 — condição padrão NORT/loja: { valorTotal, entrada: { valor, forma }, restante: { forma }, obs }
+//   entrada → conta a receber na hora (o pedido trava até o financeiro baixar) · restante → conta criada quando o pedido fica pronto/expedido
+export const FORMAS_SIMPLES = ["PIX", "CARTAO", "DINHEIRO"];
+const formaS = (f) => (FORMAS_SIMPLES.includes(f) ? f : f === "CARTAO_CREDITO" || f === "CARTAO_DEBITO" ? "CARTAO" : null);
 export function limparVendaFinal(v) {
   if (!v || typeof v !== "object") return null;
   const parcelas = (Array.isArray(v.parcelas) ? v.parcelas : []).map((p) => ({ vencimento: okData(p?.vencimento) ? p.vencimento : null, valor: r2(num(p?.valor)), forma: p?.forma ? String(p.forma).slice(0, 30) : null }))
     .filter((p) => p.vencimento && p.valor > 0).slice(0, 48);
-  return { valorTotal: r2(num(v.valorTotal)) || r2(parcelas.reduce((s, p) => s + p.valor, 0)), parcelas, obs: v.obs ? String(v.obs).slice(0, 500) : null, ...(v.manual ? { manual: true } : {}) };   // v1231 — valor digitado (não acompanha o total do pedido)
+  const valorTotal = r2(num(v.valorTotal)) || r2(parcelas.reduce((s, p) => s + p.valor, 0));
+  const base = { valorTotal, obs: v.obs ? String(v.obs).slice(0, 500) : null, ...(v.manual ? { manual: true } : {}) };   // v1231 — valor digitado (não acompanha o total do pedido)
+  if (v.entrada && typeof v.entrada === "object") {
+    const ent = Math.min(r2(num(v.entrada.valor)), valorTotal || Infinity);
+    return { ...base, entrada: { valor: ent > 0 ? ent : 0, forma: formaS(v.entrada.forma) }, restante: { forma: formaS(v.restante?.forma) }, parcelas: [] };
+  }
+  return { ...base, parcelas };
 }
 const nomeCf = (cf) => String((cf && (cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome || cf.razaoSocial)) || "").trim().toUpperCase();
-// contas a receber do Portal NORT = parcelas da venda final (uma por parcela; a recebida fica como está)
-export async function contasVendaFinal(pp, numero, quem = null) {
+export const empresaDoPp = (pp) => (pp?.canalVenda === "LOJA" ? "LOJA" : "NORT");
+// contas a receber do pedido NORT/loja (Portal NORT)
+//   v1241 · modo entrada: "PED|n|VF|E" (entrada, nasce aberta) e "PED|n|VF|R" (restante, só quando o pedido fica pronto/expedido ou já existe)
+//   modo antigo (parcelas): uma conta por parcela, como antes
+export async function contasVendaFinal(pp, numero, quem = null, { restante = false } = {}) {
   if (!pp?.canalVenda || !numero) return { n: 0 };
   const cli = await clienteNortRow();
   if (!cli) return { n: 0, aviso: "Cliente NORT SPORTS não cadastrado: as contas do Portal NORT não foram geradas." };
@@ -302,18 +346,34 @@ export async function contasVendaFinal(pp, numero, quem = null) {
   const pre = `PED|${numero}|VF|`;
   const ja = await prisma.portalFinTitulo.findMany({ where: { clienteId: cli.id, chave: { startsWith: pre } } });
   const porChave = Object.fromEntries(ja.map((t) => [t.chave, t]));
-  const n = vf.parcelas.length, canal = CANAIS_NORT[pp.canalVenda] || "VENDA NORT", parceiro = nomeCf(pp.clienteFinal) || null;
+  const canal = CANAIS_NORT[pp.canalVenda] || "VENDA NORT", parceiro = nomeCf(pp.clienteFinal) || null, empresa = empresaDoPp(pp);
+  const comum = { clienteId: cli.id, tipo: "RECEBER", parceiro, numeroDoc: numero, contaId: conta?.id || null, ppId: pp.id, observacao: vf.obs, empresa };
+  const gravar = async (chave, d) => {
+    const t = porChave[chave];
+    if (t && t.status === "PAGO") return;
+    if (t) await prisma.portalFinTitulo.update({ where: { id: t.id }, data: { ...comum, ...d, status: "ABERTO", atualizadoPorNome: quem } });
+    else await prisma.portalFinTitulo.create({ data: { ...comum, ...d, status: "ABERTO", chave, criadoPorNome: quem } });
+  };
+  if (vf.entrada) {
+    const ent = r2(vf.entrada.valor), resto = r2(Math.max(0, vf.valorTotal - ent)), hj = hoje();
+    let n = 0;
+    if (ent > 0) { await gravar(`${pre}E`, { descricao: `${canal} · PEDIDO ${numero} · ENTRADA`.slice(0, 160), valor: ent, vencimento: dUTC(iso(pp.emissao ? dUTC(pp.emissao) : null) || hj), formaPagamento: vf.entrada.forma || null }); n++; }
+    else if (porChave[`${pre}E`] && porChave[`${pre}E`].status !== "PAGO") await prisma.portalFinTitulo.delete({ where: { id: porChave[`${pre}E`].id } });
+    const R = porChave[`${pre}R`];
+    if ((restante || R) && resto > 0) { await gravar(`${pre}R`, { descricao: `${canal} · PEDIDO ${numero} · RESTANTE`.slice(0, 160), valor: resto, vencimento: R ? R.vencimento : dUTC(hj), formaPagamento: vf.restante?.forma || null }); n++; }
+    else if (R && R.status !== "PAGO" && !(resto > 0)) await prisma.portalFinTitulo.delete({ where: { id: R.id } });
+    // parcelas do modo antigo que sobraram em aberto saem
+    const velhas = ja.filter((t) => t.status !== "PAGO" && /\|VF\|\d+$/.test(t.chave)).map((t) => t.id);
+    if (velhas.length) await prisma.portalFinTitulo.deleteMany({ where: { id: { in: velhas } } });
+    return { n, entrada: ent, restante: resto };
+  }
+  const n = vf.parcelas.length;
   for (const [i, p] of vf.parcelas.entries()) {
-    const chave = `${pre}${i + 1}`, t = porChave[chave];
-    if (t && t.status === "PAGO") continue;
-    const d = { clienteId: cli.id, tipo: "RECEBER", descricao: `${canal} · PEDIDO ${numero}${n > 1 ? ` ${i + 1}/${n}` : ""}`.slice(0, 160), parceiro, numeroDoc: numero,
-      parcela: n > 1 ? i + 1 : null, parcelas: n > 1 ? n : null, valor: p.valor, vencimento: dUTC(p.vencimento), contaId: conta?.id || null, formaPagamento: p.forma || null,
-      ppId: pp.id, observacao: vf.obs, status: "ABERTO" };
-    if (t) await prisma.portalFinTitulo.update({ where: { id: t.id }, data: { ...d, atualizadoPorNome: quem } });
-    else await prisma.portalFinTitulo.create({ data: { ...d, chave, criadoPorNome: quem } });
+    await gravar(`${pre}${i + 1}`, { descricao: `${canal} · PEDIDO ${numero}${n > 1 ? ` ${i + 1}/${n}` : ""}`.slice(0, 160),
+      parcela: n > 1 ? i + 1 : null, parcelas: n > 1 ? n : null, valor: p.valor, vencimento: dUTC(p.vencimento), formaPagamento: p.forma || null });
   }
   // parcelas que saíram da condição (em aberto) são apagadas
-  const sobra = ja.filter((t) => t.status !== "PAGO" && Number(t.chave.slice(pre.length)) > n).map((t) => t.id);
+  const sobra = ja.filter((t) => t.status !== "PAGO" && /\|VF\|\d+$/.test(t.chave) && Number(t.chave.slice(pre.length)) > n).map((t) => t.id);
   if (sobra.length) await prisma.portalFinTitulo.deleteMany({ where: { id: { in: sobra } } });
   return { n };
 }

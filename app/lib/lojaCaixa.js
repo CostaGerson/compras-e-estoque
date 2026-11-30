@@ -262,6 +262,10 @@ async function lancarProducao(v, tab, u) {
       entregaModo: "UNICA", entregas: [], itens }, quem);
     await prisma.lojaVenda.update({ where: { id: v.id }, data: { ppId: id } });
     const r = await efetivarPedido(id, quem);
+    if (r.aguardandoEntrada) {   // v1241 — entrada aberta no financeiro LOJA: o pedido segue quando o financeiro baixar
+      await prisma.lojaVenda.update({ where: { id: v.id }, data: { pedidoNumero: r.numero, producaoErro: null } });
+      return { ok: true, numero: r.numero, aguardandoEntrada: true };
+    }
     if (!r.ok) throw new Error((r.erros || ["não efetivou"]).join(" "));
     await prisma.lojaVenda.update({ where: { id: v.id }, data: { pedidoNumero: r.numero, producaoErro: null } });
     return { ok: true, numero: r.numero };
@@ -303,7 +307,9 @@ async function baixarEstoqueEAcerto(v, tab, u) {
   return { ok: true, avisos };
 }
 // contas a receber no Portal NORT: um título pago por pagamento e o saldo em aberto (vencimento = previsão)
-async function sincronizarPortal(v) {
+// v1241 — financeiro LOJA (empresa LOJA): venda personalizada/encomenda → o pagamento do balcão vira conta ABERTA que o financeiro baixa
+//   (a entrada trava o pedido até a baixa); o saldo só vira conta quando a venda fica pronta (restanteEm). Peça pronta entrega: paga, como antes.
+export async function sincronizarPortal(v) {
   const { clienteNortRow, garantirPlano } = await import("@/lib/portalFin");
   const cli = await clienteNortRow();
   if (!cli) return;
@@ -312,21 +318,26 @@ async function sincronizarPortal(v) {
   const pre = `LOJA|${v.numero}|`;
   const ja = await prisma.portalFinTitulo.findMany({ where: { clienteId: cli.id, chave: { startsWith: pre } } });
   const por = Object.fromEntries(ja.map((t) => [t.chave, t]));
-  const base = { clienteId: cli.id, tipo: "RECEBER", parceiro: v.cliente?.nome || null, numeroDoc: v.pedidoNumero || `LOJA ${v.numero}`, contaId: conta?.id || null, observacao: v.obs || null };
+  const base = { clienteId: cli.id, tipo: "RECEBER", parceiro: v.cliente?.nome || null, numeroDoc: v.pedidoNumero || `LOJA ${v.numero}`, contaId: conta?.id || null, observacao: v.obs || null, empresa: "LOJA", ppId: v.ppId || null };
+  const producao = !!v.totais?.producao;
+  const forma = (f) => (f === "CARTAO_CREDITO" || f === "CARTAO_DEBITO" ? "CARTAO" : f || null);
   const pg = Array.isArray(v.pagamentos) ? v.pagamentos : [];
   for (const [i, p] of pg.entries()) {
     const chave = `${pre}P${i + 1}`;
     if (por[chave]) continue;
     const dt = String(p.em || new Date().toISOString()).slice(0, 10);
     await prisma.portalFinTitulo.create({ data: { ...base, chave, descricao: `LOJA FÍSICA · VENDA ${v.numero} · ${p.tipo === "SALDO" ? "SALDO" : "ENTRADA"}${pg.length > 1 ? ` ${i + 1}` : ""}`, valor: r2(p.valor / 100),
-      vencimento: dUTC(dt), status: "PAGO", dataPagamento: dUTC(dt), valorPago: r2(p.valor / 100), formaPagamento: p.forma || null, criadoPorNome: p.por || null } });
+      vencimento: dUTC(dt), formaPagamento: forma(p.forma), criadoPorNome: p.por || null,
+      ...(producao ? { status: "ABERTO", observacao: `Recebido no balcão em ${dt.split("-").reverse().join("/")} (${p.por || "caixa"}): confira e baixe.${v.obs ? ` ${v.obs}` : ""}`.slice(0, 500) }
+        : { status: "PAGO", dataPagamento: dUTC(dt), valorPago: r2(p.valor / 100) }) } });
   }
   const saldo = v.status === "CANCELADA" ? 0 : Math.max(0, v.total - pago(v));
   const sk = `${pre}SALDO`, t = por[sk];
-  if (saldo > 0) {
-    const d = { ...base, descricao: `LOJA FÍSICA · VENDA ${v.numero} · SALDO NA RETIRADA`, valor: r2(saldo / 100), vencimento: v.previsao ? new Date(v.previsao) : dUTC(hojeSP()), status: "ABERTO" };
+  const liberado = !producao || !!v.restanteEm || ["PRONTA", "ENTREGUE"].includes(v.status);
+  if (saldo > 0 && liberado) {
+    const d = { ...base, descricao: `LOJA FÍSICA · VENDA ${v.numero} · RESTANTE NA RETIRADA`, valor: r2(saldo / 100), vencimento: v.previsao ? new Date(v.previsao) : dUTC(hojeSP()), status: "ABERTO" };
     if (t) await prisma.portalFinTitulo.update({ where: { id: t.id }, data: d }); else await prisma.portalFinTitulo.create({ data: { ...d, chave: sk } });
-  } else if (t) await prisma.portalFinTitulo.delete({ where: { id: t.id } });
+  } else if (t && t.status !== "PAGO") await prisma.portalFinTitulo.delete({ where: { id: t.id } });
 }
 
 const FORMAS = ["PIX", "CARTAO_CREDITO", "CARTAO_DEBITO", "DINHEIRO"];
@@ -356,7 +367,8 @@ export async function fecharVenda(b, u) {
   const prod = await lancarProducao(v, tab, u);
   v = await prisma.lojaVenda.findUnique({ where: { id: v.id } });
   await sincronizarPortal(v).catch((e) => console.log("loja/portal:", e.message));
-  return { ok: true, numero: v.numero, status: v.status, pedido: prod.numero || null, producaoErro: prod.ok ? null : prod.erro, avisos: est.avisos || [] };
+  return { ok: true, numero: v.numero, status: v.status, pedido: prod.numero || null, producaoErro: prod.ok ? null : prod.erro,
+    avisos: [...(est.avisos || []), ...(prod.aguardandoEntrada ? [`Pedido ${prod.numero}: a entrada foi para o financeiro (LOJA). A produção começa quando ele baixar o pagamento.`] : [])] };
 }
 export async function tentarProducao(numero, u) {
   const tab = await tabelas();
@@ -384,7 +396,8 @@ export async function mudarStatus(numero, acao, { motivo } = {}, u) {
   if (!v) return { error: "Venda não encontrada." };
   if (acao === "PRONTA") {
     if (v.status !== "EM_PRODUCAO") return { error: "Só venda em produção fica pronta." };
-    await prisma.lojaVenda.update({ where: { id: v.id }, data: { status: "PRONTA", prontaEm: new Date(), historico: hist(v, "Pronta para retirada", u) } });
+    const n = await prisma.lojaVenda.update({ where: { id: v.id }, data: { status: "PRONTA", prontaEm: new Date(), restanteEm: v.restanteEm || new Date(), historico: hist(v, "Pronta para retirada", u) } });
+    await sincronizarPortal(n).catch((e) => console.log("loja/restante:", e.message));   // v1241 — restante vira conta a receber
     return { ok: true };
   }
   if (acao === "ENTREGAR") {

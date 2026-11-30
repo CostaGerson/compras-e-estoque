@@ -19,6 +19,8 @@ const MESES_L = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "ju
 const fimMes = (ym) => { const [a, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`; };
 const somaMes = (ym, k) => { const [a, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(a, m - 1 + k, 1)); return d.toISOString().slice(0, 7); };
 const FORMAS = [["", "—"], ["PIX", "PIX"], ["BOLETO", "Boleto"], ["CARTAO", "Cartão"], ["DINHEIRO", "Dinheiro"], ["TED", "TED/transferência"], ["DEBITO_AUTOMATICO", "Débito automático"]];
+const FORMAS_SIMPLES = [["", "—"], ["PIX", "PIX"], ["CARTAO", "Cartão"], ["DINHEIRO", "Dinheiro"]];   // v1241 — NORT e loja física
+const NOME_FORMA = Object.fromEntries(FORMAS.slice(1));
 const GRUPOS_TIPO = { RECEBER: ["RECEITA"], PAGAR: ["DEDUCAO", "CMV", "DESPESA", "IMPOSTO", "FINANCEIRO", "INVESTIMENTO"] };
 const NOME_GRUPO = { RECEITA: "Receita", DEDUCAO: "Deduções", CMV: "CMV", DESPESA: "Despesas", IMPOSTO: "Impostos", FINANCEIRO: "Financeiro", INVESTIMENTO: "Investimentos" };
 
@@ -65,7 +67,8 @@ export default function PortalFinanceiro({ api, mobile, interno }) {
 }
 
 // ---------- contas a pagar / a receber ----------
-function Titulos({ tipo, api, mobile, contas }) {
+// v1241 — também usado no financeiro da Meridian (seletor NORT / LOJA): simples = só PIX, cartão e dinheiro, sem pedido do portal
+export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou }) {
   const pagar = tipo === "PAGAR";
   const [mes, setMes] = useState(hojeISO().slice(0, 7));
   const [d, setD] = useState(null);
@@ -73,7 +76,7 @@ function Titulos({ tipo, api, mobile, contas }) {
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState(null);
   const [baixa, setBaixa] = useState(null);
-  const carregar = () => api(`/api/portal/fin?tipo=${tipo}&de=${mes}-01&ate=${fimMes(mes)}`).then(setD).catch((e) => { setD({ titulos: [], resumo: {} }); alerta(e.message); });
+  const carregar = () => { onMudou?.(); return api(`/api/portal/fin?tipo=${tipo}&de=${mes}-01&ate=${fimMes(mes)}`).then(setD).catch((e) => { setD({ titulos: [], resumo: {} }); alerta(e.message); }); };
   useEffect(() => { setD(null); carregar(); }, [mes]);
   const h = d?.hoje || hojeISO();
   const contaDe = useMemo(() => Object.fromEntries((contas || []).map((c) => [c.codigo, c])), [contas]);
@@ -136,7 +139,7 @@ function Titulos({ tipo, api, mobile, contas }) {
               <div key={t.id} className="rounded-xl p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `4px solid ${cor}` }}>
                 <div className="flex items-start gap-2">
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-sm" style={{ color: C.text }}>{t.descricao}</div>
+                    <div className="font-semibold text-sm" style={{ color: C.text }}>{t.descricao}{t.entrada && t.status === "ABERTO" && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }}>TRAVA O PEDIDO</span>}</div>
                     <div className="text-xs" style={{ color: C.sub }}>{[t.parceiro, t.conta && contaDe[t.conta]?.nome, t.numeroDoc && `nº ${t.numeroDoc}`].filter(Boolean).join(" · ")}</div>
                   </div>
                   <div className="text-right"><div className="font-bold" style={{ color: C.navy }}>{money(t.valor)}</div><div className="text-xs" style={{ color: C.sub }}>vence {dBR(t.vencimento)}</div></div>
@@ -155,7 +158,7 @@ function Titulos({ tipo, api, mobile, contas }) {
                 {lista.map((t) => { const [st, cor, fundo] = situ(t); return (
                   <tr key={t.id} style={{ borderTop: `1px solid ${C.line}` }}>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: t.status === "ABERTO" && t.vencimento < h ? C.red : C.text }}>{dBR(t.vencimento)}</td>
-                    <td className="px-3 py-2"><div className="font-semibold" style={{ color: C.text }}>{t.descricao}</div>{(t.numeroDoc || t.observacao) && <div className="text-xs" style={{ color: C.sub }}>{[t.numeroDoc && `nº ${t.numeroDoc}`, t.observacao].filter(Boolean).join(" · ")}</div>}</td>
+                    <td className="px-3 py-2"><div className="font-semibold" style={{ color: C.text }}>{t.descricao}{t.entrada && t.status === "ABERTO" && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded font-bold align-middle" style={{ background: C.yellowSoft, color: C.yellow }} title="Entrada de pedido: o pedido só segue para layout, compras e produção depois desta baixa">TRAVA O PEDIDO</span>}{t.formaPagamento && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded align-middle" style={{ background: C.panel2, color: C.sub }}>{NOME_FORMA[t.formaPagamento] || t.formaPagamento}</span>}</div>{(t.numeroDoc || t.observacao) && <div className="text-xs" style={{ color: C.sub }}>{[t.numeroDoc && `nº ${t.numeroDoc}`, t.observacao].filter(Boolean).join(" · ")}</div>}</td>
                     <td className="px-3 py-2" style={{ color: t.meridian ? C.navy : C.text, fontWeight: t.meridian ? 700 : 400 }}>{t.parceiro || "—"}</td>
                     <td className="px-3 py-2 text-xs" style={{ color: C.sub }}>{t.conta ? `${t.conta} ${contaDe[t.conta]?.nome || ""}` : <span style={{ color: C.yellow }}>sem conta</span>}</td>
                     <td className="px-3 py-2 text-right font-semibold whitespace-nowrap" style={{ color: C.navy }}>{money(t.valor)}{t.status === "PAGO" && t.valorPago != null && Math.abs(t.valorPago - t.valor) >= 0.01 && <div className="text-[11px] font-normal" style={{ color: C.sub }}>{pagar ? "pago" : "recebido"} {money(t.valorPago)}</div>}</td>
@@ -168,13 +171,13 @@ function Titulos({ tipo, api, mobile, contas }) {
             </table>
           </div>
         )}
-      {form && <TituloForm api={api} tipo={tipo} inicial={form} contas={contas} onClose={() => setForm(null)} onOk={() => { setForm(null); carregar(); }} />}
-      {baixa && <BaixaForm api={api} t={baixa} pagar={pagar} onClose={() => setBaixa(null)} onOk={() => { setBaixa(null); carregar(); }} />}
+      {form && <TituloForm api={api} tipo={tipo} inicial={form} contas={contas} simples={simples} onClose={() => setForm(null)} onOk={() => { setForm(null); carregar(); }} />}
+      {baixa && <BaixaForm api={api} t={baixa} pagar={pagar} onClose={() => setBaixa(null)} onOk={(r) => { setBaixa(null); carregar(); if (r?.liberado?.efetivado) alerta(`Entrada recebida: o pedido ${r.liberado.numero} seguiu para layout, compras e produção.`); else if (r?.liberado?.erro) alerta(`Entrada baixada, mas o pedido ${r.liberado.numero} não seguiu: ${r.liberado.erro}`); }} />}
     </div>
   );
 }
 
-function TituloForm({ api, tipo, inicial, contas, onClose, onOk }) {
+function TituloForm({ api, tipo, inicial, contas, onClose, onOk, simples = false }) {
   const novo = !inicial.id;
   const pagar = tipo === "PAGAR";
   const nb = (v) => (v == null || v === "" ? "" : String(Number(v).toFixed(2)).replace(".", ","));
@@ -184,7 +187,7 @@ function TituloForm({ api, tipo, inicial, contas, onClose, onOk }) {
   const [peds, setPeds] = useState(null);
   const [salv, setSalv] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  useEffect(() => { if (!pagar) api("/api/portal/fin?pedidos=1").then((j) => setPeds(j.pedidos)).catch(() => setPeds([])); }, []);
+  useEffect(() => { if (!pagar && !simples) api("/api/portal/fin?pedidos=1").then((j) => setPeds(j.pedidos)).catch(() => setPeds([])); }, []);
   const opcoes = (contas || []).filter((c) => GRUPOS_TIPO[tipo].includes(c.grupo) && c.codigo !== "3.01");
   const escolherPedido = (id) => {
     set("ppId", id);
@@ -207,7 +210,7 @@ function TituloForm({ api, tipo, inicial, contas, onClose, onOk }) {
     <Janela titulo={novo ? (pagar ? "Nova conta a pagar" : "Nova conta a receber") : `Editar conta a ${pagar ? "pagar" : "receber"}`} onClose={onClose}
       rodape={<><Btn contorno onClick={onClose}>Cancelar</Btn><Btn onClick={salvar} disabled={salv}>{salv ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Salvar</Btn></>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {!pagar && (
+        {!pagar && !simples && (
           <Campo t="Pedido do portal (opcional)" span>
             <select value={f.ppId} onChange={(e) => escolherPedido(e.target.value)} className={inp} style={inpS}>
               <option value="">— sem pedido —</option>
@@ -226,8 +229,8 @@ function TituloForm({ api, tipo, inicial, contas, onClose, onOk }) {
         <Campo t={novo && n > 1 ? "Valor total (dividido nas parcelas)" : "Valor (R$)"}><input value={f.valor} onChange={(e) => set("valor", e.target.value)} inputMode="decimal" className={inp} style={inpS} placeholder="0,00" /></Campo>
         <Campo t={novo && n > 1 ? "Vencimento da 1ª parcela" : "Vencimento"}><input type="date" value={f.vencimento} onChange={(e) => set("vencimento", e.target.value)} className={inp} style={inpS} /></Campo>
         {novo && <Campo t="Parcelas (mensais)"><input value={f.parcelas} onChange={(e) => set("parcelas", e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" className={inp} style={inpS} /></Campo>}
-        <Campo t="Forma de pagamento"><select value={f.formaPagamento} onChange={(e) => set("formaPagamento", e.target.value)} className={inp} style={inpS}>{FORMAS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
-        <Campo t="Nº do documento (NF, boleto…)"><input value={f.numeroDoc} onChange={(e) => set("numeroDoc", e.target.value)} className={inp} style={inpS} /></Campo>
+        <Campo t="Forma de pagamento"><select value={f.formaPagamento} onChange={(e) => set("formaPagamento", e.target.value)} className={inp} style={inpS}>{(simples ? FORMAS_SIMPLES : FORMAS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
+        <Campo t={simples ? "Nº do documento (NF, pedido…)" : "Nº do documento (NF, boleto…)"}><input value={f.numeroDoc} onChange={(e) => set("numeroDoc", e.target.value)} className={inp} style={inpS} /></Campo>
         <Campo t="Observação" span><input value={f.observacao} onChange={(e) => set("observacao", e.target.value)} className={inp} style={inpS} /></Campo>
         {novo && n <= 1 && (
           <label className="sm:col-span-2 flex items-center gap-2 text-sm" style={{ color: C.text }}><input type="checkbox" checked={f.pago} onChange={(e) => set("pago", e.target.checked)} /> Já foi {pagar ? "paga" : "recebida"}</label>
@@ -247,7 +250,7 @@ function BaixaForm({ api, t, pagar, onClose, onOk }) {
   const [salv, setSalv] = useState(false);
   const ir = async () => {
     setSalv(true);
-    try { await api("/api/portal/fin", { method: "POST", body: JSON.stringify({ acao: "baixar", id: t.id, data, valor }) }); onOk(); } catch (e) { alerta(e.message); }
+    try { const r = await api("/api/portal/fin", { method: "POST", body: JSON.stringify({ acao: "baixar", id: t.id, data, valor }) }); onOk(r); } catch (e) { alerta(e.message); }
     setSalv(false);
   };
   return (

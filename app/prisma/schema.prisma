@@ -2948,6 +2948,7 @@ model PortalFinTitulo {
   formaPagamento   String?                  // PIX | BOLETO | CARTAO | DINHEIRO | TED | DEBITO_AUTOMATICO
   ppId             Int?                     // pedido do portal ligado (conta a receber da venda)
   chave            String?   @unique        // v1083 — gerada pelo sistema (ex.: "PED|<nº>|VF|1" = parcela da venda final do pedido NORT)
+  empresa          String    @default("NORT") // v1241 — NORT | LOJA (loja física): financeiro separado no seletor MERIDIAN / NORT / LOJA
   observacao       String?
   criadoPorNome    String?
   atualizadoPorNome String?
@@ -2956,6 +2957,7 @@ model PortalFinTitulo {
 
   @@index([clienteId, tipo, vencimento])
   @@index([clienteId, dataPagamento])
+  @@index([empresa, tipo])
 }
 
 // v1084 — Frente de caixa da loja física (NORT): catálogo (modelo = produto + cor, ligado a uma FPP) e vendas/orçamentos
@@ -2993,6 +2995,7 @@ model LojaVenda {
   motivoCancel  String?
   fechadaEm     DateTime?
   prontaEm      DateTime?
+  restanteEm    DateTime?                     // v1241 — restante liberado (pedido pronto/expedido): a conta do saldo nasce aqui
   entregueEm    DateTime?
   canceladaEm   DateTime?
   historico     Json      @default("[]")      // [{ em, por, txt }]

@@ -124,6 +124,8 @@ export async function gestaoProducao() {
   const { foraPcpAntigo } = await import("@/lib/pedidos");
   const lista = ps.filter((p) => !foraPcpAntigo({ ...p, status: "ANDAMENTO" }))
     .map((p) => resumoPedido(p, hoje));
+  // v1241 — pedido NORT / loja pronto (expedição ou concluído): lança a conta do restante no financeiro NORT/LOJA
+  try { await (await import("@/lib/entradaPedido")).liberarRestantesDaLista(lista); } catch (e) { console.log("producao/restante:", e.message); }
   const total = lista.length;
   const cont = (f) => lista.filter(f).length;
   return {

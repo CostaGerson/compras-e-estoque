@@ -6,6 +6,7 @@ import AtrasoReceber from "./atraso";
 import Lixeira from "./lixeira";
 import ConferirBanco from "./conferirBanco";   // v823
 import Nort from "./nort";   // v808 — guia NORT
+import { Titulos as TitulosEmpresa } from "./portalFinanceiro";   // v1241 — financeiro NORT / LOJA
 import { BotaoNfs } from "./cobranca";   // v903
 import BoletosModal from "./boletosBradesco";   // v1196 — boletos Bradesco pelo ERP
 import Antecipacoes, { MarcaA as MarcaAnt, sitAntecipado, ehAntecipado, antPendente, exportarExcel, BotaoExcel, BotaoRecompra, BotaoObs, Notas } from "./antecipacoes";
@@ -395,7 +396,70 @@ let _destaqueId = null;
 let _pendPorTit = {};   // v1027 — comprovante do celular pendente de confirmação por conta
 let _abrirPend = null;
 let _buscaAtual = "";   // v952 — busca da lista (mostra o item da conta da semana que bateu)
+// v1241 — seletor MERIDIAN / NORT / LOJA. A Meridian continua exatamente como era; NORT e LOJA usam o financeiro da NORT
+//   (as mesmas contas do Portal NORT, separadas por empresa) com formas simples: PIX, cartão e dinheiro.
+const EMPRESAS_FIN = [["MERIDIAN", "Meridian"], ["NORT", "NORT"], ["LOJA", "Loja física"]];
 export default function ContasPagarReceber({ user, inicial = null }) {
+  const [empresa, setEmpresa0] = useState("MERIDIAN");
+  useEffect(() => { if (inicial) return; try { const e = localStorage.getItem("fin.empresa"); if (EMPRESAS_FIN.some(([k]) => k === e)) setEmpresa0(e); } catch {} }, []);
+  const setEmpresa = (e) => { setEmpresa0(e); try { localStorage.setItem("fin.empresa", e); } catch {} };
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xs font-semibold" style={{ color: C.sub }}>Empresa</span>
+        <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
+          {EMPRESAS_FIN.map(([k, t]) => (
+            <button key={k} onClick={() => setEmpresa(k)} className="px-4 py-1.5 text-sm font-semibold"
+              style={empresa === k ? { background: k === "MERIDIAN" ? C.accent : "#001E41", color: "#fff" } : { background: C.panel, color: C.sub }}>{t}</button>
+          ))}
+        </div>
+      </div>
+      {empresa === "MERIDIAN" ? <ContasMeridian user={user} inicial={inicial} /> : <ContasEmpresa key={empresa} empresa={empresa} user={user} />}
+    </div>
+  );
+}
+
+// v1241 — contas a pagar e a receber da NORT ou da loja física
+function ContasEmpresa({ empresa, user }) {
+  const [tipo, setTipo] = useState("RECEBER");
+  const [contas, setContas] = useState(null);
+  const [aguard, setAguard] = useState([]);
+  const nome = empresa === "LOJA" ? "loja física" : "NORT";
+  // o componente do portal fala com /api/portal/fin: aqui vai para /api/fin/empresa (usuário do financeiro + empresa)
+  const apiE = async (url, opts = {}) => {
+    const u = new URL(url.replace("/api/portal/fin", "/api/fin/empresa"), window.location.origin);
+    let body = opts.body;
+    if (opts.method === "POST") body = JSON.stringify({ ...JSON.parse(opts.body || "{}"), u: user.id, empresa });
+    else { u.searchParams.set("u", String(user.id)); u.searchParams.set("empresa", empresa); }
+    const r = await fetch(u.pathname + u.search, { method: opts.method || "GET", headers: { "Content-Type": "application/json" }, body, cache: "no-store" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw new Error(d.error || "Erro");
+    return d;
+  };
+  const lerAguard = () => apiE("/api/portal/fin?aguardando=1").then((j) => setAguard(j.pedidos || [])).catch(() => setAguard([]));
+  useEffect(() => { apiE("/api/portal/fin?contas=1").then((j) => setContas(j.contas || [])).catch((e) => { setContas([]); alerta(e.message); }); lerAguard(); }, []);
+  useEffect(() => { try { document.title = `ERP Meridian - ${tipo === "PAGAR" ? "Contas a pagar" : "Contas a receber"} · ${empresa === "LOJA" ? "Loja" : "NORT"}`; } catch {} }, [tipo]);
+  return (
+    <div>
+      <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp]].map(([k, t, I]) => (
+          <button key={k} onClick={() => setTipo(k)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
+            style={{ color: tipo === k ? C.accent : C.sub, borderBottom: tipo === k ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><I size={15} /> {t}</button>
+        ))}
+        <span className="ml-auto self-center text-xs" style={{ color: C.sub }}>Financeiro da {nome} · PIX, cartão e dinheiro</span>
+      </div>
+      {tipo === "RECEBER" && aguard.length > 0 && <div className="rounded-lg px-4 py-3 mb-3 text-sm" style={{ background: "#FFF6DD", border: "1px solid #C0840155" }}>
+        <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: "#C08401" }}><AlertTriangle size={14} /> {aguard.length} pedido(s) aguardando a baixa da entrada</div>
+        <div className="text-xs mb-1" style={{ color: C.sub }}>Só seguem para layout, compras, PCP e DTF/sublimação depois que a conta "ENTRADA" (marcada TRAVA O PEDIDO) for baixada aqui.</div>
+        {aguard.map((p) => <div key={p.id} className="text-xs py-0.5" style={{ color: C.text }}><b>{p.numero}</b> · {p.clienteNome}</div>)}
+      </div>}
+      {contas == null ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
+        : <TitulosEmpresa key={tipo} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} />}
+    </div>
+  );
+}
+
+function ContasMeridian({ user, inicial = null }) {
   const [tipo, setTipo] = useState(inicial?.tipo || "PAGAR");   // v365 — pode abrir já filtrado
   const [mes, setMes] = useState(inicial?.mes || mesAtual());
   const [cobSem, setCobSem] = useState(false);   // v779

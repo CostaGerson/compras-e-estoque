@@ -418,7 +418,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const [recDet, setRecDet] = useState(false);
   const [clienteFinal, setClienteFinal] = useState(nort ? vazioClienteFinal() : null);   // v707 — fase "recebendo detalhes" (link de preenchimento aberto)
   const [nortCanal, setNortCanal] = useState(nort?.canal || null);   // v1083 — pedido NORT × Meridian: NORT | LOJA
-  const [vendaF, setVendaF] = useState({ valorTotal: "", parcelas: [], obs: "" });   // v1083 — venda ao cliente final (Portal NORT)
+  const [vendaF, setVendaF] = useState({ valorTotal: "", parcelas: [], obs: "", entrada: { valor: "", forma: "PIX" }, restante: { forma: "PIX" } });   // v1083 — venda ao cliente final (Portal NORT) · v1241 entrada + restante
   const [salvando, setSalvando] = useState(false);
   const [clientes, setClientes] = useState([]);
   const [proximo, setProximo] = useState("");
@@ -452,7 +452,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         setNortCanal(d.canalVenda);
         const vf = d.vendaFinal || {};
         setVendaF({ valorTotal: vf.valorTotal ? String(Number(vf.valorTotal).toFixed(2)).replace(".", ",") : "", obs: vf.obs || "", manual: !!vf.manual,
-          parcelas: (vf.parcelas || []).map((p) => ({ vencimento: p.vencimento, valor: String(Number(p.valor).toFixed(2)).replace(".", ","), forma: p.forma || "" })) });
+          parcelas: (vf.parcelas || []).map((p) => ({ vencimento: p.vencimento, valor: String(Number(p.valor).toFixed(2)).replace(".", ","), forma: p.forma || "" })),
+          entrada: vf.entrada ? { valor: vf.entrada.valor ? String(Number(vf.entrada.valor).toFixed(2)).replace(".", ",") : "", forma: vf.entrada.forma || "PIX" } : (vf.parcelas || []).length ? null : { valor: "", forma: "PIX" },   // v1241 — pedido antigo (parcelas) continua como estava
+          restante: { forma: vf.restante?.forma || "PIX" } });
       }
       const its = (d.itens || []).map((it) => {
         let par = {}; try { par = it.parametrosJson ? JSON.parse(it.parametrosJson) : {}; } catch {}
@@ -884,6 +886,11 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         alerta("Pedido com desconto enviado para aprovação do financeiro. Ele segue para layout, compras e produção assim que o desconto for aprovado.");
         setSalvando(false); return;
       }
+      if (d.aguardandoEntrada) {   // v1241
+        setF((s) => ({ ...s, numero: d.numero || s.numero, status: "AGUARDANDO_ENTRADA" }));
+        alerta(`Pedido ${d.numero}: a entrada (R$ ${Number(d.entrada || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}) foi para o financeiro ${d.empresa === "LOJA" ? "LOJA" : "NORT"}. Ele segue para layout, compras e produção quando o financeiro baixar o pagamento.`);
+        setSalvando(false); return;
+      }
       if (d.ok) setF((s) => ({ ...s, numero: d.numero, efetivadoEm: new Date().toISOString(), status: s.status === "FATURADO" ? "FATURADO" : "LANCADO" }));
       setResultado(d);
       if (d.tarefaLayout) alerta("Há item sem layout: o pedido seguiu normal e foi criada a tarefa de criação de layout para o arte finalista.");   // v654
@@ -911,7 +918,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
 
   if (!carregado) return <div style={{ color: C.sub }}>Carregando…</div>;
 
-  const badge = faturado ? ["FATURADO", C.blue] : efetivado ? ["LANÇADO", C.green] : f.status === "AGUARDANDO_APROVACAO" ? ["AGUARDANDO APROVAÇÃO DO DESCONTO", C.accent] : recDet ? ["RECEBENDO DETALHES", C.accent] : ["RASCUNHO", C.yellow];
+  const badge = faturado ? ["FATURADO", C.blue] : efetivado ? ["LANÇADO", C.green] : f.status === "AGUARDANDO_APROVACAO" ? ["AGUARDANDO APROVAÇÃO DO DESCONTO", C.accent] : f.status === "AGUARDANDO_ENTRADA" ? ["AGUARDANDO A ENTRADA (FINANCEIRO)", C.yellow] : recDet ? ["RECEBENDO DETALHES", C.accent] : ["RASCUNHO", C.yellow];
   // v707 — link criado: grava o pedido na hora (o link fica ligado ao item) e marca a fase
   const gravarLink = async (i, du) => {
     try {
@@ -1509,7 +1516,8 @@ function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFina
     if (!segue || Math.abs(atual - sugerido) < 0.01) return;
     const k = vendaF.parcelas.length;
     const base = k ? Math.floor((sugerido / k) * 100) / 100 : 0;
-    setVendaF((v) => ({ ...v, valorTotal: br(sugerido), parcelas: v.parcelas.map((p, i) => ({ ...p, valor: br(i === k - 1 ? sugerido - base * (k - 1) : base) })) }));
+    setVendaF((v) => ({ ...v, valorTotal: br(sugerido), parcelas: v.parcelas.map((p, i) => ({ ...p, valor: br(i === k - 1 ? sugerido - base * (k - 1) : base) })),
+      ...(v.entrada && (!v.entrada.valor || v.entrada.auto) ? { entrada: { ...v.entrada, valor: br(sugerido / 2), auto: true } } : {}) }));   // v1241 — entrada sugerida: 50%
   }, [sugerido]);
   const tot = n2(vendaF.valorTotal), soma = vendaF.parcelas.reduce((s, p) => s + n2(p.valor), 0);
   const set = (patch) => setVendaF((v) => ({ ...v, ...patch }));
@@ -1519,6 +1527,33 @@ function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFina
     set({ parcelas: Array.from({ length: k }, (_, i) => ({ vencimento: mais30(emissao, i), valor: br(i === k - 1 ? tot - base * (k - 1) : base), forma: vendaF.parcelas[0]?.forma || "" })) });
   };
   const passou = canal === "NORT" && pecas > LIMITE_NORT_PECAS;
+  // v1241 — condição padrão: entrada (trava o pedido até o financeiro baixar) + restante quando o pedido fica pronto/expedido
+  if (vendaF.entrada) {
+    const ent = n2(vendaF.entrada.valor), resto = Math.max(0, tot - ent);
+    const setE = (patch) => set({ entrada: { ...vendaF.entrada, ...patch } });
+    const FS = [["PIX", "PIX"], ["CARTAO", "Cartão"], ["DINHEIRO", "Dinheiro"]];
+    return (
+      <Card titulo={`Venda ao cliente final · ${canal === "LOJA" ? "loja física" : "NORT"}`} destaque>
+        {passou && <div className="mb-3 px-3 py-2 rounded text-sm font-semibold" style={{ background: "#FDECEA", color: "#D92D20" }}>Pedido NORT vai até {LIMITE_NORT_PECAS} peças (este tem {pecas}). Acima disso é venda Meridian: lance como pedido normal.</div>}
+        <div className="text-xs mb-3" style={{ color: C.sub }}>A Meridian cobra da NORT o custo das peças pela FPP. A venda ao cliente vai para o financeiro {canal === "LOJA" ? "LOJA" : "NORT"}: a <b>entrada</b> vira conta a receber na hora e o pedido só segue para layout, compras e produção depois que o financeiro baixar; o <b>restante</b> vira conta quando o pedido ficar pronto (expedição).</div>
+        <div className="flex flex-wrap items-end gap-3 mb-3">
+          <label className="text-xs" style={{ color: C.sub }}>Valor total da venda (R$)
+            <input value={vendaF.valorTotal} onChange={(e) => set({ valorTotal: e.target.value, manual: true })} inputMode="decimal" placeholder="0,00" className="block w-40 px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp} /></label>
+          <label className="text-xs" style={{ color: C.sub }}>Entrada (R$)
+            <input value={vendaF.entrada.valor} onChange={(e) => setE({ valor: e.target.value, auto: false })} inputMode="decimal" placeholder="0,00" className="block w-32 px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp} /></label>
+          {[50, 100].map((pc) => <button key={pc} type="button" disabled={!tot} onClick={() => setE({ valor: br((tot * pc) / 100), auto: false })} className="px-2.5 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text, background: C.panel, opacity: tot ? 1 : 0.5 }}>{pc === 100 ? "à vista" : `${pc}%`}</button>)}
+          <label className="text-xs" style={{ color: C.sub }}>Forma da entrada
+            <select value={vendaF.entrada.forma || "PIX"} onChange={(e) => setE({ forma: e.target.value })} className="block px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp}>{FS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="text-sm" style={{ color: C.text }}>Restante na expedição: <b>R$ {br(resto)}</b>{tot > 0 && ent > tot + 0.005 && <span className="ml-2 text-xs" style={{ color: C.red }}>a entrada passou do total</span>}{tot > 0 && ent > 0 && ent < tot / 2 - 0.005 && <span className="ml-2 text-xs" style={{ color: C.yellow }}>entrada abaixo de 50%</span>}</div>
+          {resto > 0 && <label className="text-xs" style={{ color: C.sub }}>Forma do restante
+            <select value={vendaF.restante?.forma || "PIX"} onChange={(e) => set({ restante: { forma: e.target.value } })} className="block px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp}>{FS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>}
+        </div>
+        <input value={vendaF.obs || ""} onChange={(e) => set({ obs: e.target.value })} placeholder="Observação da venda (opcional)" className="w-full px-2 py-1.5 rounded outline-none text-sm mt-3" style={inp} />
+      </Card>
+    );
+  }
   return (
     <Card titulo={`Venda ao cliente final · ${canal === "LOJA" ? "loja física" : "NORT"}`} destaque>
       {passou && <div className="mb-3 px-3 py-2 rounded text-sm font-semibold" style={{ background: "#FDECEA", color: "#D92D20" }}>Pedido NORT vai até {LIMITE_NORT_PECAS} peças (este tem {pecas}). Acima disso é venda Meridian: lance como pedido normal.</div>}
