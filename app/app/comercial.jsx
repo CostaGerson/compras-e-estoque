@@ -1648,11 +1648,12 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
 
   if (!lista) return <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>;
 
-  let dados = filtro ? lista.filter((f) => guiaFpp(filtro.guia).chave(f) === filtro.valor) : lista;
   const q = busca.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  // v1230 — com busca, procura em TODAS as FPPs (ignora o card/guia aberto)
+  let dados = filtro && !q ? lista.filter((f) => guiaFpp(filtro.guia).chave(f) === filtro.valor) : lista;
   // cards da guia (negociação / cliente / peça)
   const g = guiaFpp(guia);
-  const cards = g.chave && !filtro ? Object.values(lista.reduce((acc, f) => {
+  const cards = g.chave && !filtro && !q ? Object.values(lista.reduce((acc, f) => {
     const k = g.chave(f);
     const c = (acc[k] ||= { valor: k, n: 0, total: 0, qtd: 0, mc: 0, cmv: 0, volta: 0, ultima: null, clientes: new Set(), pecas: new Set(), negs: new Set() });
     c.n++; c.total += valorFpp(f); c.qtd += Number(f.qtde) || 0; c.mc += mcFpp(f); c.cmv += cmvFpp(f); c.volta += voltaFpp(f)?.total || 0;
@@ -1668,15 +1669,19 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
     setClonando(null);
   }
   if (q) {
+    // v1230 — busca abrangente: sem acento, cada palavra pode estar em qualquer campo (inclusive os detalhes da ficha: artigo, cor, aplicações, obs.)
+    const norm = (x) => String(x ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const palavras = q.split(/\s+/).filter(Boolean);
+    const textoDe = (o, prof = 0) => (o == null || prof > 4 ? "" : typeof o === "object" ? Object.values(o).map((v) => textoDe(v, prof + 1)).join(" ") : String(o).length > 300 ? "" : String(o));   // ignora imagens/base64
     dados = dados.filter((f) => {
-      const alvo = [
+      const alvo = norm([textoDe(f.entradas), f.observacao, f.obs, f.status, f.tipo, f.grupoNome,
         fmtFpp(f.numero), f.item, f.nomeComercial, f.clienteNome, f.grupoNome ? `grupo ${f.grupoNome}` : "", f.negociacao, f.qtde,   // v1052 — buscar o grupo traz as FPPs de todas as empresas dele
         f.condicaoPagamento, f.leadTime, f.criadoPorNome,
         f.valorProposto != null ? brl(f.valorProposto) : "",
         f.margem != null ? pct(f.margem) : "",
         f.createdAt ? new Date(f.createdAt).toLocaleDateString("pt-BR") : "",
-      ].map((x) => String(x ?? "").toLowerCase()).join(" ");
-      return alvo.includes(q);
+      ].map((x) => String(x ?? "")).join(" "));
+      return palavras.every((w) => alvo.includes(w));
     });
   }
   const col = COLS.find((c) => c.k === sort.campo) || COLS[COLS.length - 1];
