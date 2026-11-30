@@ -789,15 +789,18 @@ export async function emComprasParaPcp({ pedido } = {}, db = prisma) {
   const cis = await db.compraItem.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } });
   const disp = new Set((await dispensasParaPcp(db)).map((d) => d.pedidoNumero));   // v759 — dispensado já vai nos liberados
   const dItens = await itensDispensados(db, ps.map((p) => p.numero));   // v862
+  let perso = {};   // v1239 — DTF/sublimação na NORT também nos itens ainda em compras
+  try { perso = await (await import("@/lib/personalizacaoExt")).statusParaPcp(ps.map((p) => p.numero)); } catch (e) { console.log("perso/emCompras:", e.message); }
   const out = [];
   for (const p of ps) {
     if (disp.has(p.numero)) continue;
-    const itens = itensDoPedido(p).map((i) => {
+    const itens = itensDoPedido(p).map((i, k) => {
       const c = cis.find((x) => x.pedidoNumero === p.numero && x.chave === i.chave);
+      const pz = perso[`${p.numero}|${k + 1}`];   // v1239
       if (compraResolvida(c) || dItens.has(`${p.numero}|${i.chave}`)) return null;   // já está nos liberados (A PROGRAMAR)
       return { chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd, grade: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.grade || [],
         etapaCompras: c ? ETAPA_COMPRA[c.status] || c.status : "SINCRONIZACAO", fppNumero: c?.fppNumero || null, entrega: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.entrega || null,
-        materialPrincipal: (Array.isArray(c?.demanda) ? c.demanda : []).filter((d) => ["PRINCIPAL", "REVENDA"].includes(d.papel)).map((d) => ({ nome: d.nome, cor: d.cor, codigo: d.codigo, quantidade: d.quantidade, unidade: d.unidade })) };
+        materialPrincipal: (Array.isArray(c?.demanda) ? c.demanda : []).filter((d) => ["PRINCIPAL", "REVENDA"].includes(d.papel)).map((d) => ({ nome: d.nome, cor: d.cor, codigo: d.codigo, quantidade: d.quantidade, unidade: d.unidade })), ...(pz ? { item: k + 1, personalizacao: pz } : {}) };
     }).filter(Boolean);
     if (!itens.length) continue;
     out.push({ pedido: p.numero, cliente: p.cliente, emissao: p.emissao, entrega: p.despacho, vendedor: p.vendedor, tipoPedido: p.tipoPedido, interno: p.interno, oc: p.oc, fonte: "SISTEMA",
@@ -813,6 +816,8 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   const dt = desde ? new Date(desde) : null;
   // v792c — leitura com "desde": também volta o item já liberado cujo PEDIDO foi alterado depois (grade, detalhes, descrição…)
   const alterados = dt ? (await db.pedidoVenda.findMany({ where: { updatedAt: { gte: dt } }, select: { numero: true } })).map((p) => p.numero) : [];
+  // v1239 — personalização (DTF/sublimação) que mudou no sistema da NORT também traz o pedido de volta
+  if (dt) { try { for (const n of await (await import("@/lib/personalizacaoExt")).pedidosPersoDesde(dt)) if (!alterados.includes(n)) alterados.push(n); } catch (e) { console.log("perso/desde:", e.message); } }
   const where = { status: { notIn: ["LEVANTAMENTO", "REPROVADO"] }, OR: [
     { liberadoEm: dt ? { gte: dt } : { not: null } },
     { liberadoEm: null, status: { in: ["ESTOQUE", "ENTREGUE"] }, ...(dt ? { updatedAt: { gte: dt } } : {}) },

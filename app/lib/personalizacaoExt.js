@@ -166,10 +166,32 @@ export async function atualizarStatus(b) {
   return { ok: true, demanda: saida(n) };
 }
 // para o PCP: status por pedido e item
+// v1239 — mais campos (nº no sistema da NORT, versão, quando mudou, últimos passos) para o PCP acompanhar a personalização
+const STATUS_TXT = { NOVA: "AGUARDANDO A NORT RECEBER", RECEBIDA: "RECEBIDA NA NORT", EM_PRODUCAO: "EM PRODUÇÃO NA NORT", PRONTA: "PRONTA NA NORT", ENTREGUE: "ENTREGUE PELA NORT", PROBLEMA: "PROBLEMA NA NORT", CANCELADA: "CANCELADA" };
+const paraPcp = (d) => ({ metodo: d.metodo, etapa: d.metodo === "DTF" ? "DTF" : "SUBLIMAÇÃO", sistema: "NORT", status: d.status, statusTexto: STATUS_TXT[d.status] || d.status,
+  statusEm: d.statusEm, obs: d.statusObs || null, por: d.statusPor || null, refNort: d.refExterna || null, versao: d.versao, atualizadoEm: d.updatedAt,
+  historico: (Array.isArray(d.historico) ? d.historico : []).slice(-10) });
 export async function statusParaPcp(numeros) {
   if (!numeros.length) return {};
-  const l = await prisma.personalizacaoDemanda.findMany({ where: { pedidoNumero: { in: numeros } }, select: { pedidoNumero: true, itemSeq: true, metodo: true, status: true, statusEm: true, statusObs: true } });
+  const l = await prisma.personalizacaoDemanda.findMany({ where: { pedidoNumero: { in: numeros } }, orderBy: { id: "asc" } });
   const out = {};
-  for (const d of l) (out[`${d.pedidoNumero}|${d.itemSeq}`] ||= []).push({ metodo: d.metodo, etapa: d.metodo === "DTF" ? "DTF" : "SUBLIMAÇÃO", sistema: "NORT", status: d.status, statusEm: d.statusEm, obs: d.statusObs || null });
+  for (const d of l) (out[`${d.pedidoNumero}|${d.itemSeq}`] ||= []).push(paraPcp(d));
   return out;
+}
+// pedidos cuja personalização mudou desde dt (a leitura "desde" do PCP traz o pedido de volta)
+export async function pedidosPersoDesde(dt) {
+  if (!dt || isNaN(dt)) return [];
+  return [...new Set((await prisma.personalizacaoDemanda.findMany({ where: { updatedAt: { gte: dt } }, select: { pedidoNumero: true } })).map((d) => d.pedidoNumero))];
+}
+// v1239 — leitura própria do PCP: GET /api/ext/pcp/personalizacao?desde=&pedido=&status=
+export async function personalizacaoParaPcp({ desde, pedido, status } = {}) {
+  const dt = desde ? new Date(desde) : null;
+  const where = {
+    ...(dt && !isNaN(dt) ? { updatedAt: { gte: dt } } : {}),
+    ...(status ? { status: { in: String(status).toUpperCase().split(",") } } : !dt && !pedido ? { status: { notIn: ["ENTREGUE", "CANCELADA"] } } : {}),
+    ...(pedido ? { pedidoNumero: String(pedido) } : {}),
+  };
+  const l = await prisma.personalizacaoDemanda.findMany({ where, orderBy: [{ updatedAt: "asc" }, { id: "asc" }], take: 1000 });
+  return l.map((d) => ({ id: d.id, chave: d.chave, pedido: d.pedidoNumero, item: d.itemSeq, canal: d.canal, descricao: d.dados?.item?.descricao || null,
+    quantidade: d.dados?.item?.quantidade ?? null, entrega: d.dados?.entrega || null, aplicacoes: d.dados?.aplicacoes || [], ...paraPcp(d) }));
 }
