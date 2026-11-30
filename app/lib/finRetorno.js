@@ -138,12 +138,18 @@ export async function montarCasador() {
   // v1134 — recompras em aberto dos antecipados (o retorno com o pagamento do cliente exclui a recompra)
   const recAbertas = new Set((await prisma.finTitulo.findMany({ where: { id: { in: tits.map((t) => t.recompraId).filter(Boolean) }, status: "ABERTO" }, select: { id: true } })).map((c) => c.id));
   for (const t of tits) t.recompraAberta = !!t.recompraId && recAbertas.has(t.recompraId);
+  // v1225 — conta LIGADA a uma NF de saída na importação do movimento fiscal (conta já existia — ex.: do pedido — e o título não tem o nº da NF)
+  const ligNf = new Map();
+  for (const n of await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA" }, select: { numero: true, parcelas: true } }).catch(() => [])) {
+    const ps = Array.isArray(n.parcelas) ? n.parcelas : [];
+    ps.forEach((p, i) => { if (p?.tituloId) ligNf.set(Number(p.tituloId), { nf: String(n.numero).replace(/^0+/, ""), parc: Number(p.parcela) || i + 1, total: ps.length }); });
+  }
   const porDoc = new Map(), porNosso = new Map(), porNf = new Map();
   const add = (m, k, t) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(t); };
   for (const t of tits) {
     add(porDoc, normDoc(t.numeroDoc), t);
     add(porNosso, baseNosso(t.nossoNumero || nossoObs(t.observacao)), t);
-    const nf = nfDaConta(t); if (nf) add(porNf, nf.nf, { t, ...nf });
+    const nf = nfDaConta(t) || ligNf.get(t.id); if (nf) add(porNf, nf.nf, { t, ...nf });
   }
   const prefere = (l) => (l || []).slice().sort((a, b) => (a.status === "ABERTO" ? 0 : 1) - (b.status === "ABERTO" ? 0 : 1))[0] || null;
   return function casar(r) {

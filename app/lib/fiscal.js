@@ -456,9 +456,13 @@ export async function gravar(notas, u) {
       const titulo0 = up(n.titulo) || tituloPadrao(n);
       for (const p of marc) {
         if (p.situacao !== "NOVA" && p.tituloId) {
-          const t = await prisma.finTitulo.findUnique({ where: { id: Number(p.tituloId) }, select: { id: true } });
+          const t = await prisma.finTitulo.findUnique({ where: { id: Number(p.tituloId) }, select: { id: true, numeroDoc: true, chaveImport: true } });
           if (t) {
             await anexar(t.id, arqs, quem);
+            // v1225 — conta que já existia (ex.: do pedido) passa a carregar o nº da NF e a parcela: remessa e retorno do banco acham a conta
+            if (n.tipo === "SAIDA" && n.numero) await prisma.finTitulo.update({ where: { id: t.id }, data: {
+              ...(!t.numeroDoc ? { numeroDoc: `${String(n.numero).replace(/^0+(?=\d)/, "")}-${p.parcela}/${n.parcelas.length}` } : {}),
+              ...(!t.chaveImport && n.chaveRegistro ? { chaveImport: chaveParcela(n, p) } : {}) } }).catch(() => null);
             parc.push({ parcela: p.parcela, vencimento: p.vencimento, valor: r2(p.valor), tituloId: t.id, situacao: p.situacao === "LIGAR" ? "LIGADA" : "JA_LANCADA" });
             r.ligadas++;
             continue;
