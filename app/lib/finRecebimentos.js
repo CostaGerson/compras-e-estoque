@@ -431,11 +431,35 @@ export async function sugerirPendentes(competencia) {
 //   (NF, parcela k/n, sacado, CNPJ), com o líquido rateado pelo valor de face (a soma fecha com o crédito).
 export const ehDescontoDuplicata = (txt) => /DESCONTO\s+DE\s+DUPLICATA/i.test(String(txt || ""));
 export async function parcelasDoDesconto({ lancamentoId, data, valor }) {
-  let a = lancamentoId ? await prisma.finAntecipacao.findFirst({ where: { lancamentoId } }) : null;
+  // o crédito do extrato é desmembrado na importação do contrato (receita cheia − encargos): a linha da planilha é a PARTE
+  // "DESCONTO DE DUPLICATAS · CONTRATO X · VALOR DOS TÍTULOS" (valor de face) e o contrato guarda o lançamento PAI
+  const lanc = lancamentoId ? await prisma.finLancamento.findUnique({ where: { id: lancamentoId }, select: { id: true, paiId: true, historico: true, identificacao: true } }) : null;
+  const ctr = (String(`${lanc?.historico || ""} ${lanc?.identificacao || ""}`).match(/CONTRATO\s+(?:DE\s+DESCONTO\s+)?([A-Z0-9.\/-]{3,})/i) || [])[1];
+  let a = null;
+  if (ctr) a = await prisma.finAntecipacao.findFirst({ where: { contrato: ctr } });
+  if (!a && lanc) a = await prisma.finAntecipacao.findFirst({ where: { lancamentoId: { in: [lanc.id, lanc.paiId].filter(Boolean) } } });
   if (!a && data) {
-    const d = new Date(data), ini = new Date(d.getTime() - 3 * 864e5), fim = new Date(d.getTime() + 3 * 864e5);
+    // data (±5 dias) e valor: líquido (crédito cheio) ou valor da operação (parte já desmembrada)
+    const d = new Date(data), ini = new Date(d.getTime() - 5 * 864e5), fim = new Date(d.getTime() + 5 * 864e5);
     const cs = await prisma.finAntecipacao.findMany({ where: { data: { gte: ini, lte: fim } } });
-    a = cs.find((c) => Math.abs(cent(c.valorLiquido) - cent(valor)) <= 5) || null;
+    const v = cent(valor);
+    a = cs.find((c) => Math.abs(cent(c.valorLiquido) - v) <= 5 || Math.abs(cent(c.valorOperacao) - v) <= 5)
+      || cs.find((c) => Array.isArray(c.itens) && Math.abs(c.itens.reduce((s2, i) => s2 + cent(i.valor), 0) - v) <= 5) || null;
+  }
+  if (!a && data) {
+    // sem contrato importado: contas a receber descontadas no Bradesco perto da data, cuja soma (face) fecha com o crédito
+    const d = new Date(data), ini = new Date(d.getTime() - 5 * 864e5), fim = new Date(d.getTime() + 5 * 864e5);
+    const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", antecipadoEm: { gte: ini, lte: fim } }, select: { id: true, titulo: true, numeroDoc: true, documento: true, parceiro: true, valor: true, valorBruto: true, vencimento: true, antecipadoEm: true, antecipacaoId: true } });
+    const grupos = {};
+    for (const t of ts) (grupos[t.antecipacaoId ? `c${t.antecipacaoId}` : `d${t.antecipadoEm.toISOString().slice(0, 10)}`] ||= []).push(t);
+    const v = cent(valor);
+    for (const g of Object.values(grupos)) {
+      const face = g.reduce((s2, t) => s2 + cent(t.valorBruto || t.valor), 0), liqT = g.reduce((s2, t) => s2 + cent(t.valor), 0);
+      if (Math.abs(face - v) <= 5 || Math.abs(liqT - v) <= 5 || (v < face && v > face * 0.9)) {
+        a = { contrato: "(sem contrato importado)", data, valorLiquido: valor, itens: g.map((t, k) => ({ contaId: t.id, seu: t.numeroDoc, sacado: t.parceiro, valor: Number(t.valorBruto || t.valor), vencimento: t.vencimento.toISOString().slice(0, 10), parcela: k + 1 })) };
+        break;
+      }
+    }
   }
   if (!a || !Array.isArray(a.itens) || !a.itens.length) return null;
   const ids = a.itens.map((i) => i.contaId).filter(Boolean);
