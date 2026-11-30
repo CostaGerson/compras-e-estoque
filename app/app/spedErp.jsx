@@ -6,7 +6,7 @@ import { Loader2, FileCode2, Download, AlertTriangle, CheckCircle2, ChevronDown,
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41",
   green: "#12A150", greenSoft: "#E7F6EE", yellow: "#C08401", yellowSoft: "#FFF6DD", red: "#D92D20", redSoft: "#FDECEA", blue: "#2E7CD6", blueSoft: "#EAF2FC" };
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const TIPO_TXT = { SEM_XML: "Sem XML", XML: "XML inválido", TOTAL: "Total", NCM: "NCM", UNIDADE: "Unidade", CST_ORIGEM: "Origem", PARTICIPANTE: "Participante", PROPRIA: "Nota própria", BLOCO_E: "Bloco E" };
+const TIPO_TXT = { SEM_XML: "Sem XML", XML: "XML inválido", TOTAL: "Total", NCM: "NCM", UNIDADE: "Unidade", CST_ORIGEM: "Origem", PARTICIPANTE: "Participante", PROPRIA: "Nota própria", BLOCO_E: "Bloco E", RET: "RET", PENDENTE: "Pendente" };
 
 export default function SpedErp({ user, comp }) {
   const [d, setD] = useState(null);
@@ -26,8 +26,10 @@ export default function SpedErp({ user, comp }) {
   };
   const cmp = d?.comparacao;
   const nDif = cmp ? cmp.soNoErp.length + cmp.soNoOutro.length + cmp.diferentes.length : 0;
-  const crits = (d?.criticas || []).filter((c) => c.tipo !== "BLOCO_E");
-  const blocoE = (d?.criticas || []).find((c) => c.tipo === "BLOCO_E");
+  // v1238 — apuração (normal + sub-apuração do RET) e pendências ficam no quadro azul; o resto é crítica
+  const ehApur = (c) => c.tipo === "BLOCO_E" || c.tipo === "PENDENTE" || (c.tipo === "RET" && /^(Apuração|Sub-apuração)/.test(c.texto));
+  const crits = (d?.criticas || []).filter((c) => !ehApur(c));
+  const apur = (d?.criticas || []).filter(ehApur);
   const Lin = ({ x, extra }) => (
     <div className="flex items-center gap-3 px-3 py-1 text-[11px]" style={{ borderTop: `1px solid ${C.line}` }}>
       <span className="w-14 font-semibold">{x.oper === "ENTRADA" ? "Entrada" : "Saída"}</span><span className="w-12">{x.tipo}</span>
@@ -57,7 +59,8 @@ export default function SpedErp({ user, comp }) {
               <div key={l} className="rounded-lg px-2.5 py-1.5" style={{ background: C.panel2 }}><div style={{ color: C.sub }}>{l}</div><div className="font-semibold" style={{ color: C.text }}>{v}</div></div>
             ))}
           </div>
-          {blocoE && <div className="px-3 py-2 rounded-lg text-[11px]" style={{ background: C.blueSoft, color: C.text }}>{blocoE.texto}</div>}
+          {apur.length > 0 && <div className="px-3 py-2 rounded-lg text-[11px] space-y-1" style={{ background: C.blueSoft, color: C.text }}>
+            {apur.map((c, k) => <div key={k} style={c.tipo === "PENDENTE" ? { color: C.red } : undefined}>{c.tipo === "PENDENTE" ? "⚠ " : ""}{c.texto}</div>)}</div>}
           {crits.length > 0 ? (
             <div>
               <button onClick={() => setVer(ver === "crit" ? "" : "crit")} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.yellow }}>

@@ -6,7 +6,10 @@
 //  · NCM vem do XML do item · CFOP do frete de indústria 1352/2352 (2352 quando a prestação começa fora de MG)
 //  · CST de entrada com a origem do XML (importado a 4% sai 1xx/2xx) · uso e consumo em 1556/2556 sem crédito
 //  · compra de produto acabado de terceiro (NCM 61/62/63/65) = revenda (tipo 00, CFOP x102) · C190 sempre fecha com o C100
-// O Bloco E sai PROVISÓRIO (débitos − créditos, sem o RET): crédito presumido, estorno MG50000100 e sub-apuração entram na etapa 2.
+// v1238 — etapa 2: apuração com o RET 45.000047072-14 (TTS). Cada venda beneficiada transfere o débito para a sub-apuração (C195/C197
+//   MG23000998 · estorno de débito, apuração 1, operações industriais); a sub-apuração (1900 IND 3 / 1910 / 1920) recebe o crédito presumido
+//   (1921 MG020002) que deixa o recolhimento efetivo em 2% do valor da operação, recolhido em DAE 219-6 (1926). E110/E116 da apuração normal.
+//   Códigos, indicador e alíquota em FinConfig "SPED|RET" (JSON). Estorno dos créditos de entrada (MG50000100) ainda NÃO é lançado: aguarda a contadora.
 import { XMLParser } from "fast-xml-parser";
 import { prisma } from "@/lib/prisma";
 import { normRegra } from "@/lib/fin";
@@ -18,6 +21,23 @@ const EMPRESA = { nome: "MERIDIAN LTDA", fantasia: "MERIDIAN LTDA", cnpj: "48011
 const CONTADOR = { nome: "CLERIA MENDES COELHO", cpf: "87196719620", crc: "89441603", cnpj: "10429133000131", cep: "30410480", end: "RUA JOAO LUCIO BRANDAO", num: "183",
   compl: "SEM COMPLEMENTO", bairro: "BAIRRO PRADO", fone: "3132927400", fax: "3132927400", email: "cleria.mendes@dectaweb.com.br", codMun: "3106200" };
 export const RET_NUM = "45.000047072-14";
+// v1238 — RET na EFD (FinConfig "SPED|RET" sobrepõe)
+const RET_PADRAO = { indApur: "3", codTransfDeb: "MG23000998", codCredPres: "MG020002", codEstorno: "MG50000100", aliqEfetiva: 2,
+  codRecRet: "219-6", codRecNormal: "121-3", diaVenc: 10, lancarEstorno: false };
+// produtos do RET (art. 15): NCM 61.01–61.17, 62.01–62.17, 63.01–63.04, 65.05, 9404.90.00
+export const ncmRet = (ncm) => { const n = String(ncm || ""); const c4 = Number(n.slice(0, 4));
+  return (c4 >= 6101 && c4 <= 6117) || (c4 >= 6201 && c4 <= 6217) || (c4 >= 6301 && c4 <= 6304) || c4 === 6505 || n.startsWith("940490"); };
+// vendas de produção própria (não revenda, não remessa): x101, x103, x105, x107, x109, x116, x118, x122
+export const cfopRet = (cfop) => /^[56](101|103|105|107|109|116|118|122)$/.test(String(cfop || ""));
+
+// v1238 — endereço atual da Meridian vem do emitente (Dados › Tributário), não mais o do KM (R. Viana do Castelo)
+async function enderecoAtual() {
+  const c = await prisma.finConfig.findUnique({ where: { chave: "TRIB|EMPRESA" } }).catch(() => null);
+  let t = {}; try { t = c?.valor ? JSON.parse(c.valor) : {}; } catch {}
+  if (!t.logradouro) return EMPRESA;
+  return { ...EMPRESA, end: t.logradouro, num: t.numero || EMPRESA.num, compl: t.complemento || "", bairro: t.bairro || EMPRESA.bairro, cep: so(t.cep) || EMPRESA.cep,
+    codMun: so(t.codigoMunicipio) || EMPRESA.codMun };
+}
 
 async function config(chave, padrao) {
   const c = await prisma.finConfig.findUnique({ where: { chave } }).catch(() => null);
@@ -133,7 +153,8 @@ export async function gerarEfd(competencia, opcoes = {}) {
   if (!ano || !mes) throw new Error("Competência AAAA-MM?");
   const ini = new Date(Date.UTC(ano, mes - 1, 1)), fim = new Date(Date.UTC(ano, mes, 0));
   const fimDia = new Date(Date.UTC(ano, mes, 1));
-  const emp = await config("SPED|EMPRESA", EMPRESA), cont = await config("SPED|CONTADOR", CONTADOR);
+  const emp = await config("SPED|EMPRESA", await enderecoAtual()), cont = await config("SPED|CONTADOR", CONTADOR);
+  const ret = await config("SPED|RET", RET_PADRAO);
   const criticas = [];
   const crit = (tipo, texto, ref = null) => criticas.push({ tipo, texto, ref });
 
@@ -220,7 +241,8 @@ export async function gerarEfd(competencia, opcoes = {}) {
   const e510 = new Map();
   const somaE510 = (cfop, cst, cont, bc, ipi) => { const k = `${cfop}|${cst || ""}`; const x = e510.get(k) || { cfop, cst: cst || "", cont: 0, bc: 0, ipi: 0 }; x.cont += cont; x.bc += bc; x.ipi += ipi; e510.set(k, x); };
   const infRet = (t) => /45\.?000047072/.test(String(t || ""));
-  const usaRet = { n: 0 };
+  const usaRet = { n: 0, obs: false };
+  const sub = { transf: 0, opr: 0, docs: 0 };   // v1238 — sub-apuração do RET
 
   // --- saídas (NF-e própria: C100 + C110 + C190, sem C170) ---
   for (const n of saidasDb) {
@@ -252,10 +274,28 @@ export async function gerarEfd(competencia, opcoes = {}) {
       v2(x.tot.vDesc), "0,00", v2(x.tot.vProd), x.modFrete, v2(x.tot.vFrete), v2(x.tot.vSeg), v2(x.tot.vOutro), v2(x.tot.vBC), v2(x.tot.vICMS), v2(x.tot.vBCST), v2(x.tot.vST), v2(x.tot.vIPI),
       v2(x.tot.vPIS), v2(x.tot.vCOFINS), "", ""]);
     if (infRet(x.infCpl)) { C.push(["C110", "RET", ""]); usaRet.n++; }
+    // v1238 — RET: débito das vendas beneficiadas vai para a sub-apuração (C195 + C197, um por alíquota)
+    const benef = new Map();
+    if (!entradaPropria) for (const it of x.itens) {
+      if (!(it.vICMS > 0 && ncmRet(it.ncm) && cfopRet(it.cfop) && /^(00|20)$/.test(it.cst || ""))) continue;
+      const b = benef.get(it.pICMS) || { aliq: it.pICMS, bc: 0, icms: 0, opr: 0 };
+      b.bc += it.vBC; b.icms += it.vICMS; b.opr += it.vProd - it.vDesc + it.vFrete + it.vSeg + it.vOutro;
+      benef.set(it.pICMS, b);
+    }
+    const ajustes = [];   // C195/C197 vão depois do C190 (ordem do leiaute)
+    if (benef.size) {
+      ajustes.push(["C195", "TTS", ""]); usaRet.obs = true; sub.docs++;
+      for (const b of benef.values()) {
+        ajustes.push(["C197", ret.codTransfDeb, `TRANSF. P/ SUB-APURACAO ${ret.indApur} - RET ${RET_NUM}`, "", v2(b.bc), v2(b.aliq), v2(b.icms), "0,00"]);
+        sub.transf += r2(b.icms); sub.opr += r2(b.opr);
+      }
+      if (!infRet(x.infCpl)) crit("RET", `NF de saída ${x.nNF}: venda com produto do RET sem citar o e-PTA-RE nas informações complementares — tratada como beneficiada.`, n.id);
+    } else if (infRet(x.infCpl) && !entradaPropria) crit("RET", `NF de saída ${x.nNF}: cita o RET mas nenhum item é beneficiado (NCM/CFOP/CST fora do regime) — fica na apuração normal.`, n.id);
     for (const g of gs) {
       C.push(["C190", g.cst, g.cfop, v2(g.aliq), v2(g.opr), v2(g.bc), v2(g.icms), v2(g.bcst), v2(g.st), v2(g.red), v2(g.ipi), ""]);
       if (entradaPropria) cred += r2(g.icms); else deb += r2(g.icms);
     }
+    C.push(...ajustes);
     if (entradaPropria) credIpi += x.tot.vIPI; else debIpi += x.tot.vIPI;
   }
 
@@ -349,13 +389,37 @@ export async function gerarEfd(competencia, opcoes = {}) {
   for (const u of [...unids].sort()) R0.push(["0190", u, UNID_DESCR[u] || u]);
   for (const it of [...itensCad.values()].sort((a, b) => a.cod.localeCompare(b.cod))) R0.push(["0200", it.cod, it.descr, "", "", it.u, it.tipo, it.ncm, "", "", "", "", ""]);
   if (usaRet.n) R0.push(["0450", "RET", `REGIME ESPECIAL E-PTA-RE ${RET_NUM} - TTS/CONFECCOES (SEF/MG)`]);
+  if (usaRet.obs) R0.push(["0460", "TTS", `VENDA COM CREDITO PRESUMIDO - RET ${RET_NUM} - DEBITO TRANSFERIDO PARA A SUB-APURACAO ${ret.indApur}`]);
 
-  // --- Bloco E (provisório: sem crédito presumido / estorno do RET) ---
-  deb = r2(deb); cred = r2(cred);
-  const saldo = r2(deb - cred);
+  // --- Bloco E · apuração normal (v1238) ---
+  deb = r2(deb); cred = r2(cred); sub.transf = r2(sub.transf); sub.opr = r2(sub.opr);
+  const [aa, mm] = [ano, mes];
+  const mesSeg = mm === 12 ? [aa + 1, 1] : [aa, mm + 1];
+  const venc = `${String(ret.diaVenc).padStart(2, "0")}${String(mesSeg[1]).padStart(2, "0")}${mesSeg[0]}`;
+  const mesRef = `${String(mm).padStart(2, "0")}${aa}`;
+  const ajCredDoc = sub.transf;                                   // C197 estorno de débito (transferência) abate a apuração normal
+  const sdNormal = r2(deb - cred - ajCredDoc);
+  const recNormal = Math.max(0, sdNormal), credorNormal = Math.max(0, -sdNormal);
   const E = [["E001", "0"], ["E100", dt(ini), dt(fim)],
-    ["E110", v2(deb), "0,00", "0,00", "0,00", v2(cred), "0,00", "0,00", "0,00", "0,00", v2(Math.max(0, saldo)), "0,00", v2(Math.max(0, saldo)), v2(Math.max(0, -saldo)), "0,00"]];
-  crit("BLOCO_E", `Bloco E provisório: débitos R$ ${v2(deb)} − créditos R$ ${v2(cred)}, sem o RET (crédito presumido de 2% efetivo, estorno MG50000100 e sub-apuração entram na etapa 2). Sem E116 (obrigação a recolher) até lá.`);
+    ["E110", v2(deb), "0,00", "0,00", "0,00", v2(cred), v2(ajCredDoc), "0,00", "0,00", "0,00", v2(recNormal), "0,00", v2(recNormal), v2(credorNormal), "0,00"]];
+  if (recNormal > 0) E.push(["E116", "000", v2(recNormal), venc, ret.codRecNormal, "", "", "", "ICMS APURACAO NORMAL", mesRef]);
+  // --- Bloco 1 · sub-apuração do RET (1900/1910/1920/1921/1926) ---
+  const R1 = [["1010", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N"]];
+  const efetivo = r2(sub.opr * Number(ret.aliqEfetiva) / 100);
+  const credPres = r2(Math.max(0, sub.transf - efetivo));
+  const sdSub = r2(sub.transf - credPres);
+  if (sub.docs) {
+    R1.push(["1900", ret.indApur, `RET ${RET_NUM} - TTS CONFECCOES - CREDITO PRESUMIDO (RECOLHIMENTO EFETIVO ${ret.aliqEfetiva}%)`]);
+    R1.push(["1910", dt(ini), dt(fim)]);
+    R1.push(["1920", v2(sub.transf), "0,00", "0,00", "0,00", v2(credPres), "0,00", "0,00", v2(sdSub), "0,00", v2(sdSub), "0,00", "0,00"]);
+    if (credPres > 0) R1.push(["1921", ret.codCredPres, `CREDITO PRESUMIDO RET ${RET_NUM} - ${ret.aliqEfetiva}% EFETIVO S/ ${v2(sub.opr)}`, v2(credPres)]);
+    if (sdSub > 0) R1.push(["1926", "000", v2(sdSub), venc, ret.codRecRet, "", "", "", `ICMS INDUSTRIA TTD/TTS - RET ${RET_NUM}`, mesRef]);
+  }
+  crit("RET", `Apuração normal: débitos R$ ${v2(deb)} − créditos R$ ${v2(cred)} − transferido ao RET R$ ${v2(ajCredDoc)} = ${sdNormal >= 0 ? `a recolher R$ ${v2(recNormal)} (DAE ${ret.codRecNormal})` : `saldo credor R$ ${v2(credorNormal)}`}.`);
+  crit("RET", `Sub-apuração ${ret.indApur} (RET): ${sub.docs} venda(s), operações R$ ${v2(sub.opr)}, débito transferido R$ ${v2(sub.transf)} − crédito presumido R$ ${v2(credPres)} (${ret.codCredPres}) = a recolher R$ ${v2(sdSub)} (${ret.aliqEfetiva}%, DAE ${ret.codRecRet}, venc. ${venc.slice(0, 2)}/${venc.slice(2, 4)}).`);
+  crit("PENDENTE", "Saldo credor do mês anterior (E110 e 1920) sai zerado: o SPED do KM não tem Bloco E. Confirmar com a contadora o saldo de setembro para lançar.");
+  if (!ret.lancarEstorno) crit("PENDENTE", `Estorno dos créditos de entrada ligados às vendas do RET (${ret.codEstorno}) NÃO lançado — aguardando a contadora (nota a nota ou proporcional, art. 23). Sem ele, o saldo credor da apuração normal fica maior que o real.`);
+  crit("PENDENTE", `A confirmar com a contadora: livro ${ret.indApur} = IND_APUR_ICMS ${ret.indApur} ("Apuração 1"); débito transferido com ${ret.codTransfDeb}; crédito presumido com ${ret.codCredPres}. Bonificação (CFOP 2910) segue com crédito, como no KM.`);
   E.push(["E500", "0", dt(ini), dt(fim)]);
   for (const x of [...e510.values()].sort((a, b) => a.cfop.localeCompare(b.cfop) || a.cst.localeCompare(b.cst))) E.push(["E510", x.cfop, x.cst, v2(x.cont), v2(x.bc), v2(x.ipi)]);
   debIpi = r2(debIpi); credIpi = r2(credIpi);
@@ -372,7 +436,7 @@ export async function gerarEfd(competencia, opcoes = {}) {
     ["G", []],
     ["H", []],
     ["K", []],
-    ["1", [["1010", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N", "N"]]],
+    ["1", R1],
   ];
   const regs = [];
   for (const [b, rs] of blocos) {
@@ -399,6 +463,7 @@ export async function gerarEfd(competencia, opcoes = {}) {
       saidas: saidasDb.length, entradas: nfesEnt.length, porOrigem: nfesEnt.reduce((m, n) => ({ ...m, [n.origem]: (m[n.origem] || 0) + 1 }), {}),
       datasDoArquivoGuardado: Object.keys(datasKm).length, ctes: ctes.length, participantes: part.size, itens: itensCad.size, linhas: regs.length,
       icmsDebitos: deb, icmsCreditos: cred, ipiDebitos: debIpi, ipiCreditos: credIpi,
+      ret: { vendas: sub.docs, operacoes: sub.opr, debitoTransferido: sub.transf, creditoPresumido: credPres, recolherRet: sdSub, recolherNormal: recNormal, saldoCredorNormal: credorNormal },
       contagem: Object.fromEntries([...cont9.entries()].filter(([k]) => /^(0150|0200|C100|C170|C190|D100)$/.test(k))),
     },
   };
