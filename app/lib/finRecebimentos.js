@@ -249,8 +249,13 @@ export async function gerar(competencia) {
       data: criar.map((n) => ({ ...n, competencia, valor: n.valor })),
     });
   }
+  // v1210 — desconto de duplicatas: cada crédito abre nas parcelas do contrato (NF e parcela de cada boleto)
+  let descontos = 0;
+  for (const l of await prisma.finRecebimento.findMany({ where: { competencia, nf: null, editado: false } }))
+    if (ehDescontoDuplicata(`${l.titulo} ${l.nomePagador}`)) { const r = await expandirDesconto(l.id).catch(() => null); if (r?.ok) descontos++; }
   const total = await prisma.finRecebimento.count({ where: { competencia } });
   return {
+    descontos,
     criadas: criar.length, preservadas: travadas.length, total,
     ignoradas: ignoradas.length,
     ignoradasValor: ignoradas.reduce((s, i) => s + i.valor, 0),
@@ -363,6 +368,12 @@ async function contexto(excetoId) {
 export async function sugerirNfsLinha(id) {
   const lin = await prisma.finRecebimento.findUnique({ where: { id: Number(id) || 0 } });
   if (!lin) return { error: "Linha não encontrada." };
+  if (ehDescontoDuplicata(`${lin.titulo} ${lin.nomePagador}`)) {   // v1210
+    const d = await parcelasDoDesconto({ lancamentoId: lin.lancamentoId, data: lin.data, valor: lin.valor });
+    return { linha: { id: lin.id, valor: Number(lin.valor) }, desconto: d ? { contrato: d.contrato, face: d.face, liquido: d.liquido } : null, cnpj: null, abertas: [],
+      sugestoes: d ? [{ desconto: true, nfs: d.nfs.map((x) => ({ ...x, numero: x.numero || x.seu })), motivo: `contrato de desconto ${d.contrato}: ${d.nfs.length} duplicata(s), face R$ ${d.face.toFixed(2)} → líquido R$ ${d.liquido.toFixed(2)}`, cliente: true, score: 10 }] : [],
+      aviso: d ? null : "Contrato de desconto não encontrado: suba o PDF do contrato na Importação (Antecipação) e tente de novo." };
+  }
   const cx = await contexto(lin.id);
   return { linha: { id: lin.id, valor: Number(lin.valor), nomePagador: lin.nomePagador, cnpj: lin.cnpj }, ...analisarLinha(lin, cx.notas, cx.uso, cx.clientes, cx.titulos) };
 }
@@ -391,7 +402,11 @@ export async function aplicarNfs(id, nfs) {
 
 // passa por todas as entradas sem NF do mês e põe a sugestão única e forte em amarelo (somas de NFs vão na OBS para conferir)
 export async function sugerirPendentes(competencia) {
-  const ls = await prisma.finRecebimento.findMany({ where: { competencia, nf: null, bloco: "CREDITO" }, orderBy: { ordem: "asc" } });
+  // v1210 — desconto de duplicatas: abre nas parcelas do contrato (NF e parcela de cada boleto)
+  let descontos = 0;
+  for (const l of await prisma.finRecebimento.findMany({ where: { competencia, nf: null } }))
+    if (ehDescontoDuplicata(`${l.titulo} ${l.nomePagador}`)) { const r = await expandirDesconto(l.id); if (r.ok) descontos++; }
+  const ls = (await prisma.finRecebimento.findMany({ where: { competencia, nf: null, bloco: "CREDITO" }, orderBy: { ordem: "asc" } })).filter((l) => !ehDescontoDuplicata(`${l.titulo} ${l.nomePagador}`));
   const cx = await contexto(null);
   let nfs = 0, somas = 0;
   for (const lin of ls) {
@@ -408,5 +423,47 @@ export async function sugerirPendentes(competencia) {
       if (s.nfs.length > 1) somas++;
     } else if (!lin.cnpj && r.cnpj) await prisma.finRecebimento.update({ where: { id: lin.id }, data: { cnpj: r.cnpj } });
   }
-  return { ok: true, analisadas: ls.length, nfs, somas };
+  return { ok: true, analisadas: ls.length, nfs, somas, descontos };
+}
+
+// ---------------- v1210 — desconto de duplicatas: o crédito é a soma das parcelas do contrato ----------------
+//   Acha o contrato (FinAntecipacao) pelo lançamento do extrato ou pela data + valor líquido e devolve cada parcela
+//   (NF, parcela k/n, sacado, CNPJ), com o líquido rateado pelo valor de face (a soma fecha com o crédito).
+export const ehDescontoDuplicata = (txt) => /DESCONTO\s+DE\s+DUPLICATA/i.test(String(txt || ""));
+export async function parcelasDoDesconto({ lancamentoId, data, valor }) {
+  let a = lancamentoId ? await prisma.finAntecipacao.findFirst({ where: { lancamentoId } }) : null;
+  if (!a && data) {
+    const d = new Date(data), ini = new Date(d.getTime() - 3 * 864e5), fim = new Date(d.getTime() + 3 * 864e5);
+    const cs = await prisma.finAntecipacao.findMany({ where: { data: { gte: ini, lte: fim } } });
+    a = cs.find((c) => Math.abs(cent(c.valorLiquido) - cent(valor)) <= 5) || null;
+  }
+  if (!a || !Array.isArray(a.itens) || !a.itens.length) return null;
+  const ids = a.itens.map((i) => i.contaId).filter(Boolean);
+  const contas = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids } }, select: { id: true, titulo: true, numeroDoc: true, documento: true, parceiro: true } }) : [];
+  const porId = Object.fromEntries(contas.map((c) => [c.id, c]));
+  const face = a.itens.reduce((s, i) => s + cent(i.valor), 0), liq = cent(valor || a.valorLiquido);
+  let acum = 0;
+  const nfs = a.itens.map((i, k) => {
+    const c = porId[i.contaId] || null;
+    const seu = String(i.seu || c?.numeroDoc || "").trim();
+    const nfN = (seu.match(/^0*(\d{2,})/) || String(c?.titulo || "").match(/\bNF\s*(\d{2,})/i) || [])[1] || null;
+    const pm = seu.match(/(\d+)\s*\/\s*(\d+)\s*$/);
+    const v = k === a.itens.length - 1 ? liq - acum : Math.round((cent(i.valor) * liq) / face); acum += v;
+    return { numero: nfN, valor: v / 100, valorFace: Number(i.valor), tipo: pm ? (Number(pm[2]) <= 1 ? "TOTAL" : `${Number(pm[1])}/${Number(pm[2])}`) : null,
+      destNome: (i.sacado || c?.parceiro || "").toUpperCase() || null, destCnpj: c?.documento ? formatarCnpj(c.documento) : null, vencimento: i.vencimento, seu };
+  });
+  return { contrato: a.contrato, data: a.data, liquido: liq / 100, face: face / 100, nfs };
+}
+export async function expandirDesconto(id) {
+  const lin = await prisma.finRecebimento.findUnique({ where: { id: Number(id) || 0 } });
+  if (!lin) return { error: "Linha não encontrada." };
+  const d = await parcelasDoDesconto({ lancamentoId: lin.lancamentoId, data: lin.data, valor: lin.valor });
+  if (!d) return { error: "Contrato de desconto não encontrado para este crédito: suba o PDF do contrato (Importação › Antecipação)." };
+  const r = await aplicarNfs(lin.id, d.nfs.map((x) => ({ ...x, numero: x.numero || x.seu || null })));
+  if (r.error) return r;
+  // OBS de cada parcela: contrato, face e vencimento
+  const ls = await prisma.finRecebimento.findMany({ where: { competencia: lin.competencia, lancamentoId: lin.lancamentoId || -1 }, orderBy: { id: "asc" } });
+  for (let k = 0; k < ls.length && k < d.nfs.length; k++)
+    await prisma.finRecebimento.update({ where: { id: ls[k].id }, data: { titulo: "DESCONTO DE DUPLICATAS", obs: `CONTRATO ${d.contrato} · FACE R$ ${d.nfs[k].valorFace.toFixed(2).replace(".", ",")} · VENC. ${String(d.nfs[k].vencimento || "").split("-").reverse().join("/")}`.slice(0, 190) } });
+  return { ok: true, parcelas: d.nfs.length, contrato: d.contrato };
 }

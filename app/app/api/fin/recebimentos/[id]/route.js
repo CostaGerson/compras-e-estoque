@@ -60,7 +60,7 @@ export async function GET(req, { params }) {
 export async function POST(req, { params }) {
   const b = await req.json().catch(() => ({}));
   if (!(await usuarioMaster(b?.usuarioId))) return negado();
-  const { aplicarNfs } = await import("@/lib/finRecebimentos");
-  const r = await aplicarNfs(params.id, b.nfs);
+  const { aplicarNfs, expandirDesconto } = await import("@/lib/finRecebimentos");
+  const r = b.desconto ? await expandirDesconto(params.id) : await aplicarNfs(params.id, b.nfs);
   return Response.json(r, { status: r.error ? 400 : 200 });
 }

@@ -4289,9 +4289,9 @@ function SugestoesNf({ linha, user, onClose, onAplicado }) {
   const [r, setR] = useState(null), [ap, setAp] = useState(false);
   useEffect(() => { fetch(`/api/fin/recebimentos/${linha.id}?u=${user.id}`).then((x) => x.json()).then(setR).catch(() => setR({ error: "Não foi possível buscar." })); }, [linha.id]);
   const dBR = (x) => (x ? new Date(x).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "—");
-  const aplicar = async (nfs) => {
+  const aplicar = async (nfs, desconto) => {
     setAp(true);
-    const x = await fetch(`/api/fin/recebimentos/${linha.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, nfs }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
+    const x = await fetch(`/api/fin/recebimentos/${linha.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, nfs, desconto: !!desconto }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
     setAp(false);
     if (x.error) return alert(x.error);
     onAplicado();
@@ -4302,15 +4302,16 @@ function SugestoesNf({ linha, user, onClose, onAplicado }) {
         <div className="flex items-center mb-1"><b className="text-sm" style={{ color: C.navy }}>Origem do recebimento · R$ {brl(linha.valor)}</b><button className="ml-auto" onClick={onClose}><X size={16} /></button></div>
         <div className="mb-3" style={{ color: C.sub }}>{linha.nomePagador || "—"}{(r?.cnpj || linha.cnpj) ? ` · ${r?.cnpj || linha.cnpj}` : ""} · {dBR(linha.data)}</div>
         {!r ? <div style={{ color: C.sub }}><Loader2 size={14} className="inline animate-spin" /> Buscando NFs do cliente (todos os meses) e contas a receber em aberto…</div> : r.error ? <div style={{ color: C.red }}>{r.error}</div> : <>
+          {r.aviso && <div className="mb-2 px-2 py-1.5 rounded-md" style={{ background: C.yellowSoft, color: C.yellow }}>{r.aviso}</div>}
           <div className="font-bold mb-1" style={{ color: C.navy }}>Sugestões</div>
           {!r.sugestoes.length ? <div className="mb-3" style={{ color: C.sub }}>Nada bate com R$ {brl(linha.valor)}. Veja as NFs em aberto do cliente abaixo.</div> : r.sugestoes.map((s, i) => (
             <div key={i} className="flex items-center gap-2 rounded-lg px-2 py-1.5 mb-1" style={{ border: `1px solid ${C.line}`, background: i === 0 ? C.yellowSoft : undefined }}>
               <div className="flex-1 min-w-0">
                 <b>{s.nfs.map((x) => (x.numero ? `NF ${x.numero}` : x.conta?.titulo || "conta")).join(" + ")}</b>
                 <span style={{ color: C.sub }}> · {s.motivo}{s.cliente ? "" : " · outro cliente"}</span>
-                <div className="truncate" style={{ color: C.sub }}>{s.nfs.map((x) => `${x.numero ? `NF ${x.numero}` : "conta"}: R$ ${brl(x.valor)}${x.valorNf && x.valorNf !== x.valor ? ` de R$ ${brl(x.valorNf)}` : ""}${x.emissao ? ` · emitida ${dBR(x.emissao)}` : ""}${x.tipo ? ` · ${x.tipo}` : ""}`).join(" | ")}</div>
+                <div className={s.desconto ? "" : "truncate"} style={{ color: C.sub }}>{s.nfs.map((x) => `${x.numero ? `NF ${x.numero}` : "conta"}: R$ ${brl(x.valor)}${x.valorNf && x.valorNf !== x.valor ? ` de R$ ${brl(x.valorNf)}` : ""}${x.emissao ? ` · emitida ${dBR(x.emissao)}` : ""}${x.tipo ? ` · ${x.tipo}` : ""}`).join(" | ")}</div>
               </div>
-              <button disabled={ap} onClick={() => aplicar(s.nfs)} className="px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
+              <button disabled={ap} onClick={() => aplicar(s.nfs, s.desconto)} className="px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
             </div>))}
           <div className="font-bold mt-3 mb-1" style={{ color: C.navy }}>NFs {r.grupo ? `do grupo ${r.grupo}` : "do cliente"} com saldo a receber ({r.abertas.length})</div>
           {!r.abertas.length ? <div style={{ color: C.sub }}>Nenhuma NF em aberto encontrada para este cliente{!r.cnpj ? " (sem CNPJ/nome reconhecido — preencha o CNPJ da linha)" : ""}.</div> : (
@@ -4376,7 +4377,7 @@ function Recebimentos({ user, comp, setComp }) {
     setOcupado("");
     if (!r.ok) { setAviso({ tipo: "erro", texto: j.error || "Erro ao sugerir." }); return; }
     setD(j);
-    setAviso({ tipo: "ok", texto: `${j.analisadas} entrada(s) sem NF analisadas: ${j.nfs} com NF/origem sugerida (amarelo)${j.somas ? ` · ${j.somas} parecem ser soma de várias NFs/contas (veja a OBS)` : ""}. Clique no ✦ da NF para ver todas as opções.` });
+    setAviso({ tipo: "ok", texto: `${j.analisadas} entrada(s) sem NF analisadas: ${j.nfs} com NF/origem sugerida (amarelo)${j.somas ? ` · ${j.somas} parecem ser soma de várias NFs/contas (veja a OBS)` : ""}${j.descontos ? ` · ${j.descontos} desconto(s) de duplicatas abertos nas parcelas do contrato` : ""}. Clique no ✦ da NF para ver todas as opções.` });
   };
   const gerar = async () => {
     setOcupado("gerar");
