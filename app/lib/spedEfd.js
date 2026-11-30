@@ -145,7 +145,8 @@ export function cfopEntrada(cfopForn, fin) {
   if (/^40[0-9]$/.test(fim)) return pre + (fin === "MP" ? "401" : fin === "REVENDA" ? "403" : "407");
   return pre + (fin === "MP" ? "101" : fin === "REVENDA" ? "102" : "556");
 }
-const CREDITA = new Set(["101", "102", "401", "403", "910", "911", "124", "125", "201", "202", "410", "411", "352", "353"]);
+// v1243 — bonificação (1910/2910) não aproveita crédito de ICMS (contadora, 30/11)
+const CREDITA = new Set(["101", "102", "401", "403", "911", "124", "125", "201", "202", "410", "411", "352", "353"]);
 
 // ---------- montagem ----------
 export async function gerarEfd(competencia, opcoes = {}) {
@@ -422,7 +423,8 @@ export async function gerarEfd(competencia, opcoes = {}) {
   crit("RET", `Sub-apuração ${ret.indApur} (RET): ${sub.docs} venda(s), operações R$ ${v2(sub.opr)}, débito transferido R$ ${v2(sub.transf)} − crédito presumido R$ ${v2(credPres)} (${ret.codCredPres}) = a recolher R$ ${v2(sdSub)} (${ret.aliqEfetiva}%, DAE ${ret.codRecRet}, venc. ${venc.slice(0, 2)}/${venc.slice(2, 4)}).`);
   crit("PENDENTE", "Saldo credor do mês anterior (E110 e 1920) sai zerado: o SPED do KM não tem Bloco E. Confirmar com a contadora o saldo de setembro para lançar.");
   if (!ret.lancarEstorno) crit("PENDENTE", `Estorno dos créditos de entrada ligados às vendas do RET (${ret.codEstorno}) NÃO lançado — aguardando a contadora (nota a nota ou proporcional, art. 23). Sem ele, o saldo credor da apuração normal fica maior que o real.`);
-  crit("PENDENTE", `A confirmar com a contadora: livro ${ret.indApur} = IND_APUR_ICMS ${ret.indApur} ("Apuração 1"); débito transferido com ${ret.codTransfDeb}; crédito presumido com ${ret.codCredPres}. Bonificação (CFOP 2910) segue com crédito, como no KM.`);
+  // v1243 — contadora (30/11): crédito presumido nas saídas beneficiadas = MG020002 (1921); bonificação sem crédito de ICMS
+  crit("PENDENTE", `A confirmar com a contadora: livro ${ret.indApur} = IND_APUR_ICMS ${ret.indApur} ("Apuração 1") e débito transferido com ${ret.codTransfDeb}.`);
   E.push(["E500", "0", dt(ini), dt(fim)]);
   for (const x of [...e510.values()].sort((a, b) => a.cfop.localeCompare(b.cfop) || a.cst.localeCompare(b.cst))) E.push(["E510", x.cfop, x.cst, v2(x.cont), v2(x.bc), v2(x.ipi)]);
   debIpi = r2(debIpi); credIpi = r2(credIpi);
