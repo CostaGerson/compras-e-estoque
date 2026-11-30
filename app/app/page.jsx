@@ -39,6 +39,7 @@ import { imprimirPedido } from "./impressaoPedido";   // v615
 import { gruposDuplicados, internoDe, semInterno } from "@/lib/artigoConsolidar";   // v640
 import { SeletorTipo, ehCategoriaTipo, ArtigosInternosPane } from "./artigosInternos";   // v625
 import Tributario from "./tributario";   // v628
+import Parceiros from "./parceiros";   // v1212
 import ItensPadrao from "./itensPadrao";   // v647
 import ItensKm from "./itensKm";   // v670
 import { Acervo, EmpresaMeridian } from "./acervo";   // v780 — #22
@@ -166,6 +167,7 @@ const MENU = [
     { key: "destinatarios", label: "Destinatários", icon: IcoRota, desc: "Locais das demandas de rota (fora dos cadastros de fornecedores, terceirizados e clientes)" },
     { key: "notasfiscais", label: "Notas fiscais", icon: Receipt, perfis: ["FINANCEIRO"], desc: "Registro geral das NFs de entrada e de saída, com filtros" },
     { key: "dadosfin", label: "Dados financeiros", icon: Landmark, perfis: ["FINANCEIRO"], desc: "Plano de contas, palavras-chave e senhas de PDF" },
+    { key: "parceiros", label: "Parceiros", icon: Landmark, perfis: ["FINANCEIRO"], desc: "Factorings, FIDCs, gestoras e bancos: nome, CNPJ, contato, e-mail e área de atuação" },   // v1212
     { key: "tributario", label: "Tributário", icon: Receipt, perfis: ["FINANCEIRO"], desc: "Naturezas de operação, NCM dos produtos e emitente — dados para emitir a NF-e pelo Bling" },   // v628
     { key: "uploads", label: "Uploads", icon: FolderUp, perfis: [...GESTAO_TODOS, "RH"], desc: "Todos os documentos enviados ao sistema e backup diário" },
     { key: "integracoes", label: "Integrações", icon: KeyRound, desc: "PCP (token da API e endereços), comprovantes (WhatsApp da empresa e atalho do iPhone), NORT e e-mail (Resend)" },   // v732 · v1032
@@ -539,6 +541,7 @@ export default function Home() {
           {view === "dadosfin" && pode("dadosfin") && <DadosFinanceiros user={user} />}
           {view === "itensKm" && pode("itensKm") && <ItensKm user={user} componentes={COMPONENTES} />}
           {view === "itensPadrao" && pode("itensPadrao") && <ItensPadrao user={user} componentes={COMPONENTES} />}
+          {view === "parceiros" && pode("parceiros") && <Parceiros user={user} />}
           {view === "tributario" && pode("tributario") && <Tributario user={user} tiposPeca={Object.keys(COMPONENTES)} />}
           {view === "uploads" && pode("uploads") && <Uploads user={user} />}
           {view === "usuarios" && masterReal && <Usuarios master={masterReal} />}

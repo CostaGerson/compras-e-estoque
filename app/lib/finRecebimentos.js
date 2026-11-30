@@ -146,6 +146,9 @@ export async function montar(competencia) {
     return score >= 0.6 ? melhor : null;
   };
 
+  // v1212 — parceiros (factorings, FIDCs…): crédito deles vai para "A confirmar" já com nome e CNPJ do parceiro
+  const parceiros = await import("@/lib/parceiros").then((m) => m.listarParceiros()).catch(() => []);
+  const parceiroDe = (h, pagador) => parceiros.find((p) => (p.cnpj && soDig(h).includes(soDig(p.cnpj))) || (pagador && (parecido(pagador, p.nome) >= 0.6 || parecido(p.nome, pagador) >= 0.75)));
   const linhas = [];
   const ignoradas = [];
   const pendentes = [];
@@ -188,8 +191,9 @@ export async function montar(competencia) {
     }
 
     const proprio = casa(h, ORIGENS_PROPRIAS);
-    const antecip = casa(h, ORIGENS_ANTECIPACAO);
     const pagador = pagadorDoHistorico(l.historico, l.identificacao);
+    const parc = proprio ? null : parceiroDe(h, pagador);
+    const antecip = casa(h, ORIGENS_ANTECIPACAO) || !!parc;
     pendentes.push({ i: linhas.length, l, pagador, proprio, antecip });
     linhas.push({
       bloco: proprio || antecip ? "CONFIRMAR" : "CREDITO",
@@ -198,9 +202,9 @@ export async function montar(competencia) {
       titulo: tituloDoHistorico(l.historico),
       valor: l.valor,
       nf: null,
-      nomePagador: pagador,
-      cnpj: cnpjDoHistorico(h) || buscarCnpj(pagador),
-      obs: proprio ? "ORIGEM PRÓPRIA — CONFERIR" : antecip ? "ANTECIPAÇÃO / FACTORING — CONFERIR" : null,
+      nomePagador: parc ? parc.nome : pagador,
+      cnpj: parc?.cnpj || cnpjDoHistorico(h) || buscarCnpj(pagador),
+      obs: proprio ? "ORIGEM PRÓPRIA — CONFERIR" : parc ? `ANTECIPAÇÃO · ${parc.area} ${parc.nome} — CONFERIR`.slice(0, 190) : antecip ? "ANTECIPAÇÃO / FACTORING — CONFERIR" : null,
       origem: "AUTO",
       lancamentoId: l.id,
     });

@@ -18,9 +18,11 @@ async function carregar(competencia) {
     prisma.finLancamento.count({ where: { competencia, valor: { gt: 0 }, desmembrado: false, substituido: false } }),
     prisma.cliente.findMany({ select: { razaoSocial: true, nomeFantasia: true, cnpj: true }, orderBy: { razaoSocial: "asc" } }).catch(() => []),   // v367 — autocompletar do pagador
   ]);
+  const parceiros = await import("@/lib/parceiros").then((m) => m.listarParceiros()).catch(() => []);   // v1212 — factorings/FIDCs no autocompletar
   return {
     competencia, linhas, notasSaida: notas, creditosExtrato: lanc,
-    clientes: clientes.filter((c) => c.razaoSocial || c.nomeFantasia).map((c) => ({ nome: (c.razaoSocial || c.nomeFantasia).toUpperCase(), fantasia: c.nomeFantasia ? c.nomeFantasia.toUpperCase() : null, cnpj: c.cnpj ? formatarCnpj(c.cnpj) : null })),
+    clientes: [...parceiros.map((p) => ({ nome: p.nome, fantasia: `PARCEIRO · ${p.area}`, cnpj: p.cnpj || null })),
+      ...clientes.filter((c) => c.razaoSocial || c.nomeFantasia).map((c) => ({ nome: (c.razaoSocial || c.nomeFantasia).toUpperCase(), fantasia: c.nomeFantasia ? c.nomeFantasia.toUpperCase() : null, cnpj: c.cnpj ? formatarCnpj(c.cnpj) : null }))],
     blocos: ORDEM_BLOCOS.map((k) => ({ k, label: BLOCOS[k] })),
     iaPronta: iaDisponivel(),
   };

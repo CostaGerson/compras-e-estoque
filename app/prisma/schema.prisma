@@ -3175,3 +3175,19 @@ model EstoqueLixeira {
 
   @@index([createdAt])
 }
+
+// v1212 — parceiros (factorings, FIDCs, gestoras, bancos…): selecionáveis nos lançamentos de receita deles
+model Parceiro {
+  id        Int      @id @default(autoincrement())
+  nome      String
+  cnpj      String?
+  contato   String?
+  email     String?
+  telefone  String?
+  area      String   @default("FACTORING")   // FACTORING | FIDC | GESTORA | ADMINISTRADORA | CONSULTORIA | BANCO | OUTRO
+  obs       String?
+  ativo     Boolean  @default(true)
+  criadoPorNome String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

@@ -4366,7 +4366,23 @@ function Recebimentos({ user, comp, setComp }) {
       setD(j);
     } catch { setErro("Falha de conexão."); }
   };
-  useEffect(() => { setD(null); setAviso(null); setSel(new Set()); carregar(); }, [comp]);
+  // v1212 — sem botões: ao abrir o mês, gera do extrato/cobranças (preserva o que foi editado) e sugere as NFs, sozinho
+  const [auto, setAuto] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    setD(null); setAviso(null); setSel(new Set());
+    (async () => {
+      await carregar();
+      setAuto("Atualizando com o extrato e sugerindo NFs…");
+      const post = (b) => fetch("/api/fin/recebimentos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, competencia: comp, ...b }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const g = await post({});
+      const j = await post({ acao: "sugerir" });
+      if (!vivo) return;
+      setAuto("");
+      if (j || g) setD(j || g);
+    })();
+    return () => { vivo = false; };
+  }, [comp]);
 
   // v1208 — sugestão de NF/origem em tempo real: NFs do cliente de qualquer mês, contas a receber em aberto, somas de NFs
   const [sugNf, setSugNf] = useState(null);   // linha com o quadro de sugestões aberto
@@ -4442,22 +4458,7 @@ function Recebimentos({ user, comp, setComp }) {
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <SeletorMes comp={comp} setComp={setComp} />
-        <button onClick={gerar} disabled={!d || !!ocupado}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ background: C.accent, color: "#fff", opacity: !d || ocupado ? 0.5 : 1 }}>
-          {ocupado === "gerar" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Gerar do extrato e cobranças
-        </button>
-        <button onClick={sugerirTodas} disabled={!d || !!ocupado} title="Busca, em tempo real, as NFs do cliente de qualquer mês e as contas a receber em aberto para as entradas sem NF"
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ border: `1px solid ${C.blue}`, color: C.blue, opacity: !d || ocupado ? 0.4 : 1 }}>
-          {ocupado === "sugerir" ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Sugerir NFs pendentes
-        </button>
-        <button onClick={cruzar} disabled={!d || !!ocupado || !d?.iaPronta || !d?.notasSaida}
-          title={!d?.notasSaida ? "Envie o ZIP das notas de saída (XML e DANFE) na guia Contabilidade" : !d?.iaPronta ? "Sem ANTHROPIC_API_KEY na VPS" : "Cruza valor recebido x NF x nome x CNPJ"}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ border: `1px solid ${C.accent}`, color: C.accent, opacity: !d || ocupado || !d?.iaPronta || !d?.notasSaida ? 0.4 : 1 }}>
-          {ocupado === "ia" ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Cruzar com a IA
-        </button>
+        {auto && <span className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> {auto}</span>}
         <a href={`/api/fin/recebimentos/xlsx?u=${user.id}&competencia=${comp}`}
           className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.panel2, color: C.navy, opacity: d?.linhas?.length ? 1 : 0.4, pointerEvents: d?.linhas?.length ? "auto" : "none" }}>
@@ -4499,8 +4500,8 @@ function Recebimentos({ user, comp, setComp }) {
 
       {d && !d.linhas.length && (
         <div className="rounded-xl p-6 text-center text-sm" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sub }}>
-          Nenhuma linha em {nomeComp(comp)}. Clique em <b>Gerar do extrato e cobranças</b> — o sistema monta a planilha com os créditos de
-          terceiros e os boletos recebidos. Depois envie os XMLs das saídas na guia <b>Contabilidade</b> e use <b>Cruzar com a IA</b>.
+          Nenhuma linha em {nomeComp(comp)}. A planilha é montada sozinha com os créditos de terceiros do extrato e os boletos recebidos —
+          importe o extrato do mês na guia <b>Importação</b>.
         </div>
       )}
 
