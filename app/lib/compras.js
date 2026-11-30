@@ -1040,7 +1040,11 @@ async function ajustarCotacoes(picItemId, delta, apagar, db = prisma) {
 export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, quem = null, motivo = null }, db = prisma) {
   const v = await db.compraItem.findUnique({ where: { pedidoNumero_chave: { pedidoNumero: String(pedidoNumero), chave: String(chave) } } });
   if (!v) return { error: "Demanda não encontrada." };
-  if (v.status === "ENTREGUE" || v.liberadoEm) return { error: "Item já liberado/entregue: nada a dispensar." };
+  // v1233 — item já liberado/entregue (ex.: pedido dispensado) que ficou pendurado no PIC: tira a origem dele da linha do artigo
+  if (v.status === "ENTREGUE" || v.liberadoEm) {
+    const r = await tirarOrigemDoPic({ pedidoNumero: v.pedidoNumero, chave: v.chave, artigoId }, db);
+    return r.n ? { ok: true, itemInteiro: false, travadas: r.travadas, soPic: true } : { error: "Item já liberado/entregue e fora do PIC: nada a dispensar." };
+  }
   const a = String(artigoId);
   const dem = Array.isArray(v.demanda) ? v.demanda : [];
   if (!dem.some((d) => !d?.dispensado && String(efetivo(d)) === a)) return { error: "Este artigo não está na demanda do item." };
@@ -1057,6 +1061,35 @@ export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, que
     return { ok: true, itemInteiro: true, travadas: [...new Set([...travadas, ...(r.travadas || [])])] };
   }
   return { ok: true, itemInteiro: false, travadas };
+}
+// v1233 — tira do PIC a origem (pedido/item) de um artigo — ou de todos, sem artigoId; linha sem origem sai do PIC (OC enviada não muda)
+export async function tirarOrigemDoPic({ pedidoNumero, chave = null, artigoId = null }, db = prisma) {
+  const travadas = []; let n = 0;
+  const pis = await db.picItem.findMany({ where: { ...(artigoId ? { artigoId: Number(artigoId) } : {}), info: { path: ["pedidos"], array_contains: [{ pedido: String(pedidoNumero) }] } },
+    include: { ocItens: { select: { id: true, ocId: true, quantidade: true, oc: { select: { numero: true, status: true } } } } } }).catch(() => []);
+  const ehDele = (o) => o && String(o.pedido) === String(pedidoNumero) && (!chave || String(o.chave) === String(chave));
+  for (const pi of pis) {
+    const peds = Array.isArray(pi.info?.pedidos) ? pi.info.pedidos : [];
+    const meus = peds.filter(ehDele);
+    if (!meus.length) continue;
+    const ocs = (pi.ocItens || []).filter((o) => o.oc?.status !== "CANCELADA");
+    const trav = ocs.filter((o) => o.oc?.status !== "ABERTA");
+    if (trav.length) { travadas.push(...trav.map((o) => o.oc.numero)); continue; }
+    const resto = peds.filter((o) => !ehDele(o));
+    const tira = meus.reduce((s, o) => s + (Number(o.quantidade) || 0), 0);
+    const qtd = r3(Math.max(0, Number(pi.quantidade) - tira));
+    if (!resto.length || qtd <= 0) {
+      for (const o of ocs) { await db.ocItem.delete({ where: { id: o.id } }).catch(() => null); if (!(await db.ocItem.count({ where: { ocId: o.ocId } }).catch(() => 1))) await db.ordemCompra.update({ where: { id: o.ocId }, data: { status: "CANCELADA" } }).catch(() => null); }
+      await ajustarCotacoes(pi.id, 0, true, db).catch(() => null);
+      await db.picItem.delete({ where: { id: pi.id } }).catch(() => null);
+    } else {
+      for (const o of ocs) await db.ocItem.update({ where: { id: o.id }, data: { quantidade: r3(Math.max(0, Number(o.quantidade) - tira)) } }).catch(() => null);
+      await ajustarCotacoes(pi.id, -tira, false, db).catch(() => null);
+      await db.picItem.update({ where: { id: pi.id }, data: { quantidade: qtd, info: { ...pi.info, demanda: r3(Math.max(0, (Number(pi.info?.demanda) || 0) - tira)), pedidos: resto } } }).catch(() => null);
+    }
+    n++;
+  }
+  return { n, travadas: [...new Set(travadas)] };
 }
 // tira os itens de compras (dispensa) em qualquer etapa: levantamento, PIC, cotação e OC ainda aberta.
 // O que já foi entregue ou liberado fica. Compra avulsa: a linha fica marcada para não voltar.
