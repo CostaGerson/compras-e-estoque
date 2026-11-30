@@ -61,7 +61,10 @@ export function limparItem(tab, it) {
   const grade = Object.fromEntries(Object.entries(it.grade || {}).map(([t, q]) => [String(t).toUpperCase().slice(0, 12), Math.max(0, Math.round(Number(q) || 0))]).filter(([, q]) => q > 0));
   const tecnica = g.tipo === "PADRAO" && g.tecnicas.includes(it.tecnica) ? it.tecnica : null;
   const estampas = tecnica ? (Array.isArray(it.estampas) ? it.estampas : []).filter((e) => POS[e?.local] && (POS[e.local][tecnica] || []).includes(e.tamanho))
-    .filter((e, i, a) => a.findIndex((x) => x.local === e.local) === i).map((e) => ({ local: e.local, tamanho: e.tamanho, obs: e.obs ? String(e.obs).slice(0, 120) : null })) : [];
+    .filter((e, i, a) => a.findIndex((x) => x.local === e.local) === i).map((e) => ({ local: e.local, tamanho: e.tamanho, obs: e.obs ? String(e.obs).slice(0, 300) : null,
+      // v1235 — como no lançamento de pedido: largura × altura reais da arte, cores e os arquivos da estampa
+      ...(numOk(e.largura) ? { largura: numOk(e.largura) } : {}), ...(numOk(e.altura) ? { altura: numOk(e.altura) } : {}),
+      ...(Array.isArray(e.arquivos) && e.arquivos.length ? { arquivos: arqsOk(e.arquivos) } : {}) })) : [];
   const manga = g.longa && it.manga === "LONGA" ? "LONGA" : "CURTA";
   return {
     produtoId: Number(it.produtoId) || null, grupo: g.k, modelo: String(it.modelo || "").toUpperCase().slice(0, 160), fppId: Number(it.fppId) || null, fppNumero: Number(it.fppNumero) || null,
@@ -69,8 +72,11 @@ export function limparItem(tab, it) {
     outraCor: g.tipo !== "SUBLIMACAO" && !!it.outraCor, corNome: it.outraCor ? String(it.corNome || "").toUpperCase().slice(0, 40) : null,
     encomenda: !!it.encomenda, malha: g.tipo === "SUBLIMACAO" && it.malha === "TEXTURIZADA" ? "TEXTURIZADA" : "LISA", bolso: g.tipo === "CALCA" && !!g.bolso && !!it.bolso,
     obs: it.obs ? String(it.obs).slice(0, 300) : null,
+    ...(Array.isArray(it.anexos) && it.anexos.length ? { anexos: arqsOk(it.anexos) } : {}),   // v1235 — outros arquivos de personalização
   };
 }
+const numOk = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
+const arqsOk = (l) => l.filter((x) => x && x.base64).slice(0, 12).map((x) => ({ nome: String(x.nome || "arquivo").slice(0, 200), mime: x.mime || null, base64: x.base64 }));
 
 // vai para a produção: personalizado, encomenda, outra cor, manga longa, sublimação ou bolso bordado
 export function vaiProducao(tab, it) {

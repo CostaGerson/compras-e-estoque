@@ -5,7 +5,8 @@
 //   personalizado/encomenda; abaixo disso ou desconto > 10% pede a senha de sócio) · vendas: pagamento do saldo, pronta, entrega, cancelamento.
 import ProdutoIcon from "./produtoIcon";
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, X, Search, ShoppingCart, Trash2, Pencil, Loader2, ArrowLeft, Settings, CheckCircle2, Package, MessageCircle, RefreshCw, Lock, Store } from "lucide-react";
+import { Plus, X, Search, ShoppingCart, Trash2, Pencil, Loader2, ArrowLeft, Settings, CheckCircle2, Package, MessageCircle, RefreshCw, Lock, Store, Paperclip } from "lucide-react";
+import { subirArquivo, urlDoArquivo } from "@/lib/arquivosCliente";   // v1235
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { useMobile } from "./useMobile";
 import { POSICOES, limparItem, calcularItem, totaisPedido, textoPersonalizacao, qtdDe, grupoDe, pecaDoGrupo } from "@/lib/lojaPreco";
@@ -196,7 +197,9 @@ function ItemModal({ tab, prods, prodInicial, inicial, onClose, onOk }) {
   const enc = it.encomenda || it.outraCor || it.manga === "LONGA" || g.tipo === "SUBLIMACAO";
   const l = qtdDe(limpo.grade) ? calcularItem(tab, limpo) : null;
   const estampaDe = (k) => (it.estampas || []).find((e) => e.local === k)?.tamanho || "";
-  const setEstampa = (k, tam) => set({ estampas: [...(it.estampas || []).filter((e) => e.local !== k), ...(tam ? [{ local: k, tamanho: tam }] : [])] });
+  // v1235 — trocar o tamanho mantém arte, medidas e obs já informadas da posição
+  const setEstampa = (k, tam) => { const ant = (it.estampas || []).find((e) => e.local === k) || {}; set({ estampas: [...(it.estampas || []).filter((e) => e.local !== k), ...(tam ? [{ ...ant, local: k, tamanho: tam }] : [])] }); };
+  const mudEst = (k, patch) => set({ estampas: (it.estampas || []).map((e) => (e.local === k ? { ...e, ...patch } : e)) });
   const excede = !enc && Object.entries(it.grade || {}).some(([t, q]) => (Number(q) || 0) > Math.max(0, Number(prod.estoque?.[t]) || 0));
   const trocarTecnica = (t) => { const ok = (it.estampas || []).filter((e) => (POSICOES.find((p) => p.k === e.local)?.[t] || []).includes(e.tamanho)); if (t && ok.length < (it.estampas || []).length) alerta("Algumas estampas não existem nessa técnica e saíram."); set({ tecnica: t, estampas: t ? ok : [] }); };
   return (
@@ -259,6 +262,7 @@ function ItemModal({ tab, prods, prodInicial, inicial, onClose, onOk }) {
           ))}
         </div>}
       </>}
+      {it.tecnica && (it.estampas || []).length > 0 && <DetalhesEstampas it={it} mudEst={mudEst} set={set} />}
       <input value={it.obs || ""} onChange={(e) => set({ obs: e.target.value })} placeholder="Observação do item (vai para a produção)" className={`${inp} mt-3`} style={inpS} />
     </Janela>
   );
@@ -525,4 +529,63 @@ function CorFpp({ p, sem }) {
   if (!t) return null;
   const ruim = p.corConfere === false;
   return <span title={`FPP ${String(p.fppNumero || "").padStart(5, "0")} · ${p.fppNome || ""}${ruim ? " · cor diferente da peça" : ""}`} className={sem ? "font-semibold" : "text-[10px] font-semibold px-1.5 rounded"} style={sem ? { color: ruim ? C.red : C.green } : { background: ruim ? C.redSoft : C.greenSoft, color: ruim ? C.red : C.green }}>{sem ? "" : "FPP: "}{t}{ruim ? " ⚠" : ""}</span>;
+}
+
+// v1235 — detalhes de personalização (como no lançamento de pedido): para cada estampa a arte, largura × altura reais, cores/observações;
+//   mais os outros arquivos de personalização. Tudo vai para o pedido de produção (sai na OP e vai para o PCP).
+function DetalhesEstampas({ it, mudEst, set }) {
+  const [subindo, setSubindo] = useState(null);
+  const subir = async (fs, k) => {
+    setSubindo(k ?? "geral");
+    try {
+      const add = await Promise.all(fs.map(async (x) => ({ nome: x.name, mime: x.type || null, base64: await subirArquivo(x) })));
+      if (k == null) set({ anexos: [...(it.anexos || []), ...add] });
+      else mudEst(k, { arquivos: [...((it.estampas || []).find((e) => e.local === k)?.arquivos || []), ...add] });
+    } catch (e) { alerta(`Não consegui anexar: ${e.message}`); }
+    setSubindo(null);
+  };
+  const Arqs = ({ l, onTirar }) => l?.length ? <div className="flex flex-wrap gap-1 mt-1">{l.map((x, j) => (
+    <span key={j} className="inline-flex items-center gap-1 rounded-full pl-2 pr-1 py-0.5 text-[11px]" style={{ border: `1px solid ${C.line}` }}>
+      <a href={urlDoArquivo(x.base64) || x.base64} target="_blank" rel="noreferrer" className="truncate max-w-[180px]" style={{ color: C.text }}>{x.nome}</a>
+      <button type="button" onClick={() => onTirar(j)} style={{ color: C.red }} title="Tirar"><X size={11} /></button></span>))}</div> : null;
+  const Soltar = ({ k, txt, tem }) => (
+    <label className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ border: `1.5px dashed ${tem ? C.line : C.accent}`, color: tem ? C.sub : C.accent, background: tem ? "#fff" : C.accentSoft }}
+      onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const fs = Array.from(e.dataTransfer?.files || []); if (fs.length) subir(fs, k); }}>
+      {subindo === (k ?? "geral") ? <Loader2 size={13} className="animate-spin" /> : <Paperclip size={13} />} {txt} <span className="font-normal">· arraste ou clique</span>
+      <input type="file" multiple className="hidden" onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; if (fs.length) subir(fs, k); }} />
+    </label>);
+  const thumb = (l) => (l || []).find((x) => /^image\//.test(x.mime || "") || /^data:image/.test(x.base64 || ""));
+  return (
+    <div className="rounded-xl mt-3 overflow-hidden" style={{ border: "1px solid #3D679933" }}>
+      <div className="px-3 py-1.5 text-sm font-bold" style={{ background: "#5B7FA8", color: "#fff" }}>Detalhes de personalização <span className="text-[11px] font-normal opacity-80">· arte, medidas e cores de cada estampa · saem na OP e vão para a produção</span></div>
+      <div className="p-3 space-y-2" style={{ background: "#EEF3FB" }}>
+        {(it.estampas || []).map((e) => {
+          const pos = POSICOES.find((p) => p.k === e.local), [l0, a0] = String(e.tamanho).split("x");
+          const im = thumb(e.arquivos);
+          const med = (campo, ph) => <input value={e[campo] ?? ""} onChange={(ev) => mudEst(e.local, { [campo]: ev.target.value.replace(/[^\d.,]/g, "") })} inputMode="decimal" placeholder={ph}
+            className="w-16 px-2 py-1 rounded text-sm text-center outline-none" style={inpS} />;
+          return (
+            <div key={e.local} className="rounded-lg p-2.5 flex gap-3" style={{ background: "#fff", border: `1px solid ${C.line}` }}>
+              <div className="shrink-0 flex items-center justify-center rounded-lg overflow-hidden" style={{ width: 96, height: 96, background: C.panel2, border: `1px solid ${C.line}` }}>
+                {im ? <img src={urlDoArquivo(im.base64) || im.base64} alt="" style={{ maxWidth: "100%", maxHeight: "100%" }} /> : <span className="text-[10px] text-center px-1" style={{ color: C.sub }}>{e.arquivos?.length ? e.arquivos[0].nome : "sem arte"}</span>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <b style={{ color: C.navy }}>{it.tecnica} · {pos?.nome || e.local}</b><span className="text-xs" style={{ color: C.sub }}>faixa {e.tamanho} cm</span>
+                  <span className="flex items-center gap-1 text-xs" style={{ color: C.sub }}>Largura {med("largura", l0 || "cm")} × Altura {med("altura", a0 || "cm")} cm</span>
+                </div>
+                <input value={e.obs || ""} onChange={(ev) => mudEst(e.local, { obs: ev.target.value.toUpperCase() })} placeholder="detalhes da estampa (cores Pantone, posição, observações…)" className="w-full mt-2 px-2 py-1 rounded text-sm outline-none" style={inpS} />
+                <div className="mt-2"><Soltar k={e.local} txt={e.arquivos?.length ? "Mais arquivos desta estampa" : "Arte / arquivos desta estampa"} tem={!!e.arquivos?.length} /></div>
+                <Arqs l={e.arquivos} onTirar={(j) => mudEst(e.local, { arquivos: e.arquivos.filter((_, i) => i !== j) })} />
+              </div>
+            </div>);
+        })}
+        <div className="rounded-lg p-2.5" style={{ background: "#fff", border: `1px solid ${C.line}` }}>
+          <div className="text-xs font-semibold mb-1.5" style={{ color: C.text }}>Outros arquivos de personalização</div>
+          <Soltar k={null} txt="Anexar" tem />
+          <Arqs l={it.anexos} onTirar={(j) => set({ anexos: it.anexos.filter((_, i) => i !== j) })} />
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -232,7 +232,7 @@ function aplicacoesDe(tab, it) {
   if (it.bolso) out.push({ metodo: "BORDADO", local: "BOLSO" });
   for (const e of it.estampas || []) {
     const [l, a] = String(e.tamanho).split("x").map(Number);
-    out.push({ metodo: it.tecnica, local: (POSICOES.find((p) => p.k === e.local)?.nome || e.local).toUpperCase(), largura: l || null, altura: a || null, obs: e.obs || null });
+    out.push({ uid: `loja-${e.local}`, metodo: it.tecnica, local: (POSICOES.find((p) => p.k === e.local)?.nome || e.local).toUpperCase(), largura: e.largura || l || null, altura: e.altura || a || null, obs: e.obs || null });
   }
   return out.length ? out : undefined;
 }
@@ -246,8 +246,12 @@ async function lancarProducao(v, tab, u) {
     tipoPecaNome: tipoPeca(it.grupo), codigo: "", descricao: `${it.modelo}${it.manga === "LONGA" ? " MANGA LONGA" : ""}${it.outraCor ? ` · COR ${it.corNome || "ESPECIAL"}` : ""}`,
     valorUnitario: "", grade: Object.entries(it.grade).map(([tam, qtd]) => ({ tam, qtd: String(qtd) })),
     parametros: { ...(textoPersonalizacao(it) ? { "PERSONALIZAÇÃO": textoPersonalizacao(it) } : {}), ...(ehEncomenda(tab, it) ? { ENCOMENDA: "SIM" } : { "PEÇA DO ESTOQUE DA LOJA": "SIM (SÓ PERSONALIZAR)" }), ...(it.malha === "TEXTURIZADA" ? { MALHA: "TEXTURIZADA" } : {}), ...(it.obs ? { "OBS LOJA": it.obs.toUpperCase() } : {}) },
-    fppId: it.fppId, fppNumero: it.fppNumero, dispensaDesign: !it.tecnica,
+    fppId: it.fppId, fppNumero: it.fppNumero,
     aplicacoes: aplicacoesDe(tab, it),   // v1085 — DTF/sublimação vira demanda para o sistema da NORT
+    // v1235 — arquivos de cada estampa (ligados à aplicação) e os demais de personalização: saem na OP e vão para o PCP
+    anexos: [...(it.estampas || []).flatMap((e) => (e.arquivos || []).map((x) => ({ ...x, nome: `${it.tecnica} ${(POSICOES.find((p) => p.k === e.local)?.nome || e.local).toUpperCase()} · ${x.nome}`, categoria: "PERSONALIZACAO", aplicacao: `loja-${e.local}` }))),
+      ...(it.anexos || []).map((x) => ({ ...x, categoria: "PERSONALIZACAO" }))],
+    dispensaDesign: !it.tecnica,
   }));
   const quem = nomeU(u) || "FRENTE DE CAIXA";
   const { salvarPp, efetivarPedido } = await import("@/lib/pedidoEfetivar");
