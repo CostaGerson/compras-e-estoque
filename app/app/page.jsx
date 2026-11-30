@@ -224,6 +224,7 @@ const PODE = {
   notasfiscais: (u) => temAlguma(u, "nfEntrada", "contasPagar", "contasReceber", "faturamento"),
   dadosfin: (u) => temAlguma(u, "docsFinanceiros", "contasPagar", "contasReceber"),
   tributario: (u) => temAlguma(u, "docsFinanceiros", "contasPagar", "contasReceber"),   // v629
+  parceiros: (u) => temAlguma(u, "docsFinanceiros", "contasPagar", "contasReceber"),   // v1224
   uploads: () => true,
 };
 function menuDoUsuario(u) {
