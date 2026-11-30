@@ -15,7 +15,10 @@ export const tipoRecebimento = naturezaDe;
 // bloco da planilha da contabilidade conforme a natureza (fora do "A confirmar")
 export const blocoDaNatureza = (nat) => (nat === NAT_COB ? "BOLETO" : "CREDITO");
 // linha com dado faltando (pagador, CNPJ ou NF); na antecipação a NF é opcional
-export const incompleta = (l) => !l.nomePagador || !l.cnpj || (!l.nf && naturezaDe(l) !== NAT_ANT);
+// v1219 — NF "NÃO SE APLICA": identificado só com a OBS preenchida (CNPJ e pagador dispensados)
+export const NF_NA = "NÃO SE APLICA";
+export const nfNaoSeAplica = (l) => String(l?.nf || "").toUpperCase() === NF_NA;
+export const incompleta = (l) => (nfNaoSeAplica(l) ? !String(l.obs || "").trim() : !l.nomePagador || !l.cnpj || (!l.nf && naturezaDe(l) !== NAT_ANT));
 // pendente: ainda "A confirmar" ou incompleta → fica no topo
 export const pendente = (l) => l.bloco === "CONFIRMAR" || incompleta(l);
 export function ordenarPorTipo(ls) {

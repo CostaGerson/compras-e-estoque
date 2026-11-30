@@ -23,7 +23,7 @@ import ConferenciaIntegracao from "./conferencia";
 import PedidosAndamento from "./pedidosAndamento";
 import SpedErp from "./spedErp";   // v1035
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
-import { NATUREZAS, naturezaDe, pendente, blocoDaNatureza, NAT_PIX, NAT_COB, NAT_ANT } from "@/lib/recebTipo";   // v1213/v1216
+import { NATUREZAS, naturezaDe, pendente, blocoDaNatureza, NAT_PIX, NAT_COB, NAT_ANT, NF_NA, nfNaoSeAplica } from "@/lib/recebTipo";   // v1213/v1216
 // v1214 — ordenação das linhas dentro de cada grupo
 const cmpReceb = (o) => (a, b) => {
   const s = o.dir === "desc" ? -1 : 1;
@@ -4461,7 +4461,8 @@ function Recebimentos({ user, comp, setComp }) {
     return m;
   }, [d]);
 
-  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && naturezaDe(l) !== NAT_ANT).length;   // v1213: antecipação tem a NF só como referência
+  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && naturezaDe(l) !== NAT_ANT).length;
+  const naSemObs = (d?.linhas || []).filter((l) => nfNaoSeAplica(l) && !String(l.obs || "").trim()).length;   // v1219   // v1213: antecipação tem a NF só como referência
   // v1216 — seções: pendentes (a confirmar / incompletas) no topo, depois uma por natureza; a linha muda de seção na hora em que é completada
   const secoes = useMemo(() => {
     const ls = d?.linhas || [], cmp = cmpReceb(ord);
@@ -4471,7 +4472,7 @@ function Recebimentos({ user, comp, setComp }) {
     for (const n of NATUREZAS) out.push({ k: n, label: n, cor: COR[n] || [C.sub, C.panel2], bloco: blocoDaNatureza(n), titulo: n, linhas: ls.filter((l) => !pendente(l) && naturezaDe(l) === n).sort(cmp) });
     return out.filter((x) => x.linhas.length || [NAT_PIX, NAT_COB, NAT_ANT].includes(x.k));
   }, [d, ord]);
-  const semCnpj = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.cnpj).length;
+  const semCnpj = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.cnpj && !nfNaoSeAplica(l)).length;
   const totalConc = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR").reduce((s, l) => s + Number(l.valor), 0);
 
   return (
@@ -4495,6 +4496,7 @@ function Recebimentos({ user, comp, setComp }) {
         <div className="flex flex-wrap gap-2 mb-4">
           <Pilula cor={C.navy} bg={C.panel2} txt={`${(d.linhas || []).length} linha(s) · R$ ${brl(totalConc)}`} />
           {semNf > 0 && <Pilula cor={C.red} bg={C.redSoft} txt={`${semNf} sem NF`} />}
+          {naSemObs > 0 && <Pilula cor={C.red} bg={C.redSoft} txt={`${naSemObs} "não se aplica" sem OBS`} />}
           {semCnpj > 0 && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${semCnpj} sem CNPJ`} />}
           {(d.linhas || []).some((l) => l.nfSugerida) && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${d.linhas.filter((l) => l.nfSugerida).length} NF(s) sugerida(s) em amarelo — confira`} />}
           {sel.size > 0 && (
@@ -4576,6 +4578,8 @@ function Recebimentos({ user, comp, setComp }) {
                         <div className="flex items-center gap-0.5">
                           <div className="flex-1 min-w-0"><Cel valor={l.nf} onSalvar={(v) => editar(l.id, "nf", v)} placeholder="—"
                             fundo={l.nfSugerida ? C.yellowSoft : undefined} title={l.nfSugerida ? "NF sugerida pelo sistema — confira; ao editar deixa de ser sugestão" : undefined} /></div>
+                          <button onClick={() => editar(l.id, "nf", nfNaoSeAplica(l) ? "" : NF_NA)} title={nfNaoSeAplica(l) ? "Desfazer “não se aplica”" : "NF não se aplica (exige OBS)"}
+                            className="px-1 rounded text-[9px] font-bold" style={{ color: nfNaoSeAplica(l) ? "#fff" : C.sub, background: nfNaoSeAplica(l) ? C.navy : C.panel2 }}>N/A</button>
                           {l.bloco !== "BOLETO" && <button onClick={() => setSugNf(l)} title="Buscar a NF/origem deste recebimento (NFs do cliente de qualquer mês e contas a receber em aberto)" style={{ color: C.blue }}><Sparkles size={12} /></button>}
                         </div>
                       </td>
@@ -4589,7 +4593,8 @@ function Recebimentos({ user, comp, setComp }) {
                         <TipoReceb valor={l.tipoReceb} boleto={l.bloco === "BOLETO" || naturezaDe(l) === NAT_COB} onSalvar={(v) => editar(l.id, "tipoReceb", v)} />
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 200 }}>
-                        <Cel valor={l.obs} onSalvar={(v) => editar(l.id, "obs", v)} placeholder="—" />
+                        <Cel valor={l.obs} onSalvar={(v) => editar(l.id, "obs", v)} placeholder={nfNaoSeAplica(l) ? "obrigatória (NF não se aplica)" : "—"}
+                          fundo={nfNaoSeAplica(l) && !String(l.obs || "").trim() ? C.redSoft : undefined} />
                       </td>
                       <td className="px-2 py-0.5 whitespace-nowrap" style={{ width: 70 }}>
                         {l.origem === "IA" && <Sparkles size={11} className="inline mr-1" style={{ color: ROXO }} title="Preenchido pela IA" />}
