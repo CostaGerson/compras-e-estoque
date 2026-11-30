@@ -870,17 +870,28 @@ function Badge({ n }) {
 function SeloVersao() {
   const [v, setV] = useState(null);
   const aberta = useRef(null);   // versão que esta página carregou
+  const ultimo = useRef(null);
+  const [desatual, setDesatualS] = useState(false);
+  const desatualRef = useRef(false);
+  const setDesatual = (x) => { desatualRef.current = x; setDesatualS(x); };
   useEffect(() => {
     let vivo = true;
-    const ler = () => fetch("/api/versao", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!vivo) return; if (!aberta.current && j.rodando) aberta.current = j.rodando.commit; setV(j); }).catch(() => {});
-    ler(); const t = setInterval(ler, 10000); return () => { vivo = false; clearInterval(t); };
+    // v1226 — a página sabe qual código carregou (arquivo da página com hash); se o servidor serve outro, está velha
+    const meu = () => ([...document.scripts].map((x) => x.src).find((x) => /\/app\/page-[a-f0-9]+\.js/.test(x)) || "").match(/page-[a-f0-9]+\.js/)?.[0] || null;
+    const conferir = () => fetch("/", { cache: "no-store" }).then((r) => r.text()).then((h) => { const srv = (h.match(/page-[a-f0-9]+\.js/) || [])[0]; const m = meu(); if (vivo && srv && m && srv !== m) setDesatual(true); }).catch(() => {});
+    const ler = () => fetch("/api/versao", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (!vivo) return; if (!aberta.current && j.rodando) aberta.current = j.rodando.commit; if (ultimo.current && j.rodando?.commit !== ultimo.current) conferir(); ultimo.current = j.rodando?.commit; setV(j); }).catch(() => {});
+    ler(); conferir(); const t = setInterval(ler, 10000);
+    // voltou para a aba com a página velha: recarrega sozinho
+    const vis = () => { if (document.visibilityState === "visible") conferir().then(() => { if (desatualRef.current) location.reload(); }); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { vivo = false; clearInterval(t); document.removeEventListener("visibilitychange", vis); };
   }, []);
   if (!v?.rodando && !v?.deploy) return null;
   const r = v.rodando, d = v.deploy;
   const hora = (s) => (s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
   const construindo = d?.estado === "CONSTRUINDO" && d.commit !== r?.commit;
   const falhou = d?.estado === "ERRO" && d.commit !== r?.commit;
-  const velha = !construindo && r && aberta.current && r.commit !== aberta.current;   // nova versão no ar, página aberta antes dela
+  const velha = !construindo && ((r && aberta.current && r.commit !== aberta.current) || desatual);   // nova versão no ar, página aberta antes dela
   const cor = falhou ? "#F04438" : construindo ? "#FDB022" : "#32D583";
   const tip = falhou ? `Falha no deploy da ${d.versao}. Log na VPS: tail -50 /var/log/ce-auto-deploy.log`
     : construindo ? `Construindo a ${d.versao} desde ${hora(d.em)}: ${d.mensagem}`
@@ -891,6 +902,7 @@ function SeloVersao() {
       style={{ color: C.sidebarSub, cursor: velha ? "pointer" : "default", background: "transparent" }}>
       <span className={construindo ? "animate-pulse" : ""} style={{ width: 8, height: 8, borderRadius: 9, background: cor, display: "inline-block", boxShadow: `0 0 6px ${cor}` }} />
       {String((construindo ? d.versao : r?.versao || d?.versao) || "").split("+")[0]}
+      {velha && <span className="px-1.5 rounded" style={{ background: "#FDB022", color: "#1D2939" }}>atualizar</span>}
     </button>
   );
 }
