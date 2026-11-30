@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { feriados } from "@/lib/diasUteis";
 
 export const PRAZO_DU = 2;
-const INICIO = new Date("2026-11-01T00:00:00Z");   // contas anteriores vieram do KM / posição de títulos
+const INICIO = new Date("2026-10-01T00:00:00Z");   // v1228 — retornos no sistema desde 05/10 (antes disso, KM / posição de títulos)
 const P_REM = "BOLETO SEM REMESSA", P_REG = "BOLETO SEM REGISTRO NO BANCO";
 const nossa = (c) => String(c || "").startsWith(P_REM) || String(c || "").startsWith(P_REG);
 const dBR = (d) => new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/");
