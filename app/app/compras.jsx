@@ -1476,14 +1476,14 @@ export function PicCompras({ user, fases, ir }) {
             </div>
             {abertoPic && <>
             <div className="flex px-4 py-2 text-xs font-semibold gap-2" style={{ color: C.sub, background: C.panel2 }}>
-              <div className="w-5">{abertos.length > 0 && <input type="checkbox" title="Marcar todos deste PIC" checked={abertos.every((i) => sel.has(i.id))} onChange={(e) => setSel((s0) => { const n = new Set(s0); abertos.forEach((i) => (e.target.checked ? n.add(i.id) : n.delete(i.id))); return n; })} />}</div><div className="flex-1">Artigo</div><div className="w-28 text-right">Quantidade</div><div className="w-56">Fornecedor</div><div className="w-28 text-right">Valor unit.</div><div className="w-28 text-right">Total</div><div className="w-7" />
+              <div className="w-5 shrink-0">{abertos.length > 0 && <input type="checkbox" title="Marcar todos deste PIC" checked={abertos.every((i) => sel.has(i.id))} onChange={(e) => setSel((s0) => { const n = new Set(s0); abertos.forEach((i) => (e.target.checked ? n.add(i.id) : n.delete(i.id))); return n; })} />}</div><div className="flex-1">Artigo</div><div className="w-28 shrink-0 text-right">Quantidade</div><div className="w-64 shrink-0">Fornecedor</div><div className="w-28 shrink-0 text-right">Valor unit.</div><div className="w-28 shrink-0 text-right">Total</div><div className="w-7 shrink-0" />
             </div>
             {p.itens.map((i) => {
               const v = val(i), trav = !!i.oc, inf = i.info || {};
               const semF = !trav && v.fornecedor.trim() && !porNome[v.fornecedor.trim().toUpperCase()];
               return (
                 <div key={i.id} className="flex px-4 py-2 gap-2 items-center text-sm" style={{ borderTop: `1px solid ${C.line}`, opacity: trav ? 0.7 : 1, background: sel.has(i.id) ? C.accentSoft : undefined }}>
-                  <div className="w-5">{!trav && <input type="checkbox" checked={sel.has(i.id)} onChange={() => togSel(i.id)} title="Escolher para cotação/OC (pode misturar PICs)" />}</div>
+                  <div className="w-5 shrink-0">{!trav && <input type="checkbox" checked={sel.has(i.id)} onChange={() => togSel(i.id)} title="Escolher para cotação/OC (pode misturar PICs)" />}</div>
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold truncate" style={{ color: C.text }}>{inf.nome || `Artigo #${i.artigoId}`} <span className="text-xs font-normal" style={{ color: C.sub }}>{[inf.cor, inf.codigo].filter(Boolean).join(" · ")}</span>
                       {!trav && <button onClick={() => setTroca(i)} title="Trocar por um artigo similar do cadastro" className="ml-2 text-[11px] font-semibold" style={{ color: C.blue }}>trocar por similar</button>}</div>   {/* v1088 */}
@@ -1500,8 +1500,8 @@ export function PicCompras({ user, fases, ir }) {
                       </div>
                     )}
                   </div>
-                  <div className="w-28 text-right">{trav ? qtdU(i.quantidade, inf.unidade) : <span className="inline-flex items-center gap-1"><input value={v.qtd} onChange={(e) => set(i, "qtd", e.target.value)} className={`${inp} w-20 text-right`} style={{ border: `1px solid ${C.line}` }} /><span className="text-xs" style={{ color: C.sub }}>{String(inf.unidade || "").toLowerCase()}</span></span>}</div>
-                  <div className="w-56">{trav ? <span className="text-xs">{i.fornecedor} · <b style={{ color: C.green }}>{i.oc.numero}</b></span>
+                  <div className="w-28 shrink-0 text-right">{trav ? qtdU(i.quantidade, inf.unidade) : <span className="inline-flex items-center gap-1"><input value={v.qtd} onChange={(e) => set(i, "qtd", e.target.value)} className={`${inp} w-20 text-right`} style={{ border: `1px solid ${C.line}` }} /><span className="text-xs" style={{ color: C.sub }}>{String(inf.unidade || "").toLowerCase()}</span></span>}</div>
+                  <div className="w-64 shrink-0">{trav ? <span className="text-xs">{i.fornecedor} · <b style={{ color: C.green }}>{i.oc.numero}</b></span>
                     : <div className="space-y-1">
                         <div className="flex items-center gap-1"><div className="flex-1 min-w-0"><BuscaFornecedor valor={v.fornecedor} idAtual={porNome[v.fornecedor.trim().toUpperCase()]?.id} forns={forns} estilo={{ border: `1px solid ${C.line}` }} onEscolher={(f, txt) => set(i, "fornecedor", f ? nomeFornec(f) : txt)} /></div>
                           {semF && <button type="button" onClick={() => setNovoForn({ item: i, nome: v.fornecedor })} title="Fornecedor fora do cadastro — cadastrar agora" className="shrink-0 rounded-md text-[11px] font-semibold px-1.5" style={{ height: 26, background: C.red, color: "#fff" }}>Cadastrar</button>}
@@ -1513,9 +1513,9 @@ export function PicCompras({ user, fases, ir }) {
                             <button type="button" onClick={() => set(i, "extras", v.extras.filter((_, k2) => k2 !== j))} title="Tirar" className="shrink-0 flex items-center justify-center" style={{ width: 26, height: 26, color: C.sub }}><X size={13} /></button></div>
                         ))}
                       </div>}</div>
-                  <div className="w-28 text-right">{trav ? brlU(i.valorUnitario) : <input value={v.valor} onChange={(e) => set(i, "valor", e.target.value)} placeholder="0,00" className={`${inp} w-24 text-right`} style={{ border: `1px solid ${C.line}` }} />}</div>
-                  <div className="w-28 text-right font-semibold" style={{ color: C.navy }}>{lerNum(v.valor) && lerNum(v.qtd) ? brl(lerNum(v.valor) * lerNum(v.qtd)) : "—"}</div>
-                  <div className="w-7 flex justify-end"><BotaoDispensar origens={inf.pedidos} user={user} onFeito={carregar} artigo={{ id: i.artigoId, nome: inf.nome }} /></div>   {/* v1054 — D à direita do valor */}
+                  <div className="w-28 shrink-0 text-right">{trav ? brlU(i.valorUnitario) : <input value={v.valor} onChange={(e) => set(i, "valor", e.target.value)} placeholder="0,00" className={`${inp} w-24 text-right`} style={{ border: `1px solid ${C.line}` }} />}</div>
+                  <div className="w-28 shrink-0 text-right font-semibold" style={{ color: C.navy }}>{lerNum(v.valor) && lerNum(v.qtd) ? brl(lerNum(v.valor) * lerNum(v.qtd)) : "—"}</div>
+                  <div className="w-7 shrink-0 flex justify-end"><BotaoDispensar origens={inf.pedidos} user={user} onFeito={carregar} artigo={{ id: i.artigoId, nome: inf.nome }} /></div>   {/* v1054 — D à direita do valor */}
                 </div>
               );
             })}
