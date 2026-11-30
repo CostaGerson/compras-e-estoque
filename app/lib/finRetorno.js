@@ -81,7 +81,12 @@ export function nfDoSeuNumero(s) {
 export function nfDaConta(t) {
   const txt = `${t.titulo || ""} | ${t.numeroDoc || ""}`.toUpperCase();
   const m = txt.match(/\bNF(?:S?-?E)?\s*0*(\d+)/) || String(t.numeroDoc || "").match(/^0*(\d+)\s*-\s*\d+\s*\//);
-  if (!m) return null;
+  if (!m) {
+    // v1222 — conta ligada à NF pela chave (ex.: conta do pedido ligada na importação da NF): "NFE|<chave 44>|parcela"
+    const k = String(t.chaveImport || "").match(/^NFE\|(\d{44})\|(\d+)/);
+    if (k) return { nf: String(Number(k[1].slice(25, 34))), parc: Number(k[2]) || null, total: null };
+    return null;
+  }
   const p = txt.match(/\((\d+)\s*\/\s*(\d+)\)/) || txt.match(/\d\s*-\s*(\d+)\s*\/\s*(\d+)/) || txt.match(/PARC\.?\s*(\d+)(?:\s*\/\s*(\d+))?/);
   return { nf: m[1], parc: p ? Number(p[1]) : null, total: p && p[2] ? Number(p[2]) : null };
 }
@@ -128,7 +133,7 @@ function acaoDe(r) {
 export async function montarCasador() {
   const tits = await prisma.finTitulo.findMany({
     where: { tipo: "RECEBER", status: { not: "CANCELADO" } },
-    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, observacao: true, cobranca: true, antecipadoForma: true, liquidadoEm: true, remessa: true, registradoEm: true, recompraId: true },
+    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, chaveImport: true, observacao: true, cobranca: true, antecipadoForma: true, liquidadoEm: true, remessa: true, registradoEm: true, recompraId: true },
   });
   // v1134 — recompras em aberto dos antecipados (o retorno com o pagamento do cliente exclui a recompra)
   const recAbertas = new Set((await prisma.finTitulo.findMany({ where: { id: { in: tits.map((t) => t.recompraId).filter(Boolean) }, status: "ABERTO" }, select: { id: true } })).map((c) => c.id));
