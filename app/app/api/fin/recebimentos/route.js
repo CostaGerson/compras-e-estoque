@@ -61,7 +61,7 @@ export async function PUT(req) {
   const bloco = ORDEM_BLOCOS.includes(b.bloco) ? b.bloco : "CREDITO";
   const ult = await prisma.finRecebimento.findFirst({ where: { competencia: b.competencia }, orderBy: { ordem: "desc" }, select: { ordem: true } });
   const l = await prisma.finRecebimento.create({
-    data: { competencia: b.competencia, bloco, ordem: (ult?.ordem || 0) + 1, valor: 0, origem: "MANUAL", editado: true },
+    data: { competencia: b.competencia, bloco, ordem: (ult?.ordem || 0) + 1, valor: 0, origem: "MANUAL", editado: true, ...(b.titulo ? { titulo: String(b.titulo) } : {}) },
     select: sel,
   });
   return Response.json({ ok: true, linha: l });

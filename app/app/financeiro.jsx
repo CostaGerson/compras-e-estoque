@@ -23,7 +23,7 @@ import ConferenciaIntegracao from "./conferencia";
 import PedidosAndamento from "./pedidosAndamento";
 import SpedErp from "./spedErp";   // v1035
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
-import { gruposPorTipo, tipoRecebimento } from "@/lib/recebTipo";   // v1213
+import { NATUREZAS, naturezaDe, pendente, blocoDaNatureza, NAT_PIX, NAT_COB, NAT_ANT } from "@/lib/recebTipo";   // v1213/v1216
 // v1214 — ordenação das linhas dentro de cada grupo
 const cmpReceb = (o) => (a, b) => {
   const s = o.dir === "desc" ? -1 : 1;
@@ -4417,14 +4417,14 @@ function Recebimentos({ user, comp, setComp }) {
       + "." });
   };
 
-  const novaLinha = async (bloco) => {
-    const r = await fetch("/api/fin/recebimentos", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, competencia: comp, bloco }) });
+  const novaLinha = async (bloco, titulo) => {
+    const r = await fetch("/api/fin/recebimentos", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, competencia: comp, bloco, titulo }) });
     if (r.ok) carregar();
   };
 
   const editar = async (id, campo, valor) => {
     // v1214 — atualiza a tela na hora (cards e posição da linha); o servidor confirma em seguida
-    if (!["valor", "data"].includes(campo)) setD((x) => x && { ...x, linhas: x.linhas.map((l) => (l.id === id ? { ...l, [campo]: valor === "" ? null : valor, ...(campo === "nf" ? { nfSugerida: false } : {}) } : l)) });
+    if (!["valor", "data"].includes(campo)) setD((x) => x && { ...x, linhas: x.linhas.map((l) => (l.id === id ? { ...l, [campo]: valor === "" ? null : valor, ...(campo === "nf" ? { nfSugerida: false } : {}), ...(campo === "titulo" && l.bloco !== "CONFIRMAR" ? { bloco: blocoDaNatureza(valor) } : {}) } : l)) });
     const r = await fetch(`/api/fin/recebimentos/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, campo, valor }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setAviso({ tipo: "erro", texto: j.error || "Erro ao salvar." }); return; }
@@ -4461,7 +4461,16 @@ function Recebimentos({ user, comp, setComp }) {
     return m;
   }, [d]);
 
-  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && tipoRecebimento(l) !== "DESCONTO DE DUPLICATAS").length;   // v1213: desconto tem a NF só como referência na OBS
+  const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && naturezaDe(l) !== NAT_ANT).length;   // v1213: antecipação tem a NF só como referência
+  // v1216 — seções: pendentes (a confirmar / incompletas) no topo, depois uma por natureza; a linha muda de seção na hora em que é completada
+  const secoes = useMemo(() => {
+    const ls = d?.linhas || [], cmp = cmpReceb(ord);
+    const pend = ls.filter(pendente).sort(cmp);
+    const out = [{ k: "PEND", label: "⚠ PENDENTES — A CONFIRMAR / DADOS INCOMPLETOS", cor: [C.red, C.redSoft], bloco: "CONFIRMAR", titulo: null, linhas: pend }];
+    const COR = { [NAT_PIX]: [C.blue, C.blueSoft], [NAT_COB]: [C.green, C.greenSoft], [NAT_ANT]: ["#6B4FA3", "#F1ECFB"] };
+    for (const n of NATUREZAS) out.push({ k: n, label: n, cor: COR[n] || [C.sub, C.panel2], bloco: blocoDaNatureza(n), titulo: n, linhas: ls.filter((l) => !pendente(l) && naturezaDe(l) === n).sort(cmp) });
+    return out.filter((x) => x.linhas.length || [NAT_PIX, NAT_COB, NAT_ANT].includes(x.k));
+  }, [d, ord]);
   const semCnpj = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.cnpj).length;
   const totalConc = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR").reduce((s, l) => s + Number(l.valor), 0);
 
@@ -4514,10 +4523,9 @@ function Recebimentos({ user, comp, setComp }) {
       )}
 
       {sugNf && <SugestoesNf linha={sugNf} user={user} onClose={() => setSugNf(null)} onAplicado={() => { setSugNf(null); carregar(); }} />}
-      {d && (d.blocos || []).map((b) => {
-        const ls = porBloco[b.k] || [];
-        if (!ls.length && b.k === "CONFIRMAR") return null;
-        const [cor, bg] = BLOCO_COR[b.k] || [C.sub, C.panel2];
+      {d && secoes.map((b) => {
+        const ls = b.linhas;
+        const [cor, bg] = b.cor;
         const soma = ls.reduce((s, l) => s + Number(l.valor), 0);
         return (
           <div key={b.k} className="mb-7">
@@ -4525,7 +4533,7 @@ function Recebimentos({ user, comp, setComp }) {
               <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ color: cor, background: bg }}>{b.label}</span>
               <span className="text-xs" style={{ color: C.sub }}>{ls.length} linha(s) · R$ {brl(soma)}</span>
               <div className="flex-1 h-px" style={{ background: C.line }} />
-              <button onClick={() => novaLinha(b.k)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+              <button onClick={() => novaLinha(b.bloco, b.titulo)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
                 <Plus size={13} /> Nova linha
               </button>
             </div>
@@ -4536,8 +4544,8 @@ function Recebimentos({ user, comp, setComp }) {
                     <th className="px-2 py-2" style={{ width: 28 }}>
                       <input type="checkbox" checked={ls.length > 0 && ls.every((l) => sel.has(l.id))} onChange={(e) => marcar(ls.map((l) => l.id), e.target.checked)} title="Marcar todas deste bloco" />
                     </th>
-                    {["DATA", "TÍTULO", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS", ""].map((h, i) => {
-                      const k = h === "DATA" ? "data" : h === "TÍTULO" ? "titulo" : null;
+                    {["DATA", "NATUREZA", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS", ""].map((h, i) => {
+                      const k = h === "DATA" ? "data" : h === "NATUREZA" ? "titulo" : null;
                       return (
                         <th key={i} className={`px-2 py-2 text-left font-semibold ${h === "VALOR (R$)" ? "text-right" : ""}`}
                           onClick={k ? () => ordenar(k) : undefined} style={k ? { cursor: "pointer", color: ord.k === k ? C.navy : undefined } : undefined}
@@ -4549,21 +4557,17 @@ function Recebimentos({ user, comp, setComp }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {gruposPorTipo(ls, cmpReceb(ord)).map((g) => (<React.Fragment key={g.tipo}>
-                  <tr style={{ borderTop: `1px solid ${C.line}`, background: g.incompletas ? C.redSoft : C.panel2 }}>
-                    <td colSpan={10} className="px-2 py-1">
-                      <span className="font-bold" style={{ color: g.incompletas ? C.red : C.navy }}>{g.incompletas ? "⚠ DADOS INCOMPLETOS (NF, PAGADOR OU CNPJ)" : g.tipo}</span>
-                      <span className="ml-2" style={{ color: C.sub }}>{g.linhas.length} linha(s) · R$ {brl(g.linhas.reduce((s, l) => s + Number(l.valor), 0))}</span>
-                    </td>
-                  </tr>
-                  {g.linhas.map((l) => (
+                  {ls.map((l) => (
                     <tr key={l.id} style={{ borderTop: `1px solid ${C.line}`, background: sel.has(l.id) ? C.redSoft : undefined }}>
                       <td className="px-2 py-0.5"><input type="checkbox" checked={sel.has(l.id)} onChange={(e) => marcar([l.id], e.target.checked)} /></td>
                       <td className="px-1 py-0.5" style={{ width: 120 }}>
                         <Cel valor={l.data ? String(l.data).slice(0, 10) : ""} tipo="data" onSalvar={(v) => editar(l.id, "data", v)} />
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 190 }}>
-                        <Cel valor={l.titulo} onSalvar={(v) => editar(l.id, "titulo", v)} placeholder="PIX" />
+                        <select value={naturezaDe(l)} onChange={(e) => editar(l.id, "titulo", e.target.value)} className="rounded px-1 py-1 text-xs w-full"
+                          style={{ border: `1px solid ${C.line}`, background: "#fff", color: C.text }} title="Natureza do recebimento">
+                          {NATUREZAS.map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 110 }}>
                         <Cel valor={brl(l.valor)} tipo="valor" onSalvar={(v) => editar(l.id, "valor", v)} />
@@ -4572,7 +4576,7 @@ function Recebimentos({ user, comp, setComp }) {
                         <div className="flex items-center gap-0.5">
                           <div className="flex-1 min-w-0"><Cel valor={l.nf} onSalvar={(v) => editar(l.id, "nf", v)} placeholder="—"
                             fundo={l.nfSugerida ? C.yellowSoft : undefined} title={l.nfSugerida ? "NF sugerida pelo sistema — confira; ao editar deixa de ser sugestão" : undefined} /></div>
-                          {b.k !== "BOLETO" && <button onClick={() => setSugNf(l)} title="Buscar a NF/origem deste recebimento (NFs do cliente de qualquer mês e contas a receber em aberto)" style={{ color: C.blue }}><Sparkles size={12} /></button>}
+                          {l.bloco !== "BOLETO" && <button onClick={() => setSugNf(l)} title="Buscar a NF/origem deste recebimento (NFs do cliente de qualquer mês e contas a receber em aberto)" style={{ color: C.blue }}><Sparkles size={12} /></button>}
                         </div>
                       </td>
                       <td className="px-1 py-0.5">
@@ -4582,7 +4586,7 @@ function Recebimentos({ user, comp, setComp }) {
                         <Cel valor={l.cnpj} onSalvar={(v) => editar(l.id, "cnpj", v)} placeholder="—" />
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 100 }}>
-                        <TipoReceb valor={l.tipoReceb} boleto={b.k === "BOLETO"} onSalvar={(v) => editar(l.id, "tipoReceb", v)} />
+                        <TipoReceb valor={l.tipoReceb} boleto={l.bloco === "BOLETO" || naturezaDe(l) === NAT_COB} onSalvar={(v) => editar(l.id, "tipoReceb", v)} />
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 200 }}>
                         <Cel valor={l.obs} onSalvar={(v) => editar(l.id, "obs", v)} placeholder="—" />
@@ -4591,11 +4595,11 @@ function Recebimentos({ user, comp, setComp }) {
                         {l.origem === "IA" && <Sparkles size={11} className="inline mr-1" style={{ color: ROXO }} title="Preenchido pela IA" />}
                         {l.origem === "MANUAL" && <Pencil size={11} className="inline mr-1" style={{ color: C.sub }} title="Linha manual" />}
                         {l.editado && l.origem === "AUTO" && <Pencil size={11} className="inline mr-1" style={{ color: C.accent }} title="Editado à mão — o gerar não sobrescreve" />}
+                        {l.bloco === "CONFIRMAR" && <button onClick={() => editar(l.id, "bloco", blocoDaNatureza(naturezaDe(l)))} title="Confirmar: vai para a seção da natureza" className="mr-1" style={{ color: C.green }}><Check size={13} /></button>}
                         <button onClick={() => excluir(l)} title="Excluir linha" style={{ color: C.sub }}><Trash2 size={13} /></button>
                       </td>
                     </tr>
                   ))}
-                  </React.Fragment>))}
                 </tbody>
                 <tfoot>
                   <tr style={{ borderTop: `2px solid ${C.line}`, background: C.panel2 }}>

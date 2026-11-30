@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioMaster, negado } from "@/lib/fin";
 import { formatarCnpj } from "@/lib/finNfSaida";
+import { NATUREZAS, naturezaDe, blocoDaNatureza, incompleta } from "@/lib/recebTipo";   // v1216
 
 const up = (s) => (s === null || s === undefined || s === "" ? null : String(s).toUpperCase().trim());
 
@@ -30,6 +31,9 @@ export async function PATCH(req, { params }) {
   } else if (b.campo === "tipoReceb") {   // v362
     const t = up(b.valor);
     data.tipoReceb = !t ? null : ["ENTRADA", "RESTANTE", "TOTAL"].includes(t) || /^\d+\/\d+$/.test(t) ? t : null;
+  } else if (b.campo === "titulo") {   // v1216 — natureza: só as 4 opções
+    const t = up(b.valor);
+    data.titulo = NATUREZAS.includes(t) ? t : naturezaDe({ titulo: t });
   } else data[b.campo] = up(b.valor);
   if (b.campo === "nf") data.nfSugerida = false;   // v362 — mexeu na NF: deixa de ser sugestão
 
@@ -38,6 +42,10 @@ export async function PATCH(req, { params }) {
     select: { id: true, bloco: true, data: true, titulo: true, valor: true, nf: true, nomePagador: true, cnpj: true, obs: true, tipoReceb: true, nfSugerida: true, origem: true, editado: true },
   }).catch(() => null);
   if (!l) return Response.json({ error: "Linha não encontrada." }, { status: 404 });
+  // v1216 — conferida e completa: sai do "A confirmar" e vai para o lugar da natureza; mudou a natureza: muda o bloco
+  const nat = naturezaDe(l);
+  const bloco = l.bloco === "CONFIRMAR" ? (incompleta(l) ? "CONFIRMAR" : blocoDaNatureza(nat)) : b.campo === "titulo" ? blocoDaNatureza(nat) : l.bloco;
+  if (bloco !== l.bloco || l.titulo !== nat) Object.assign(l, await prisma.finRecebimento.update({ where: { id: l.id }, data: { bloco, titulo: nat }, select: { bloco: true, titulo: true } }));
   return Response.json({ ok: true, linha: l });
 }
 

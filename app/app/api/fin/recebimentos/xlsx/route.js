@@ -17,7 +17,7 @@ async function planilha(competencia) {
   if (!linhas.length) return null;
 
   // v1213 — organizado por tipo (PIX, TED, desconto de duplicatas, boleto…); boletos depois dos créditos
-  const conc = [...ordenarPorTipo(linhas.filter((l) => l.bloco === "CREDITO")), ...ordenarPorTipo(linhas.filter((l) => l.bloco === "BOLETO"))];
+  const conc = ordenarPorTipo(linhas.filter((l) => l.bloco !== "CONFIRMAR"));
   const conf = ordenarPorTipo(linhas.filter((l) => l.bloco === "CONFIRMAR"));
 
   const linha = (l) => [dBR(l.data), l.titulo || "", Number(l.valor), l.nf || "", l.nomePagador || "", l.cnpj || "", l.tipoReceb || "", l.obs || ""];
@@ -25,14 +25,14 @@ async function planilha(competencia) {
 
   const wb = XLSX.utils.book_new();
 
-  const aba1 = [["DATA", "TÍTULO", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS"], ...conc.map(linha)];
+  const aba1 = [["DATA", "NATUREZA", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS"], ...conc.map(linha)];
   aba1.push(["", "TOTAL", soma(conc), "", "", "", ""]);
   const ws1 = XLSX.utils.aoa_to_sheet(aba1);
   ws1["!cols"] = [{ wch: 11 }, { wch: 26 }, { wch: 14 }, { wch: 14 }, { wch: 46 }, { wch: 20 }, { wch: 10 }, { wch: 28 }];
   XLSX.utils.book_append_sheet(wb, ws1, "Conciliação");
 
   if (conf.length) {
-    const aba2 = [["DATA", "TÍTULO", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS"], ...conf.map(linha)];
+    const aba2 = [["DATA", "NATUREZA", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS"], ...conf.map(linha)];
     aba2.push(["", "TOTAL", soma(conf), "", "", "", ""]);
     const ws2 = XLSX.utils.aoa_to_sheet(aba2);
     ws2["!cols"] = ws1["!cols"];
