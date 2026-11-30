@@ -907,7 +907,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
     condicaoPagamento: f.interno ? "INTERNO" : veVal ? textoCondicao(f.pagamento, totalGeral) : "", tipoPedido: f.servico ? "SERVIÇO" : f.interno ? "INTERNO" : "VENDA NORMAL", obsNfTexto: obsNf,
     entregasTexto: f.entregaModo === "UNICA" ? "" : f.entregas.map((e, k) => `${k + 1}. ${e.local || "—"} · ${e.endereco || "—"} · resp. ${e.responsavel || "—"} ${e.contato || ""} · ${DOCS_ENTREGA[e.documento] || "—"}`).join("\n"),
   }, f.servico ? itens.map((it) => ({ ...it, grade: [{ tam: "UN", qtd: it.quantidade }] })) : itens, { componentes, alerta,
-    anexos: anexos.map((a) => ({ nome: a.nome, mime: a.tipo, src: a.base64 || (a.id && ppId ? `/api/pp/${ppId}?anexo=${a.id}&_u=${uid}` : "") })) });   // v650
+    anexos: anexos.map((a) => ({ nome: a.nome, mime: a.tipo, categoria: a.categoria || null, src: a.base64 || (a.id && ppId ? `/api/pp/${ppId}?anexo=${a.id}&_u=${uid}` : "") })) });   // v650
 
   if (!carregado) return <div style={{ color: C.sub }}>Carregando…</div>;
 

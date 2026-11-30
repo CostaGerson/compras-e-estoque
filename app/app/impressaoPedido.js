@@ -30,6 +30,34 @@ function tecidoTxt(v) {   // v809 — TIPO · NOME · COR · CÓD · FABRICANTE
 const ehPdf = (a) => /pdf/i.test(a.mime || a.tipo || "") || /\.pdf$/i.test(a.nome || "") || /^data:application\/pdf/.test(a.src || "");
 const ehImg = (a) => /^image\//i.test(a.mime || a.tipo || "") || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.nome || "") || /^data:image\//.test(a.src || "");
 const semCache = (src) => (!src || /^data:/.test(src) ? src : `${src}${src.includes("?") ? "&" : "?"}_t=${Date.now()}`);   // v660
+// v1236 — src de imagem que funciona na janela de impressão (about:blank): data URL, arquivo em disco, Drive (pelo item) ou URL absoluta
+const ORIG = () => (typeof window !== "undefined" ? window.location.origin : "");
+const tokArq = (s) => (String(s || "").match(/(?:^|,)arq:([A-Za-z0-9_-]{24,64})$/) || [])[1];
+function srcImg(v, viaItem) {
+  const s = String(v || "");
+  if (!s) return null;
+  if (/^data:/.test(s)) return s;
+  const t = tokArq(s); if (t) return `${ORIG()}/api/arquivos?t=${t}`;
+  if (/^gdrive:/.test(s)) return viaItem || null;
+  if (/^https?:/.test(s)) return s;
+  if (s.startsWith("/")) return `${ORIG()}${s}`;
+  return `data:image/png;base64,${s}`;
+}
+function layoutDoItem(it, i, nItens, anexosPed = []) {
+  if (it.fotoBase64) return srcImg(it.fotoBase64);
+  const l = Array.isArray(it.anexos) ? it.anexos : [];
+  const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id || ""; } catch { return ""; } })();
+  const via = (k) => (it.ppId && it.id ? `${ORIG()}/api/pp/${it.ppId}?item=${it.id}&k=${k}&_u=${uid}` : null);
+  const img = (a) => ehImg({ ...a, src: String(a.src || a.base64 || "").startsWith("data:") ? a.src || a.base64 : "" });
+  const achar = (f) => { const k = l.findIndex((a) => a && f(a) && img(a)); return k >= 0 ? srcImg(l[k].src || l[k].base64, via(k)) : null; };
+  const doItem = achar((a) => /layout/i.test(String(a.nome || "")) || a.categoria === "LAYOUT");
+  if (doItem) return doItem;
+  const ref = [it.codigo, it.descricao].filter(Boolean).map((x) => String(x).toUpperCase());
+  const ped = (anexosPed || []).filter((a) => a && a.categoria === "LAYOUT" && ehImg(a));
+  const p = ped.find((a) => ref.some((r) => String(a.nome || "").toUpperCase().includes(r))) || (nItens === 1 || ped.length === nItens ? ped[nItens === 1 ? 0 : i] : null);
+  if (p) return srcImg(p.src);
+  return achar((a) => a.categoria === "PERSONALIZACAO");
+}
 function anexosHtml(lista, titulo) {
   const l = (lista || []).filter((a) => a && a.src).map((a) => (/(^|,)arq:/.test(String(a.src)) ? { ...a, grande: true } : { ...a, src: semCache(a.src) }));   // v865 — arquivo grande em disco
   if (!l.length) return "";
@@ -85,8 +113,10 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
     const det = servico ? "" : [cap(it.tipoPecaNome), it.codigo ? `cód. ${esc(it.codigo)}` : "", PV && tec ? partesTecido(tec).map(esc).join(" · ") : ""].filter(Boolean).join(" · ");
     const q = qtdDe(it), vu = n(it.valorUnitario);
     // v818 — PV: layout da peça reduzido abaixo do item
-    const lay = !PV || servico ? null : it.fotoBase64 || ((it.anexos || []).find((a) => /^layout\b/i.test(String(a.nome || "")) && ehImg({ ...a, src: a.src || a.base64 })) || {}).base64 || null;
-    const layHtml = lay ? `<img class="lay-pv" src="${esc(/^data:/.test(lay) ? lay : `data:image/png;base64,${lay}`)}"/>` : "";
+    // v1236 — acha o layout em todos os lugares: foto do item, anexo de layout do item (nome ou categoria), anexo LAYOUT do pedido
+    //   (pedido de 1 item, ou com o nome/código do item), e por fim a arte da personalização; arquivo em disco/Drive vira link absoluto
+    const lay = !PV || servico ? null : layoutDoItem(it, i, lista.length, anexos);
+    const layHtml = lay ? `<img class="lay-pv" src="${esc(lay)}"/>` : "";
     return `<tr>
       <td class="num">${i + 1}</td>
       <td><div class="it">${esc(it.descricao || cap(it.tipoPecaNome) || "—")}</div>${it.entregaData ? `<div class="sub"><b>entrega ${esc(it.entregaData.split("-").reverse().join("/"))}</b></div>` : ""}${det ? `<div class="sub">${det}</div>` : ""}${layHtml}</td>
@@ -322,7 +352,8 @@ export function dadosImpressaoPp(d, veVal = true) {
     const grade = js(it.gradeJson, []);
     const base = { tipoPecaNome: it.tipoPecaNome || "", codigo: it.codigo || "", descricao: it.descricao || "", valorUnitario: it.valorUnitario != null ? String(it.valorUnitario) : "",
       parametros: Object.fromEntries(Object.entries(js(it.parametrosJson, {})).filter(([k, v]) => v && !paramFora(k))), fotoBase64: it.fotoBase64 || "",
-      anexos: Array.isArray(it.anexosJson) ? it.anexosJson : [], aplicacoes: Array.isArray(it.aplicacoes) ? it.aplicacoes : [], dadosUnitarios: it.dadosUnitarios || null, entregaData: it.entregaData || null };   // v699
+      anexos: Array.isArray(it.anexosJson) ? it.anexosJson : [], aplicacoes: Array.isArray(it.aplicacoes) ? it.aplicacoes : [], dadosUnitarios: it.dadosUnitarios || null, entregaData: it.entregaData || null,
+      id: it.id, ppId: d.id };   // v699 · v1236 — id para abrir arquivo do item guardado no Drive
     return servico ? { ...base, grade: [{ tam: "UN", qtd: grade.reduce((q, g) => q + (n(g.qtd) || 0), 0) }] } : { ...base, grade };
   });
   const total = itens.reduce((s, it) => s + (it.grade || []).reduce((q, g) => q + n(g.qtd), 0) * n(it.valorUnitario), 0);
