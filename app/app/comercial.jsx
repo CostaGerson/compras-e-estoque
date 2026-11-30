@@ -1756,7 +1756,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
         <div className="flex items-center gap-2" style={{ order: -1 }}>
           <div className="relative">
             <Search size={14} style={{ color: C.sub, position: "absolute", left: 8, top: 9 }} />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={cards ? `Buscar ${g.label.toLowerCase()}…` : "Buscar em todas as FPPs…"}
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar em todas as FPPs…"
               className="pl-7 pr-2 py-1.5 rounded-md text-sm" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text, width: 240 }} />
           </div>
           {selecionadas.length > 0 && (
