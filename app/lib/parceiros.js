@@ -6,6 +6,15 @@ const so = (s) => String(s || "").replace(/\D/g, "");
 const fmt = (d) => (d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : d || null);
 
 // pré-cadastro (borderô LA ROSSI 5486, termo de cessão CREDX 30/10/2026, termo aditivo AZUL CAPITAL BD 1267)
+// v1217 — bancos da Meridian
+const BANCOS = [
+  { nome: "BANCO BRADESCO S.A.", cnpj: "60746948000112", area: "BANCO", obs: "Banco 237" },
+  { nome: "ITAÚ UNIBANCO S.A.", cnpj: "60701190000104", area: "BANCO", obs: "Banco 341" },
+  { nome: "BANCO DO BRASIL S.A.", cnpj: "00000000000191", area: "BANCO", obs: "Banco 001" },
+  { nome: "BANCO C6 S.A.", cnpj: "31872495000172", area: "BANCO", obs: "Banco 336" },
+  { nome: "BANCO INTER S.A.", cnpj: "00416968000101", area: "BANCO", obs: "Banco 077" },
+  { nome: "CAIXA ECONÔMICA FEDERAL", cnpj: "00360305000104", area: "BANCO", obs: "Banco 104" },
+];
 const INICIAIS = [
   { nome: "LA ROSSI FACTOR", cnpj: "26879432000108", area: "FACTORING", obs: "Borderô de cheques nº 5486 (20/10/2026) · fator 3,50%" },
   { nome: "AZUL CAPITAL EMPRESA SIMPLES DE CREDITO LTDA", cnpj: "47750524000163", area: "FACTORING", obs: "Contrato de fomento mercantil de 06/08/2025 · termo aditivo BD 1267 · fator 3,50%" },
@@ -15,12 +24,14 @@ const INICIAIS = [
   { nome: "KOLI CRED CREDITO E FOMENTO LTDA", cnpj: null, contato: "RODRIGO VARELLA RIBEIRO / ALCINDO LUIZ DA COSTA FRANÇA", email: "rodrigo.varella@kolicred.com.br", area: "CONSULTORIA", obs: "Consultoria especializada da cessão CREDX · também alcindo.franca@kolicred.com.br" },
 ];
 export async function semearParceiros() {
-  if (await prisma.finConfig.findUnique({ where: { chave: "PARCEIROS|SEED|1" } }).catch(() => null)) return;
-  for (const p of INICIAIS) {
-    const ja = p.cnpj ? await prisma.parceiro.findFirst({ where: { cnpj: p.cnpj } }) : await prisma.parceiro.findFirst({ where: { nome: p.nome } });
-    if (!ja) await prisma.parceiro.create({ data: { ...p, criadoPorNome: "SISTEMA" } });
+  for (const [flag, lista] of [["PARCEIROS|SEED|1", INICIAIS], ["PARCEIROS|SEED|BANCOS", BANCOS]]) {
+    if (await prisma.finConfig.findUnique({ where: { chave: flag } }).catch(() => null)) continue;
+    for (const p of lista) {
+      const ja = p.cnpj ? await prisma.parceiro.findFirst({ where: { cnpj: p.cnpj } }) : await prisma.parceiro.findFirst({ where: { nome: p.nome } });
+      if (!ja) await prisma.parceiro.create({ data: { ...p, criadoPorNome: "SISTEMA" } });
+    }
+    await prisma.finConfig.create({ data: { chave: flag, valor: new Date().toISOString() } }).catch(() => null);
   }
-  await prisma.finConfig.create({ data: { chave: "PARCEIROS|SEED|1", valor: new Date().toISOString() } }).catch(() => null);
 }
 export async function listarParceiros(todos = false) {
   await semearParceiros().catch(() => null);
