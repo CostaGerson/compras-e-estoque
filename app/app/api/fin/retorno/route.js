@@ -15,7 +15,9 @@ export async function POST(req) {
     if (b.acao === "analisar") return Response.json(await analisarRetornos(arquivos));
     if (b.acao === "aplicar") {
       await garantirContas();
-      return Response.json(await aplicarRetornos(Array.isArray(b.itens) ? b.itens : [], arquivos, { quem: nomeU(u) }));
+      const r = await aplicarRetornos(Array.isArray(b.itens) ? b.itens : [], arquivos, { quem: nomeU(u) });
+      await import("@/lib/boletoVigia").then((m) => m.vigiarBoletos()).catch(() => null);   // v1227 — registro confirmado: sai da crítica na hora
+      return Response.json(r);
     }
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) {

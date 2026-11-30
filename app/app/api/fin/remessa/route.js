@@ -19,7 +19,7 @@ export async function POST(req) {
   if (!arquivos.length) return Response.json({ error: "Envie o arquivo de remessa (.REM)." }, { status: 400 });
   try {
     if (b.acao === "analisar") return Response.json(await analisarRemessas(arquivos));
-    if (b.acao === "aplicar") return Response.json(await aplicarRemessas(arquivos, { quem: nomeU(u) }));
+    if (b.acao === "aplicar") { const r = await aplicarRemessas(arquivos, { quem: nomeU(u) }); await import("@/lib/boletoVigia").then((m) => m.vigiarBoletos()).catch(() => null); return Response.json(r); }   // v1227
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) {
     return Response.json({ error: e.message || "Erro ao ler a remessa." }, { status: 400 });

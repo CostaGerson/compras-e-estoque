@@ -27,6 +27,8 @@ export async function register() {
     setTimeout(async () => { try { const { prisma } = await import("./lib/prisma"); if (!(await prisma.usuario.findUnique({ where: { login: "estoque" } }))) { await prisma.usuario.create({ data: { nome: "ESTOQUE", login: "estoque", senha: "", setor: "ESTOQUE", permissoes: ["fme", "SO_ESTOQUE"] } }); console.log("[v1197] usuário estoque criado"); } } catch (e) { console.error("[v1197]", e.message); } }, 30 * 1000);
     const { agendarPendenciasClientes } = await import("./lib/clientePendencias");   // v1148 — vendedor avisado dos cadastros incompletos
     agendarPendenciasClientes();
+    const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
+    agendarVigiaBoletos();
     const { agendarArtes } = await import("./lib/artesDrive");   // v1003 — artes e layouts vão para o Google Drive (a cada 5 min)
     agendarArtes();
     // v972 — layouts aprovados com a gravação nos itens pela metade: retoma 1 min após subir e a cada 10 min
