@@ -192,7 +192,8 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
   const ordem = (grade || []).map((g) => g.tam).concat(tamanhos.filter((t) => !(grade || []).some((g) => g.tam === t)));
   const tamsSel = [...new Set([...ordem, ...linhas.map((l) => l.tam)])];
   const api = (url, o = {}) => fetch(url, { cache: "no-store", ...o, headers: { "Content-Type": "application/json", "x-usuario-id": String(uid || "") } }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Erro."); return j; });
-  const set = (patch) => onChange({ ...du, ...patch });
+  // v1231 — a grade do item acompanha a lista sempre (linhas novas, editadas, removidas ou vindas do link do cliente)
+  const set = (patch) => { onChange({ ...du, ...patch }); if (onGrade && !travado && Array.isArray(patch.linhas) && patch.linhas.length) onGrade(gradeDaLista(grade, patch.linhas)); };
   const upCampo = (k, patch) => set({ campos: campos.map((c, j) => (j === k ? { ...c, ...patch } : c)) });
   const tirarCampo = async (k) => {
     if (linhas.some((l) => l.valores?.[campos[k].id]) && !(await confirmar(`Tirar o local "${String(campos[k].local || "").toLowerCase()}"? O que foi preenchido nele sai da lista.`))) return;

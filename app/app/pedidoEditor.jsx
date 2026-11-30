@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, Printer, Paperclip, FileText, X, Copy, Search, Wand2, RotateCcw } from "lucide-react";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";
 import DadosUnitarios from "./dadosUnitarios";
-import { vazioDU } from "@/lib/dadosUnitarios";   // v743
+import { vazioDU, gradeDaLista, conferirComGrade } from "@/lib/dadosUnitarios";   // v743 · v1231
 import ClienteFinalForm, { ClienteFinalResumo } from "./clienteFinal";
 import { vazioClienteFinal } from "@/lib/clienteFinal";   // v1083   // v709 — cliente final e envio (pedido do portal)   // v699 — dados por peça (nome, tipo sanguíneo…) e link para o cliente preencher
 import PersonalizacaoItem, { juntarAplicacoesFpp } from "./personalizacaoItem";
@@ -451,7 +451,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       if (d.canalVenda) {   // v1083
         setNortCanal(d.canalVenda);
         const vf = d.vendaFinal || {};
-        setVendaF({ valorTotal: vf.valorTotal ? String(Number(vf.valorTotal).toFixed(2)).replace(".", ",") : "", obs: vf.obs || "",
+        setVendaF({ valorTotal: vf.valorTotal ? String(Number(vf.valorTotal).toFixed(2)).replace(".", ",") : "", obs: vf.obs || "", manual: !!vf.manual,
           parcelas: (vf.parcelas || []).map((p) => ({ vencimento: p.vencimento, valor: String(Number(p.valor).toFixed(2)).replace(".", ","), forma: p.forma || "" })) });
       }
       const its = (d.itens || []).map((it) => {
@@ -472,6 +472,8 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           itemPadraoId: it.itemPadraoId || null, valorVenda: it.valorVenda != null ? String(it.valorVenda) : "",   // v711 — portal: mantém ao salvar aqui
           desconto: it.desconto && it.desconto.base ? { tipo: it.desconto.tipo, valor: String(it.desconto.valor).replace(".", ","), base: String(it.desconto.base).replace(".", ",") } : null };   // v750
       });
+      // v1231 — lista peça a peça (preenchida pelo cliente/editada) manda na grade: abre já com a grade batendo com a lista
+      for (const it of its) { const du = it.dadosUnitarios; if (du?.linhas?.length && !conferirComGrade(du, it.grade).ok) it.grade = gradeDaLista(it.grade, du.linhas); }
       setItens(its.length ? its : [novoItem()]);
       setAnexos((d.anexos || []).map((a) => ({ ...a })));
       setCarregado(true);
@@ -1408,7 +1410,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           )}
           <div className="text-xs mt-1" style={{ color: C.sub }}>Parcela sem valor divide igualmente o que sobra. Parcelas da emissão do pedido vão para o contas a receber ao efetivar; as da NF e da entrega, ao faturar.</div>
         </Card>
-      ) : nortCanal ? <VendaFinalNort canal={nortCanal} vendaF={vendaF} setVendaF={setVendaF} clienteFinal={clienteFinal} setClienteFinal={setClienteFinal} pecas={totalPecas} emissao={f.emissao} />   /* v1083 */
+      ) : nortCanal ? <VendaFinalNort canal={nortCanal} vendaF={vendaF} setVendaF={setVendaF} clienteFinal={clienteFinal} setClienteFinal={setClienteFinal} pecas={totalPecas} emissao={f.emissao} sugerido={totalGeral} />   /* v1083 */
         : <Card titulo="Prazo de pagamento"><div className="text-sm" style={{ color: C.sub }}>Pedido interno: não gera contas a receber — entra só nos dados gerenciais (peças produzidas etc.).</div></Card>}
 
       {/* ---------- NF ---------- */}
@@ -1494,9 +1496,21 @@ function FppBusca({ api, cliente, item, veVal, onPick, onFechar }) {
 const LIMITE_NORT_PECAS = 70;
 const FORMAS_VF = [["", "—"], ["PIX", "PIX"], ["CARTAO", "Cartão"], ["DINHEIRO", "Dinheiro"], ["BOLETO", "Boleto"], ["TED", "TED"]];
 const mais30 = (iso, k) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + k); return d.toISOString().slice(0, 10); };
-function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFinal, pecas, emissao }) {
+function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFinal, pecas, emissao, sugerido }) {
   const n2 = (v) => { const s = String(v ?? "").trim(); const x = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return Number.isFinite(x) ? x : 0; };
   const br = (x) => (Math.round(x * 100) / 100).toFixed(2).replace(".", ",");
+  // v1231 — o valor da venda acompanha o total do pedido (grade × preço) até alguém digitar outro valor; parcelas iguais são refeitas
+  const ultimoSug = useRef(null);
+  useEffect(() => {
+    if (!(sugerido > 0)) return;
+    const atual = n2(vendaF.valorTotal), antes = ultimoSug.current;
+    ultimoSug.current = sugerido;
+    const segue = !vendaF.valorTotal || (antes != null && Math.abs(atual - antes) < 0.01) || (antes == null && !vendaF.manual && Math.abs(atual - sugerido) > 0.01 && vendaF.parcelas.length <= 1);
+    if (!segue || Math.abs(atual - sugerido) < 0.01) return;
+    const k = vendaF.parcelas.length;
+    const base = k ? Math.floor((sugerido / k) * 100) / 100 : 0;
+    setVendaF((v) => ({ ...v, valorTotal: br(sugerido), parcelas: v.parcelas.map((p, i) => ({ ...p, valor: br(i === k - 1 ? sugerido - base * (k - 1) : base) })) }));
+  }, [sugerido]);
   const tot = n2(vendaF.valorTotal), soma = vendaF.parcelas.reduce((s, p) => s + n2(p.valor), 0);
   const set = (patch) => setVendaF((v) => ({ ...v, ...patch }));
   const upP = (i, patch) => set({ parcelas: vendaF.parcelas.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
@@ -1511,7 +1525,7 @@ function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFina
       <div className="text-xs mb-3" style={{ color: C.sub }}>A Meridian cobra da NORT o custo das peças pela FPP{canal === "LOJA" ? " (peça lisa, sem personalização)" : ""}: a conta entra no financeiro da Meridian ao gerar o pedido. A venda abaixo vira contas a receber no Portal NORT.</div>
       <div className="flex flex-wrap items-end gap-3 mb-2">
         <label className="text-xs" style={{ color: C.sub }}>Valor total da venda (R$)
-          <input value={vendaF.valorTotal} onChange={(e) => set({ valorTotal: e.target.value })} inputMode="decimal" placeholder="0,00" className="block w-40 px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp} /></label>
+          <input value={vendaF.valorTotal} onChange={(e) => set({ valorTotal: e.target.value, manual: true })} inputMode="decimal" placeholder="0,00" className="block w-40 px-2 py-1.5 rounded outline-none text-sm mt-1" style={inp} /></label>
         <span className="text-xs" style={{ color: C.sub }}>Dividir em</span>
         {[1, 2, 3, 4, 6].map((k) => <button key={k} type="button" disabled={!tot} onClick={() => dividir(k)} className="px-2.5 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text, background: C.panel, opacity: tot ? 1 : 0.5 }}>{k === 1 ? "à vista" : `${k}x`}</button>)}
       </div>

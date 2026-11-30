@@ -288,7 +288,7 @@ export function limparVendaFinal(v) {
   if (!v || typeof v !== "object") return null;
   const parcelas = (Array.isArray(v.parcelas) ? v.parcelas : []).map((p) => ({ vencimento: okData(p?.vencimento) ? p.vencimento : null, valor: r2(num(p?.valor)), forma: p?.forma ? String(p.forma).slice(0, 30) : null }))
     .filter((p) => p.vencimento && p.valor > 0).slice(0, 48);
-  return { valorTotal: r2(num(v.valorTotal)) || r2(parcelas.reduce((s, p) => s + p.valor, 0)), parcelas, obs: v.obs ? String(v.obs).slice(0, 500) : null };
+  return { valorTotal: r2(num(v.valorTotal)) || r2(parcelas.reduce((s, p) => s + p.valor, 0)), parcelas, obs: v.obs ? String(v.obs).slice(0, 500) : null, ...(v.manual ? { manual: true } : {}) };   // v1231 — valor digitado (não acompanha o total do pedido)
 }
 const nomeCf = (cf) => String((cf && (cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome || cf.razaoSocial)) || "").trim().toUpperCase();
 // contas a receber do Portal NORT = parcelas da venda final (uma por parcela; a recebida fica como está)
