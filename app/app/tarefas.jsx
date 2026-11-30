@@ -1551,7 +1551,7 @@ function BuscaAgenda({ user, P, mobile, onAbrir }) {
   );
 }
 
-export function Agenda({ user, pedidoModo, onModo }) {
+export function Agenda({ user, pedidoModo, onModo, onVoltar }) {
   const [tela, setTela] = useState("calendario");   // calendario | tarefas
   const [modo, setModo] = useState(pedidoModo?.modo === "mes" ? "mes" : "semana");        // abre na semana atual
   // v592 — botão "Mês" do topo (celular) troca a visualização daqui de fora
@@ -1898,6 +1898,8 @@ export function Agenda({ user, pedidoModo, onModo }) {
         {/* cabeçalho */}
         <div className={mobile ? "px-3 pt-3" : "px-6 pt-4"} style={{ borderBottom: `1px solid ${A.linha}` }}>
           <div className="flex items-center gap-2 mb-2">
+            {onVoltar && <button onClick={onVoltar} title="Voltar para a tela anterior" className="flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-semibold shrink-0 mr-1"
+              style={{ color: A.azul, background: A.azulSoft }}><ChevronLeft size={15} /> Voltar</button>}   {/* v1229 */}
             {proj ? <span className="rounded-md shrink-0" style={{ width: 22, height: 22, background: proj.cor }} /> : <CalendarDays size={22} className="shrink-0" style={{ color: A.azul }} />}
             {mobile ? (
               <select value={projetoId || ""} onChange={(e) => setProjetoId(e.target.value ? Number(e.target.value) : null)} className="flex-1 min-w-0 rounded-lg px-2 py-2 font-bold" style={{ border: `1px solid ${A.linha}`, color: A.texto, background: A.fundo }}>

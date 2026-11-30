@@ -369,6 +369,8 @@ export default function Home() {
   const fasesCompras = FASES_COMPRAS.map(([k]) => k).filter((k) => pode(k));   // v415
   // clicar em qualquer parte do caminho volta para a tela inicial daquele módulo
   const irInicio = (k) => { setView(k); setTab("lista"); setResetTick((t) => t + 1); };
+  // v944/v1229 — destino do Voltar: sobe um nível no menu; fora do menu volta para a tela anterior
+  const paiVoltar = () => caminho.length > 1 ? caminho[caminho.length - 2].key : !caminho.length && ["notificacoes", "mensagens", "agenda", "tarefas"].includes(view) && view !== inicio ? (viewAnt.current && viewAnt.current !== view ? viewAnt.current : inicio) : null;
   const money = (v) => (master ? `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "•••••");
 
   // v561 — caminho da tela (cabeçalho): no celular vai para a 2ª linha
@@ -479,7 +481,8 @@ export default function Home() {
           <div key={`${view}-${resetTick}`} className="anim-entrar">
           {/* v944 — Voltar em todas as telas (como o do Financeiro): sobe um nível no menu; fora do menu volta para a tela anterior */}
           {(() => {
-            const pai = caminho.length > 1 ? caminho[caminho.length - 2].key : !caminho.length && ["notificacoes", "mensagens", "agenda", "tarefas"].includes(view) && view !== inicio ? (viewAnt.current && viewAnt.current !== view ? viewAnt.current : inicio) : null;
+            const pai = paiVoltar();
+            if (view === "agenda") return null;   // v1229 — a Agenda ocupa a tela toda (cobria o botão): o Voltar fica no cabeçalho dela
             return pai && <button onClick={() => irInicio(pai)} className="flex items-center gap-1 mb-2 px-2 py-0.5 rounded text-[13px]" style={{ color: C.accent }}><IcoVoltar size={14} /> Voltar</button>;
           })()}
           {noAtual?.filhos && !noAtual.pagina && <CardsGrupo grupo={noAtual} ir={ir} user={user} />}
@@ -548,7 +551,7 @@ export default function Home() {
           {view === "usuarios" && masterReal && <Usuarios master={masterReal} />}
           {view === "integracoes" && pode("integracoes") && <Integracoes user={user} />}
           {view === "desenvolvimento" && masterReal && <Desenvolvimento user={user} />}
-          {view === "agenda" && <Agenda user={user} pedidoModo={pedidoAgenda} onModo={setModoAgenda} />}
+          {view === "agenda" && <Agenda user={user} pedidoModo={pedidoAgenda} onModo={setModoAgenda} onVoltar={paiVoltar() ? () => irInicio(paiVoltar()) : null} />}
           {view === "tarefas" && <Tarefas user={user} />}
           {view === "notificacoes" && <Notificacoes user={user} perfil={perfil} onIrEstoque={() => setView("estoque")} onMudou={bumpBadges} />}
           {view === "mensagens" && <Mensagens user={user} onMudou={bumpBadges} />}
