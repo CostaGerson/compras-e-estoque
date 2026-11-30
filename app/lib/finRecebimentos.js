@@ -298,7 +298,7 @@ async function usoAtual(excetoId) {
 }
 // v1213 — NF de parcela descontada (referência na OBS) já foi antecipada pelo banco: conta como recebida
 async function usoDescontos(uso) {
-  for (const r of await prisma.finRecebimento.findMany({ where: { titulo: "DESCONTO DE DUPLICATAS", obs: { startsWith: "REF. NF" } }, select: { obs: true, valor: true, tipoReceb: true } })) {
+  for (const r of await prisma.finRecebimento.findMany({ where: { titulo: "DESCONTO DE DUPLICATAS", nf: null, obs: { startsWith: "REF. NF" } }, select: { obs: true, valor: true, tipoReceb: true } })) {
     const n = (r.obs.match(/^REF\. NF\s+(\d+)/) || [])[1];
     if (n) uso.add(n, r.valor, r.tipoReceb === "TOTAL" ? "TOTAL" : "PARCELA");
   }
@@ -515,7 +515,7 @@ export async function expandirDesconto(id) {
   const ls = await prisma.finRecebimento.findMany({ where: { competencia: lin.competencia, lancamentoId: lin.lancamentoId || -1 }, orderBy: { id: "asc" } });
   const pg = await pagadorDoDesconto(d.forma);
   for (let k = 0; k < ls.length && k < d.nfs.length; k++)
-    await prisma.finRecebimento.update({ where: { id: ls[k].id }, data: { titulo: "DESCONTO DE DUPLICATAS", nf: null, nfSugerida: false, nomePagador: pg.nome, cnpj: pg.cnpj, obs: obsDesconto({ ...d.nfs[k], numero: d.nfs[k].numero || d.nfs[k].seu }, d.contrato) } });
+    await prisma.finRecebimento.update({ where: { id: ls[k].id }, data: { titulo: "DESCONTO DE DUPLICATAS", nf: d.nfs[k].numero ? String(d.nfs[k].numero) : null, nfSugerida: false, nomePagador: pg.nome, cnpj: pg.cnpj, obs: obsDesconto({ ...d.nfs[k], numero: d.nfs[k].numero || d.nfs[k].seu }, d.contrato) } });
   return { ok: true, parcelas: d.nfs.length, contrato: d.contrato };
 }
 
@@ -536,12 +536,16 @@ export async function normalizarDescontos(competencia) {
   const ls = await prisma.finRecebimento.findMany({ where: { competencia, titulo: "DESCONTO DE DUPLICATAS" } });
   const formas = {};
   for (const l of ls) {
-    if (/^REF\. NF/.test(l.obs || "")) continue;
+    if (/^REF\. NF/.test(l.obs || "")) {   // v1215 — a NF de referência também fica na coluna NF
+      const n = (l.obs.match(/^REF\. NF\s+(\d+)/) || [])[1];
+      if (n && !l.nf) await prisma.finRecebimento.update({ where: { id: l.id }, data: { nf: n, nfSugerida: false } });
+      continue;
+    }
     const ctr = (String(l.obs || "").match(/CONTRATO\s+(\S+)/) || [])[1];
     if (ctr && !(ctr in formas)) formas[ctr] = (await prisma.finAntecipacao.findFirst({ where: { contrato: ctr }, select: { forma: true } }))?.forma || "BRADESCO";
     const pg = await pagadorDoDesconto(ctr ? formas[ctr] : "BRADESCO");
     if (!ctr) { if (l.nomePagador !== pg.nome) await prisma.finRecebimento.update({ where: { id: l.id }, data: { nomePagador: pg.nome, cnpj: pg.cnpj } }); continue; }
     const ref = [`REF. NF ${l.nf || "?"}${l.tipoReceb && l.tipoReceb !== "TOTAL" ? ` (${l.tipoReceb})` : ""}`, l.nomePagador !== pg.nome ? l.nomePagador : null, l.cnpj !== pg.cnpj ? l.cnpj : null, l.obs];
-    await prisma.finRecebimento.update({ where: { id: l.id }, data: { nomePagador: pg.nome, cnpj: pg.cnpj, nf: null, nfSugerida: false, obs: ref.filter(Boolean).join(" · ").slice(0, 190) } });
+    await prisma.finRecebimento.update({ where: { id: l.id }, data: { nomePagador: pg.nome, cnpj: pg.cnpj, nfSugerida: false, obs: ref.filter(Boolean).join(" · ").slice(0, 190) } });
   }
 }
