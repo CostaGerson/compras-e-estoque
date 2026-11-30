@@ -24,6 +24,12 @@ import PedidosAndamento from "./pedidosAndamento";
 import SpedErp from "./spedErp";   // v1035
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
 import { gruposPorTipo, tipoRecebimento } from "@/lib/recebTipo";   // v1213
+// v1214 — ordenação das linhas dentro de cada grupo
+const cmpReceb = (o) => (a, b) => {
+  const s = o.dir === "desc" ? -1 : 1;
+  const k = o.k === "titulo" ? String(a.titulo || "").localeCompare(String(b.titulo || "")) || String(a.nomePagador || "").localeCompare(String(b.nomePagador || "")) : 0;
+  return s * (k || String(a.data || "").localeCompare(String(b.data || "")) || (a.ordem || 0) - (b.ordem || 0) || a.id - b.id);
+};
 
 /* Paleta Meridian (igual ao restante do sistema) */
 const C = {
@@ -4369,6 +4375,8 @@ function Recebimentos({ user, comp, setComp }) {
   };
   // v1212 — sem botões: ao abrir o mês, gera do extrato/cobranças (preserva o que foi editado) e sugere as NFs, sozinho
   const [auto, setAuto] = useState("");
+  const [ord, setOrd] = useState({ k: "data", dir: "asc" });   // v1214
+  const ordenar = (k) => setOrd((o) => (o.k === k ? { k, dir: o.dir === "asc" ? "desc" : "asc" } : { k, dir: "asc" }));
   useEffect(() => {
     let vivo = true;
     setD(null); setAviso(null); setSel(new Set());
@@ -4415,6 +4423,8 @@ function Recebimentos({ user, comp, setComp }) {
   };
 
   const editar = async (id, campo, valor) => {
+    // v1214 — atualiza a tela na hora (cards e posição da linha); o servidor confirma em seguida
+    if (!["valor", "data"].includes(campo)) setD((x) => x && { ...x, linhas: x.linhas.map((l) => (l.id === id ? { ...l, [campo]: valor === "" ? null : valor, ...(campo === "nf" ? { nfSugerida: false } : {}) } : l)) });
     const r = await fetch(`/api/fin/recebimentos/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, campo, valor }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setAviso({ tipo: "erro", texto: j.error || "Erro ao salvar." }); return; }
@@ -4475,9 +4485,6 @@ function Recebimentos({ user, comp, setComp }) {
       {d && (
         <div className="flex flex-wrap gap-2 mb-4">
           <Pilula cor={C.navy} bg={C.panel2} txt={`${(d.linhas || []).length} linha(s) · R$ ${brl(totalConc)}`} />
-          {d.notasSaida > 0
-            ? <Pilula cor={C.blue} bg={C.blueSoft} txt={`${d.notasSaida} NF(s) de saída na base para casar`} />
-            : <Pilula cor={C.yellow} bg={C.yellowSoft} txt="Nenhuma NF de saída na base" />}
           {semNf > 0 && <Pilula cor={C.red} bg={C.redSoft} txt={`${semNf} sem NF`} />}
           {semCnpj > 0 && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${semCnpj} sem CNPJ`} />}
           {(d.linhas || []).some((l) => l.nfSugerida) && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${d.linhas.filter((l) => l.nfSugerida).length} NF(s) sugerida(s) em amarelo — confira`} />}
@@ -4529,16 +4536,23 @@ function Recebimentos({ user, comp, setComp }) {
                     <th className="px-2 py-2" style={{ width: 28 }}>
                       <input type="checkbox" checked={ls.length > 0 && ls.every((l) => sel.has(l.id))} onChange={(e) => marcar(ls.map((l) => l.id), e.target.checked)} title="Marcar todas deste bloco" />
                     </th>
-                    {["DATA", "TÍTULO", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS", ""].map((h, i) => (
-                      <th key={i} className={`px-2 py-2 text-left font-semibold ${h === "VALOR (R$)" ? "text-right" : ""}`}>{h}</th>
-                    ))}
+                    {["DATA", "TÍTULO", "VALOR (R$)", "NF", "NOME PAGADOR", "CNPJ", "TIPO", "OBS", ""].map((h, i) => {
+                      const k = h === "DATA" ? "data" : h === "TÍTULO" ? "titulo" : null;
+                      return (
+                        <th key={i} className={`px-2 py-2 text-left font-semibold ${h === "VALOR (R$)" ? "text-right" : ""}`}
+                          onClick={k ? () => ordenar(k) : undefined} style={k ? { cursor: "pointer", color: ord.k === k ? C.navy : undefined } : undefined}
+                          title={k ? `Ordenar por ${h.toLowerCase()}` : undefined}>
+                          {h}{k && ord.k === k ? (ord.dir === "asc" ? " ▲" : " ▼") : ""}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
-                  {gruposPorTipo(ls).map((g) => (<React.Fragment key={g.tipo}>
-                  <tr style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}>
+                  {gruposPorTipo(ls, cmpReceb(ord)).map((g) => (<React.Fragment key={g.tipo}>
+                  <tr style={{ borderTop: `1px solid ${C.line}`, background: g.incompletas ? C.redSoft : C.panel2 }}>
                     <td colSpan={10} className="px-2 py-1">
-                      <span className="font-bold" style={{ color: C.navy }}>{g.tipo}</span>
+                      <span className="font-bold" style={{ color: g.incompletas ? C.red : C.navy }}>{g.incompletas ? "⚠ DADOS INCOMPLETOS (NF, PAGADOR OU CNPJ)" : g.tipo}</span>
                       <span className="ml-2" style={{ color: C.sub }}>{g.linhas.length} linha(s) · R$ {brl(g.linhas.reduce((s, l) => s + Number(l.valor), 0))}</span>
                     </td>
                   </tr>
