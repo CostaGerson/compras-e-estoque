@@ -1842,6 +1842,7 @@ export function RetornoModal({ user, onClose, onSalvo, iniciais }) {
 /* ---------------- v231: remessa de cobrança CNAB 400 (Bradesco) ---------------- */
 const SIT_REM = {
   OK: ["No sistema", C.green, C.greenSoft], DIVERGE: ["Diverge", C.yellow, C.yellowSoft], CRITICA: ["Crítica: não consta", C.red, C.redSoft],
+  CRIAR: ["Cria a conta", C.blue, C.blueSoft],   // v1223
 };
 export function RemessaModal({ user, onClose, onSalvo, iniciais }) {
   const [arqs, setArqs] = useState([]);
@@ -1871,7 +1872,7 @@ export function RemessaModal({ user, onClose, onSalvo, iniciais }) {
     setSt("Cadastrando…"); setErro("");
     try {
       const r = await api("/api/fin/remessa", "POST", { usuarioId: user.id, acao: "aplicar", arquivos: arqs });
-      onSalvo(`Remessa ${r.remessas.map((x) => x.sequencia).join(", ")} cadastrada: ${r.marcadas} boleto(s) marcados nas contas a receber${r.divergentes ? `, ${r.divergentes} com divergência` : ""}${r.criticas ? ` · ${r.criticas} CRÍTICA(S): boleto não consta no sistema (${r.remessas.flatMap((x) => x.criticas.map((c) => c.numeroDoc)).join(", ")})` : ""}.${r.erros.length ? ` Erros: ${r.erros.join("; ")}` : ""}`);
+      onSalvo(`Remessa ${r.remessas.map((x) => x.sequencia).join(", ")} cadastrada: ${r.marcadas} boleto(s) marcados nas contas a receber${r.criadas ? ` (${r.criadas} conta(s) criada(s) a partir da NF)` : ""}${r.divergentes ? `, ${r.divergentes} com divergência` : ""}${r.criticas ? ` · ${r.criticas} CRÍTICA(S): boleto não consta no sistema (${r.remessas.flatMap((x) => x.criticas.map((c) => c.numeroDoc)).join(", ")})` : ""}.${r.erros.length ? ` Erros: ${r.erros.join("; ")}` : ""}`);
     } catch (e) { setErro(e.message); setSt(""); }
   };
   return (
@@ -1924,9 +1925,10 @@ export function RemessaModal({ user, onClose, onSalvo, iniciais }) {
                     <td className="px-2 py-1.5 text-right whitespace-nowrap font-bold">{brl(x.valor)}</td>
                     <td className="px-2 py-1.5" style={{ maxWidth: 280 }}>
                       {x.alvo ? <><div className="font-semibold truncate" title={x.alvo.titulo}>{x.alvo.titulo}</div><div className="truncate" style={{ color: C.sub }}>{x.alvo.parceiro} · venc. {dBR(x.alvo.vencimento)} · {brl(x.alvo.valor)} · {x.alvo.status}{x.alvo.registrado ? " · registrado" : ""}</div></>
+                        : x.situacao === "CRIAR" ? <span className="font-semibold" style={{ color: C.blue }}>será criada: NF {x.criar?.nf} ({x.criar?.parc}/{x.criar?.total})</span>
                         : <span className="font-semibold" style={{ color: C.red }}>não consta no sistema</span>}
                     </td>
-                    <td className="px-2 py-1.5" style={{ maxWidth: 260, color: x.situacao === "CRITICA" ? C.red : x.situacao === "DIVERGE" ? C.yellow : C.green }}>{x.aviso || "Pronto: recebe o nº da remessa"}</td>
+                    <td className="px-2 py-1.5" style={{ maxWidth: 260, color: x.situacao === "CRITICA" ? C.red : x.situacao === "DIVERGE" ? C.yellow : x.situacao === "CRIAR" ? C.blue : C.green }}>{x.aviso || "Pronto: recebe o nº da remessa"}</td>
                   </tr>
                 );
               })}</tbody>

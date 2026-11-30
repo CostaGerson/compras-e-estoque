@@ -265,23 +265,9 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
       let id = Number(it.alvo?.id);
       // v207 — NF sem conta a receber: cria a conta com os dados do boleto (valor e vencimento) e segue o retorno nela
       if (!id && it.criar?.nf) {
-        const c = it.criar;
-        const chave = `RETNF|${c.nf}|${c.parc}/${c.total}`;
-        const ja = await prisma.finTitulo.findFirst({ where: { chaveImport: chave }, select: { id: true } });
-        if (ja) id = ja.id;
-        else {
-          const venda = await prisma.finConta.findUnique({ where: { codigo: "1111000" }, select: { id: true } }).catch(() => null);
-          const venc = reg.vencimento || reg.dataOcorrencia || f.dataArquivo;
-          const nova = await prisma.finTitulo.create({ data: {
-            tipo: "RECEBER", titulo: `${c.empresa === "NORT" ? "NORT - " : ""}NF ${c.nf}${c.total > 1 ? ` (${c.parc}/${c.total})` : ""}`, parceiro: String(c.parceiro || "SEM NOME").toUpperCase(),
-            documento: c.documento || null, numeroDoc: reg.numeroDoc || null, nossoNumero: reg.nosso || null, valor: r2(reg.valor), vencimento: dataUTC(venc), competencia: mesDe(venc),
-            emissao: c.emissao ? dataUTC(c.emissao) : null, previsao: false, rateio: venda ? [{ contaId: venda.id, pct: 100 }] : [], forma: "IMPORTACAO", formaPagamento: "BOLETO",
-            chaveImport: chave, criadoPorNome: quem || null,
-            observacao: `CRIADA PELO RETORNO ${f.sequencia || f.arquivo} · NF ${c.nf} (${c.fonte})${c.valorNf ? ` · VALOR DA NF ${c.valorNf.toFixed(2).replace(".", ",")}` : ""}`,
-          } });
-          id = nova.id; r.criadas = (r.criadas || 0) + 1;
-          r.linhas.push(`${nova.titulo}: conta a receber criada (${c.parceiro})`);
-        }
+        const cr = await criarContaDaNf(it.criar, reg, `RETORNO ${f.sequencia || f.arquivo}`, quem, f.dataArquivo);
+        id = cr.id;
+        if (cr.criada) { r.criadas = (r.criadas || 0) + 1; r.linhas.push(`${cr.titulo}: conta a receber criada (${it.criar.parceiro})`); }
       }
       if (!id) continue;
       const { acao } = acaoDe(reg);
@@ -444,4 +430,22 @@ export async function corrigirCriticasDesconto(quem) {
     if (await descontarPeloRetorno(t, { data, retorno: m ? m[1] : "ANTERIOR", quem: quem || "RETORNO" })) n++;
   }
   return n;
+}
+
+// v207/v1223 — NF no sistema sem conta a receber: cria a conta com os dados do boleto (valor, vencimento, nº do título, nosso número).
+// Usado pelo retorno e pela remessa; a chave evita criar duas vezes.
+export async function criarContaDaNf(c, reg, origem, quem, dataArquivo) {
+  const chave = `RETNF|${c.nf}|${c.parc}/${c.total}`;
+  const ja = await prisma.finTitulo.findFirst({ where: { chaveImport: chave }, select: { id: true, titulo: true } });
+  if (ja) return { id: ja.id, criada: false, titulo: ja.titulo };
+  const venda = await prisma.finConta.findUnique({ where: { codigo: "1111000" }, select: { id: true } }).catch(() => null);
+  const venc = reg.vencimento || reg.dataOcorrencia || dataArquivo;
+  const nova = await prisma.finTitulo.create({ data: {
+    tipo: "RECEBER", titulo: `${c.empresa === "NORT" ? "NORT - " : ""}NF ${c.nf}${c.total > 1 ? ` (${c.parc}/${c.total})` : ""}`, parceiro: String(c.parceiro || "SEM NOME").toUpperCase(),
+    documento: c.documento || null, numeroDoc: reg.numeroDoc || null, nossoNumero: reg.nosso || null, valor: r2(reg.valor), vencimento: dataUTC(venc), competencia: mesDe(venc),
+    emissao: c.emissao ? dataUTC(c.emissao) : null, previsao: false, rateio: venda ? [{ contaId: venda.id, pct: 100 }] : [], forma: "IMPORTACAO", formaPagamento: "BOLETO",
+    chaveImport: chave, criadoPorNome: quem || null,
+    observacao: `CRIADA PELA ${origem} · NF ${c.nf} (${c.fonte})${c.valorNf ? ` · VALOR DA NF ${Number(c.valorNf).toFixed(2).replace(".", ",")}` : ""}`.slice(0, 500),
+  } });
+  return { id: nova.id, criada: true, titulo: nova.titulo };
 }

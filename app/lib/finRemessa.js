@@ -6,7 +6,7 @@
 //    O registro (título registrado · nº do retorno · data) vem depois, pelo retorno (ocorrência 02).
 import { prisma } from "@/lib/prisma";
 import { dataUTC, r2 } from "@/lib/finTitulos";
-import { hashTexto, montarCasador, nfsDeSaida, nfDoSeuNumero } from "@/lib/finRetorno";
+import { hashTexto, montarCasador, nfsDeSaida, nfDoSeuNumero, criarContaDaNf } from "@/lib/finRetorno";
 
 const sub = (l, a, b) => l.slice(a - 1, b);
 const num = (l, a, b) => r2(Number(sub(l, a, b).replace(/\D/g, "") || 0) / 100);
@@ -67,13 +67,19 @@ export async function analisarRemessas(arquivos) {
     itens: f.registros.map((r) => {
       const cs = casar(r);
       const t = cs.t;
-      let situacao = "OK", aviso = null;
+      let situacao = "OK", aviso = null, criar = null;
       if (!t) {
         situacao = "CRITICA";
         const sn = nfDoSeuNumero(r.numeroDoc), nf = sn && nfInfo.get(sn.nf);
         aviso = cs.recusado || (nf
           ? `Boleto não consta no sistema: a NF ${nf.numero} existe (${nf.fonte}), mas não há conta a receber ${sn.parc}/${sn.total}.`
           : "Boleto não consta no sistema: nenhuma conta a receber com esse nº de título / nosso número.");
+        // v1223 — NF lançada (movimento fiscal / NF de saída) sem conta: a remessa cria a conta com valor e vencimento do boleto
+        if (nf && !cs.recusado && r.ocorrencia === "01") {
+          situacao = "CRIAR";
+          criar = { nf: nf.numero, parceiro: nf.parceiro || r.parceiro, documento: nf.documento || r.documento || null, emissao: nf.emissao, valorNf: nf.valor, empresa: nf.empresa || "MERIDIAN", parc: sn.parc, total: sn.total, fonte: nf.fonte };
+          aviso = `NF ${nf.numero} está no sistema (${nf.fonte}) sem conta a receber — ao cadastrar, cria a conta ${sn.parc}/${sn.total} com valor e vencimento do boleto.`;
+        }
       } else {
         const dif = [];
         if (Math.abs(Number(t.valor) - r.valor) > 0.01) dif.push(`valor da conta R$ ${brl(t.valor)} × boleto R$ ${brl(r.valor)}`);
@@ -85,7 +91,7 @@ export async function analisarRemessas(arquivos) {
       }
       return {
         k: `${f.arquivo}#${r.seq}`, arquivo: f.arquivo, ...r, nomeOcorrencia: OCORRENCIAS_REM[r.ocorrencia] || `OCORRÊNCIA ${r.ocorrencia}`,
-        situacao, aviso, por: cs.por || null,
+        situacao, aviso, criar, por: cs.por || null,
         alvo: t ? { id: t.id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), vencimento: t.vencimento.toISOString().slice(0, 10), status: t.status, remessa: t.remessa || null, registrado: !!t.registradoEm } : null,
       };
     }),
@@ -109,9 +115,14 @@ export async function aplicarRemessas(arquivos, { quem } = {}) {
     const a = arquivos.find((x) => x.nome === f.arquivo);
     let marcadas = 0;
     for (const it of f.itens) {
-      if (it.situacao === "CRITICA" || !it.alvo) continue;
+      if (it.situacao === "CRITICA" || (!it.alvo && !it.criar)) continue;
       try {
-        const t = await prisma.finTitulo.findUnique({ where: { id: it.alvo.id }, select: { id: true, nossoNumero: true, formaPagamento: true } });
+        let alvoId = it.alvo?.id;
+        if (!alvoId && it.criar) {
+          const cr = await criarContaDaNf(it.criar, it, `REMESSA ${f.sequencia || f.arquivo}`, quem, f.dataArquivo);
+          alvoId = cr.id; if (cr.criada) r.criadas = (r.criadas || 0) + 1;
+        }
+        const t = await prisma.finTitulo.findUnique({ where: { id: alvoId }, select: { id: true, nossoNumero: true, formaPagamento: true } });
         if (!t) continue;
         await prisma.finTitulo.update({ where: { id: t.id }, data: {
           remessa: f.sequencia || f.arquivo, remessaEm: f.dataArquivo ? dataUTC(f.dataArquivo) : null,
@@ -123,7 +134,8 @@ export async function aplicarRemessas(arquivos, { quem } = {}) {
     }
     const criticas = f.itens.filter((x) => x.situacao === "CRITICA").map((x) => ({ numeroDoc: x.numeroDoc, nosso: x.nosso, parceiro: x.parceiro, documento: x.documento, valor: x.valor, vencimento: x.vencimento, motivo: x.aviso }));
     const divergentes = f.itens.filter((x) => x.situacao === "DIVERGE").map((x) => ({ numeroDoc: x.numeroDoc, titulo: x.alvo?.titulo, motivo: x.aviso }));
-    const resumo = { registros: f.itens.length, valor: f.valor, casados: marcadas, criticas, divergentes };
+    const criadas = f.itens.filter((x) => x.situacao === "CRIAR").map((x) => ({ numeroDoc: x.numeroDoc, nf: x.criar.nf, valor: x.valor, vencimento: x.vencimento }));
+    const resumo = { criadas, registros: f.itens.length, valor: f.valor, casados: marcadas, criticas, divergentes };
     await prisma.finRemessa.upsert({
       where: { hash: f.hash },
       create: { banco: "237", sequencia: f.sequencia, nome: f.arquivo, dataArquivo: f.dataArquivo ? dataUTC(f.dataArquivo) : null, hash: f.hash, conteudo: a?.conteudo || "", resumo, criadoPorNome: quem || null },
