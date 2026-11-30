@@ -4540,7 +4540,8 @@ function Recebimentos({ user, comp, setComp }) {
               </button>
             </div>
             <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-              <table className="w-full text-xs" style={{ borderCollapse: "collapse", minWidth: 1140 }}>
+              <style>{`.receb-centro th,.receb-centro td,.receb-centro input,.receb-centro select{text-align:center!important;text-align-last:center}.receb-centro td>div{justify-content:center}`}</style>
+              <table className="receb-centro w-full text-xs" style={{ borderCollapse: "collapse", minWidth: 1140 }}>
                 <thead>
                   <tr style={{ background: C.panel2, color: C.sub }}>
                     <th className="px-2 py-2" style={{ width: 28 }}>
