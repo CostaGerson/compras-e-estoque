@@ -343,7 +343,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
     const motivo = (await perguntar(`Dispensar compras do pedido ${p.numero} (${p.cliente})?\nEle sai de compras em qualquer etapa (levantamento, PIC, OC) e vai para o PCP. Linhas do PIC ainda sem OC são retiradas; OC já emitida não muda.\n\nMotivo (opcional):`, "Só para faturamento"));
     if (motivo === null) return;
     const r = await fetch("/api/compras/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pedidoNumero: p.numero, motivo, quem: nomeUser(user) }) });
-    if (!r.ok) return alerta("Erro ao dispensar.");
+    if (!r.ok) { const x = await r.json().catch(() => ({})); return alerta(`Não foi possível dispensar: ${x.error || "erro"}`); }   // v1232 — mostra o motivo
     carregar();
   }
   // v862 — dispensar compras de um item só (o resto do pedido segue em compras)
@@ -353,7 +353,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
     const motivo = await perguntar(`Dispensar compras do item ${it.codigo || ch(it.chave)} · ${it.descricao || ""} (pedido ${p.numero})?\nO item sai de compras e vai para o PCP; os outros itens seguem normais.${aviso}\n\nMotivo (opcional):`, "Material já disponível");
     if (motivo === null) return;
     const r = await fetch("/api/compras/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pedidoNumero: p.numero, chave: it.chave, motivo, quem: nomeUser(user) }) });
-    if (!r.ok) return alerta("Erro ao dispensar.");
+    if (!r.ok) { const x = await r.json().catch(() => ({})); return alerta(`Não foi possível dispensar: ${x.error || "erro"}`); }
     carregar();
   }
   async function reativarItem(x) {
