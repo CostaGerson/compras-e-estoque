@@ -10,6 +10,7 @@ import { CasarPedidoModal, descasar } from "./casamentoNf";   // v555   // v450 
 import { lancaPP, gerencial } from "@/lib/acesso";
 import { abrirEtiqueta, destinatarioDe, faltasDestinatario } from "@/lib/etiquetaEnvio";   // v1076
 import NfePedidoModal from "./nfePedido";   // v1192 — emitir NF-e do pedido direto na SEFAZ
+import NfseLoteModal from "./nfseLote";   // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
 import ConteudoImportacao from "./conteudoImportacao";   // v1034   // v728 — botão Editar no card do pedido
 
 const C = {
@@ -138,6 +139,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   };
   // v645 — excluir vários de uma vez (uma justificativa para todos)
   const [marcados, setMarcados] = useState([]);
+  const [nfseLote, setNfseLote] = useState(null);   // v1242 — números dos pedidos de serviço para emitir NFS-e
   const excluirVarios = async () => {
     const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero));
     if (!ps.length) return;
@@ -284,6 +286,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
             </div>
             <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · fase: ${fFase.map((x) => FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · status: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
+            {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
+            {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO") && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
             {marcados.length > 0 && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
             <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
@@ -321,6 +325,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
       {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} onClose={() => setAberto(null)} />}
       {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={carregar} />}
       {lixeira && <LixeiraPedidos user={user} onClose={() => setLixeira(false)} onRestaurado={carregar} />}
+      {nfseLote && <NfseLoteModal numeros={nfseLote} user={user} onClose={() => { setNfseLote(null); setMarcados([]); carregar(); }} />}
     </div>
   );
 }
@@ -525,6 +530,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
             title="Editar o pedido como no lançamento" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", border: `1px solid ${C.accent}` }}><Pencil size={14} /> Editar</button>}
           {p && p.tipoPedido !== "SERVIÇO" && <button onClick={() => imprimir("OP")} disabled={!!imprimindo} title="Ordem de produção — sem valores" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{imprimindo === "OP" ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir OP</button>}
           {p && veVal && <button onClick={() => imprimir("PV")} disabled={!!imprimindo} title="Pedido de venda — com valores" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{imprimindo === "PV" ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir PV</button>}
+          {p && p.tipoPedido === "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && <button onClick={() => setNfe(true)} title="Emitir a NFS-e do pedido pelo Emissor Nacional" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NFS-e</button>}
           {p && p.tipoPedido !== "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) ? <button onClick={() => setNfe(true)} title="Emitir a NF-e do pedido direto na SEFAZ-MG" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NF-e</button> : null}
           {p && <button onClick={() => setFatura(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: p.faturar === "A_FATURAR" ? C.accent : C.panel, color: p.faturar === "A_FATURAR" ? "#fff" : C.accent, border: `1px solid ${C.accent}` }}><FileText size={14} /> Incluir faturamento</button>}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
@@ -700,7 +706,8 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
         )}
         {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
         {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={carregar} />}
-        {nfe && <NfePedidoModal numero={numero} user={user} onClose={() => { setNfe(false); carregar(); }} />}
+        {nfe && (p?.tipoPedido === "SERVIÇO" ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
+          : <NfePedidoModal numero={numero} user={user} onClose={() => { setNfe(false); carregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
         {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); carregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
       </div>

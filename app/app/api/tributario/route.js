@@ -16,6 +16,22 @@ export async function GET(req) {
     const { levantamentoFiscal } = await import("@/lib/levantamentoFiscal");
     return Response.json(await levantamentoFiscal({ meses: Number(sp.get("meses")) || 12, empresa: sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN" }));
   }
+  // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
+  if (String(sp.get("acao") || "").startsWith("nfse")) {
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const N = await import("@/lib/nfsePedido"), X = await import("@/lib/nfseNacional");
+    try {
+      if (sp.get("acao") === "nfseRascunhos") return Response.json(await N.rascunhosNfse(String(sp.get("numeros") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50)));
+      if (sp.get("acao") === "nfseCnpj") { const r = await N.consultarCnpj(sp.get("cnpj")); return Response.json(r, { status: r.error ? 400 : 200 }); }
+      if (sp.get("acao") === "nfseLista") return Response.json({ notas: await X.listarNfse({ pedido: sp.get("pedido") || undefined }) });
+      if (sp.get("acao") === "nfseDanfse") {
+        const r = await X.danfse(sp.get("id"));
+        if (r.error) return r.consulta ? Response.redirect(r.consulta, 302) : new Response(r.error, { status: 404 });
+        return new Response(r.pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${r.nome}"` } });
+      }
+      if (sp.get("acao") === "nfseXml") { const x = await X.xmlNfse(sp.get("id")); return x ? new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } }) : new Response("Não encontrada.", { status: 404 }); }
+    } catch (e) { console.log("nfse:", e.message); return Response.json({ error: e.message }, { status: 500 }); }
+  }
   // v1189 — NF-e emitidas pelo ERP
   if (sp.get("acao") === "nfe") { const { listarEmissoes } = await import("@/lib/nfeEmissao"); return Response.json({ notas: await listarEmissoes(sp.get("empresa") || null) }); }
   if (sp.get("acao") === "nfePedido") {   // v1192 — rascunho da NF-e do pedido + NF-e já emitidas para ele
@@ -42,6 +58,15 @@ export async function GET(req) {
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = await usuario(b.usuarioId);
+  if (b.acao === "emitirNfsePedido") {   // v1242 — NFS-e do pedido de serviço (uma por pedido)
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const { emitirNfsePedido } = await import("@/lib/nfsePedido"); const r = await emitirNfsePedido(b.numero, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { console.log("nfse emitir:", e); return Response.json({ error: e.message }, { status: 500 }); }
+  }
+  if (b.acao === "configNfse") {
+    if (!pode(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { salvarConfigNfse } = await import("@/lib/nfseNacional"); return Response.json({ ok: true, config: await salvarConfigNfse(b.config || {}) });
+  }
   if (b.acao === "emitirPedido") {   // v1192
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try { const { emitirNfePedido } = await import("@/lib/nfePedido"); const r = await emitirNfePedido(b.numero, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }

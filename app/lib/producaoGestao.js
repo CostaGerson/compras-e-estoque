@@ -73,6 +73,7 @@ function resumoPedido(p, hoje) {
     prazo, previsto, fase, faseIdx: idx >= 0 ? idx : -1, status: atrasado ? "ATRASADO" : "EM DIA", semana,
     situacaoPcp: p.cronoSituacao || null,
     layout: p.layoutPendente || null,   // v738 — { etapa: CRIACAO|APROVACAO, com, desde }
+    tipoPedido: p.tipoPedido || null,   // v1242 — NFS-e em lote dos pedidos de serviço
   };
 }
 

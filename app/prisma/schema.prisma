@@ -3194,3 +3194,32 @@ model Parceiro {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// v1242 — NFS-e pelo Emissor Nacional (Sefin Nacional, padrão nacional — BH migrou em 2026): DPS assinada, enviada com o certificado A1
+model NfseEmissao {
+  id            Int       @id @default(autoincrement())
+  empresa       String                          // MERIDIAN | NORT
+  ambiente      String                          // HOMOLOGACAO (produção restrita) | PRODUCAO
+  serie         String
+  nDps          Int
+  idDps         String
+  chaveAcesso   String?   @unique               // 50 dígitos, quando autorizada
+  numero        String?                         // nNFSe
+  status        String                          // AUTORIZADA | REJEITADA | ERRO | CANCELADA
+  mensagem      String?                         // erros / alertas da Sefin
+  tomadorNome   String?
+  tomadorDoc    String?
+  valor         Decimal   @db.Decimal(14, 2)
+  cTribNac      String?
+  descricao     String?
+  pedidoNumero  String?
+  xmlDps        String                          // DPS assinada
+  xmlNfse       String?                         // NFS-e devolvida pela Sefin
+  dados         Json?
+  criadoPorNome String?
+  createdAt     DateTime  @default(now())
+
+  @@index([empresa, ambiente, serie, nDps])
+  @@index([pedidoNumero])
+}
+
