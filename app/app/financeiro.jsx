@@ -4284,6 +4284,47 @@ function CelCliente({ valor, clientes, onEscolher }) {
 }
 
 // v362 — tipo do recebimento: créditos ENTRADA/RESTANTE/TOTAL; boletos parcela k/n ou TOTAL
+// v1208 — quadro de sugestões de NF/origem de um recebimento (tempo real)
+function SugestoesNf({ linha, user, onClose, onAplicado }) {
+  const [r, setR] = useState(null), [ap, setAp] = useState(false);
+  useEffect(() => { fetch(`/api/fin/recebimentos/${linha.id}?u=${user.id}`).then((x) => x.json()).then(setR).catch(() => setR({ error: "Não foi possível buscar." })); }, [linha.id]);
+  const dBR = (x) => (x ? new Date(x).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "—");
+  const aplicar = async (nfs) => {
+    setAp(true);
+    const x = await fetch(`/api/fin/recebimentos/${linha.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, nfs }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
+    setAp(false);
+    if (x.error) return alert(x.error);
+    onAplicado();
+  };
+  return (
+    <div onClick={onClose} className="fixed inset-0 z-[70] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.4)" }}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full rounded-xl p-4 text-xs" style={{ maxWidth: 720, maxHeight: "86vh", overflowY: "auto", background: C.panel }}>
+        <div className="flex items-center mb-1"><b className="text-sm" style={{ color: C.navy }}>Origem do recebimento · R$ {brl(linha.valor)}</b><button className="ml-auto" onClick={onClose}><X size={16} /></button></div>
+        <div className="mb-3" style={{ color: C.sub }}>{linha.nomePagador || "—"}{(r?.cnpj || linha.cnpj) ? ` · ${r?.cnpj || linha.cnpj}` : ""} · {dBR(linha.data)}</div>
+        {!r ? <div style={{ color: C.sub }}><Loader2 size={14} className="inline animate-spin" /> Buscando NFs do cliente (todos os meses) e contas a receber em aberto…</div> : r.error ? <div style={{ color: C.red }}>{r.error}</div> : <>
+          <div className="font-bold mb-1" style={{ color: C.navy }}>Sugestões</div>
+          {!r.sugestoes.length ? <div className="mb-3" style={{ color: C.sub }}>Nada bate com R$ {brl(linha.valor)}. Veja as NFs em aberto do cliente abaixo.</div> : r.sugestoes.map((s, i) => (
+            <div key={i} className="flex items-center gap-2 rounded-lg px-2 py-1.5 mb-1" style={{ border: `1px solid ${C.line}`, background: i === 0 ? C.yellowSoft : undefined }}>
+              <div className="flex-1 min-w-0">
+                <b>{s.nfs.map((x) => (x.numero ? `NF ${x.numero}` : x.conta?.titulo || "conta")).join(" + ")}</b>
+                <span style={{ color: C.sub }}> · {s.motivo}{s.cliente ? "" : " · outro cliente"}</span>
+                <div className="truncate" style={{ color: C.sub }}>{s.nfs.map((x) => `${x.numero ? `NF ${x.numero}` : "conta"}: R$ ${brl(x.valor)}${x.valorNf && x.valorNf !== x.valor ? ` de R$ ${brl(x.valorNf)}` : ""}${x.emissao ? ` · emitida ${dBR(x.emissao)}` : ""}${x.tipo ? ` · ${x.tipo}` : ""}`).join(" | ")}</div>
+              </div>
+              <button disabled={ap} onClick={() => aplicar(s.nfs)} className="px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
+            </div>))}
+          <div className="font-bold mt-3 mb-1" style={{ color: C.navy }}>NFs do cliente com saldo a receber ({r.abertas.length})</div>
+          {!r.abertas.length ? <div style={{ color: C.sub }}>Nenhuma NF em aberto encontrada para este cliente{!r.cnpj ? " (sem CNPJ/nome reconhecido — preencha o CNPJ da linha)" : ""}.</div> : (
+            <table className="w-full"><tbody>{r.abertas.map((a) => (
+              <tr key={a.numero} style={{ borderTop: `1px solid ${C.line}` }}>
+                <td className="py-1"><b>NF {a.numero}</b></td><td>{dBR(a.emissao)}</td><td className="text-right">R$ {brl(a.valorNf)}</td><td className="text-right" style={{ color: C.green }}>saldo R$ {brl(a.saldo)}</td>
+                <td className="text-right"><button disabled={ap} onClick={() => aplicar([{ numero: a.numero, valor: linha.valor, tipo: Math.abs(a.saldo - Number(linha.valor)) < 0.02 ? (a.saldo === a.valorNf ? "TOTAL" : "RESTANTE") : "ENTRADA", destNome: a.destNome }])} className="underline" style={{ color: C.navy }}>usar</button></td>
+              </tr>))}</tbody></table>)}
+        </>}
+      </div>
+    </div>
+  );
+}
+
 function TipoReceb({ valor, boleto, onSalvar }) {
   const n = Number((String(valor || "").match(/\/(\d+)$/) || [])[1]) || 0;
   const ops = boleto
@@ -4326,6 +4367,17 @@ function Recebimentos({ user, comp, setComp }) {
   };
   useEffect(() => { setD(null); setAviso(null); setSel(new Set()); carregar(); }, [comp]);
 
+  // v1208 — sugestão de NF/origem em tempo real: NFs do cliente de qualquer mês, contas a receber em aberto, somas de NFs
+  const [sugNf, setSugNf] = useState(null);   // linha com o quadro de sugestões aberto
+  const sugerirTodas = async () => {
+    setOcupado("sugerir");
+    const r = await fetch("/api/fin/recebimentos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, competencia: comp, acao: "sugerir" }) });
+    const j = await r.json().catch(() => ({}));
+    setOcupado("");
+    if (!r.ok) { setAviso({ tipo: "erro", texto: j.error || "Erro ao sugerir." }); return; }
+    setD(j);
+    setAviso({ tipo: "ok", texto: `${j.analisadas} entrada(s) sem NF analisadas: ${j.nfs} com NF/origem sugerida (amarelo)${j.somas ? ` · ${j.somas} parecem ser soma de várias NFs/contas (veja a OBS)` : ""}. Clique no ✦ da NF para ver todas as opções.` });
+  };
   const gerar = async () => {
     setOcupado("gerar");
     const r = await fetch("/api/fin/recebimentos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, competencia: comp }) });
@@ -4394,6 +4446,11 @@ function Recebimentos({ user, comp, setComp }) {
           style={{ background: C.accent, color: "#fff", opacity: !d || ocupado ? 0.5 : 1 }}>
           {ocupado === "gerar" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Gerar do extrato e cobranças
         </button>
+        <button onClick={sugerirTodas} disabled={!d || !!ocupado} title="Busca, em tempo real, as NFs do cliente de qualquer mês e as contas a receber em aberto para as entradas sem NF"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+          style={{ border: `1px solid ${C.blue}`, color: C.blue, opacity: !d || ocupado ? 0.4 : 1 }}>
+          {ocupado === "sugerir" ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Sugerir NFs pendentes
+        </button>
         <button onClick={cruzar} disabled={!d || !!ocupado || !d?.iaPronta || !d?.notasSaida}
           title={!d?.notasSaida ? "Envie o ZIP das notas de saída (XML e DANFE) na guia Contabilidade" : !d?.iaPronta ? "Sem ANTHROPIC_API_KEY na VPS" : "Cruza valor recebido x NF x nome x CNPJ"}
           className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
@@ -4446,6 +4503,7 @@ function Recebimentos({ user, comp, setComp }) {
         </div>
       )}
 
+      {sugNf && <SugestoesNf linha={sugNf} user={user} onClose={() => setSugNf(null)} onAplicado={() => { setSugNf(null); carregar(); }} />}
       {d && (d.blocos || []).map((b) => {
         const ls = porBloco[b.k] || [];
         if (!ls.length && b.k === "CONFIRMAR") return null;
@@ -4487,8 +4545,11 @@ function Recebimentos({ user, comp, setComp }) {
                         <Cel valor={brl(l.valor)} tipo="valor" onSalvar={(v) => editar(l.id, "valor", v)} />
                       </td>
                       <td className="px-1 py-0.5" style={{ width: 110 }}>
-                        <Cel valor={l.nf} onSalvar={(v) => editar(l.id, "nf", v)} placeholder="—"
-                          fundo={l.nfSugerida ? C.yellowSoft : undefined} title={l.nfSugerida ? "NF sugerida pelo sistema — confira; ao editar deixa de ser sugestão" : undefined} />
+                        <div className="flex items-center gap-0.5">
+                          <div className="flex-1 min-w-0"><Cel valor={l.nf} onSalvar={(v) => editar(l.id, "nf", v)} placeholder="—"
+                            fundo={l.nfSugerida ? C.yellowSoft : undefined} title={l.nfSugerida ? "NF sugerida pelo sistema — confira; ao editar deixa de ser sugestão" : undefined} /></div>
+                          {b.k !== "BOLETO" && <button onClick={() => setSugNf(l)} title="Buscar a NF/origem deste recebimento (NFs do cliente de qualquer mês e contas a receber em aberto)" style={{ color: C.blue }}><Sparkles size={12} /></button>}
+                        </div>
                       </td>
                       <td className="px-1 py-0.5">
                         <CelCliente valor={l.nomePagador} clientes={d.clientes} onEscolher={async (nome, cnpj) => { await editar(l.id, "nomePagador", nome); if (cnpj !== undefined) await editar(l.id, "cnpj", cnpj || ""); }} />

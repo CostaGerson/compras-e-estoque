@@ -41,6 +41,11 @@ export async function POST(req) {
   try { b = await req.json(); } catch { return Response.json({ error: "Requisição inválida." }, { status: 400 }); }
   if (!(await usuarioMaster(b?.usuarioId))) return negado();
   if (!competenciaValida(b.competencia)) return Response.json({ error: "Competência inválida." }, { status: 400 });
+  if (b.acao === "sugerir") {   // v1208 — sugestão de NF/origem em tempo real para as entradas sem NF
+    const { sugerirPendentes } = await import("@/lib/finRecebimentos");
+    const r = await sugerirPendentes(b.competencia);
+    return Response.json({ ...r, ...(await carregar(b.competencia)) });
+  }
   const r = await gerar(b.competencia);
   return Response.json({ ...r, ...(await carregar(b.competencia)) });
 }

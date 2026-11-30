@@ -259,3 +259,148 @@ export async function gerar(competencia) {
 
 export const BLOCOS = { CREDITO: "Créditos recebidos", BOLETO: "Boletos (cobrança)", CONFIRMAR: "A confirmar" };
 export const ORDEM_BLOCOS = ["CREDITO", "BOLETO", "CONFIRMAR"];
+
+// ---------------- v1208 — sugestão de NF em tempo real (qualquer mês) ----------------
+//   Para uma entrada pendente: identifica o cliente (CNPJ, raiz do CNPJ ou nome) e lista as NFs dele ainda com saldo,
+//   emitidas em qualquer mês. Casa por valor: NF cheia, saldo que falta, parcela da NF, soma de 2 a 4 NFs e contas a receber abertas.
+async function usoAtual(excetoId) {
+  const uso = novoUso();
+  const notas = await baseNfs();
+  const valorNf = new Map(notas.map((n) => [chaveNf(n.numero), n.valor]));
+  const hist = await prisma.finRecebimento.findMany({ where: { nf: { not: null }, ...(excetoId ? { id: { not: excetoId } } : {}) }, select: { nf: true, valor: true, tipoReceb: true, bloco: true } });
+  for (const r of hist) {
+    if (r.bloco === "CONFIRMAR") continue;
+    const t = r.tipoReceb || (valorNf.has(chaveNf(r.nf)) && Math.abs(cent(valorNf.get(chaveNf(r.nf))) - cent(r.valor)) <= 1 ? "TOTAL" : null);
+    uso.add(r.nf, r.valor, t);
+  }
+  return { uso, notas };
+}
+const raiz = (d) => (d && d.length === 14 ? d.slice(0, 8) : d);
+
+function analisarLinha(lin, notas, uso, clientes, titulos) {
+  const v = cent(lin.valor), dt = lin.data ? new Date(lin.data).getTime() : Date.now();
+  let cnpjDig = soDig(lin.cnpj);
+  const nome = lin.nomePagador || "";
+  // cliente: CNPJ da linha; senão o nome parecido com destinatário de NF ou cadastro de clientes
+  if (!cnpjDig && nome) {
+    let melhor = null, sc = 0;
+    for (const n of notas) { const s = parecido(nome, n.destNome); if (s > sc) { sc = s; melhor = n.cnpjDig; } }
+    for (const c of clientes) { const s = Math.max(parecido(nome, c.razaoSocial), parecido(nome, c.nomeFantasia || "")); if (s > sc) { sc = s; melhor = soDig(c.cnpj); } }
+    if (sc >= 0.6) cnpjDig = melhor;
+  }
+  const doCli = (n) => (cnpjDig && n.cnpjDig && raiz(n.cnpjDig) === raiz(cnpjDig)) || (nome && parecido(nome, n.destNome) >= 0.6);
+  const abertas = [];
+  for (const n of notas) {
+    const em = n.emissao ? new Date(n.emissao).getTime() : null;
+    if (em != null && em > dt + 10 * 864e5) continue;             // NF emitida depois do crédito (folga de 10 dias)
+    const u = uso.get(n.numero);
+    const resta = cent(n.valor) - cent(u.soma);
+    if (u.fechada || resta <= 0) continue;
+    abertas.push({ n, resta, recebido: u.soma, cliente: doCli(n) });
+  }
+  const doCliente = abertas.filter((a) => a.cliente).sort((a, b) => new Date(b.n.emissao) - new Date(a.n.emissao));
+  const sug = [];
+  const push = (s) => { const k = s.nfs.map((x) => x.numero || `c${x.conta?.id}`).sort().join("+"); if (!sug.some((y) => y.k === k)) sug.push({ ...s, k }); };
+  const desc = (a) => ({ numero: a.n.numero, valor: a.resta / 100, valorNf: a.n.valor, emissao: a.n.emissao, destNome: a.n.destNome, destCnpj: a.n.destCnpj });
+  for (const a of abertas) {
+    const cheia = a.recebido === 0 && cent(a.n.valor) === v, falta = a.recebido > 0 && Math.abs(a.resta - v) <= 1, parc = a.n.parcelas.some((p) => cent(p) === v);
+    if (!cheia && !falta && !parc) continue;
+    if (!a.cliente && !cheia && !falta) continue;
+    push({ nfs: [{ ...desc(a), valor: v / 100, tipo: cheia ? "TOTAL" : falta ? "RESTANTE" : "ENTRADA" }], motivo: cheia ? "valor da NF" : falta ? "saldo que faltava" : "parcela da NF",
+      cliente: a.cliente, score: (a.cliente ? 5 : 0) + (cheia || falta ? 3 : 2) + (a.n.emissao ? Math.max(0, 1 - (dt - new Date(a.n.emissao)) / (180 * 864e5)) : 0) });
+  }
+  // soma de 2 a 4 NFs do mesmo cliente (pagamento de várias notas de uma vez)
+  const pool = doCliente.slice(0, 22);
+  const combos = [];
+  const rec = (ini, esc, soma) => {
+    if (combos.length > 20) return;
+    if (esc.length >= 2 && Math.abs(soma - v) <= esc.length) { combos.push([...esc]); return; }
+    if (esc.length === 4 || soma > v + 4) return;
+    for (let i = ini; i < pool.length; i++) { esc.push(pool[i]); rec(i + 1, esc, soma + pool[i].resta); esc.pop(); }
+  };
+  if (v > 0) rec(0, [], 0);
+  for (const c of combos) push({ nfs: c.map((a) => ({ ...desc(a), tipo: a.recebido === 0 ? "TOTAL" : "RESTANTE" })), motivo: `soma de ${c.length} NFs`, cliente: true, score: 6 - c.length * 0.3 });
+  // contas a receber em aberto (qualquer mês) do cliente: a mesma conta, ou a soma de 2–4 contas — com NF ou não (entrada de pedido, serviço…)
+  const contaDoCli = (t) => (cnpjDig && t.documento && raiz(soDig(t.documento)) === raiz(cnpjDig)) || (nome && parecido(nome, t.parceiro || "") >= 0.6);
+  const nfDaConta = (t) => { const m = String(t.numeroDoc || "").match(/^(\d{3,})/) || String(t.titulo || "").match(/\bNF\s*(\d{3,})/i); return m ? m[1] : null; };
+  const contas = titulos.filter((t) => contaDoCli(t)).sort((a, b) => Math.abs(new Date(a.vencimento) - dt) - Math.abs(new Date(b.vencimento) - dt));
+  const daConta = (t) => {
+    const nfN = nfDaConta(t), a = nfN ? abertas.find((x) => chaveNf(x.n.numero) === chaveNf(nfN)) : null;
+    return { numero: nfN, valor: Number(t.valor), valorNf: a?.n.valor ?? null, emissao: a?.n.emissao ?? null, destNome: a?.n.destNome || t.parceiro, destCnpj: a?.n.destCnpj || (t.documento ? formatarCnpj(t.documento) : null),
+      tipo: a && a.recebido === 0 && cent(a.n.valor) === cent(t.valor) ? "TOTAL" : /ENTRADA/i.test(t.titulo || "") ? "ENTRADA" : nfN ? "ENTRADA" : null,
+      conta: { id: t.id, titulo: t.titulo, vencimento: t.vencimento, valor: Number(t.valor) } };
+  };
+  const venc = (t) => new Date(t.vencimento).toLocaleDateString("pt-BR");
+  for (const t of contas) if (cent(t.valor) === v) push({ nfs: [daConta(t)], motivo: `conta a receber em aberto: ${t.titulo} (venc. ${venc(t)})`, cliente: true, score: 7 + (Math.abs(new Date(t.vencimento) - dt) < 15 * 864e5 ? 1 : 0) });
+  const poolC = contas.slice(0, 18), combC = [];
+  const recC = (ini, esc, soma) => {
+    if (combC.length > 12) return;
+    if (esc.length >= 2 && Math.abs(soma - v) <= esc.length) { combC.push([...esc]); return; }
+    if (esc.length === 4 || soma > v + 4) return;
+    for (let i = ini; i < poolC.length; i++) { esc.push(poolC[i]); recC(i + 1, esc, soma + cent(poolC[i].valor)); esc.pop(); }
+  };
+  if (v > 0) recC(0, [], 0);
+  for (const c of combC) push({ nfs: c.map(daConta), motivo: `soma de ${c.length} contas a receber em aberto`, cliente: true, score: 6.5 - c.length * 0.3 });
+  sug.sort((a, b) => b.score - a.score);
+  return { cnpj: cnpjDig ? formatarCnpj(cnpjDig) : null, sugestoes: sug.slice(0, 8).map(({ k, ...s }) => s),
+    abertas: doCliente.slice(0, 40).map((a) => ({ numero: a.n.numero, valorNf: a.n.valor, saldo: a.resta / 100, emissao: a.n.emissao, destNome: a.n.destNome })) };
+}
+async function contexto(excetoId) {
+  const [{ uso, notas }, clientes, titulos] = await Promise.all([
+    usoAtual(excetoId),
+    prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { razaoSocial: true, nomeFantasia: true, cnpj: true } }),
+    prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: { in: ["ABERTO", "EXECUCAO"] } }, select: { id: true, titulo: true, numeroDoc: true, valor: true, documento: true, parceiro: true, vencimento: true } }),
+  ]);
+  return { uso, notas, clientes, titulos };
+}
+
+export async function sugerirNfsLinha(id) {
+  const lin = await prisma.finRecebimento.findUnique({ where: { id: Number(id) || 0 } });
+  if (!lin) return { error: "Linha não encontrada." };
+  const cx = await contexto(lin.id);
+  return { linha: { id: lin.id, valor: Number(lin.valor), nomePagador: lin.nomePagador, cnpj: lin.cnpj }, ...analisarLinha(lin, cx.notas, cx.uso, cx.clientes, cx.titulos) };
+}
+
+// aplica a sugestão: uma NF → preenche a linha; várias NFs → a linha vira uma por NF (mesmo crédito, valores de cada nota)
+export async function aplicarNfs(id, nfs) {
+  const lin = await prisma.finRecebimento.findUnique({ where: { id: Number(id) || 0 } });
+  if (!lin || !Array.isArray(nfs) || !nfs.length) return { error: "Nada para aplicar." };
+  const soma = nfs.reduce((s, x) => s + cent(x.valor), 0);
+  if (nfs.length > 1 && Math.abs(soma - cent(lin.valor)) > nfs.length) return { error: "A soma das NFs não bate com o valor do crédito." };
+  const base = { nfSugerida: false, editado: true };
+  const dados = (x) => ({ nf: x.numero ? String(x.numero) : null, tipoReceb: x.tipo || null, nomePagador: x.destNome ? String(x.destNome).toUpperCase() : lin.nomePagador, cnpj: x.destCnpj || lin.cnpj,
+    ...(x.conta ? { obs: `ORIGEM: ${String(x.conta.titulo || "").toUpperCase()} (VENC. ${new Date(x.conta.vencimento).toLocaleDateString("pt-BR")})`.slice(0, 190) } : {}) });
+  if (nfs.length === 1) { await prisma.finRecebimento.update({ where: { id: lin.id }, data: { ...base, ...dados(nfs[0]) } }); return { ok: true, linhas: 1 }; }
+  let resto = cent(lin.valor);
+  await prisma.$transaction(async (tx) => {
+    for (let i = 0; i < nfs.length; i++) {
+      const val = i === nfs.length - 1 ? resto : cent(nfs[i].valor); resto -= val;
+      const d = { ...base, ...dados(nfs[i]), valor: val / 100, obs: `${nfs[i].conta ? `ORIGEM: ${String(nfs[i].conta.titulo || "").toUpperCase()} · ` : ""}CRÉDITO DE R$ ${(cent(lin.valor) / 100).toFixed(2).replace(".", ",")} DIVIDIDO EM ${nfs.length} NFs` };
+      if (i === 0) await tx.finRecebimento.update({ where: { id: lin.id }, data: d });
+      else await tx.finRecebimento.create({ data: { competencia: lin.competencia, bloco: lin.bloco, ordem: lin.ordem, data: lin.data, titulo: lin.titulo, origem: lin.origem, lancamentoId: lin.lancamentoId, ...d } });
+    }
+  });
+  return { ok: true, linhas: nfs.length };
+}
+
+// passa por todas as entradas sem NF do mês e põe a sugestão única e forte em amarelo (somas de NFs vão na OBS para conferir)
+export async function sugerirPendentes(competencia) {
+  const ls = await prisma.finRecebimento.findMany({ where: { competencia, nf: null, bloco: "CREDITO" }, orderBy: { ordem: "asc" } });
+  const cx = await contexto(null);
+  let nfs = 0, somas = 0;
+  for (const lin of ls) {
+    const r = analisarLinha(lin, cx.notas, cx.uso, cx.clientes, cx.titulos);
+    const fortes = r.sugestoes.filter((s) => s.cliente && s.nfs.length === 1);
+    const um = fortes.length === 1 || (fortes.length > 1 && fortes[0].score - fortes[1].score >= 2) ? fortes[0] : null;
+    if (um) {
+      const x = um.nfs[0];
+      await prisma.finRecebimento.update({ where: { id: lin.id }, data: { nf: x.numero ? String(x.numero) : null, nfSugerida: !!x.numero, tipoReceb: x.tipo, ...(x.conta ? { obs: `ORIGEM: ${String(x.conta.titulo || "").toUpperCase()}`.slice(0, 190) } : {}), nomePagador: x.destNome ? String(x.destNome).toUpperCase() : lin.nomePagador, cnpj: x.destCnpj || lin.cnpj || r.cnpj, ...(x.conta ? {} : { obs: null }) } });
+      if (x.numero) cx.uso.add(x.numero, lin.valor, x.tipo); nfs++;
+    } else if (r.sugestoes.length) {
+      const s = r.sugestoes[0];
+      await prisma.finRecebimento.update({ where: { id: lin.id }, data: { obs: `SUGESTÃO: ${s.nfs.map((x) => (x.numero ? `NF ${x.numero}` : x.conta?.titulo || "conta")).join(" + ")} (${s.motivo})`.slice(0, 190), cnpj: lin.cnpj || r.cnpj } });
+      if (s.nfs.length > 1) somas++;
+    } else if (!lin.cnpj && r.cnpj) await prisma.finRecebimento.update({ where: { id: lin.id }, data: { cnpj: r.cnpj } });
+  }
+  return { ok: true, analisadas: ls.length, nfs, somas };
+}

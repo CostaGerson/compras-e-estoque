@@ -48,3 +48,19 @@ export async function DELETE(req, { params }) {
   await prisma.finRecebimento.delete({ where: { id: Number(params.id) } }).catch(() => null);
   return Response.json({ ok: true });
 }
+
+// v1208 — GET ?u= → NFs sugeridas em tempo real para esta entrada · POST { usuarioId, nfs } → aplica
+export async function GET(req, { params }) {
+  const sp = new URL(req.url).searchParams;
+  if (!(await usuarioMaster(sp.get("u")))) return negado();
+  const { sugerirNfsLinha } = await import("@/lib/finRecebimentos");
+  const r = await sugerirNfsLinha(params.id);
+  return Response.json(r, { status: r.error ? 404 : 200 });
+}
+export async function POST(req, { params }) {
+  const b = await req.json().catch(() => ({}));
+  if (!(await usuarioMaster(b?.usuarioId))) return negado();
+  const { aplicarNfs } = await import("@/lib/finRecebimentos");
+  const r = await aplicarNfs(params.id, b.nfs);
+  return Response.json(r, { status: r.error ? 400 : 200 });
+}
