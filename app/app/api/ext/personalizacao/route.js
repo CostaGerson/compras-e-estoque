@@ -2,11 +2,10 @@
 //   GET ?desde=ISO&status=NOVA,RECEBIDA&pedido=&metodo=DTF|SUBLIMACAO   cabeçalho X-Api-Key = token da NORT (o mesmo de /api/ext/nort/*)
 //   Sem "desde": todas as abertas (sem ENTREGUE/CANCELADA). Ver claude/integracao-dtf-sublimacao.md.
 export const dynamic = "force-dynamic";
-import { autorizadoNort } from "@/lib/nortInteg";
-import { sincronizarRecentes, listarDemandas } from "@/lib/personalizacaoExt";
+import { sincronizarRecentes, listarDemandas, autorizadoPersonalizacao } from "@/lib/personalizacaoExt";
 
 export async function GET(req) {
-  if (!(await autorizadoNort(req))) return Response.json({ ok: false, error: "Token inválido." }, { status: 401 });
+  if (!(await autorizadoPersonalizacao(req))) return Response.json({ ok: false, error: "Token inválido." }, { status: 401 });
   const q = new URL(req.url).searchParams;
   try {
     await sincronizarRecentes();

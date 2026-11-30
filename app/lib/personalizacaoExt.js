@@ -14,6 +14,19 @@ const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toU
 const metodoDe = (s) => { const n = norm(s); return /\bDTF\b/.test(n) ? "DTF" : /SUBLIMA/.test(n) ? "SUBLIMACAO" : null; };
 const iso = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const js = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+// v1237 — o sistema de produção do Gerson usa o token que ele já tem (o mesmo com que o ERP lê o sistema dele, Dados › Integrações › NORT)
+//   ou o token de /api/ext/nort/*: qualquer um dos dois vale nas rotas de personalização.
+export async function autorizadoPersonalizacao(req) {
+  const { autorizadoNort } = await import("@/lib/nortInteg");
+  if (await autorizadoNort(req)) return true;
+  const k = String(req.headers.get("x-api-key") || "");
+  if (!k) return false;
+  const { configLeitura } = await import("@/lib/nortLeitura");
+  const t = String((await configLeitura().catch(() => ({})))?.token || "");
+  if (t.length < 16) return false;
+  const a = Buffer.from(k), b = Buffer.from(t);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 const BASE = () => String(process.env.APP_URL || "https://erp.meridianpro.com.br").replace(/\/+$/, "");
 
 function canalDe(pp) {
