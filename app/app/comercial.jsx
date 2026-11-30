@@ -1747,6 +1747,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
             </button>
           ) : cards ? `${cards.length} ${g.label.toLowerCase()}(s) · ${lista.length} ficha(s)` : `${q ? dados.length + " de " : ""}${lista.length} ficha(s)`}
         </div>
+        {filtro?.guia === "negociacao" && <ObsNegociacao key={filtro.valor} nome={filtro.valor} />}
         <div className="flex items-center gap-2" style={{ order: -1 }}>
           <div className="relative">
             <Search size={14} style={{ color: C.sub, position: "absolute", left: 8, top: 9 }} />
@@ -1989,6 +1990,37 @@ function porItem(fichas, valor) {
   return fichas.map((f, i) => (vs[i] ? `${f.nomeComercial || f.item}: ${vs[i]}` : null)).filter(Boolean).join(" · ");
 }
 const leadTxt = (f) => (Number(f.leadTime) > 0 ? `${Number(f.leadTime)} DIAS` : "");
+
+// v1207 — observações da negociação: notas livres, salvas sozinhas enquanto digita
+function ObsNegociacao({ nome }) {
+  const uid = () => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id || null; } catch { return null; } };
+  const [texto, setTexto] = useState(null), [st, setSt] = useState(""), [info, setInfo] = useState(null);
+  const tm = useRef(null), ult = useRef("");
+  useEffect(() => {
+    fetch(`/api/negociacao/obs?nome=${encodeURIComponent(nome)}`).then((r) => r.json()).then((x) => { setTexto(x.texto || ""); ult.current = x.texto || ""; setInfo(x.em ? x : null); }).catch(() => setTexto(""));
+  }, [nome]);
+  const salvar = async (t) => {
+    if (t === ult.current) return;
+    setSt("salvando…");
+    const r = await fetch("/api/negociacao/obs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: uid(), nome, texto: t }) }).then((x) => x.json()).catch(() => ({ error: true }));
+    if (r.error) return setSt("não salvou — tente de novo");
+    ult.current = t; setSt("salvo"); setInfo({ por: r.por, em: r.em });
+  };
+  const mudar = (t) => { setTexto(t); setSt("…"); clearTimeout(tm.current); tm.current = setTimeout(() => salvar(t), 900); };
+  useEffect(() => () => clearTimeout(tm.current), []);
+  if (texto === null) return null;
+  return (
+    <div style={{ order: 3, width: "100%" }} className="mt-1">
+      <div className="flex items-center gap-2 text-xs mb-1" style={{ color: C.sub }}>
+        <b style={{ color: C.text }}>Observações da negociação</b>
+        <span>{st === "salvo" || (!st && info) ? `salvo${info?.em ? ` · ${new Date(info.em).toLocaleString("pt-BR").slice(0, 17)}` : ""}${info?.por ? ` · ${info.por}` : ""}` : st}</span>
+      </div>
+      <textarea value={texto} onChange={(e) => mudar(e.target.value)} onBlur={() => { clearTimeout(tm.current); salvar(texto); }} rows={Math.min(8, Math.max(2, texto.split("\n").length + 1))}
+        placeholder="Notas da negociação: combinados com o cliente, prazos, pendências… (salva sozinho)"
+        className="w-full px-3 py-2 rounded-lg text-sm outline-none" style={{ background: "#FFFDF5", border: `1px solid ${C.line}`, color: C.text, resize: "vertical" }} />
+    </div>
+  );
+}
 
 function ProposalModal({ fichas, onClose, negociacao, onEnviado }) {   // v520 — negociacao: proposta da negociação inteira
   const clientes = [...new Set(fichas.map((f) => f.clienteNome).filter(Boolean))];
