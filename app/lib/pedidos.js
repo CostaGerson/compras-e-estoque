@@ -417,7 +417,11 @@ export async function faturarPelasNfsItens() {
   const and = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", interno: false, NOT: { fonte: "SISTEMA" } },
     select: { id: true, numero: true, cliente: true, cnpj: true, emissao: true, total: true, qtd: true, itens: true, oc: true, obs: true, nfsFaturadas: true, vlEntregar: true, qtEntregar: true, cronoItens: true } });
   if (!and.length) return [];
-  const todosPv = await prisma.pedidoVenda.findMany({ select: { id: true, status: true, nfNumero: true, oc: true, cnpj: true, nfsFaturadas: true } });   // Json: filtra aqui, não no banco
+  const todosPv = await prisma.pedidoVenda.findMany({ select: { id: true, numero: true, status: true, nfNumero: true, oc: true, cnpj: true, nfsFaturadas: true, kmNfs: true } });   // Json: filtra aqui, não no banco
+  // v1270 — NF que o KM liga a um pedido é desse pedido: não casa com outro igual (ECA 26100047 × 26100048)
+  const donoKm = new Map();
+  for (const p of todosPv) for (const n of Array.isArray(p.kmNfs) ? p.kmNfs : []) if (n?.numero && !n.cancelada) donoKm.set(String(n.numero).replace(/^0+/, ""), p.numero);
+  try { for (const n of await prisma.kmNfSaida.findMany({ where: { pedido: { not: null }, canceladaEm: null }, select: { numero: true, pedido: true } })) if (!donoKm.has(String(n.numero).replace(/^0+/, ""))) donoKm.set(String(n.numero).replace(/^0+/, ""), n.pedido); } catch {}
   const usadas = new Set(todosPv.flatMap((p) => (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((n) => n.chave)));
   // v375 — NF já usada para fechar outro pedido (nº gravado à mão ou pela regra por valor) não é reaproveitada
   const nfFechada = new Set(todosPv.filter((p) => p.status === "FATURADO" && p.nfNumero).flatMap((p) => String(p.nfNumero).split(/[,\s]+/)).filter(Boolean).map((n) => n.replace(/^0+/, "")));
@@ -443,6 +447,7 @@ export async function faturarPelasNfsItens() {
       if (!mesmoCliente) continue;
       if (p.emissao && iso(p.emissao) > nf.emissao) continue;
       if (dono && dono.id !== p.id) continue;   // v375 — a O.C. da NF é de outro pedido
+      { const dk = donoKm.get(String(nf.numero).replace(/^0+/, "")); if (dk && dk !== p.numero) continue; }   // v1270
       const itens = Array.isArray(p.itens) ? p.itens : [];
       const pedido = {}; for (const i of itens) if (i.codigo) pedido[codBase(i.codigo)] = (pedido[codBase(i.codigo)] || 0) + (Number(i.qtd) || 0);
       const ja = {}; for (const n of Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []) for (const [c, q] of Object.entries(n.itens || {})) ja[c] = (ja[c] || 0) + q;

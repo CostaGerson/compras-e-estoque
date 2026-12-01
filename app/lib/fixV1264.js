@@ -40,3 +40,27 @@ export async function acertosV1266() {
   console.log("[v1266]", log.join(" · "));
   return log;
 }
+
+// v1270 — NF 2053 (ECA) é do pedido 26100047 (ligada no KM); o casamento por itens tinha usado a mesma NF para o 26100048
+export async function acertosV1270() {
+  const K = "FIX|v1270|ECA_2053";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const log = [];
+  const p48 = await prisma.pedidoVenda.findUnique({ where: { numero: "26100048" }, select: { nfsFaturadas: true } });
+  const ent = (Array.isArray(p48?.nfsFaturadas) ? p48.nfsFaturadas : []).find((x) => String(x.numero) === "2053");
+  if (ent) {
+    const { descasarNf } = await import("@/lib/faturamentoCasamento");
+    const d = await descasarNf({ pedidoNumero: "26100048", numero: "2053", quem: "SISTEMA (v1270)" });
+    log.push(`26100048: ${d.error || "NF 2053 descasada, volta para a faturar"}`);
+    const p47 = await prisma.pedidoVenda.findUnique({ where: { numero: "26100047" }, select: { id: true, nfsFaturadas: true } });
+    if (p47 && !(Array.isArray(p47.nfsFaturadas) ? p47.nfsFaturadas : []).some((x) => String(x.numero) === "2053")) {
+      await prisma.pedidoVenda.update({ where: { id: p47.id }, data: { nfsFaturadas: [...(Array.isArray(p47.nfsFaturadas) ? p47.nfsFaturadas : []), { ...ent, modo: "KM", casadoPor: "SISTEMA (v1270)", casadoEm: new Date().toISOString() }] } });
+      log.push("26100047: NF 2053 registrada no faturamento");
+    }
+    if (ent.fiscalNotaId) await prisma.fiscalNota.update({ where: { id: ent.fiscalNotaId }, data: { pedidoNumero: "26100047" } }).catch(() => null);
+    else await prisma.fiscalNota.updateMany({ where: { tipo: "SAIDA", numero: "2053" }, data: { pedidoNumero: "26100047" } }).catch(() => null);
+  } else log.push("26100048 sem a NF 2053");
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), log }) } });
+  console.log("[v1270]", log.join(" · "));
+  return log;
+}
