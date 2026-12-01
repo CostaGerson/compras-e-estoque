@@ -92,20 +92,24 @@ function NotasOperacao({ user }) {
     </div>
   );
 }
-const Chip = ({ cor, fundo, children }) => <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: cor, background: fundo || C.panel2 }}>{children}</span>;
-// v450 — a faturar / NF aguardando contas / crítica
-const ChipFaturar = ({ f }) => (f === "FATURADO" ? <Chip cor={C.green} fundo={C.greenSoft || "#E7F6EC"}>Faturado</Chip> : f === "A_FATURAR" ? <Chip cor="#fff" fundo={C.accent}>A faturar</Chip> : f === "SEM_NOTA" ? <Chip cor={C.sub} fundo={C.panel2}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.yellow} fundo={C.yellowSoft}>NF sem contas</Chip> : null);
-const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.red} fundo={C.redSoft}>Atrasado</Chip> : <Chip cor={C.green} fundo={C.greenSoft}>Em dia</Chip>);
-const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub} fundo={C.panel2}>{FASE_TXT[f] || f}</Chip>;
+// v1261 — todos os chips do PCP no mesmo formato: fundo cinza, letra colorida, mesmo tamanho e fonte
+const Chip = ({ cor, children, titulo }) => <span title={titulo} className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: cor, background: C.panel2 }}>{children}</span>;
+// v450 — a faturar / NF aguardando contas · v1261 — parcial (já tem NF, com saldo) separado de a faturar (concluído, sem NF)
+const ChipFaturar = ({ f, saldo }) => (f === "FATURADO" ? <Chip cor={C.green}>Faturado</Chip>
+  : f === "PARCIAL" ? <Chip cor={C.navy} titulo="Já recebeu NF e ainda tem saldo a faturar">Parcial{saldo > 0 ? ` · saldo ${brlK(saldo)}` : ""}</Chip>
+  : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
+  : f === "SEM_NOTA" ? <Chip cor={C.sub}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
+const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
+const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
-const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["CRITICA", "Com crítica"]];
+const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["CRITICA", "Com crítica"]];
 const statusDe = (p) => [p.status, p.faturar, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean);
 // v1022 — NF já emitida no KM (livsaida ou Monta notas): total ou parcial
 const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const ChipNfKm = ({ n }) => (!n ? null : n.total
-  ? <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}`}><Chip cor={C.green} fundo={C.greenSoft || "#E7F6EC"}>NF no KM</Chip></span>
-  : <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}${n.pecas ? ` · ${n.pecas} pç` : ""} · falta ${brlK(n.falta)}`}><Chip cor={C.navy} fundo={C.panel2}>Parcial · falta {brlK(n.falta)}</Chip></span>);
+  ? <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}`}><Chip cor={C.green}>NF no KM</Chip></span>
+  : <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}${n.pecas ? ` · ${n.pecas} pç` : ""} · falta ${brlK(n.falta)}`}><Chip cor={C.navy}>Parcial · falta {brlK(n.falta)}</Chip></span>);
 // v1259 — NF-e / NFS-e emitidas pelo ERP, na coluna de ações, com os mesmos links do Movimento fiscal (XML azul, PDF vermelho)
 const DocsNf = ({ docs, u }) => (!docs?.length ? null : <span className="inline-flex items-center mr-1">{docs.map((d) => {
   const t = `${d.tipo} ${d.numero}${d.cancelada ? " (cancelada)" : ""}`;
@@ -322,8 +326,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
                     <td className="px-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
-                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} /><ChipNfKm n={p.nfKm} />{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); excluir(p); }} title="Excluir pedido (lixeira)" className="p-1.5 rounded" style={{ color: C.sub }}><Trash2 size={15} /></button></td>
+                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); excluir(p); }} title="Excluir pedido (lixeira)" className="p-1.5 rounded" style={{ color: C.sub }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
                 {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
@@ -497,10 +501,10 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-lg font-bold" style={{ color: C.navy }}>Pedido {numero}</span>
-              {p && <ChipStatus s={p.status} />}{p && <ChipFase f={p.fase} />}{p?.layout && <span className="text-xs font-semibold" style={{ color: "#7E3AF2" }}>{p.layout.texto}</span>}{p && <ChipFaturar f={p.faturar} />}
+              {p && <ChipStatus s={p.status} />}{p && <ChipFase f={p.fase} />}{p?.layout && <span className="text-xs font-semibold" style={{ color: "#7E3AF2" }}>{p.layout.texto}</span>}{p && <ChipFaturar f={p.faturar} saldo={p.aFaturar} />}
 {/* v819 — a faturar → "sem nota" (sai do a faturar e da demanda FATURAR); desfazer volta
                   v1073 — marcar abre o lançamento manual das contas a receber; vale também para pedido ainda em produção */}
-              {p && !p.interno && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "SEM_NOTA" || !p.faturar) && <button onClick={async () => {
+              {p && !p.interno && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || !p.faturar) && <button onClick={async () => {
                 if (p.faturar !== "SEM_NOTA") return setSemNf(true);
                 if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
                 const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));

@@ -47,7 +47,6 @@ function resumoPedido(p, hoje) {
   const parcial = Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length > 0;
   const saldoPecas = p.qtEntregar != null ? Number(p.qtEntregar) : null;
   const saldoValor = p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total);
-  const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : p.cronoConcluido ? "A_FATURAR" : null;   // v794 — interno não fatura
   // v555 — peças concluídas na expedição sem NF casada
   const ciP = ci.filter((i) => Number(i.pecas ?? i.qtd) > 0);
   const concl = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0);
@@ -61,6 +60,9 @@ function resumoPedido(p, hoje) {
   const nkSoma = r2(nk.reduce((a, n) => a + (Number(n.valor) || 0), 0));
   const nfKm = nk.length ? { nums: nk.map((n) => n.numero).join(", "), soma: nkSoma, pecas: nk.reduce((a, n) => a + (Number(n.pecas) || 0), 0) || null,
     total: Number(p.total) > 0 && nkSoma >= Number(p.total) * 0.98, falta: r2(Math.max(0, (Number(p.total) || 0) - nkSoma)) } : null;
+  // v1261 — parcial = já recebeu alguma NF (no ERP ou no KM) e ainda tem saldo; a faturar = concluído aguardando a 1ª NF
+  const temNf = parcial || (!!nfKm && !nfKm.total);
+  const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : p.cronoConcluido ? "A_FATURAR" : null;   // v794 — interno não fatura
   return {
     nfKm, faturar, critica, parcial, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
