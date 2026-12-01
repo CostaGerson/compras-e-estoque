@@ -42,7 +42,7 @@ async function pedidoComNf(numero, chave) {
 }
 
 function avaliar(p, info, nf) {
-  const doc = so(p.cnpj);
+  const doc = ((d) => (d.length > 11 && d.length < 14 ? d.padStart(14, "0") : d))(so(p.cnpj));   // v1255 — CNPJ do KM sem zeros
   const mesmoCnpj = doc && nf.documento && doc === nf.documento, mesmaEmpresa = doc.length === 14 && nf.documento.length === 14 && doc.slice(0, 8) === nf.documento.slice(0, 8);
   const nome = nomeParecido(p.cliente, nf.parceiro);
   const ocOk = p.oc && (nf.oc || []).some((o) => normOc(o) && (normOc(p.oc).includes(normOc(o)) || normOc(o).includes(normOc(p.oc))));

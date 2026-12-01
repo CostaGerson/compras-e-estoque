@@ -31,6 +31,9 @@ export async function register() {
     agendarVigiaBoletos();
     const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade
     agendarPacoteContab();
+    // v1255 — NFS-e de produção autorizadas com o pedido ainda "a faturar": fatura e acerta o vencimento pela condição (idempotente)
+    { const rodar = async () => { try { const { acertarNfsePendentes } = await import("./lib/nfsePedido"); await acertarNfsePendentes(); } catch (e) { console.error("[v1255] nfse:", e.message); } };
+      setTimeout(rodar, 90 * 1000); setInterval(rodar, 60 * 60 * 1000); }
     const { agendarArtes } = await import("./lib/artesDrive");   // v1003 — artes e layouts vão para o Google Drive (a cada 5 min)
     agendarArtes();
     // v972 — layouts aprovados com a gravação nos itens pela metade: retoma 1 min após subir e a cada 10 min

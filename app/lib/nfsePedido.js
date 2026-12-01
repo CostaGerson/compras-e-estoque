@@ -103,6 +103,47 @@ export async function emitirNfsePedido(numero, nota, u) {
   return r;
 }
 
+// v1255 — parcelas da NFS-e pela condição do pedido (antes a conta vencia no dia da emissão)
+function parcelasPelaCondicao(p, valor, emissao) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  let pg = null;
+  try { pg = p.pagamento?.parcelas?.length ? p.pagamento : null; } catch {}
+  return import("@/lib/lancamentoSkill").then(({ condicaoParaPagamento }) => {
+    const base = pg || condicaoParaPagamento(p.condicao, Number(p.total) || valor, emissao);
+    const ps = (base?.parcelas || []).filter((x) => Number(x.dias) >= 0);
+    if (!ps.length) return null;
+    const soma = (d, n, uteis) => { const x = new Date(`${d}T12:00:00Z`); let k = 0; while (k < n) { x.setUTCDate(x.getUTCDate() + 1); if (!uteis || ![0, 6].includes(x.getUTCDay())) k++; } return x.toISOString().slice(0, 10); };
+    const tot = ps.reduce((a, x) => a + (Number(x.valor) || 0), 0);
+    let acum = 0;
+    return ps.map((x, i) => {
+      const v = i === ps.length - 1 ? r2(valor - acum) : r2(tot > 0 && Number(x.valor) ? valor * Number(x.valor) / tot : valor / ps.length);
+      acum = r2(acum + v);
+      return { parcela: String(i + 1), vencimento: soma(emissao, Number(x.dias) || 0, x.tipo === "UTEIS"), valor: v };
+    });
+  });
+}
+
+// v1255 — a NFS-e foi emitida A PARTIR do pedido: fatura direto (sem o casamento por adivinhação, que confundia o nº da NFS-e com o de NF-e)
+export async function faturarPedidoComNfse(p, fn, quem) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const lista0 = Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : [];
+  if (lista0.some((x) => x.fiscalNotaId === fn.id)) return { ok: true, jaFaturado: true };
+  const numero = `NFS-e ${fn.numero}`;
+  const pecas = (Array.isArray(p.itens) ? p.itens : []).reduce((a, i) => a + (Number(i.qtd ?? i.quantidade) || 0), 0) || Number(p.qtd) || 0;
+  const lista = [...lista0, { chave: fn.chaveRegistro, numero, emissao: fn.emissao ? new Date(fn.emissao).toISOString().slice(0, 10) : null, valor: r2(fn.valor), pecas: 0,
+    modo: "NFSE", itens: {}, casadoPor: quem || "ERP", casadoEm: new Date().toISOString(), fiscalNotaId: fn.id }];
+  const valorFat = r2(lista.reduce((a, x) => a + (Number(x.valor) || 0), 0));
+  const completo = valorFat >= Number(p.total) * 0.98;
+  const nums = lista.map((x) => x.numero).join(", ");
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: completo
+    ? { status: "FATURADO", nfNumero: nums.slice(0, 190), faturadoEm: fn.emissao || new Date(), nfsFaturadas: lista, vlEntregar: 0, qtEntregar: 0, faturamentoPendente: null,
+        obs: [p.obs, `FATURADO PELA ${nums} (EMITIDA PELO ERP)`].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: quem || "SISTEMA" }
+    : { nfsFaturadas: lista, vlEntregar: r2(Math.max(0, Number(p.total) - valorFat)),
+        obs: [String(p.obs || "").replace(/ · PARCIALMENTE FATURADO[^·]*/g, ""), `PARCIALMENTE FATURADO: ${nums} — R$ ${valorFat.toFixed(2)} de R$ ${Number(p.total).toFixed(2)}`].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: quem || "SISTEMA" } });
+  await prisma.fiscalNota.update({ where: { id: fn.id }, data: { pedidoNumero: p.numero } }).catch(() => null);
+  return { ok: true, pedido: p.numero, completo, pecas };
+}
+
 async function registrarNoFaturamento(emissaoId, p, u) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: emissaoId } });
   if (!x?.xmlNfse) return { erro: "A Sefin não devolveu o XML da NFS-e: suba o XML em \"Incluir faturamento\"." };
@@ -110,7 +151,45 @@ async function registrarNoFaturamento(emissaoId, p, u) {
   const a = await analisar([{ nome: `NFSe-${x.chaveAcesso}.xml`, xml: x.xmlNfse }]);
   const n = a.notas?.[0];
   if (!n) return { erro: a.erros?.join(" · ") || "XML não lido pelo movimento fiscal." };
-  const g = await gravar([{ ...n, pedidoCasar: p.status === "ANDAMENTO" ? p.numero : undefined }], u);
+  // contas pela condição de pagamento do pedido
+  try {
+    const parc = await parcelasPelaCondicao(p, Number(n.valor), n.emissao || new Date().toISOString().slice(0, 10));
+    if (parc?.length) { const modelo = n.parcelas?.[0] || {}; n.parcelas = parc.map((q) => ({ ...modelo, ...q, semVencimento: false, marcado: true, situacao: "NOVA", tituloId: null })); }
+  } catch (e) { console.log("nfse/parcelas:", e.message); }
+  const g = await gravar([{ ...n, naoCasar: true }], u);
   const res = Array.isArray(g) ? g[0] : g?.resultados?.[0] || g;
-  return { ok: true, resultado: res };
+  const fn = await prisma.fiscalNota.findFirst({ where: { chaveRegistro: n.chaveRegistro } });
+  let fat = null;
+  if (fn && p.status === "ANDAMENTO") { try { fat = await faturarPedidoComNfse(p, fn, [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase() || null); } catch (e) { fat = { erro: e.message }; } }
+  return { ok: true, resultado: res, pedido: fat };
+}
+
+// v1255 — NFS-e de produção já autorizadas cujo pedido ficou "a faturar" (casamento falhou): fatura e acerta o vencimento das contas pela condição
+export async function acertarNfsePendentes() {
+  const es = await prisma.nfseEmissao.findMany({ where: { ambiente: "PRODUCAO", status: "AUTORIZADA", pedidoNumero: { not: null } } });
+  const feitos = [];
+  for (const e of es) {
+    const p = await prisma.pedidoVenda.findFirst({ where: { numero: e.pedidoNumero } });
+    if (!p || p.status !== "ANDAMENTO") continue;
+    const cnpjE = String(e.chaveAcesso || "").slice(9, 23);
+    const fn = await prisma.fiscalNota.findFirst({ where: { tipo: "SAIDA", modelo: "NFS-e", numero: String(e.numero || "").replace(/^0+(?=\d)/, ""), ...(cnpjE ? { chaveRegistro: { contains: cnpjE } } : {}) } });
+    if (!fn) continue;
+    if ((Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).some((x) => x.fiscalNotaId === fn.id)) continue;
+    // vencimentos das contas ainda abertas desta NFS-e pela condição do pedido
+    try {
+      const parc = await parcelasPelaCondicao(p, Number(fn.valor), new Date(fn.emissao).toISOString().slice(0, 10));
+      const ids = (Array.isArray(fn.parcelas) ? fn.parcelas : []).map((q) => q.tituloId).filter(Boolean);
+      if (parc?.length === 1 && ids.length === 1) {
+        const t = await prisma.finTitulo.findUnique({ where: { id: ids[0] }, select: { status: true } });
+        if (t?.status === "ABERTO") {
+          await prisma.finTitulo.update({ where: { id: ids[0] }, data: { vencimento: new Date(`${parc[0].vencimento}T12:00:00Z`), competencia: parc[0].vencimento.slice(0, 7) } });
+          await prisma.fiscalNota.update({ where: { id: fn.id }, data: { parcelas: fn.parcelas.map((q) => ({ ...q, vencimento: parc[0].vencimento })) } });
+        }
+      }
+    } catch (er) { console.log("nfse/acerto venc:", er.message); }
+    const r = await faturarPedidoComNfse(p, fn, "ERP").catch((er) => ({ erro: er.message }));
+    feitos.push({ pedido: p.numero, nfse: e.numero, ...r });
+  }
+  if (feitos.length) console.log("[v1255] NFS-e pendentes faturadas:", JSON.stringify(feitos));
+  return feitos;
 }

@@ -129,6 +129,15 @@ export async function gestaoProducao() {
   try { await (await import("@/lib/entradaPedido")).liberarRestantesDaLista(lista); } catch (e) { console.log("producao/restante:", e.message); }
   const total = lista.length;
   const cont = (f) => lista.filter(f).length;
+  // v1255 — pedidos faturados nos últimos 30 dias continuam na lista (status "Faturado", fora dos KPIs) e todos mostram as NF-e/NFS-e emitidas pelo ERP
+  try {
+    const desde30 = new Date(Date.now() - 30 * 86400e3);
+    const fs = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO", faturadoEm: { gte: desde30 } }, select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 300 });
+    for (const p of fs) { const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
+    const { docsDosPedidos } = await import("@/lib/pedidoDocs");
+    const docs = await docsDosPedidos(lista.map((p) => p.numero));
+    for (const p of lista) if (docs[p.numero]) p.docs = docs[p.numero];
+  } catch (e) { console.log("producao/faturados:", e.message); }
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,
     kpis: { andamento: total, emDia: cont((p) => p.status === "EM DIA"), atrasados: cont((p) => p.status === "ATRASADO"), semana: cont((p) => p.semana),

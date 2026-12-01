@@ -24,7 +24,8 @@ const nfsDe = (s) => String(s || "").split(/[,\s]+/).map(semZ).filter(Boolean);
 export async function contasLancadas(nums, cnpj) {
   const lista = [...new Set((nums || []).map(semZ).filter(Boolean))];
   if (!lista.length) return false;
-  const doc = String(cnpj || "").replace(/\D/g, "");
+  let doc = String(cnpj || "").replace(/\D/g, "");
+  if (doc.length > 11 && doc.length < 14) doc = doc.padStart(14, "0");   // v1255 — CNPJ do KM sem os zeros à esquerda
   const fDoc = doc.length === 14 ? { documento: { startsWith: doc.slice(0, 8) } } : doc ? { documento: doc } : {};   // v554 — mesma empresa (matriz/filial)
   for (const n of lista) {
     const fn = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", numero: n, acao: "LANCADA", ...fDoc }, select: { parcelas: true } });

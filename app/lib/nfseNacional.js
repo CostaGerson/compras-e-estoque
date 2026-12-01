@@ -165,14 +165,24 @@ export async function listarNfse({ pedido, empresa } = {}) {
   const l = await prisma.nfseEmissao.findMany({ where: { ...(pedido ? { pedidoNumero: String(pedido) } : {}), ...(empresa ? { empresa } : {}) }, orderBy: { id: "desc" }, take: 300 });
   return l.map(saida);
 }
-// DANFSe (PDF) gerado pelo Ambiente de Dados Nacional
-export async function danfse(id) {
+// v1255 — DANFSe em PDF gerado pelo ERP a partir do XML autorizado (o ADN não devolvia o PDF e a consulta pública pede captcha).
+//   ?oficial=1 ainda tenta o PDF do Ambiente de Dados Nacional.
+export async function danfse(id, { oficial = false } = {}) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });
   if (!x?.chaveAcesso) return { error: "NFS-e não autorizada." };
-  const tls = await tlsDe(x.empresa);
-  const r = await requisicao(`${ADN[x.ambiente]}/danfse/${x.chaveAcesso}`, { tls, aceitar: "application/pdf" });
-  if (r.http !== 200 || !/pdf/i.test(r.tipo)) return { error: `O ADN não devolveu o DANFSe (HTTP ${r.http}).`, consulta: x.ambiente === "PRODUCAO" ? `${CONSULTA_PUBLICA}${x.chaveAcesso}` : null };
-  return { pdf: r.buf, nome: `NFSe-${x.numero || x.nDps}-${x.chaveAcesso}.pdf` };
+  const nome = `NFSe-${x.numero || x.nDps}-${x.chaveAcesso}.pdf`;
+  if (oficial) {
+    try {
+      const tls = await tlsDe(x.empresa);
+      const r = await requisicao(`${ADN[x.ambiente]}/danfse/${x.chaveAcesso}`, { tls, aceitar: "application/pdf" });
+      if (r.http === 200 && /pdf/i.test(r.tipo)) return { pdf: r.buf, nome };
+    } catch {}
+  }
+  if (!x.xmlNfse) return { error: "Sem o XML da NFS-e no ERP.", consulta: x.ambiente === "PRODUCAO" ? `${CONSULTA_PUBLICA}${x.chaveAcesso}` : null };
+  const t = (k) => (String(x.xmlNfse).match(new RegExp(`<${k}>([^<]*)</${k}>`)) || [])[1] || "";
+  const municipios = { [t("cLocIncid")]: t("xLocIncid"), [t("cLocEmi") || t("cLocIncid")]: t("xLocEmi") };
+  const { pdfDanfse } = await import("@/lib/danfsePdf");
+  return { pdf: await pdfDanfse(x.xmlNfse, { municipios }), nome };
 }
 export async function xmlNfse(id) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });

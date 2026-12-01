@@ -25,7 +25,7 @@ export async function GET(req) {
       if (sp.get("acao") === "nfseCnpj") { const r = await N.consultarCnpj(sp.get("cnpj")); return Response.json(r, { status: r.error ? 400 : 200 }); }
       if (sp.get("acao") === "nfseLista") return Response.json({ notas: await X.listarNfse({ pedido: sp.get("pedido") || undefined }) });
       if (sp.get("acao") === "nfseDanfse") {
-        const r = await X.danfse(sp.get("id"));
+        const r = await X.danfse(sp.get("id"), { oficial: !!sp.get("oficial") });
         if (r.error) return r.consulta ? Response.redirect(r.consulta, 302) : new Response(r.error, { status: 404 });
         return new Response(r.pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${r.nome}"` } });
       }

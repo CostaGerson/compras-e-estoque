@@ -93,7 +93,7 @@ function NotasOperacao({ user }) {
 }
 const Chip = ({ cor, fundo, children }) => <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: cor, background: fundo || C.panel2 }}>{children}</span>;
 // v450 — a faturar / NF aguardando contas / crítica
-const ChipFaturar = ({ f }) => (f === "A_FATURAR" ? <Chip cor="#fff" fundo={C.accent}>A faturar</Chip> : f === "SEM_NOTA" ? <Chip cor={C.sub} fundo={C.panel2}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.yellow} fundo={C.yellowSoft}>NF sem contas</Chip> : null);
+const ChipFaturar = ({ f }) => (f === "FATURADO" ? <Chip cor={C.green} fundo={C.greenSoft || "#E7F6EC"}>Faturado</Chip> : f === "A_FATURAR" ? <Chip cor="#fff" fundo={C.accent}>A faturar</Chip> : f === "SEM_NOTA" ? <Chip cor={C.sub} fundo={C.panel2}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.yellow} fundo={C.yellowSoft}>NF sem contas</Chip> : null);
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.red} fundo={C.redSoft}>Atrasado</Chip> : <Chip cor={C.green} fundo={C.greenSoft}>Em dia</Chip>);
 const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub} fundo={C.panel2}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
@@ -105,6 +105,13 @@ const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency"
 const ChipNfKm = ({ n }) => (!n ? null : n.total
   ? <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}`}><Chip cor={C.green} fundo={C.greenSoft || "#E7F6EC"}>NF no KM</Chip></span>
   : <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}${n.pecas ? ` · ${n.pecas} pç` : ""} · falta ${brlK(n.falta)}`}><Chip cor={C.navy} fundo={C.panel2}>Parcial · falta {brlK(n.falta)}</Chip></span>);
+// v1255 — NF-e / NFS-e emitidas pelo ERP: HTML (DANFE para imprimir), PDF e XML
+const DocsNf = ({ docs, u }) => (!docs?.length ? null : <span className="inline-flex flex-wrap gap-x-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
+  {docs.map((d) => <span key={`${d.tipo}${d.id}`} style={{ color: d.cancelada ? C.sub : C.navy, textDecoration: d.cancelada ? "line-through" : "none" }} title={`${d.tipo} ${d.numero}${d.cancelada ? " (cancelada)" : ""}`}>
+    {d.tipo} {d.numero}:{" "}
+    {d.tipo === "NF-e" && <a href={`/api/tributario?u=${u}&acao=danfe&id=${d.id}`} target="_blank" rel="noreferrer" className="underline">HTML</a>}{d.tipo === "NF-e" && " · "}
+    <a href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "danfePdf" : "nfseDanfse"}&id=${d.id}`} target="_blank" rel="noreferrer" className="underline">PDF</a>{" · "}
+    <a href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "nfeXml" : "nfseXml"}&id=${d.id}`} className="underline">XML</a></span>)}</span>);
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
@@ -312,7 +319,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
                     <td className="px-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
-                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap"><ChipStatus s={p.status} /><ChipFaturar f={p.faturar} /><ChipNfKm n={p.nfKm} />{p.critica && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} /><ChipNfKm n={p.nfKm} />{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}<DocsNf docs={p.docs} u={user.id} /></div></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); excluir(p); }} title="Excluir pedido (lixeira)" className="p-1.5 rounded" style={{ color: C.sub }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
