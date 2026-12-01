@@ -132,7 +132,10 @@ export async function gestaoProducao() {
   // v1255 — pedidos faturados nos últimos 30 dias continuam na lista (status "Faturado", fora dos KPIs) e todos mostram as NF-e/NFS-e emitidas pelo ERP
   try {
     const desde30 = new Date(Date.now() - 30 * 86400e3);
-    const fs = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO", faturadoEm: { gte: desde30 } }, select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 300 });
+    // v1258 — faturamento antecipado (NF na venda, ex.: 26100048): fica na lista enquanto a produção não termina e até 30 dias depois do fim programado
+    const fs = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO", OR: [{ faturadoEm: { gte: desde30 } },
+      { emissao: { gte: new Date(`${process.env.KM_ENTRADA_DESDE || "2026-10-22"}T00:00:00Z`) }, OR: [{ cronoConcluido: false }, { cronoFimProgramado: { gte: desde30 } }] }] },
+      select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 400 });
     for (const p of fs) { const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
     const { docsDosPedidos } = await import("@/lib/pedidoDocs");
     const docs = await docsDosPedidos(lista.map((p) => p.numero));
