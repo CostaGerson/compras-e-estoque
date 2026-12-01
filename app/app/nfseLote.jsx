@@ -45,12 +45,12 @@ function Tomador({ t, set, user }) {
 }
 
 export default function NfseLoteModal({ numeros, user, onClose }) {
-  const [d, setD] = useState(null), [peds, setPeds] = useState([]), [tomComum, setTomComum] = useState(null), [ambiente, setAmbiente] = useState("PRODUCAO"), [cTrib, setCTrib] = useState("140501");
+  const [d, setD] = useState(null), [peds, setPeds] = useState([]), [tomComum, setTomComum] = useState(null), [ambiente, setAmbiente] = useState("PRODUCAO"), [cTrib, setCTrib] = useState("130501003");
   const [rodando, setRodando] = useState(false), [res, setRes] = useState({});
   const carregar = async () => {
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfseRascunhos&numeros=${numeros.join(",")}`).then((r) => r.json()).catch((e) => ({ error: e.message }));
     if (x.error) { await alerta(x.error); return onClose(); }
-    setD(x); setCTrib(x.config?.cTribNac || "140501"); setAmbiente(x.config?.ambiente || "PRODUCAO");
+    setD(x); setCTrib(x.config?.cTribNac || "130501003"); setAmbiente(x.config?.ambiente || "PRODUCAO");
     const ps = (x.pedidos || []).filter((p) => !p.erro);
     setPeds(ps.map((p) => ({ ...p, valorTxt: String(p.valor.toFixed(2)).replace(".", ","), marcado: !p.jaAutorizada })));
     // mesmo cliente em todos: um tomador só
@@ -104,7 +104,7 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
       <div className="grid grid-cols-3 gap-3 mb-4">
         <Campo t="Ambiente"><select value={ambiente} onChange={(e) => setAmbiente(e.target.value)} className={inp} style={iS}>
           <option value="PRODUCAO">Produção (nota fiscal válida)</option><option value="HOMOLOGACAO">Produção restrita (teste, sem valor fiscal)</option></select></Campo>
-        <Campo t="Código de tributação nacional"><input value={cTrib} onChange={(e) => setCTrib(dig(e.target.value).slice(0, 6))} className={inp} style={iS} /></Campo>
+        <Campo t="Código do serviço (nacional + BH, 9 dígitos · silk = 130501003)"><input value={cTrib} onChange={(e) => setCTrib(dig(e.target.value).slice(0, 9))} className={inp} style={iS} /></Campo>
         <div className="text-[11px] self-end pb-1" style={{ color: C.sub }}>14.05.01 = estamparia/serigrafia em peças do cliente (LC 116, 14.05). O ISS é calculado pela Sefin com a alíquota de Belo Horizonte.</div>
       </div>
       {tomComum && <div className="rounded-lg p-3 mb-4" style={{ border: `1px solid ${C.line}` }}>

@@ -14,7 +14,9 @@ export const CONSULTA_PUBLICA = "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&
 const NS = "http://www.sped.fazenda.gov.br/nfse";
 const DS = "http://www.w3.org/2000/09/xmldsig#";
 const K_CFG = "NFSE|CONFIG";
-export const CFG_PADRAO = { serie: "2", cTribNac: "140501", ambiente: "PRODUCAO", verAplic: "ERP-MERIDIAN-1.0" };
+// v1253 — BH exige o código municipal (cTribMun, 3 dígitos) além do nacional: silk = 13.05.01.003 "Serigrafia (silk-screen) e congêneres".
+//   cTribNac guarda os 9 dígitos (6 nacionais + 3 municipais); o 14.05.01 antigo não é administrado por BH (E0312).
+export const CFG_PADRAO = { serie: "2", cTribNac: "130501003", ambiente: "PRODUCAO", verAplic: "ERP-MERIDIAN-1.0" };
 
 const dig = (s) => String(s || "").replace(/\D/g, "");
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -26,11 +28,12 @@ const limpa = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
 export async function configNfse() {
   let c = { ...CFG_PADRAO };
   try { c = { ...c, ...JSON.parse((await prisma.finConfig.findUnique({ where: { chave: K_CFG } }))?.valor || "{}") }; } catch {}
+  if (dig(c.cTribNac) === "140501") c.cTribNac = CFG_PADRAO.cTribNac;   // v1253 — padrão antigo recusado por BH
   return c;
 }
 export async function salvarConfigNfse(b) {
   const atual = await configNfse();
-  const c = { ...atual, ...(b.serie ? { serie: dig(b.serie).slice(0, 5) || atual.serie } : {}), ...(b.cTribNac ? { cTribNac: dig(b.cTribNac).slice(0, 6) } : {}),
+  const c = { ...atual, ...(b.serie ? { serie: dig(b.serie).slice(0, 5) || atual.serie } : {}), ...(b.cTribNac ? { cTribNac: dig(b.cTribNac).slice(0, 9) } : {}),
     ...(b.ambiente ? { ambiente: amb(b.ambiente) } : {}) };
   await prisma.finConfig.upsert({ where: { chave: K_CFG }, create: { chave: K_CFG, valor: JSON.stringify(c) }, update: { valor: JSON.stringify(c) } });
   return c;
@@ -58,14 +61,14 @@ export function montarInfDps({ ambiente, serie, nDps, emit, toma, serv, valor, d
     ? `<end><endNac>${tag("cMun", dig(toma.cMun))}${tag("CEP", dig(toma.cep))}</endNac>${tag("xLgr", limpa(toma.logradouro, 255))}${tag("nro", limpa(toma.numero || "S/N", 60))}${tag("xCpl", limpa(toma.complemento, 156))}${tag("xBairro", limpa(toma.bairro, 60))}</end>`
     : "";
   const inf = `<infDPS Id="${id}">`
-    + tag("tpAmb", amb(ambiente) === "PRODUCAO" ? "1" : "2") + tag("dhEmi", dhBR()) + tag("verAplic", verAplic || CFG_PADRAO.verAplic)
+    + tag("tpAmb", amb(ambiente) === "PRODUCAO" ? "1" : "2") + tag("dhEmi", dhBR(new Date(Date.now() - 120e3))) + tag("verAplic", verAplic || CFG_PADRAO.verAplic)
     + tag("serie", String(serie)) + tag("nDPS", String(nDps)) + tag("dCompet", dCompet || hojeBR()) + tag("tpEmit", "1") + tag("cLocEmi", dig(emit.codigoMunicipio))
     + `<prest>${tag("CNPJ", dig(emit.cnpj))}${tag("fone", dig(emit.fone).length >= 6 ? dig(emit.fone) : "")}${tag("email", limpa(emit.email, 80))}`
     + `<regTrib>${tag("opSimpNac", emit.simples ? "3" : "1")}${tag("regEspTrib", "0")}</regTrib></prest>`
     + `<toma>${td.length === 14 ? tag("CNPJ", td) : tag("CPF", td)}${tag("IM", limpa(toma.im, 15))}${tag("xNome", limpa(toma.nome, 300))}${endToma}`
     + `${tag("fone", dig(toma.fone).length >= 6 ? dig(toma.fone) : "")}${tag("email", limpa(toma.email, 80))}</toma>`
     + `<serv><locPrest>${tag("cLocPrestacao", dig(serv.cLocPrestacao || emit.codigoMunicipio))}</locPrest>`
-    + `<cServ>${tag("cTribNac", dig(serv.cTribNac))}${tag("xDescServ", limpa(serv.descricao, 2000))}</cServ></serv>`
+    + `<cServ>${tag("cTribNac", dig(serv.cTribNac).slice(0, 6))}${tag("cTribMun", dig(serv.cTribMun || dig(serv.cTribNac).slice(6, 9)))}${tag("xDescServ", limpa(serv.descricao, 2000))}</cServ></serv>`
     + `<valores><vServPrest>${tag("vServ", r2(valor).toFixed(2))}</vServPrest>`
     + `<trib><tribMun>${tag("tribISSQN", "1")}${tag("tpRetISSQN", "1")}</tribMun><totTrib>${tag("indTotTrib", "0")}</totTrib></trib></valores>`
     + `</infDPS>`;
@@ -120,7 +123,7 @@ export async function emitirNfse({ empresa = "MERIDIAN", ambiente, toma, serv, v
   if (!(r2(valor) > 0)) return { error: "Valor do serviço zerado." };
   if (![11, 14].includes(dig(toma?.doc).length)) return { error: "Informe o CNPJ (ou CPF) do tomador." };
   if (!String(toma?.nome || "").trim()) return { error: "Informe o nome do tomador." };
-  if (!/^\d{6}$/.test(dig(serv?.cTribNac))) return { error: "Código de tributação nacional (6 dígitos) inválido." };
+  if (!/^\d{6}(\d{3})?$/.test(dig(serv?.cTribNac))) return { error: "Código de tributação inválido: use 6 dígitos (nacional) + 3 (municipal de BH), ex.: 13.05.01.003." };
   if (String(serv?.descricao || "").trim().length < 5) return { error: "Descreva o serviço." };
   let tls; try { tls = await tlsDe(empresa === "NORT" ? "NORT" : "MERIDIAN"); } catch (e) { return { error: e.message }; }
   const nDps = await proximoNDps(empresa, am, cfg.serie);
