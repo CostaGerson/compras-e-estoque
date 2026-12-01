@@ -63,7 +63,7 @@ function resumoPedido(p, hoje) {
   // v1261 — parcial = já recebeu alguma NF (no ERP ou no KM) e ainda tem saldo; a faturar = concluído aguardando a 1ª NF
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
-  const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).join(" · ") || null;
+  const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
   const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v794 — interno não fatura
   return {
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,

@@ -45,7 +45,7 @@ export async function voltarPedidoAFaturar(pedidoNumero, rotulo, quem) {
     if (d?.error) avisos.push(`Pedido ${p.numero}: ${d.error}`);
   }
   const atual = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { obs: true, status: true } });
-  const marca = `NF ${rotulo} EMITIDA E CANCELADA`.toUpperCase();
+  const marca = `${/^NFS-e/i.test(rotulo) ? "" : "NF "}${rotulo} EMITIDA E CANCELADA`.toUpperCase();
   const obs = String(atual?.obs || "").split(" · ").filter((x) => x && !new RegExp(`^NF ${semZ(rotulo)} DESCASADA`, "i").test(x) && x.toUpperCase() !== marca);
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [...obs, marca].join(" · ").slice(0, 1000),
     ...(atual?.status === "FATURADO" ? { status: "ANDAMENTO", faturadoEm: null } : {}), atualizadoPorNome: quem || "SISTEMA" } });
