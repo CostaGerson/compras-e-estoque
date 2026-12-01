@@ -152,7 +152,9 @@ export function montarNFe(n) {
     + `${tr.ie && !/isent/i.test(tr.ie) ? raw("IE", dig(tr.ie)) : ""}${el("xEnder", tr.endereco, 60)}${el("xMun", tr.municipio, 60)}${raw("UF", tr.uf)}</transporta>` : "";
   const transp = `<transp><modFrete>${n.modFrete ?? 9}</modFrete>${Number(n.modFrete) === 9 ? "" : transporta}`
     + vols.map((v) => `<vol><qVol>${Number(v.qVol)}</qVol>${el("esp", v.esp, 60)}${el("marca", v.marca, 60)}<pesoL>${kg(v.pesoL || v.pesoB)}</pesoL><pesoB>${kg(v.pesoB || v.pesoL)}</pesoB></vol>`).join("") + `</transp>`;
-  const cobr = n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>0.00</vDesc><vLiq>${f2(vNF)}</vLiq></fat>`
+  // v1277 — rejeição 851: a soma das duplicatas tem de ser igual ao vLiq. Com entrada já recebida abatida, ela entra como vDesc da fatura.
+  const somaDup = r2((n.dup || []).reduce((s, x) => s + r2(Number(x.valor) || 0), 0));
+  const cobr = n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>${f2(Math.max(0, r2(vNF - somaDup)))}</vDesc><vLiq>${f2(somaDup)}</vLiq></fat>`
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
   const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;

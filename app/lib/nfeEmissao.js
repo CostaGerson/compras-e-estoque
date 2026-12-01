@@ -10,11 +10,11 @@ const EMPS = ["MERIDIAN", "NORT"];
 const amb = (a) => (a === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO");
 
 // próximo número: maior número já usado (autorizada, denegada ou pendente) + 1 · rejeitada não consome número
-export async function proximoNumero(empresa, ambiente, serie) {
+export async function proximoNumero(empresa, ambiente, serie, minimo = 0) {
   const u = await prisma.nfeEmissao.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), status: { in: ["AUTORIZADA", "DENEGADA", "PENDENTE", "CANCELADA"] } }, orderBy: { numero: "desc" } });
   // v1248 — pula só faixa inutilizada que começa logo no próximo número (antes, inutilizar o 10 fazia a série saltar do 3 para o 11)
   const inuts = await prisma.nfeEvento.findMany({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), tipo: "INUTILIZACAO", status: "REGISTRADO" }, select: { nIni: true, nFin: true } }).catch(() => []);
-  let prox = (u?.numero || 0) + 1, mudou = true;
+  let prox = Math.max((u?.numero || 0) + 1, Number(minimo) || 0), mudou = true;   // v1277 — nº mínimo (continuação do KM)
   while (mudou) { mudou = false; for (const f of inuts) if (f.nIni <= prox && prox <= f.nFin) { prox = f.nFin + 1; mudou = true; } }
   return prox;
 }
@@ -25,7 +25,7 @@ export async function emitir(nota, { empresa, ambiente, quem, origem = "AVULSA",
   const emit = t.empresas[empresa];
   const a = amb(ambiente || emit.ambiente);
   const serie = Number(emit.serie) || 2;
-  const numero = await proximoNumero(empresa, a, serie);
+  const numero = await proximoNumero(empresa, a, serie, a === "PRODUCAO" ? Number(String(emit.numeroInicial || "").replace(/\D/g, "")) || 0 : 0);
   let c;
   try { c = await certificado(empresa); } catch (e) { return { error: e.message }; }
   let n, xml;

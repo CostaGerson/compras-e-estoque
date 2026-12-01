@@ -217,6 +217,7 @@ function Empresa({ d, post, user }) {
         <Sec t="NF-e (SEFAZ-MG)">
           <Campo rot="Ambiente" cls="col-span-2"><select value={f.ambiente} onChange={(e) => set("ambiente", e.target.value)} className={inp} style={iS}><option value="HOMOLOGACAO">Homologação (teste, sem valor fiscal)</option><option value="PRODUCAO">Produção</option></select></Campo>
           <Campo rot="Série da NF-e" dica="use uma série só do ERP">{I("serie")}</Campo>
+          <Campo rot="Nº mínimo da próxima NF-e" dica="produção: continua a numeração (ex.: KM foi até 2120 → 2121)">{I("numeroInicial")}</Campo>
         </Sec>
         <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>Informações complementares padrão (todas as NFs)</div>
         <textarea value={f.infoComplementar || ""} onChange={(e) => set("infoComplementar", e.target.value)} rows={3} className={inp} style={{ ...iS, resize: "vertical" }} />

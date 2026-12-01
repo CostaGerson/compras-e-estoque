@@ -95,3 +95,16 @@ export async function acertosV1276() {
   console.log(`[v1276] FLIP ${atual ? "atualizada" : "cadastrada"} (cliente ${c.id})`);
   return c.id;
 }
+
+// v1277 — NF-e da MERIDIAN em produção continua a numeração do KM: série 1, próxima 2121 (o KM foi até a 2120)
+export async function acertosV1277() {
+  const K = "FIX|v1277|NFE_SERIE1_2121";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { dadosTributarios, salvarEmpresa } = await import("@/lib/tributario");
+  const T = await dadosTributarios();
+  const e = T.empresas?.MERIDIAN || T.empresa;
+  await salvarEmpresa({ ...e, serie: "1", numeroInicial: "2121" }, prisma, "MERIDIAN");
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), antes: { serie: e?.serie, numeroInicial: e?.numeroInicial || null } }) } });
+  console.log("[v1277] NF-e MERIDIAN: série 1, próxima 2121");
+  return true;
+}
