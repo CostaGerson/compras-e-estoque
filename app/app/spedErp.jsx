@@ -13,11 +13,13 @@ export default function SpedErp({ user, comp }) {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const [ver, setVer] = useState("");
+  const [sim, setSim] = useState(false);   // v1246 — simulação: NF-e de homologação do ERP + Bloco K do estoque
+  const q = sim ? "&simulacao=1" : "";
   useEffect(() => { setD(null); setErro(""); setVer(""); }, [comp]);
   const gerar = async () => {
     setCarregando(true); setErro("");
     try {
-      const r = await fetch(`/api/fin/sped?u=${user.id}&competencia=${comp}`, { cache: "no-store" });
+      const r = await fetch(`/api/fin/sped?u=${user.id}&competencia=${comp}${q}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Erro ao gerar.");
       setD(j);
@@ -27,7 +29,7 @@ export default function SpedErp({ user, comp }) {
   const cmp = d?.comparacao;
   const nDif = cmp ? cmp.soNoErp.length + cmp.soNoOutro.length + cmp.diferentes.length : 0;
   // v1238 — apuração (normal + sub-apuração do RET) e pendências ficam no quadro azul; o resto é crítica
-  const ehApur = (c) => c.tipo === "BLOCO_E" || c.tipo === "PENDENTE" || (c.tipo === "RET" && /^(Apuração|Sub-apuração)/.test(c.texto));
+  const ehApur = (c) => c.tipo === "BLOCO_E" || c.tipo === "PENDENTE" || c.tipo === "SIMULACAO" || c.tipo === "BLOCO_K" || (c.tipo === "RET" && /^(Apuração|Sub-apuração)/.test(c.texto));
   const crits = (d?.criticas || []).filter((c) => !ehApur(c));
   const apur = (d?.criticas || []).filter(ehApur);
   const Lin = ({ x, extra }) => (
@@ -47,7 +49,9 @@ export default function SpedErp({ user, comp }) {
           {carregando ? <Loader2 size={13} className="animate-spin" /> : <GitCompare size={13} />} {d ? "Gerar de novo" : "Gerar prévia"}</button>
         <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&xmlsFaltantes=1`} title="XMLs das entradas do mês que não estão no SPED guardado (o do KM), para mandar à contabilidade"
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Download size={13} /> XMLs fora do SPED do KM</a>
-        <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1`} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
+        <label className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: sim ? C.accent : C.sub }} title="Inclui as NF-e de teste (homologação) emitidas pelo ERP no mês e o estoque do ERP no Bloco K. Só para conferência: não transmita.">
+          <input type="checkbox" checked={sim} onChange={(e) => { setSim(e.target.checked); setD(null); }} /> Simulação (notas de teste + estoque)</label>
+        <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1${q}`} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
       </div>
       <div className="text-[11px] mt-1" style={{ color: C.sub }}>
         Gerado dos XMLs do Movimento fiscal: notas de entrada e saída e CT-e do mês. Blocos 0, C, D, E (apuração normal), 1 (sub-apuração do RET) e 9. O estoque escriturado (Bloco K) entra na próxima etapa.

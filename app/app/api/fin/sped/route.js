@@ -44,7 +44,8 @@ export async function GET(req) {
       if (g) Object.assign(datas, datasEntradaEfd(g.texto));
     }
     if (guardado) Object.assign(datas, datasEntradaEfd(guardado.texto));
-    const r = await gerarEfd(competencia, { datasEntrada: datas });
+    const simulacao = !!sp.get("simulacao");   // v1246 — com as NF-e de homologação do ERP e o Bloco K do estoque
+    const r = await gerarEfd(competencia, { datasEntrada: datas, simulacao, blocoK: simulacao || !!sp.get("blocoK") });
     // v1241 — ZIP com os XMLs das entradas do mês que não estão no SPED guardado (o do KM)
     if (sp.get("xmlsFaltantes")) {
       const noArq = guardado ? lerResumoEfd(guardado.texto) : new Map();
@@ -65,7 +66,7 @@ export async function GET(req) {
     }
     if (sp.get("baixar")) {
       const [a, m] = competencia.split("-");
-      return new Response(latin1(r.texto), { headers: { "content-type": "text/plain; charset=ISO-8859-1", "content-disposition": `attachment; filename="SPED_EFD_ERP_${m}_${a}.txt"` } });
+      return new Response(latin1(r.texto), { headers: { "content-type": "text/plain; charset=ISO-8859-1", "content-disposition": `attachment; filename="SPED_EFD_ERP_${simulacao ? "SIMULACAO_" : ""}${m}_${a}.txt"` } });
     }
     const comparacao = guardado ? { arquivo: guardado.nome, ...compararEfd(r.texto, guardado.texto) } : null;
     return Response.json({ competencia, versao: r.versao, resumo: r.resumo, criticas: r.criticas, comparacao });

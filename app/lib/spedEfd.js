@@ -163,6 +163,13 @@ export async function gerarEfd(competencia, opcoes = {}) {
   const sel = { id: true, tipo: true, modelo: true, numero: true, serie: true, chave: true, emissao: true, parceiro: true, documento: true, valor: true, motivo: true, acao: true,
     xml: true, temXml: true, ocId: true, estoqueEm: true, createdAt: true };
   const saidasDb = await prisma.fiscalNota.findMany({ where: { empresa: "MERIDIAN", tipo: "SAIDA", modelo: { in: ["NF-e"] }, emissao: { gte: ini, lte: fim } }, select: sel, orderBy: [{ emissao: "asc" }, { numero: "asc" }] });
+  // v1246 — SIMULAÇÃO: entram também as NF-e emitidas pelo ERP em homologação no mês (autorizadas e canceladas)
+  if (opcoes.simulacao) {
+    const hs = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "HOMOLOGACAO", status: { in: ["AUTORIZADA", "CANCELADA"] }, createdAt: { gte: ini, lt: fimDia } }, orderBy: { numero: "asc" } }).catch(() => []);
+    for (const h of hs) saidasDb.push({ id: `H${h.id}`, tipo: "SAIDA", modelo: "NF-e", numero: String(h.numero), serie: String(h.serie), chave: h.chave, emissao: h.createdAt,
+      parceiro: h.destNome, xml: h.xmlProc || h.xml, temXml: true, motivo: h.status === "CANCELADA" ? "NF CANCELADA" : null });
+    if (hs.length) crit("SIMULACAO", `Simulação: ${hs.length} NF-e de homologação do ERP incluídas como saídas (${hs.filter((h) => h.status === "CANCELADA").length} cancelada(s)). Não transmita este arquivo.`);
+  }
   // entradas: Movimento fiscal + NFs do Compras + XMLs do Contas a pagar (a mesma chave vale uma vez, nessa ordem)
   const janela = new Date(ini.getTime() - 90 * 86400e3);
   const fnEnt = await prisma.fiscalNota.findMany({ where: { empresa: "MERIDIAN", tipo: "ENTRADA", modelo: { in: ["NF-e", "CT-e"] }, emissao: { gte: janela, lte: fim } }, select: sel, orderBy: [{ emissao: "asc" }] });
@@ -390,6 +397,32 @@ export async function gerarEfd(competencia, opcoes = {}) {
     if (!p.codMun) crit("PARTICIPANTE", `${p.nome}: município sem código IBGE no XML.`);
     R0.push(["0150", p.doc, p.nome, p.pais || "1058", p.cnpj, p.cnpj ? "" : p.cpf, p.ie && p.ie !== "0" ? p.ie : "", p.codMun, "", p.end, p.num, p.compl, p.bairro]);
   }
+  // v1246 — Bloco K (leiaute restrito aos saldos, K010 = 2): K200 com o estoque de matéria-prima do ERP no fim do período
+  const K = [];
+  if (opcoes.blocoK) {
+    const NCM_CAT = { MALHA: "60063200", TECIDO: "54075200", AVIAMENTO: "96071900" };
+    const sald = await prisma.estoqueSaldo.groupBy({ by: ["artigoId"], _sum: { saldo: true } }).catch(() => []);
+    const ids = sald.filter((x) => Number(x._sum.saldo) > 0.0005).map((x) => x.artigoId);
+    const arts = ids.length ? await prisma.artigo.findMany({ where: { id: { in: ids } }, select: { id: true, nome: true, cor: true, unidade: true, categoria: true } }) : [];
+    const porId = Object.fromEntries(arts.map((a) => [a.id, a]));
+    const provisorios = [];
+    K.push(["K010", "2"], ["K100", dt(ini), dt(fim)]);
+    let nK = 0;
+    for (const x of sald) {
+      const a = porId[x.artigoId]; const q = Number(x._sum.saldo);
+      if (!a || !(q > 0.0005) || a.categoria === "OUTROS") continue;
+      const cod = `A${a.id}`;
+      const ja = itensCad.get(cod);
+      const ncm = ja?.ncm || NCM_CAT[a.categoria] || "";
+      if (!ja?.ncm) provisorios.push(cod);
+      const u = unid(a.unidade === "M" ? "MT" : a.unidade);
+      if (!ja) { unids.add(u); itensCad.set(cod, { cod, descr: tx(`${a.nome}${a.cor ? ` ${a.cor}` : ""}`, 200), u, tipo: "01", ncm }); }
+      K.push(["K200", dt(fim), cod, (Math.round(q * 1000) / 1000).toFixed(3).replace(".", ","), "0", ""]);
+      nK++;
+    }
+    crit("BLOCO_K", `Bloco K (K010 = 2, só saldos): ${nK} item(ns) de matéria-prima no K200 com o saldo atual do estoque do ERP (malha, tecido e aviamento).${provisorios.length ? ` ${provisorios.length} sem NCM de nota no mês: NCM provisório pela categoria.` : ""}`);
+    crit("PENDENTE", "Bloco K ainda sem produto em processo (03) e produto acabado (04): entra na etapa 3, com as OPs abertas e as peças prontas na expedição.");
+  }
   for (const u of [...unids].sort()) R0.push(["0190", u, UNID_DESCR[u] || u]);
   for (const it of [...itensCad.values()].sort((a, b) => a.cod.localeCompare(b.cod))) R0.push(["0200", it.cod, it.descr, "", "", it.u, it.tipo, it.ncm, "", "", "", "", ""]);
   if (usaRet.n) R0.push(["0450", "RET", `REGIME ESPECIAL E-PTA-RE ${RET_NUM} - TTS/CONFECCOES (SEF/MG)`]);
@@ -440,7 +473,7 @@ export async function gerarEfd(competencia, opcoes = {}) {
     ["E", E.slice(1)],
     ["G", []],
     ["H", []],
-    ["K", []],
+    ["K", K],
     ["1", R1],
   ];
   const regs = [];
