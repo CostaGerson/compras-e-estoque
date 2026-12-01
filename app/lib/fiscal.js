@@ -680,7 +680,7 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
   const comEtq = new Set(comEstoque.length ? (await prisma.estoqueVolume.groupBy({ by: ["fiscalNotaId"], where: { fiscalNotaId: { in: comEstoque } }, _count: { _all: true } }).catch(() => [])).map((x) => x.fiscalNotaId) : []);
   for (const n of l) if (n.estoqueStatus) n.semEtiquetas = !comEtq.has(n.id) && !n.etqDispensa;   // v876 — dispensada não critica
   const ids = [...new Set(l.flatMap((n) => (Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => p.tituloId)).filter(Boolean))];
-  const ts = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, vencimento: true, valor: true, valorPago: true } }) : [];
+  const ts = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, vencimento: true, valor: true, valorPago: true, nossoNumero: true } }) : [];
   const porId = Object.fromEntries(ts.map((t) => [t.id, t]));
   // v408 — NFs emitidas no KM sem XML/PDF no sistema (só no Movimento fiscal)
   let doKm = [];
@@ -695,6 +695,7 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
       origem: n.criadoPorNome === ORIGEM_CONTAB ? "IMPORTAÇÃO CONTABILIDADE" : "MOVIMENTO FISCAL",   // v363
       // v363 — crítica: nota que gera conta e não tem conta lançada
       critica: n.acao === ACAO_CONTAB ? (n.motivo || CRITICA_CONTAB) : n.acao === "LANCADA" && !(Array.isArray(n.parcelas) && n.parcelas.length) ? "NF sem conta lançada, verificar contas" : null,
+      boletos: [...new Set((Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => porId[p.tituloId]).filter((t) => t?.nossoNumero && t.status !== "CANCELADO").map((t) => t.id))],   // v1275
       parcelas: (Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => {
         const t = porId[p.tituloId];
         return { ...p, status: t ? t.status : "EXCLUIDA", vencimento: t ? new Date(t.vencimento).toISOString().slice(0, 10) : p.vencimento, valor: t ? Number(t.valor) : p.valor };

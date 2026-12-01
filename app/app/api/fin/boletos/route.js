@@ -2,7 +2,7 @@
 export const dynamic = "force-dynamic";
 import { usuarioSoMaster, soMaster } from "@/lib/fin";
 import { nomeU } from "@/lib/finTitulos";
-import { painelCobranca, solicitar, cancelarInstrucao, gerarRemessaPendentes, arquivoRemessa, boletosHtml, salvarConfig } from "@/lib/boletos";
+import { painelCobranca, solicitar, cancelarInstrucao, gerarRemessaPendentes, arquivoRemessa, boletosHtml, salvarConfig, boletosPdf, listaRemessa } from "@/lib/boletos";
 
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
@@ -13,6 +13,12 @@ export async function GET(req) {
     if (!r) return Response.json({ error: "Remessa não encontrada." }, { status: 404 });
     return new Response(Buffer.from(r.conteudo, "latin1"), { headers: { "Content-Type": "text/plain; charset=iso-8859-1", "Content-Disposition": `attachment; filename="${r.arquivo}"` } });
   }
+  if (sp.get("boletosPdf")) {   // v1275 — boletos em PDF (download)
+    const pdf = await boletosPdf(sp.get("boletosPdf").split(","));
+    if (!pdf) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
+    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${sp.get("nome") || "boletos"}.pdf"` } });
+  }
+  if (sp.get("lista") === "remessa") return Response.json(await listaRemessa());   // v1275 — guia Remessa
   if (sp.get("boletos")) {
     const h = await boletosHtml(sp.get("boletos").split(","));
     if (!h) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
@@ -34,7 +40,7 @@ export async function POST(req) {
       return Response.json({ ok: res.some((x) => x.ok), feitas: res.filter((x) => x.ok).length, erros }, { status: res.some((x) => x.ok) ? 200 : 400 });
     }
     if (b.acao === "cancelar") return Response.json(await cancelarInstrucao(b.id));
-    if (b.acao === "remessa") { const r = await gerarRemessaPendentes(quem); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    if (b.acao === "remessa") { const r = await gerarRemessaPendentes(quem, b.ids); return Response.json(r, { status: r.error ? 400 : 200 }); }
     if (b.acao === "config") { const r = await salvarConfig(b.dados || {}); return Response.json(r, { status: r.error ? 400 : 200 }); }
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message }, { status: 500 }); }

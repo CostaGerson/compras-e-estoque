@@ -60,7 +60,7 @@ export async function rascunhosNfse(numeros) {
     const c = await acharCliente(p.cnpj, p.cliente);
     const tom = tomadorDoCliente(c) || { doc: dig(p.cnpj), nome: up(p.cliente) };
     const emitidas = await listarNfse({ pedido: p.numero });
-    out.push({ numero: p.numero, cliente: up(p.cliente), tipoPedido: p.tipoPedido, total: r2(p.total), condicao: p.condicao || null,
+    out.push({ numero: p.numero, cliente: up(p.cliente), tipoPedido: p.tipoPedido, total: r2(p.total), condicao: p.condicao || null, forma: p.pagamento?.forma || null,   // v1275
       tomador: tom, descricao: descricaoPadrao(p), cTribNac: cfg.cTribNac, valor: r2(p.total), emitidas,
       jaAutorizada: emitidas.some((x) => x.status === "AUTORIZADA" && x.ambiente === "PRODUCAO") });
   }
@@ -97,7 +97,11 @@ export async function emitirNfsePedido(numero, nota, u) {
   }
   // produção: a NFS-e autorizada entra no movimento fiscal, gera a conta a receber e casa com o pedido
   if (r.ok && r.nota?.ambiente === "PRODUCAO") {
-    try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, u); }
+    try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, u);
+      // v1275 — forma de pagamento boleto Bradesco (do pedido, confirmada no lote): registro + PDF anexado → guia Remessa
+      const forma = nota.formaPagamento || p.pagamento?.forma || null;
+      if (forma === "BOLETO_BRADESCO" && r.faturamento?.fiscalNotaId) r.boletos = await (await import("@/lib/boletos")).emitirBoletosDaNota(r.faturamento.fiscalNotaId, quem).catch((e) => ({ erros: [e.message] }));
+    }
     catch (e) { r.faturamento = { erro: `NFS-e autorizada, mas não entrou no faturamento: ${e.message}. Suba o XML em "Incluir faturamento".` }; }
   }
   return r;
@@ -161,7 +165,7 @@ async function registrarNoFaturamento(emissaoId, p, u) {
   const fn = await prisma.fiscalNota.findFirst({ where: { chaveRegistro: n.chaveRegistro } });
   let fat = null;
   if (fn && p.status === "ANDAMENTO") { try { fat = await faturarPedidoComNfse(p, fn, [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase() || null); } catch (e) { fat = { erro: e.message }; } }
-  return { ok: true, resultado: res, pedido: fat };
+  return { ok: true, resultado: res, pedido: fat, fiscalNotaId: fn?.id || null };
 }
 
 // v1255 — NFS-e de produção já autorizadas cujo pedido ficou "a faturar" (casamento falhou): fatura e acerta o vencimento das contas pela condição

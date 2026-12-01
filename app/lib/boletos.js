@@ -134,8 +134,10 @@ export async function painelCobranca() {
     instrucoes: pend.map((i) => ({ ...i, titulo: porT[i.tituloId] ? { ...porT[i.tituloId], valor: Number(porT[i.tituloId].valor) } : null })), remessas };
 }
 
-export async function gerarRemessaPendentes(quem) {
-  const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE" }, orderBy: { id: "asc" } });
+// v1275 — ids: só as instruções escolhidas na guia Remessa (vazio = todas as pendentes)
+export async function gerarRemessaPendentes(quem, ids = null) {
+  const sel = Array.isArray(ids) && ids.length ? ids.map(Number).filter(Boolean) : null;
+  const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE", ...(sel ? { id: { in: sel } } : {}) }, orderBy: { id: "asc" } });
   if (!pend.length) return { error: "Nenhuma instrução esperando remessa." };
   const cfg = await configCobranca();
   const titulos = [], usados = [], erros = [];
@@ -189,4 +191,83 @@ export async function aplicarInstrucaoRetorno(i, rejeita, texto) {
   const cob = { BAIXA: "BAIXADO", SUSTAR: "BAIXADO", PROTESTO: "EM PROTESTO" }[i.tipo];
   if (!rejeita && cob) await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { cobranca: cob } }).catch(() => null);
   if (rejeita) await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { critica: `Banco rejeitou "${TIPOS[i.tipo]?.nome}": ${texto}`.slice(0, 500) } }).catch(() => null);
+}
+
+// ---------- v1275 — boleto automático na emissão da NF, PDF anexado, alterações viram instrução da próxima remessa ----------
+export async function dadosBoletoPdf(ids) {
+  const { dadosTributarios } = await import("@/lib/tributario");
+  const e = (await dadosTributarios()).empresa;
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: ids.map(Number).filter(Boolean) }, tipo: "RECEBER" }, orderBy: { vencimento: "asc" } });
+  const bs = [];
+  for (const t of ts) if (t.nossoNumero) bs.push(await boletoDe(t));
+  return { bs, end: `${e.logradouro}, ${e.numero} - ${e.bairro} - ${e.municipio}/${e.uf} ${e.cep}${e.telefone ? ` - ${e.telefone}` : ""}` };
+}
+export async function boletosPdf(ids) {
+  const { bs, end } = await dadosBoletoPdf(ids);
+  if (!bs.length) return null;
+  const { pdfBoletos } = await import("@/lib/boletoPdf");
+  return pdfBoletos(bs, { beneficiarioEndereco: end });
+}
+
+// NF autorizada com pagamento em boleto: registro de cada conta criada + PDF do boleto anexado à conta
+export async function emitirBoletosDaNota(fiscalNotaId, quem) {
+  const fn = await prisma.fiscalNota.findUnique({ where: { id: Number(fiscalNotaId) || 0 }, select: { id: true, numero: true, parcelas: true, documento: true } });
+  if (!fn) return { error: "Nota não encontrada no movimento fiscal." };
+  const ids = [...new Set((Array.isArray(fn.parcelas) ? fn.parcelas : []).filter((x) => x.tituloId && x.situacao === "CRIADA").map((x) => Number(x.tituloId)))];
+  const feitos = [], erros = [];
+  for (const id of ids) {
+    const t = await prisma.finTitulo.findUnique({ where: { id }, select: { id: true, documento: true, status: true } });
+    if (t && !so(t.documento) && fn.documento) await prisma.finTitulo.update({ where: { id }, data: { documento: so(fn.documento) } }).catch(() => null);
+    const r = await solicitar(id, "REGISTRO", {}, quem);
+    if (r.error) erros.push(`conta ${id}: ${r.error}`); else feitos.push(id);
+  }
+  for (const id of feitos) {
+    try {
+      const pdf = await boletosPdf([id]);
+      if (pdf) { const t = await prisma.finTitulo.findUnique({ where: { id }, select: { numeroDoc: true } });
+        await prisma.finTituloAnexo.create({ data: { tituloId: id, nome: `Boleto ${t?.numeroDoc || id}.pdf`, mime: "application/pdf", tamanho: pdf.length, conteudo: pdf.toString("base64"), criadoPorNome: quem || "SISTEMA" } }); }
+    } catch (e) { erros.push(`PDF da conta ${id}: ${e.message}`); }
+  }
+  return { ok: true, boletos: feitos.length, contas: feitos, erros };
+}
+
+// conta a receber editada (vencimento / valor) ou cancelada: o banco precisa saber na próxima remessa
+//   registro ainda não enviado → nada (a remessa leva os dados atuais) · já enviado/registrado → instrução de alteração/baixa
+export async function instrucoesPorEdicao(antes, depois, quem) {
+  if (!antes || antes.tipo !== "RECEBER" || !antes.nossoNumero) return [];
+  const regs = await prisma.boletoInstrucao.findMany({ where: { tituloId: antes.id, tipo: "REGISTRO" }, orderBy: { id: "desc" } });
+  const reg = regs[0] || ((antes.registradoEm || antes.remessa) ? { status: "ENVIADA", externo: true } : null);   // boleto do KM já registrado também recebe as alterações
+  if (!reg || reg.status === "CANCELADA" || reg.status === "REJEITADA") return [];
+  const cancelada = depois && ["CANCELADO"].includes(depois.status) && antes.status !== "CANCELADO";
+  if (reg.status === "PENDENTE") {
+    if (cancelada || !depois) await prisma.boletoInstrucao.update({ where: { id: reg.id }, data: { status: "CANCELADA", retornoTxt: "conta cancelada antes da remessa" } });
+    return [];
+  }
+  const feitas = [];
+  const nova = async (tipo, dados) => {
+    const ja = await prisma.boletoInstrucao.findFirst({ where: { tituloId: antes.id, status: "PENDENTE", tipo } });
+    if (ja) await prisma.boletoInstrucao.update({ where: { id: ja.id }, data: { status: "CANCELADA", retornoTxt: "substituída por outra igual" } });
+    feitas.push(await prisma.boletoInstrucao.create({ data: { tituloId: antes.id, tipo, ocorrencia: TIPOS[tipo].oc, dados, criadoPorNome: quem || null } }));
+  };
+  if (!depois || cancelada) { await nova("BAIXA", { motivo: "conta cancelada no ERP" }); return feitas; }
+  const vA = dISO(antes.vencimento), vD = dISO(depois.vencimento);
+  if (vD && vA !== vD && vD >= hoje()) { await nova("VENCIMENTO", { vencimento: vD, de: vA }); await prisma.finTitulo.update({ where: { id: antes.id }, data: { vencimentoBoleto: dataUTC(vD) } }).catch(() => null); }
+  const valA = r2(antes.valorBruto || antes.valor), valD = r2(depois.valorBruto || depois.valor);
+  if (valD > 0 && Math.abs(valA - valD) > 0.009) await nova("VALOR", { valor: valD, de: valA });
+  return feitas;
+}
+
+// guia Remessa: instruções esperando remessa com a conta e o cliente
+export async function listaRemessa() {
+  const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE" }, orderBy: { id: "asc" } });
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: [...new Set(pend.map((x) => x.tituloId))] } },
+    select: { id: true, titulo: true, parceiro: true, documento: true, valor: true, valorBruto: true, vencimento: true, nossoNumero: true, numeroDoc: true } });
+  const T = Object.fromEntries(ts.map((t) => [t.id, t]));
+  const enviadas = await prisma.boletoInstrucao.findMany({ where: { status: { in: ["ENVIADA", "REJEITADA"] } }, orderBy: { id: "desc" }, take: 200 });
+  const ts2 = await prisma.finTitulo.findMany({ where: { id: { in: [...new Set(enviadas.map((x) => x.tituloId))] } }, select: { id: true, titulo: true, parceiro: true, valor: true } });
+  const T2 = Object.fromEntries(ts2.map((t) => [t.id, t]));
+  const remessas = await prisma.boletoRemessa.findMany({ orderBy: { id: "desc" }, take: 30, select: { id: true, sequencial: true, arquivo: true, qtd: true, criadoPorNome: true, createdAt: true } });
+  const out = (i, t) => ({ id: i.id, tipo: i.tipo, nome: TIPOS[i.tipo]?.nome || i.tipo, dados: i.dados, status: i.status, retornoTxt: i.retornoTxt, criadoPorNome: i.criadoPorNome, createdAt: i.createdAt, remessaId: i.remessaId,
+    conta: t ? { id: t.id, titulo: t.titulo, parceiro: t.parceiro, documento: t.documento || null, valor: Number(t.valorBruto || t.valor), vencimento: t.vencimento ? dISO(t.vencimento) : null, nossoNumero: t.nossoNumero || null, numeroDoc: t.numeroDoc || null } : null });
+  return { config: await configCobranca(), pendentes: pend.map((i) => out(i, T[i.tituloId])), enviadas: enviadas.map((i) => out(i, T2[i.tituloId])), remessas };
 }

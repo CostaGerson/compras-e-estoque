@@ -6,6 +6,8 @@ import { aliquotaIcms } from "@/lib/icmsInterestadual";
 import { condicaoParaPagamento } from "@/lib/lancamentoSkill";
 import { emitir } from "@/lib/nfeEmissao";
 import { difalItem, parametrosDifal } from "@/lib/difal";   // v1267
+// v1275 — forma de pagamento do pedido → meio de pagamento da NF-e (confirmado na emissão)
+export const TPAG_DA_FORMA = { BOLETO_BRADESCO: "15", PIX: "17", TRANSFERENCIA: "18", CARTAO_CREDITO: "03", CARTAO_DEBITO: "04", DINHEIRO: "01", OUTRO: "99" };
 import IBGE from "@/lib/municipiosIbge.json";
 
 // código IBGE pelo nome do município + UF (tabela IBGE, 5.570 municípios)
@@ -167,7 +169,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
-      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "15", modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: TPAG_DA_FORMA[p.pagamento?.forma] || "15", formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
     avisos,
   };
 }
@@ -222,7 +224,14 @@ export async function emitirNfePedido(numero, nota, u) {
   }
   // produção: a NF autorizada entra no movimento fiscal, gera as contas a receber e casa com o pedido (parcial ou completo)
   if (r.ok && r.nota?.ambiente === "PRODUCAO") {
-    try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, r2(Math.min(rasc.pedido?.entradaRestante || 0, Math.max(0, total - somaDup))), u); }
+    try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, r2(Math.min(rasc.pedido?.entradaRestante || 0, Math.max(0, total - somaDup))), u);
+      // v1275 — pagamento em boleto (tPag 15): registro no Bradesco de cada conta criada + PDF anexado (vai para a guia Remessa)
+      if (String(nota.tPag || "15") === "15" && dup.length) {
+        const em = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { chave: true } });
+        const fn = em?.chave ? await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: em.chave }, { chaveRegistro: em.chave }] }, select: { id: true } }) : null;
+        if (fn) r.boletos = await (await import("@/lib/boletos")).emitirBoletosDaNota(fn.id, quem).catch((e) => ({ erros: [e.message] }));
+      }
+    }
     catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no faturamento: ${e.message}. Suba o XML em "Incluir faturamento".` }; }
   }
   return r;

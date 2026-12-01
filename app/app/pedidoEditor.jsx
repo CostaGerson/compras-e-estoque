@@ -1382,6 +1382,14 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       
       {!f.interno ? veVal && (
         <Card titulo="Prazo de pagamento" extra={<span className="text-sm">Total do pedido <b style={{ color: C.accent }}>{money(totalGeral)}</b>{freteV > 0 && <span className="text-xs ml-1" style={{ color: C.sub }}>(com frete {money(freteV)})</span>}</span>}>
+          {/* v1275 — forma de pagamento: vai para a NF (meio de pagamento) e, se boleto Bradesco, a NF já emite os boletos */}
+          <label className="flex items-center gap-2 mb-3 text-sm"><span className="font-semibold" style={{ color: C.navy }}>Forma de pagamento</span>
+            <select value={f.pagamento?.forma || ""} disabled={!podeLancar} onChange={(e) => setPag((p) => ({ ...p, forma: e.target.value || null }))} className="px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, width: 240 }}>
+              <option value="">— escolha —</option>
+              {[["BOLETO_BRADESCO", "Boleto Bradesco"], ["PIX", "PIX"], ["TRANSFERENCIA", "Transferência"], ["CARTAO_CREDITO", "Cartão de crédito"], ["CARTAO_DEBITO", "Cartão de débito"], ["DINHEIRO", "Dinheiro"], ["OUTRO", "Outro"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            </select>
+            {f.pagamento?.forma === "BOLETO_BRADESCO" && <span className="text-xs" style={{ color: C.sub }}>a NF emite os boletos e eles vão para a remessa</span>}
+          </label>
           <div className="flex gap-2 mb-3">
             {/* v814 — pagamento único: uma parcela só (100%), com as mesmas opções de prazo e base */}
             {!(f.pagamento?.parcelas || []).some((x) => x.unico) && <button type="button" onClick={async () => {

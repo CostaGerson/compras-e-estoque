@@ -17,6 +17,7 @@ export async function cancelarContasDaNota(fn, quem) {
   for (const t of ts) {
     if (t.status === "CANCELADO") continue;
     if (t.status === "PAGO") { avisos.push(`Conta "${t.titulo}" (R$ ${Number(t.valor).toFixed(2)}) já está baixada: estorne a baixa e cancele à mão.`); continue; }
+    if (t.nossoNumero) { try { await (await import("@/lib/boletos")).instrucoesPorEdicao(t, { ...t, status: "CANCELADO" }, quem); } catch {} }   // v1275 — boleto: baixa na próxima remessa
     await paraLixeira(t, quem, "CANCELADA").catch(() => null);
     await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: quem || null,
       ...(t.chaveImport ? { chaveImport: `${t.chaveImport}|CANCELADA|${t.id}`.slice(0, 190) } : {}),

@@ -219,6 +219,8 @@ export async function PATCH(req, { params }) {
     if (falta) return Response.json({ error: falta }, { status: 400 });
   }
   const n = await prisma.finTitulo.update({ where: { id }, data: { ...data, ...quem } });
+  // v1275 — conta com boleto: vencimento / valor alterados ou conta cancelada vão para a guia Remessa (instrução ao Bradesco)
+  if (t.tipo === "RECEBER" && t.nossoNumero) { try { await (await import("@/lib/boletos")).instrucoesPorEdicao(t, n, quem.atualizadoPorNome); } catch (e) { console.log("boleto/edição:", e.message); } }
   if (PD) {
     if (Array.isArray(b.pedidos)) await PD.gravarPedidosTitulo(id, vp.itens || [], quem.atualizadoPorNome);
     else if (data.valor !== undefined) await PD.reescalarPedidosTitulo(id, Number(data.valor));
@@ -240,6 +242,7 @@ export async function DELETE(req, { params }) {
   if (!u) return negado();
   const t = await prisma.finTitulo.findUnique({ where: { id: Number(params.id) } });
   if (!t) return Response.json({ ok: true });
+  if (t.tipo === "RECEBER" && t.nossoNumero) { try { await (await import("@/lib/boletos")).instrucoesPorEdicao(t, null, nomeU(u)); } catch (e) { console.log("boleto/exclusão:", e.message); } }   // v1275
   await excluirTitulo(t, nomeU(u));
   return Response.json({ ok: true });
 }

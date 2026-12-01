@@ -111,3 +111,76 @@ export default function BoletosModal({ user, marcados = [], onClose }) {
 function Sec({ t, children }) {
   return <div className="rounded-lg p-3" style={{ border: `1px solid ${C.line}` }}><div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>{t}</div>{children}</div>;
 }
+
+// v1275 — guia Remessa (Contas a receber): todo boleto emitido e toda alteração de conta com boleto (vencimento, valor,
+//   baixa) espera aqui; o financeiro seleciona e gera o arquivo CNAB 400 (.REM) para subir no Bradesco. O retorno do banco confirma.
+export function RemessaBradesco({ user }) {
+  const [d, setD] = useState(null), [sel, setSel] = useState([]), [st, setSt] = useState("");
+  const carregar = () => fetch(`/api/fin/boletos?u=${user.id}&lista=remessa`).then((r) => r.json()).then((x) => { setD(x); setSel((s) => s.filter((id) => (x.pendentes || []).some((i) => i.id === id))); }).catch(() => setD({ pendentes: [], enviadas: [], remessas: [] }));
+  useEffect(() => { carregar(); }, []);
+  const post = (corpo) => fetch("/api/fin/boletos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+  const pend = d?.pendentes || [];
+  const escolhidas = pend.filter((i) => sel.includes(i.id));
+  const total = escolhidas.reduce((a, i) => a + (i.tipo === "REGISTRO" ? Number(i.conta?.valor || 0) : 0), 0);
+  const baixar = (id) => { const a = document.createElement("a"); a.href = `/api/fin/boletos?u=${user.id}&remessa=${id}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); };
+  const gerar = async () => {
+    if (!escolhidas.length) return alerta("Selecione as cobranças que vão nesta remessa.");
+    if (!(await confirmar(`Gerar a remessa nº ${d?.config?.proxRemessa} com ${escolhidas.length} instrução(ões)${total ? ` · ${brl(total)} em boletos novos` : ""}?\n\nO arquivo vai para os downloads: suba no Bradesco (Net Empresa › Cobrança › Transmissão de arquivos).`))) return;
+    setSt("Gerando a remessa…");
+    const r = await post({ acao: "remessa", ids: escolhidas.map((i) => i.id) });
+    setSt("");
+    if (r.error) return alerta(r.error);
+    baixar(r.remessa.id);
+    if (r.erros?.length) await alerta(`Remessa ${r.remessa.sequencial} gerada com ${r.remessa.qtd} instrução(ões).\n\nFicaram de fora:\n${r.erros.join("\n")}`);
+    setSel([]); carregar();
+  };
+  const desfazer = async (i) => {
+    if (!(await confirmar(`Tirar "${i.nome}" de ${i.conta?.parceiro || ""} da remessa?`))) return;
+    const r = await post({ acao: "cancelar", id: i.id }); if (r.error) return alerta(r.error); if (r.aviso) alerta(r.aviso); carregar();
+  };
+  const detalhe = (i) => i.tipo === "VENCIMENTO" ? `vencimento ${dBR(i.dados?.de)} → ${dBR(i.dados?.vencimento)}` : i.tipo === "VALOR" ? `valor ${brl(i.dados?.de)} → ${brl(i.dados?.valor)}`
+    : i.tipo === "ABATIMENTO" ? `abatimento ${brl(i.dados?.abatimento)}` : i.tipo === "BAIXA" ? (i.dados?.motivo || "baixar no banco") : i.tipo === "REGISTRO" ? `nosso nº ${i.conta?.nossoNumero || "—"}` : "";
+  if (!d) return <div className="p-6 text-center"><Loader2 size={18} className="animate-spin inline" /></div>;
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="flex items-center gap-3 mb-3 flex-wrap">
+          <div className="font-semibold" style={{ color: C.navy }}>Esperando remessa · {pend.length}</div>
+          <div className="text-xs" style={{ color: C.sub }}>próxima remessa nº {d.config?.proxRemessa} · boletos emitidos nas NFs e alterações de contas com boleto entram aqui</div>
+          <div className="ml-auto flex items-center gap-2">
+            {sel.length > 0 && <span className="text-sm"><b>{sel.length}</b> selecionada(s){total ? ` · ${brl(total)}` : ""}</span>}
+            <button onClick={gerar} disabled={!sel.length || !!st} className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold text-white" style={{ background: sel.length ? C.accent : "#F7B58F" }}>{st ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {st || "Gerar remessa"}</button>
+          </div>
+        </div>
+        {!pend.length ? <div className="text-sm py-6 text-center" style={{ color: C.sub }}>Nenhuma cobrança esperando remessa.</div> :
+        <table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}>
+            <th className="text-left py-1 w-6"><input type="checkbox" checked={pend.length > 0 && pend.every((i) => sel.includes(i.id))} onChange={(e) => setSel(e.target.checked ? pend.map((i) => i.id) : [])} /></th>
+            <th className="text-left">Instrução</th><th className="text-left">Cliente</th><th className="text-left">Conta</th><th className="text-left">Vencimento</th><th className="text-right">Valor</th><th className="text-left pl-3">Detalhe</th><th className="text-left">Por</th><th /></tr></thead>
+          <tbody>{pend.map((i) => (
+            <tr key={i.id} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="py-1.5"><input type="checkbox" checked={sel.includes(i.id)} onChange={(e) => setSel(e.target.checked ? [...sel, i.id] : sel.filter((x) => x !== i.id))} /></td>
+              <td className="font-semibold" style={{ color: i.tipo === "REGISTRO" ? C.navy : i.tipo === "BAIXA" ? C.red : C.amber }}>{i.nome}</td>
+              <td>{i.conta?.parceiro || "—"}</td><td>{i.conta?.titulo || "—"}</td><td>{dBR(i.conta?.vencimento)}</td>
+              <td className="text-right font-semibold">{brl(i.conta?.valor)}</td><td className="pl-3" style={{ color: C.sub }}>{detalhe(i)}</td><td style={{ color: C.sub }}>{i.criadoPorNome || "—"}</td>
+              <td className="text-right whitespace-nowrap">
+                {i.conta?.nossoNumero && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${i.conta.id}&baixar=1&nome=${encodeURIComponent(`Boleto ${i.conta.numeroDoc || i.conta.id}`)}`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.red }}><FileCode2 size={12} /> PDF</a>}
+                <button onClick={() => desfazer(i)} title="Tirar da remessa" style={{ color: C.sub }}><Trash2 size={13} /></button></td>
+            </tr>))}</tbody>
+        </table>}
+      </div>
+      {(d.enviadas || []).length > 0 && <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="font-semibold mb-2" style={{ color: C.navy }}>Enviadas ao banco, esperando o retorno · {d.enviadas.length}</div>
+        <div className="space-y-1 text-xs">{d.enviadas.slice(0, 60).map((i) => <div key={i.id} className="flex gap-3"><span style={{ color: i.status === "REJEITADA" ? C.red : C.navy }} className="font-semibold w-40">{i.nome}</span>
+          <span className="flex-1">{i.conta?.parceiro} · {i.conta?.titulo} · {brl(i.conta?.valor)}</span><span style={{ color: i.status === "REJEITADA" ? C.red : C.sub }}>{i.status === "REJEITADA" ? `rejeitada: ${i.retornoTxt || ""}` : `remessa ${(d.remessas || []).find((r) => r.id === i.remessaId)?.sequencial || "—"}`}</span></div>)}</div>
+      </div>}
+      <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="font-semibold mb-2" style={{ color: C.navy }}>Remessas geradas</div>
+        {!(d.remessas || []).length ? <div className="text-xs" style={{ color: C.sub }}>Nenhuma remessa gerada pelo ERP ainda.</div> :
+        <div className="space-y-1 text-xs">{d.remessas.map((r) => <div key={r.id} className="flex items-center gap-3"><b className="w-20">nº {r.sequencial}</b><span className="w-32">{r.arquivo}</span><span className="w-24">{r.qtd} instrução(ões)</span>
+          <span className="flex-1" style={{ color: C.sub }}>{new Date(r.createdAt).toLocaleString("pt-BR")} · {r.criadoPorNome || "—"}</span>
+          <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> baixar de novo</button></div>)}</div>}
+      </div>
+    </div>
+  );
+}

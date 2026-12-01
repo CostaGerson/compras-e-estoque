@@ -47,12 +47,12 @@ function Tomador({ t, set, user }) {
 }
 
 export default function NfseLoteModal({ numeros, user, onClose }) {
-  const [d, setD] = useState(null), [peds, setPeds] = useState([]), [tomComum, setTomComum] = useState(null), [ambiente, setAmbiente] = useState("PRODUCAO"), [cTrib, setCTrib] = useState("130501003");
+  const [d, setD] = useState(null), [peds, setPeds] = useState([]), [tomComum, setTomComum] = useState(null), [ambiente, setAmbiente] = useState("PRODUCAO"), [cTrib, setCTrib] = useState("130501003"), [forma, setForma] = useState("BOLETO_BRADESCO");
   const [rodando, setRodando] = useState(false), [res, setRes] = useState({});
   const carregar = async () => {
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfseRascunhos&numeros=${numeros.join(",")}`).then((r) => r.json()).catch((e) => ({ error: e.message }));
     if (x.error) { await alerta(x.error); return onClose(); }
-    setD(x); setCTrib(x.config?.cTribNac || "130501003"); setAmbiente(x.config?.ambiente || "PRODUCAO");
+    setD(x); setCTrib(x.config?.cTribNac || "130501003"); setAmbiente(x.config?.ambiente || "PRODUCAO"); { const f = (x.pedidos || []).map((p) => p.forma).find(Boolean); if (f) setForma(f); }
     const ps = (x.pedidos || []).filter((p) => !p.erro);
     setPeds(ps.map((p) => ({ ...p, valorTxt: String(p.valor.toFixed(2)).replace(".", ","), marcado: !p.jaAutorizada })));
     // mesmo cliente em todos: um tomador só
@@ -81,7 +81,7 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
     setRodando(true);
     for (const p of alvo) {
       setRes((r) => ({ ...r, [p.numero]: { enviando: true } }));
-      const nota = { tomador: tomDe(p), descricao: p.descricao, valor: num(p.valorTxt), cTribNac: cTrib, ambiente };
+      const nota = { tomador: tomDe(p), descricao: p.descricao, valor: num(p.valorTxt), cTribNac: cTrib, ambiente, formaPagamento: forma };
       const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "emitirNfsePedido", numero: p.numero, nota }) })
         .then((x) => x.json()).catch((e) => ({ error: e.message }));
       setRes((x) => ({ ...x, [p.numero]: r }));
@@ -102,10 +102,12 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
           {rodando ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Emitir {alvo.length} NFS-e{ambiente === "PRODUCAO" ? "" : " de teste"}</button>
       </>}>
       {(d.pedidos || []).filter((p) => p.erro).map((p) => <div key={p.numero} className="text-sm mb-2" style={{ color: C.red }}>{p.numero}: {p.erro}</div>)}
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-4 gap-3 mb-4">
         <Campo t="Ambiente"><select value={ambiente} onChange={(e) => setAmbiente(e.target.value)} className={inp} style={iS}>
           <option value="PRODUCAO">Produção (nota fiscal válida)</option><option value="HOMOLOGACAO">Produção restrita (teste, sem valor fiscal)</option></select></Campo>
         <Campo t="Código do serviço (silk = 130501003)"><input value={cTrib} onChange={(e) => setCTrib(dig(e.target.value).slice(0, 9))} className={inp} style={iS} /></Campo>
+        <Campo t="Forma de pagamento (do pedido)"><select value={forma} onChange={(e) => setForma(e.target.value)} className={inp} style={iS}>
+          {[["BOLETO_BRADESCO", "Boleto Bradesco (emite o boleto)"], ["PIX", "PIX"], ["TRANSFERENCIA", "Transferência"], ["CARTAO_CREDITO", "Cartão de crédito"], ["CARTAO_DEBITO", "Cartão de débito"], ["DINHEIRO", "Dinheiro"], ["OUTRO", "Outro"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></Campo>
         <div className="text-[11px] self-end pb-1" style={{ color: C.sub }}>9 dígitos: 6 do código nacional + 3 do código de BH. 13.05.01.003 = serigrafia (silk-screen) em peças do cliente. O ISS é calculado pela Sefin com a alíquota de Belo Horizonte.</div>
       </div>
       {tomComum && <div className="rounded-lg p-3 mb-4" style={{ border: `1px solid ${C.line}` }}>

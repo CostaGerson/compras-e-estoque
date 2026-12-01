@@ -8,7 +8,7 @@ import ConferirBanco from "./conferirBanco";   // v823
 import Nort from "./nort";   // v808 — guia NORT
 import { Titulos as TitulosEmpresa } from "./portalFinanceiro";   // v1241 — financeiro NORT / LOJA
 import { BotaoNfs } from "./cobranca";   // v903
-import BoletosModal from "./boletosBradesco";   // v1196 — boletos Bradesco pelo ERP
+import BoletosModal, { RemessaBradesco } from "./boletosBradesco";   // v1196 — boletos Bradesco pelo ERP
 import Antecipacoes, { MarcaA as MarcaAnt, sitAntecipado, ehAntecipado, antPendente, exportarExcel, BotaoExcel, BotaoRecompra, BotaoObs, Notas } from "./antecipacoes";
 import {
   Plus, X, Loader2, Upload, Repeat, Pencil, Trash2, CheckCircle2, Undo2, Search, ChevronLeft, ChevronRight,
@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
 const ABAS_ATRASO = ["ATRASADAS", "EXECUCOES", "PERDAS"];
-const ABAS_FORA = [...ABAS_ATRASO, "LIXEIRA", "ANTECIPACOES", "NORT"];   // guias que não usam a lista principal
+const ABAS_FORA = [...ABAS_ATRASO, "LIXEIRA", "ANTECIPACOES", "NORT", "REMESSA"];   // guias que não usam a lista principal
 
 const C = {
   bg: "#F5F6F8", panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC",
@@ -587,7 +587,7 @@ function ContasMeridian({ user, inicial = null }) {
     <div>
       {/* pagar / receber */}
       <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
-        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp], ["ANTECIPACOES", "Antecipações", BadgePercent], ["ATRASADAS", "Atrasados, execuções e perdas", Clock],
+        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp], ["REMESSA", "Remessa", Send], ["ANTECIPACOES", "Antecipações", BadgePercent], ["ATRASADAS", "Atrasados, execuções e perdas", Clock],
           ["RECORRENTES", "Recorrentes", Repeat], ["NORT", "NORT", Handshake], ["LIXEIRA", "Lixeira", Trash2]].map(([k, t, I]) => {
           const ativo = tipo === k || (k === "ATRASADAS" && ABAS_ATRASO.includes(tipo));
           return (
@@ -607,6 +607,7 @@ function ContasMeridian({ user, inicial = null }) {
       {tipo === "LIXEIRA" && <Lixeira user={user} />}
       {tipo === "NORT" && <Nort user={user} tick={tickAtraso} onEditar={(t) => setModal({ t: "titulo", item: t })} onBaixar={(t) => setModal({ t: "baixa", item: t })} />}
       {tipo === "ANTECIPACOES" && <Antecipacoes user={user} />}
+      {tipo === "REMESSA" && <RemessaBradesco user={user} />}
       {tipo !== "RECORRENTES" && !ABAS_FORA.includes(tipo) && <>
       {/* NFs lançadas pelo Compras */}
       {P && d && d.nfsPendentes > 0 && (
