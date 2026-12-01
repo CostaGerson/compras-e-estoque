@@ -1,6 +1,7 @@
 "use client";
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
 import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
@@ -105,16 +106,15 @@ const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency"
 const ChipNfKm = ({ n }) => (!n ? null : n.total
   ? <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}`}><Chip cor={C.green} fundo={C.greenSoft || "#E7F6EC"}>NF no KM</Chip></span>
   : <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}${n.pecas ? ` · ${n.pecas} pç` : ""} · falta ${brlK(n.falta)}`}><Chip cor={C.navy} fundo={C.panel2}>Parcial · falta {brlK(n.falta)}</Chip></span>);
-// v1257 — NF-e / NFS-e emitidas pelo ERP: ícones na coluna de ações (ao lado do link e da lixeira) — PDF, XML e, na NF-e, o DANFE para imprimir (HTML)
-const DocsNf = ({ docs, u }) => (!docs?.length ? null : <>{docs.map((d) => {
-  const t = `${d.tipo} ${d.numero}${d.cancelada ? " (cancelada)" : ""}`, cor = d.cancelada ? C.sub : C.navy;
-  const ic = (href, titulo, Ico, baixar) => <a key={titulo} href={href} {...(baixar ? {} : { target: "_blank", rel: "noreferrer" })} onClick={(e) => e.stopPropagation()} title={`${titulo} · ${t}`} className="p-1.5 rounded inline-flex" style={{ color: cor }}><Ico size={15} /></a>;
-  return <span key={`${d.tipo}${d.id}`} className="inline-flex">
-    {d.tipo === "NF-e" && ic(`/api/tributario?u=${u}&acao=danfe&id=${d.id}`, "DANFE para imprimir (HTML)", Printer)}
-    {ic(`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "danfePdf" : "nfseDanfse"}&id=${d.id}`, d.tipo === "NF-e" ? "DANFE em PDF" : "DANFSe em PDF", FileText)}
-    {ic(`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "nfeXml" : "nfseXml"}&id=${d.id}`, "XML", FileCode2, true)}
+// v1259 — NF-e / NFS-e emitidas pelo ERP, na coluna de ações, com os mesmos links do Movimento fiscal (XML azul, PDF vermelho)
+const DocsNf = ({ docs, u }) => (!docs?.length ? null : <span className="inline-flex items-center mr-1">{docs.map((d) => {
+  const t = `${d.tipo} ${d.numero}${d.cancelada ? " (cancelada)" : ""}`;
+  return <span key={`${d.tipo}${d.id}`} className="inline-flex items-center" style={d.cancelada ? { opacity: 0.45 } : undefined}>
+    {d.tipo === "NF-e" && <LinkHtml href={`/api/tributario?u=${u}&acao=danfe&id=${d.id}`} titulo={`DANFE para imprimir · ${t}`} />}
+    <LinkXml href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "nfeXml" : "nfseXml"}&id=${d.id}`} titulo={`XML · ${t}`} />
+    <LinkPdf href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "danfePdf" : "nfseDanfse"}&id=${d.id}`} titulo={`${d.tipo === "NF-e" ? "DANFE" : "DANFSe"} em PDF · ${t}`} />
   </span>;
-})}</>);
+})}</span>);
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {

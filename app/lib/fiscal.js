@@ -675,6 +675,8 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
   const out = l
     .map((n) => ({
       ...n, valor: Number(n.valor), emissao: n.emissao ? new Date(n.emissao).toISOString().slice(0, 10) : null,
+      // v1259 — sem PDF guardado, o ERP gera do XML: DANFE (NF-e) e DANFSe (NFS-e de saída, padrão nacional)
+      temPdf: n.temPdf || (n.temXml && (n.modelo === "NF-e" || (n.modelo === "NFS-e" && n.tipo === "SAIDA"))),
       pedido: n.tipo === "SAIDA" ? (n.pedidoNumero ? { numero: n.pedidoNumero } : pedDaNf.get(String(n.numero).replace(/^0+(?=\d)/, "")) || null) : null,
       origem: n.criadoPorNome === ORIGEM_CONTAB ? "IMPORTAÇÃO CONTABILIDADE" : "MOVIMENTO FISCAL",   // v363
       // v363 — crítica: nota que gera conta e não tem conta lançada

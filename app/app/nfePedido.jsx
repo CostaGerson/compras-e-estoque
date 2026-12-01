@@ -2,6 +2,7 @@
 // v1192 — Emitir NF-e do pedido direto na SEFAZ-MG: rascunho montado do pedido (cliente, itens pela grade, NCM, CFOP,
 //   duplicatas, frete e observações) para conferir/ajustar e emitir. Mostra as NF-e já emitidas para o pedido (DANFE e XML).
 import React, { useEffect, useState } from "react";
+import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
 import { Loader2, X, Plus, Trash2, FileText, AlertTriangle } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
 
@@ -171,7 +172,7 @@ export default function NfePedidoModal({ numero, user, onClose }) {
               <div key={x.id} className="flex flex-wrap items-center gap-3 py-0.5">
                 <b>{x.empresa} · nº {x.numero}/{x.serie}</b><span>{x.ambiente === "PRODUCAO" ? "produção" : "homologação"}</span><span>{brl(x.valor)}</span>
                 <b style={{ color: x.status === "AUTORIZADA" ? C.green : C.red }}>{x.status}</b>{x.status !== "AUTORIZADA" && <span style={{ color: C.sub }}>{x.cStat} · {x.xMotivo}</span>}
-                <span className="ml-auto flex gap-3"><a className="underline" style={{ color: C.navy }} target="_blank" rel="noreferrer" href={`/api/tributario?u=${user.id}&acao=danfe&id=${x.id}`}>DANFE</a><a className="underline" style={{ color: C.navy }} href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${x.id}`}>XML</a></span>
+                <span className="ml-auto flex items-center"><LinkHtml href={`/api/tributario?u=${user.id}&acao=danfe&id=${x.id}`} /><LinkXml href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${x.id}`} /><LinkPdf href={`/api/tributario?u=${user.id}&acao=danfePdf&id=${x.id}`} /></span>
               </div>))}
           </Sec>
         )}

@@ -3,6 +3,7 @@
 //   Tomador (mesmo para todos quando o cliente é o mesmo; CNPJ consultado na Receita), descrição e valor de cada pedido,
 //   código de tributação nacional (padrão 14.05.01 — estamparia/silk) e ambiente. Mostra as já emitidas (DANFSe e XML).
 import React, { useEffect, useState } from "react";
+import { LinkXml, LinkPdf } from "./docLinks";   // v1259
 import { Loader2, X, Search, FileText, CheckCircle2, AlertTriangle, Download } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
 
@@ -87,9 +88,8 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
     }
     setRodando(false);
   };
-  const links = (n) => n?.chaveAcesso ? <span className="flex gap-2 text-xs">
-    <a href={`/api/tributario?u=${user.id}&acao=nfseDanfse&id=${n.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-semibold" style={{ color: C.accent }}><FileText size={12} /> DANFSe</a>
-    <a href={`/api/tributario?u=${user.id}&acao=nfseXml&id=${n.id}`} className="flex items-center gap-1" style={{ color: C.sub }}><Download size={12} /> XML</a></span> : null;
+  const links = (n) => n?.chaveAcesso ? <span className="flex items-center">   {/* v1259 — padrão do Movimento fiscal */}
+    <LinkXml href={`/api/tributario?u=${user.id}&acao=nfseXml&id=${n.id}`} /><LinkPdf href={`/api/tributario?u=${user.id}&acao=nfseDanfse&id=${n.id}`} titulo="DANFSe em PDF" /></span> : null;
 
   return (
     <Moldura onClose={rodando ? () => {} : onClose} largura={980}
