@@ -155,7 +155,8 @@ export async function gestaoProducao() {
     const docs = await docsDosPedidos(lista.map((p) => p.numero));
     for (const p of lista) if (docs[p.numero]) p.docs = docs[p.numero];
     // v1272 — chip de entrega (gerenciar / em rota / coleta / confirmar / entregue)
-    try { const { estadosEntrega } = await import("@/lib/pedidoEntrega"); const est = await estadosEntrega([...ps, ...fs]); for (const p of lista) if (est[p.numero]) p.entrega = est[p.numero]; } catch (e) { console.log("producao/entrega:", e.message); }
+    try { const { estadosEntrega, sincronizarTarefasEntrega } = await import("@/lib/pedidoEntrega"); const est = await estadosEntrega([...ps, ...fs]); for (const p of lista) if (est[p.numero]) p.entrega = est[p.numero];
+      await sincronizarTarefasEntrega(lista).catch((e) => console.log("producao/tarefa entrega:", e.message)); } catch (e) { console.log("producao/entrega:", e.message); }   // v1280
   } catch (e) { console.log("producao/faturados:", e.message); }
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,

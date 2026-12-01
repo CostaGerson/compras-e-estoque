@@ -102,7 +102,9 @@ export async function definirEntrega(numero, b, u) {
       await prisma.mensagem.create({ data: { deId: u?.id || m?.id || resp.id, paraId: resp.id, texto: `NOVA DEMANDA ADM: ${d.titulo} — ver em ADM › Demandas ADM.` } }).catch(() => null); }
   }
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
-  return { ok: true, estado: await estadoEntrega({ ...p, entregaGestao: g }) };
+  const estado = await estadoEntrega({ ...p, entregaGestao: g });
+  await sincronizarTarefasEntrega([{ numero: p.numero, cliente: p.cliente, entrega: estado }]).catch(() => null);   // v1280 — tarefa da Brenda acompanha a etapa
+  return { ok: true, estado };
 }
 
 // b: { data: AAAA-MM-DD, comprovante?: { nome, mime, base64 }, obs? }
@@ -121,11 +123,64 @@ export async function confirmarEntrega(numero, b, u) {
   Object.assign(g, { entregueEm: b.data, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, modo: g.modo || "RETIRADA" });
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
   await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
-  return { ok: true, estado: await estadoEntrega({ ...p, entregaGestao: g }) };
+  const estado = await estadoEntrega({ ...p, entregaGestao: g });
+  await sincronizarTarefasEntrega([{ numero: p.numero, cliente: p.cliente, entrega: estado }]).catch(() => null);   // v1280 — tarefa da Brenda acompanha a etapa
+  return { ok: true, estado };
 }
 
 export async function comprovante(numero) {
   const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) }, select: { entregaGestao: true } });
   const id = p?.entregaGestao?.comprovanteId;
   return id ? prisma.pedidoArquivo.findUnique({ where: { id } }) : null;
+}
+
+// ---------- v1280 — tarefa "PROVIDENCIAR ENTREGA" para a Brenda, designada pelo Igor ----------
+// Abre quando o pedido está em Providenciar entrega (GERENCIAR) e só conclui sozinha quando sai dessa etapa
+// (rota, coleta ou retirada definida, ou entregue). Uma por pedido (pcpChave ENTREGA|<nº>); volta a abrir se a rota for cancelada.
+const semAcE = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+async function usuarioPorNome(prefixo, extra = {}) {
+  const us = await prisma.usuario.findMany({ where: { ativo: true, ...extra }, select: { id: true, nome: true, sobrenome: true, setor: true }, orderBy: { id: "asc" } });
+  return us.find((u) => semAcE(u.nome).startsWith(prefixo)) || null;
+}
+export const chaveTarefaEntrega = (numero) => `ENTREGA|${numero}`;
+export async function sincronizarTarefasEntrega(lista) {
+  const ps = (lista || []).filter((p) => p?.numero);
+  if (!ps.length) return { abertas: 0, concluidas: 0 };
+  const ts = await prisma.tarefa.findMany({ where: { pcpChave: { in: ps.map((p) => chaveTarefaEntrega(p.numero)) } } });
+  const porChave = new Map(ts.map((t) => [t.pcpChave, t]));
+  let brenda, igor, abertas = 0, concluidas = 0;
+  for (const p of ps) {
+    const t = porChave.get(chaveTarefaEntrega(p.numero));
+    const providenciar = p.entrega?.etapa === "GERENCIAR";
+    if (providenciar) {
+      if (t && ["ABERTA", "EM_ANDAMENTO"].includes(t.status) && !t.excluidaEm) continue;
+      if (t && !t.excluidaEm) { await prisma.tarefa.update({ where: { id: t.id }, data: { status: "ABERTA", concluidaEm: null, concluidaPorNome: null, retorno: null, prazo: dUTC(hojeSP()) } }); abertas++; continue; }
+      if (t) continue;   // excluída à mão: não recria
+      brenda ??= await usuarioPorNome("BRENDA"); igor ??= await usuarioPorNome("IGOR", { isMaster: true }) || await usuarioPorNome("IGOR");
+      if (!brenda) continue;
+      const nfs = (p.docs || []).filter((d) => !d.cancelada).map((d) => d.numero);
+      await prisma.tarefa.create({ data: {
+        titulo: `PROVIDENCIAR ENTREGA · PEDIDO ${p.numero} · ${up(p.cliente)}`.slice(0, 200),
+        descricao: [`Pedido ${p.numero} faturado${nfs.length ? ` (NF ${nfs.join(", ")})` : ""}: definir a entrega em Operação › coluna Entrega › "Providenciar entrega".`,
+          "Rota (entrega própria), coleta (transportadora) ou retirada pelo cliente.", "Esta tarefa conclui sozinha quando o pedido sai de \"Providenciar entrega\"."].join("\n"),
+        setor: "GESTAO", responsavelId: brenda.id, responsavelNome: nomeU(brenda), criadoPorId: igor?.id || brenda.id, criadoPorNome: igor ? nomeU(igor) : "SISTEMA",
+        prazo: dUTC(hojeSP()), tipo: "PADRAO", publica: true, pcpChave: chaveTarefaEntrega(p.numero) } }).then(() => abertas++).catch((e) => console.log("entrega/tarefa:", e.message));
+      // a demanda ADM antiga de entrega do mesmo pedido (PROGRAMAR ENTREGA…) sai do caminho: vale a tarefa
+      await prisma.admDemanda.updateMany({ where: { pedidoNumero: p.numero, status: { not: "CONCLUIDA" }, tipo: { in: ["PROGRAMAR_ENTREGA", "ENTREGA_TRANSPORTADORA", "ENTREGA_FRETEBRAS", "PROGRAMAR_RETIRADA"] } },
+        data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: "SISTEMA", retorno: "SUBSTITUÍDA PELA TAREFA PROVIDENCIAR ENTREGA (Operação › coluna Entrega)" } }).catch(() => null);
+    } else if (t && ["ABERTA", "EM_ANDAMENTO"].includes(t.status) && p.entrega) {
+      await prisma.tarefa.update({ where: { id: t.id }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: "SISTEMA", emAndamentoDesde: null,
+        retorno: `ENTREGA: ${String(p.entrega.texto || p.entrega.etapa).toUpperCase()}`.slice(0, 4000) } });
+      concluidas++;
+    }
+  }
+  return { abertas, concluidas };
+}
+// a Brenda não conclui à mão enquanto o pedido estiver em Providenciar entrega
+export async function tarefaEntregaBloqueada(t) {
+  const m = /^ENTREGA\|(.+)$/.exec(String(t?.pcpChave || ""));
+  if (!m) return null;
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: m[1] } });
+  const e = p ? await estadoEntrega(p).catch(() => null) : null;
+  return e?.etapa === "GERENCIAR" ? "Esta tarefa conclui sozinha: defina a entrega do pedido em Operação › coluna Entrega (rota, coleta ou retirada)." : null;
 }

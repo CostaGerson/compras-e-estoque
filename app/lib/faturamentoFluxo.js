@@ -181,7 +181,11 @@ export async function fluxoFaturamento() {
       // C) NF nova com contas → tarefa de entrega (uma por faturamento)
       const jaEnt = new Set(minhas.filter((d) => TIPOS_ENTREGA.includes(d.tipo)).flatMap((d) => refNfs(d.ref)));
       const novasEnt = cc.filter((n) => !jaEnt.has(n) && !vistas.has(`${p.numero}|${n}`));
-      if (novasEnt.length) {
+      // v1280 — pedido no fluxo novo de entrega (Operação › coluna Entrega): a tarefa da Brenda sai por lá (PROVIDENCIAR ENTREGA), sem demanda ADM
+      let fluxoNovo = false;
+      if (novasEnt.length) { try { const full = await prisma.pedidoVenda.findUnique({ where: { id: p.id } }); fluxoNovo = !!(full && await (await import("@/lib/pedidoEntrega")).estadoEntrega(full)); } catch {} }
+      if (novasEnt.length && fluxoNovo) { for (const n of novasEnt) vistas.add(`${p.numero}|${n}`); await setCfg(K_VISTAS, JSON.stringify([...vistas])).catch(() => null); }
+      else if (novasEnt.length) {
         const d = await criarEntrega(p, novasEnt, await formaDoPedido(p), p.status !== "FATURADO");
         dems.push({ id: d.id, tipo: d.tipo, status: d.status, pedidoNumero: p.numero, ref: d.ref });
         res.entregas++;

@@ -445,6 +445,7 @@ export async function concluir(id, retorno, u) {
   if (!(x.responsavelId === u.id || podeEditar(x, u))) return { error: "Sem permissão." };
   if (x.aprovacao?.etapa === "EXECUCAO" && x.responsavelId === u.id && x.criadoPorId !== u.id) return { error: "Esta demanda passa por aprovação: anexe os arquivos de resposta e clique em Enviar para aprovação." };   // v757
   if (x.aprovacao?.etapa === "APROVACAO") return { error: "Decida pelos botões Aprovar ou Reprovar." };
+  { const b = await (await import("@/lib/pedidoEntrega")).tarefaEntregaBloqueada(x).catch(() => null); if (b) return { error: b }; }   // v1280
   await fecharSessoes({ tarefaId: x.id });
   await prisma.tarefa.update({ where: { id: x.id }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: nome(u), retorno: String(retorno || "").trim().slice(0, 4000) || null, emAndamentoDesde: null } });
   await avisar(u.id, x.criadoPorId, `✅ DEMANDA CONCLUÍDA por ${nome(u)}: ${x.titulo}${retorno ? ` — ${String(retorno).slice(0, 300)}` : ""}`, { tarefaId: x.id });
