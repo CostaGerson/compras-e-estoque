@@ -16,6 +16,9 @@ const DS = "http://www.w3.org/2000/09/xmldsig#";
 const K_CFG = "NFSE|CONFIG";
 // v1253 — BH exige o código municipal (cTribMun, 3 dígitos) além do nacional: silk = 13.05.01.003 "Serigrafia (silk-screen) e congêneres".
 //   cTribNac guarda os 9 dígitos (6 nacionais + 3 municipais); o 14.05.01 antigo não é administrado por BH (E0312).
+// v1254 — não optante do Simples não pode mandar indTotTrib (E0713): informa o percentual aproximado dos tributos (Lei 12.741).
+//   Lucro Presumido em serviço: PIS 0,65 + COFINS 3 + IRPJ 4,8 + CSLL 2,88 = 11,33% federal; ISS de BH no silk (13.05) = 3%.
+const TRIB_APROX = { fed: 11.33, est: 0, mun: 3 };
 export const CFG_PADRAO = { serie: "2", cTribNac: "130501003", ambiente: "PRODUCAO", verAplic: "ERP-MERIDIAN-1.0" };
 
 const dig = (s) => String(s || "").replace(/\D/g, "");
@@ -70,7 +73,7 @@ export function montarInfDps({ ambiente, serie, nDps, emit, toma, serv, valor, d
     + `<serv><locPrest>${tag("cLocPrestacao", dig(serv.cLocPrestacao || emit.codigoMunicipio))}</locPrest>`
     + `<cServ>${tag("cTribNac", dig(serv.cTribNac).slice(0, 6))}${tag("cTribMun", dig(serv.cTribMun || dig(serv.cTribNac).slice(6, 9)))}${tag("xDescServ", limpa(serv.descricao, 2000))}</cServ></serv>`
     + `<valores><vServPrest>${tag("vServ", r2(valor).toFixed(2))}</vServPrest>`
-    + `<trib><tribMun>${tag("tribISSQN", "1")}${tag("tpRetISSQN", "1")}</tribMun><totTrib>${tag("indTotTrib", "0")}</totTrib></trib></valores>`
+    + `<trib><tribMun>${tag("tribISSQN", "1")}${tag("tpRetISSQN", "1")}</tribMun><totTrib>${emit.simples ? tag("indTotTrib", "0") : `<pTotTrib>${tag("pTotTribFed", Number(TRIB_APROX.fed).toFixed(2))}${tag("pTotTribEst", Number(TRIB_APROX.est).toFixed(2))}${tag("pTotTribMun", Number(TRIB_APROX.mun).toFixed(2))}</pTotTrib>`}</totTrib></trib></valores>`
     + `</infDPS>`;
   return { inf, id };
 }
