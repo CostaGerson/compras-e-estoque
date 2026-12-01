@@ -32,11 +32,12 @@ export const cfopRet = (cfop) => /^[56](101|103|105|107|109|116|118|122)$/.test(
 
 // v1238 — endereço atual da Meridian vem do emitente (Dados › Tributário), não mais o do KM (R. Viana do Castelo)
 async function enderecoAtual() {
-  const c = await prisma.finConfig.findUnique({ where: { chave: "TRIB|EMPRESA" } }).catch(() => null);
-  let t = {}; try { t = c?.valor ? JSON.parse(c.valor) : {}; } catch {}
+  // v1256 — lê o emitente pelo mesmo caminho da NF-e (dadosTributarios), não a chave crua (que não tinha o endereço novo)
+  let t = {};
+  try { const { dadosTributarios } = await import("@/lib/tributario"); t = (await dadosTributarios()).empresas?.MERIDIAN || {}; } catch {}
   if (!t.logradouro) return EMPRESA;
-  return { ...EMPRESA, end: t.logradouro, num: t.numero || EMPRESA.num, compl: t.complemento || "", bairro: t.bairro || EMPRESA.bairro, cep: so(t.cep) || EMPRESA.cep,
-    codMun: so(t.codigoMunicipio) || EMPRESA.codMun };
+  return { ...EMPRESA, end: tx(t.logradouro, 60), num: t.numero || EMPRESA.num, compl: t.complemento || "", bairro: tx(t.bairro || EMPRESA.bairro, 60), cep: so(t.cep) || EMPRESA.cep,
+    codMun: so(t.codigoMunicipio) || EMPRESA.codMun, ...(t.telefone ? { fone: so(t.telefone) } : {}), ...(t.email ? { email: String(t.email).toLowerCase() } : {}) };
 }
 
 async function config(chave, padrao) {
