@@ -25,17 +25,21 @@ async function acharCliente(cnpj, nome) {
 }
 // tomador pela Receita (BrasilAPI): nome, endereço e município IBGE
 export async function consultarCnpj(cnpj) {
-  const d = dig(cnpj);
+  // v1252 — primeiro o cadastro de clientes do ERP (CNPJ com ou sem os zeros à esquerda); depois a Receita, com consultas de reserva
+  let d = dig(cnpj); if (d.length > 11 && d.length < 14) d = d.padStart(14, "0");
   if (d.length !== 14) return { error: "CNPJ com 14 dígitos." };
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
-  try {
-    const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`, { signal: ctl.signal });
-    if (!r.ok) return { error: r.status === 404 ? "CNPJ não encontrado na Receita." : `Consulta do CNPJ falhou (${r.status}).` };
-    const j = await r.json();
-    return { tomador: { doc: d, nome: up(j.razao_social), logradouro: up([j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(" ")), numero: up(j.numero), complemento: up(j.complemento),
-      bairro: up(j.bairro), municipio: up(j.municipio), uf: up(j.uf), cep: dig(j.cep), cMun: j.codigo_municipio_ibge ? String(j.codigo_municipio_ibge) : "", email: String(j.email || "").toLowerCase() } };
-  } catch (e) { return { error: `Consulta do CNPJ falhou: ${e.message}` }; }
-  finally { clearTimeout(t); }
+  const curto = d.replace(/^0+/, "");
+  const c = await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([d, curto])] } } }).catch(() => null);
+  if (c && c.logradouro && c.municipio) {
+    const t = tomadorDoCliente(c); t.doc = d;
+    const { ibgeMunicipio } = await import("@/lib/nfePedido"); t.cMun = ibgeMunicipio(t.municipio, t.uf) || "";
+    return { tomador: t, fonte: "cadastro de clientes" };
+  }
+  const { consultarReceita } = await import("@/lib/cnpjConsulta");
+  const r = await consultarReceita(d);
+  if (r.error) return r;
+  const x = r.dados;
+  return { tomador: { doc: d, nome: x.nome, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento, bairro: x.bairro, municipio: x.municipio, uf: x.uf, cep: x.cep, cMun: x.cMun, email: x.email, ...(c ? { clienteId: c.id } : {}) }, fonte: x.fonte };
 }
 
 export function descricaoPadrao(p) {
