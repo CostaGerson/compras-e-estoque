@@ -420,8 +420,21 @@ export async function gerarEfd(competencia, opcoes = {}) {
       K.push(["K200", dt(fim), cod, (Math.round(q * 1000) / 1000).toFixed(3).replace(".", ","), "0", ""]);
       nK++;
     }
-    crit("BLOCO_K", `Bloco K (K010 = 2, só saldos): ${nK} item(ns) de matéria-prima no K200 com o saldo atual do estoque do ERP (malha, tecido e aviamento).${provisorios.length ? ` ${provisorios.length} sem NCM de nota no mês: NCM provisório pela categoria.` : ""}`);
-    crit("PENDENTE", "Bloco K ainda sem produto em processo (03) e produto acabado (04): entra na etapa 3, com as OPs abertas e as peças prontas na expedição.");
+    crit("BLOCO_K", `Bloco K (K010 = 2, só saldos) · matéria-prima (01): ${nK} item(ns) com o saldo atual do estoque do ERP (malha, tecido e aviamento).${provisorios.length ? ` ${provisorios.length} sem NCM de nota no mês: NCM provisório pela categoria.` : ""}`);
+    // v1251 — produto em processo (03) e acabado (04): OPs do PCP + peças prontas em estoque; facção/silk = produção interna (IND_EST 0)
+    try {
+      const { estoqueProducao } = await import("@/lib/spedEstoque");
+      const cfgEst = await config("SPED|ESTOQUE", { depositos: ["SEDE", "LOJA", "ML"] });
+      const ep = await estoqueProducao({ depositos: cfgEst.depositos });
+      for (const [tipo, l] of [["03", ep.processo], ["04", ep.acabado]]) for (const x of l) {
+        if (!itensCad.has(x.cod)) { unids.add("PC"); itensCad.set(x.cod, { cod: x.cod, descr: tx(x.descr, 200), u: "PC", tipo, ncm: x.ncm || "61091000" }); }
+        K.push(["K200", dt(fim), x.cod, String(x.qtd) + ",000", "0", ""]);
+      }
+      const pc = (l) => l.reduce((a, x) => a + x.qtd, 0);
+      crit("BLOCO_K", `Produto em processo (03): ${ep.processo.length} item(ns), ${pc(ep.processo)} peça(s) das OPs em corte, personalização, costura/facção e expedição. Produto acabado (04): ${ep.acabado.length} item(ns), ${pc(ep.acabado)} peça(s) — concluídas no PCP e não faturadas + peças prontas em estoque (${ep.pecasProntas} item(ns): ${cfgEst.depositos.join(", ")}). Facção e silk como produção interna (estoque próprio).`);
+      for (const a of ep.avisos) crit("PENDENTE", a);
+    } catch (e) { crit("PENDENTE", `Bloco K: não foi possível montar em processo/acabado (${e.message}).`); }
+    crit("PENDENTE", "K200 é a posição do estoque no momento em que o arquivo é gerado: para o mês fechado, gere no último dia útil ou no dia 1º. Custos (Bloco H, inventário de 31/12) entram quando os custos forem informados.");
   }
   for (const u of [...unids].sort()) R0.push(["0190", u, UNID_DESCR[u] || u]);
   for (const it of [...itensCad.values()].sort((a, b) => a.cod.localeCompare(b.cod))) R0.push(["0200", it.cod, it.descr, "", "", it.u, it.tipo, it.ncm, "", "", "", "", ""]);

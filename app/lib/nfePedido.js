@@ -33,7 +33,7 @@ async function mapaNcm(codigos) {
   return m;
 }
 const CLASSE_ALIAS = { CALCA: "CALÇA", "GUARDA PO": "GUARDA-PÓ", SUETER: "SUÉTER", BONE: "BONÉ", LENCO: "LENÇO", BLUSAO: "BLUSÃO DE FRIO", REGATA: "CAMISETA", MOLETOM: "AGASALHO", CORTA: "JAQUETA" };
-function ncmPeloNome(desc) {
+export function ncmPeloNome(desc) {   // v1251 — exportada para o Bloco K
   const d = sem(desc);
   for (const [cl, ncm] of CLASSES_NCM) if (d.includes(sem(cl))) return { ncm, fonte: `classe ${cl}` };
   for (const [k, cl] of Object.entries(CLASSE_ALIAS)) if (d.includes(k)) { const c = CLASSES_NCM.find((x) => x[0] === cl); if (c) return { ncm: c[1], fonte: `classe ${cl}` }; }
