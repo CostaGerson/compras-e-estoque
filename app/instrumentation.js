@@ -29,6 +29,8 @@ export async function register() {
     agendarPendenciasClientes();
     const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
     agendarVigiaBoletos();
+    const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade
+    agendarPacoteContab();
     const { agendarArtes } = await import("./lib/artesDrive");   // v1003 — artes e layouts vão para o Google Drive (a cada 5 min)
     agendarArtes();
     // v972 — layouts aprovados com a gravação nos itens pela metade: retoma 1 min após subir e a cada 10 min

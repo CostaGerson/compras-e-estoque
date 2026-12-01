@@ -367,7 +367,7 @@ function NfeEmitidas({ emp, user }) {
               <td>{n.destNome}</td>
               <td className="text-right whitespace-nowrap">{brl(n.valor)}</td>
               <td className="pl-3"><b style={{ color: cor(n.status) }}>{n.status}</b>{n.status !== "AUTORIZADA" && n.xMotivo ? <div style={{ color: C.sub }}>{n.cStat} · {n.xMotivo}</div> : n.protocolo ? <div style={{ color: C.sub }}>prot. {n.protocolo}</div> : null}</td>
-              <td className="text-right whitespace-nowrap"><a href={`/api/tributario?u=${user.id}&acao=danfe&id=${n.id}`} target="_blank" rel="noreferrer" className="underline mr-2" style={{ color: C.navy }}>DANFE</a><a href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${n.id}`} className="underline" style={{ color: C.navy }}>XML</a>
+              <td className="text-right whitespace-nowrap"><a href={`/api/tributario?u=${user.id}&acao=danfe&id=${n.id}`} target="_blank" rel="noreferrer" className="underline mr-2" style={{ color: C.navy }}>DANFE</a><a href={`/api/tributario?u=${user.id}&acao=danfePdf&id=${n.id}`} target="_blank" rel="noreferrer" className="underline mr-2" style={{ color: C.navy }}>PDF</a><a href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${n.id}`} className="underline" style={{ color: C.navy }}>XML</a>
                 {n.status === "AUTORIZADA" && <div className="mt-0.5"><button onClick={() => cce(n)} disabled={!!st} className="underline mr-2" style={{ color: C.navy }}>CC-e</button><button onClick={() => cancelarNf(n)} disabled={!!st} className="underline" style={{ color: C.red }}>Cancelar</button></div>}
                 {evs.some((e) => e.emissaoId === n.id) && <div className="mt-0.5 text-[11px]">{evs.filter((e) => e.emissaoId === n.id).map(linkEv)}</div>}</td>
             </tr>))}</tbody>

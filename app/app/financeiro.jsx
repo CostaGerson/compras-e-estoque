@@ -3928,6 +3928,17 @@ function Contabilidade({ user, comp, setComp, irRecebimentos }) {
     carregar();
   };
 
+  // v1247 — pacote das NF-e emitidas pelo ERP (XML + DANFE PDF + eventos). Sai sozinho no dia 2 do mês seguinte.
+  const gerarPacoteNfe = async () => {
+    setAviso({ tipo: "ok", texto: "Montando o pacote das NF-e do ERP (XML, DANFE em PDF e eventos)…" });
+    let r = await fetch(`/api/fin/contab/pacoteNfe?u=${user.id}&competencia=${comp}`);
+    let j = await r.json().catch(() => ({}));
+    if (r.status === 409 && j.error && window.confirm(`${j.error}\n\nTrocar pelo pacote do ERP?`)) { r = await fetch(`/api/fin/contab/pacoteNfe?u=${user.id}&competencia=${comp}&forcar=1`); j = await r.json().catch(() => ({})); }
+    if (!r.ok) { setAviso({ tipo: "erro", texto: j.error || "Não foi possível montar o pacote." }); return; }
+    setAviso({ tipo: "ok", texto: j.vazio ? "Nenhuma NF-e de produção emitida pelo ERP neste mês." : `Pacote guardado: ${j.notas} nota(s), ${j.pdfs} DANFE(s) em PDF, ${j.eventos} evento(s).` });
+    carregar();
+  };
+
   const salvarEmail = async () => {
     await fetch("/api/fin/contab", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, email }) });
     carregar();
@@ -4012,7 +4023,8 @@ function Contabilidade({ user, comp, setComp, irRecebimentos }) {
             {d.categorias.map((cat) => (
               <CardContabCategoria key={cat.k} cat={cat} user={user} docs={daCategoria(cat.k)}
                 onSubir={(fs) => subir(cat.k, null, fs)} onExcluir={excluir}
-                acao={cat.k === "RECEBIMENTOS" ? { txt: "Gerar da guia Recebimentos", fn: gerarRecebimentos, ver: irRecebimentos } : null} />
+                acao={cat.k === "RECEBIMENTOS" ? { txt: "Gerar da guia Recebimentos", fn: gerarRecebimentos, ver: irRecebimentos }
+                  : cat.k === "SAIDAS" ? { txt: "Gerar das NF-e do ERP", fn: gerarPacoteNfe } : null} />
             ))}
           </div>
 
@@ -4208,9 +4220,9 @@ function CardContabCategoria({ cat, user, docs, onSubir, onExcluir, acao }) {
               style={{ background: C.panel2, color: C.navy }}>
               <FileSpreadsheet size={13} /> {acao.txt}
             </button>
-            <button onClick={acao.ver} className="px-3 rounded-lg text-xs font-semibold" style={{ background: C.panel2, color: C.sub }} title="Abrir a guia Recebimentos">
+            {acao.ver && <button onClick={acao.ver} className="px-3 rounded-lg text-xs font-semibold" style={{ background: C.panel2, color: C.sub }} title="Abrir a guia Recebimentos">
               <ChevR size={14} />
-            </button>
+            </button>}
           </div>
         )}
       </div>

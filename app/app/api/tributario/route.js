@@ -57,6 +57,13 @@ export async function GET(req) {
     const { htmlDanfe } = await import("@/lib/danfe");
     return new Response(htmlDanfe(x.xml, { autoPrint: sp.get("imprimir") !== "0" }), { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  if (sp.get("acao") === "danfePdf") {   // v1247 — DANFE em PDF gerado no servidor
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
+    if (!x) return Response.json({ error: "NF-e não encontrada." }, { status: 404 });
+    const { pdfDanfe } = await import("@/lib/danfePdf");
+    return new Response(await pdfDanfe(x.xml), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="DANFE ${x.nome.slice(0, 44)}.pdf"` } });
+  }
   if (sp.get("acao") === "nfeXml") {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
