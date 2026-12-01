@@ -182,7 +182,9 @@ export async function danfse(id, { oficial = false } = {}) {
   const t = (k) => (String(x.xmlNfse).match(new RegExp(`<${k}>([^<]*)</${k}>`)) || [])[1] || "";
   const municipios = { [t("cLocIncid")]: t("xLocIncid"), [t("cLocEmi") || t("cLocIncid")]: t("xLocEmi") };
   const { pdfDanfse } = await import("@/lib/danfsePdf");
-  return { pdf: await pdfDanfse(x.xmlNfse, { municipios }), nome };
+  let pdf = await pdfDanfse(x.xmlNfse, { municipios });
+  if (x.status === "CANCELADA") pdf = await (await import("@/lib/pdfCancelada")).marcaCancelada(pdf);   // v1269
+  return { pdf, nome };
 }
 export async function xmlNfse(id) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });

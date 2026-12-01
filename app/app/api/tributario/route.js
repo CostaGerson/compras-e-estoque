@@ -68,7 +68,9 @@ export async function GET(req) {
     const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
     if (!x) return Response.json({ error: "NF-e não encontrada." }, { status: 404 });
     const { pdfDanfe } = await import("@/lib/danfePdf");
-    return new Response(await pdfDanfe(x.xml), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="DANFE ${x.nome.slice(0, 44)}.pdf"` } });
+    const st = await prisma.nfeEmissao.findUnique({ where: { id: Number(sp.get("id")) || 0 }, select: { status: true } }).catch(() => null);   // v1269
+    let pdfB = await pdfDanfe(x.xml); if (st?.status === "CANCELADA") pdfB = await (await import("@/lib/pdfCancelada")).marcaCancelada(pdfB);
+    return new Response(pdfB, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="DANFE ${x.nome.slice(0, 44)}.pdf"` } });
   }
   if (sp.get("acao") === "nfeXml") {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });

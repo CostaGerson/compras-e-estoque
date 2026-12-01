@@ -710,6 +710,13 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
 export async function excluirRegistro(id, quem) {
   const n = await prisma.fiscalNota.findUnique({ where: { id: Number(id) } });
   if (!n) return { ok: true };
+  // v1269 — nota de saída emitida pelo ERP e ainda autorizada não sai do movimento fiscal: cancele antes
+  if (n.tipo === "SAIDA") {
+    const ativaNfe = /^\d{44}$/.test(String(n.chave || "")) && await prisma.nfeEmissao.findFirst({ where: { chave: n.chave, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true } }).catch(() => null);
+    const m = String(n.chaveRegistro || "").match(/^NFSE\|(\d{14})\|(\d+)$/);
+    const ativaNfse = m && (await prisma.nfseEmissao.findMany({ where: { ambiente: "PRODUCAO", status: "AUTORIZADA", numero: m[2] }, select: { chaveAcesso: true } }).catch(() => [])).some((x) => String(x.chaveAcesso || "").slice(9, 23) === m[1]);
+    if (ativaNfe || ativaNfse) return { error: `A ${n.modelo} ${n.numero} foi emitida pelo ERP e está autorizada: cancele a nota antes de excluir o registro.` };
+  }
   const parc = Array.isArray(n.parcelas) ? n.parcelas : [];
   const criadas = parc.filter((p) => p.situacao === "CRIADA" && p.tituloId);
   const ts = criadas.length ? await prisma.finTitulo.findMany({ where: { id: { in: criadas.map((p) => p.tituloId) } } }) : [];

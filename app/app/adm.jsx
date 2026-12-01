@@ -148,6 +148,25 @@ export default function MovimentoFiscal({ user }) {
     setEventoSt(`Enviando o cancelamento da ${n.erp.tipo} ${n.numero}…`);
     fimEv(await postTrib(nfse ? { acao: "cancelarNfse", id: n.erp.id, cMotivo, justificativa: j } : { acao: "cancelarNfe", id: n.erp.id, justificativa: j }), "Cancelamento");
   };
+  // v1269 — seleção de notas: total selecionado e cancelamento em lote das emitidas pelo ERP
+  const [selNf, setSelNf] = useState([]);
+  const cancelarVarias = async () => {
+    const ns = (lista || []).filter((n) => selNf.includes(n.id) && n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO");
+    if (!ns.length) return alerta("Nenhuma das notas selecionadas foi emitida pelo ERP e está autorizada (NF do KM se cancela no KM).");
+    let cMotivo = 1;
+    if (ns.some((n) => n.erp.tipo === "NFS-e")) { const m = await escolher("Motivo do cancelamento das NFS-e:", [{ valor: "1", texto: "Erro na emissão" }, { valor: "2", texto: "Serviço não prestado" }, { valor: "9", texto: "Outros" }]); if (!m) return; cMotivo = Number(m); }
+    const tot = ns.reduce((a, n) => a + Number(n.valor || 0), 0);
+    const j = await perguntar(`Cancelar ${ns.length} nota(s) — ${moeda(tot)}?\n\n${ns.slice(0, 15).map((n) => `${n.erp.tipo} ${n.numero} · ${n.parceiro} · ${moeda(n.valor)}`).join("\n")}${ns.length > 15 ? `\n… e mais ${ns.length - 15}` : ""}\n\nO cancelamento é definitivo: as contas a receber são canceladas e os pedidos voltam para "a faturar".\n\nJustificativa (mínimo 15 caracteres):`, "");
+    if (j == null || j === false) return;
+    const res = [];
+    for (const n of ns) {
+      setEventoSt(`Cancelando ${n.erp.tipo} ${n.numero}… (${res.length + 1}/${ns.length})`);
+      const r = await postTrib(n.erp.tipo === "NFS-e" ? { acao: "cancelarNfse", id: n.erp.id, cMotivo, justificativa: j } : { acao: "cancelarNfe", id: n.erp.id, justificativa: j });
+      res.push(r.error ? `✗ ${n.erp.tipo} ${n.numero}: ${r.error}` : !r.ok ? `✗ ${n.erp.tipo} ${n.numero}: ${r.erro || r.evento?.xMotivo || "recusado"}` : `✓ ${n.erp.tipo} ${n.numero} cancelada${(r.desfeito?.avisos || []).length ? ` (⚠ ${r.desfeito.avisos.join("; ")})` : ""}`);
+    }
+    setEventoSt(""); setSelNf([]); carregar();
+    alerta(res.join("\n"));
+  };
   const cceNota = async (n) => {
     const t = await perguntar(`Carta de correção da NF-e ${n.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, "");
     if (t == null || t === false) return;
@@ -185,6 +204,7 @@ export default function MovimentoFiscal({ user }) {
   const visiveis = useMemo(() => (lista || []).filter((n) => !grupo || (GRUPOS_NF[grupo](n) && (!sub || subDe(grupo, n) === sub))), [lista, grupo, sub]);
 
   const excluir = async (n) => {
+    if (n.erp?.status === "AUTORIZADA") return alerta(`A ${n.erp.tipo} ${n.numero} foi emitida pelo ERP e está autorizada: cancele a nota antes de excluir o registro.`);
     if (!(await confirmar(`Excluir o registro da NF ${n.numero} (${n.parceiro})?\n\nAs contas criadas por esta importação vão para a lixeira do contas a pagar/receber.`))) return;
     try { const r = await api(`/api/fiscal/${n.id}`, "DELETE", { usuarioId: user.id }); setMsg(`NF ${n.numero} excluída${r.contas ? ` · ${r.contas} conta(s) na lixeira` : ""}.`); carregar(); }
     catch (e) { alerta(e.message); }
@@ -265,6 +285,12 @@ export default function MovimentoFiscal({ user }) {
         {msg && <div className="mx-4 mt-3 p-2 rounded text-xs flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {msg}<button className="ml-auto" onClick={() => setMsg("")}><X size={13} /></button></div>}
         {erro && <div className="mx-4 mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
         {tot.km > 0 && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex items-center gap-2" style={{ background: C.redSoft, color: C.red }}><AlertTriangle size={14} className="shrink-0" /> {tot.km} NF(s) emitida(s) no KM sem XML/PDF no sistema — importe os arquivos aqui (a crítica some sozinha).</div>}
+        {selNf.length > 0 && (() => { const ns = (lista || []).filter((n) => selNf.includes(n.id)); const canc = ns.filter((n) => n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO");
+          return <div className="mx-4 mt-2 p-2 rounded text-xs flex items-center gap-3" style={{ background: C.panel2, color: C.text }}>
+            <span className="font-semibold">{ns.length} nota(s) selecionada(s) · total <span className="text-sm">{moeda(ns.reduce((a, n) => a + Number(n.valor || 0), 0))}</span></span>
+            {canc.length > 0 && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <button onClick={cancelarVarias} className="flex items-center gap-1 px-2.5 py-1 rounded font-semibold" style={{ background: C.red, color: "#fff" }}><Ban size={13} /> Cancelar {canc.length} nota(s){canc.length < ns.length ? ` emitida(s) pelo ERP` : ""}</button>}
+            <button onClick={() => setSelNf([])} className="ml-auto" style={{ color: C.sub }}>limpar seleção</button>
+          </div>; })()}
         {eventoSt && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex items-center gap-2" style={{ background: C.panel2, color: C.text }}><Loader2 size={14} className="animate-spin" /> {eventoSt}</div>}
         {tot.contab > 0 && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold" style={{ background: C.redSoft, color: C.red }}>{tot.contab} NF(s) sem conta lançada — verificar contas (importe o XML da nota aqui para lançar as contas; o aviso some).</div>}
         {/* v1151 — críticas no mesmo formato, uma abaixo da outra, com espaço antes da tabela */}
@@ -276,19 +302,22 @@ export default function MovimentoFiscal({ user }) {
           <table className="w-full text-xs">
             <thead>
               <tr style={{ color: C.sub }}>
+                <th className="pl-3 py-2 w-6"><input type="checkbox" title="Selecionar todas" checked={!!visiveis.length && visiveis.every((n) => selNf.includes(n.id))}
+                  onChange={(e) => setSelNf(e.target.checked ? [...new Set([...selNf, ...visiveis.filter((n) => !n.km).map((n) => n.id)])] : selNf.filter((id) => !visiveis.some((n) => n.id === id)))} style={{ accentColor: C.accent }} /></th>
                 {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos", ""].map((h, i) => (
                   <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : "text-left"}`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {lista === null && <tr><td colSpan={9} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
-              {lista && !!lista.length && !visiveis.length && <tr><td colSpan={9} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota deste tipo no período.</td></tr>}
-              {lista && !lista.length && <tr><td colSpan={9} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota neste período. Use <b>Importar NFs</b> ou arraste os arquivos para os cards acima.</td></tr>}
+              {lista === null && <tr><td colSpan={10} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
+              {lista && !!lista.length && !visiveis.length && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota deste tipo no período.</td></tr>}
+              {lista && !lista.length && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota neste período. Use <b>Importar NFs</b> ou arraste os arquivos para os cards acima.</td></tr>}
               {visiveis.filter((n) => !soEtq || n.semEtiquetas).map((n) => {
                 const T = TIPO[n.tipo] || TIPO.ENTRADA;
                 return (
                   <tr key={n.id} style={{ borderTop: `1px solid ${C.line}`, ...(n.critica ? { background: C.redSoft, color: C.red } : {}) }}>   {/* v360/v363 — crítica (sem conta lançada) */}
+                    <td className="pl-3 py-2">{!n.km && <input type="checkbox" checked={selNf.includes(n.id)} onChange={(e) => setSelNf(e.target.checked ? [...selNf, n.id] : selNf.filter((x) => x !== n.id))} style={{ accentColor: C.accent }} />}</td>
                     <td className="px-3 py-2"><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold" style={{ background: T.bg, color: T.c }}><T.I size={12} /> {T.t}</span></td>
                     <td className="px-3 py-2">{dBR(n.emissao)}</td>
                     <td className="px-3 py-2 font-semibold whitespace-nowrap">{n.modelo} {n.numero}<ObsNf texto={n.obsNf} />{n.empresa === "NORT" && <span className="ml-1 px-1.5 rounded text-[10px]" style={{ background: C.roxoSoft, color: C.roxo }}>NORT</span>}{n.origem === "IMPORTAÇÃO CONTABILIDADE" && <div className="text-[10px] font-normal" style={{ color: C.sub }}>via contabilidade</div>}{n.km && <div className="text-[10px] font-normal" style={{ color: C.sub }}>emitida no KM</div>}</td>
@@ -317,6 +346,7 @@ export default function MovimentoFiscal({ user }) {
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <>
+                        {n.erp.tipo === "NFS-e" && <span title="A NFS-e (padrão nacional) não tem carta de correção: para corrigir, cancele e emita outra" className="inline-flex items-center gap-0.5 ml-2 font-semibold cursor-help" style={{ color: C.sub, opacity: 0.5 }}><FilePen size={13} /> CC-e</span>}
                         {n.erp.tipo === "NF-e" && <button onClick={() => cceNota(n)} title="Carta de correção (CC-e)" className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e</button>}
                         <button onClick={() => cancelarNota(n)} title={`Cancelar a ${n.erp.tipo} ${n.numero}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><Ban size={13} /> Cancelar</button>
                       </>}
@@ -329,7 +359,7 @@ export default function MovimentoFiscal({ user }) {
                       {n.etqDispensa && <span className="flex items-center gap-1 mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas
                         {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => dispensarEtq(n, true)} className="underline" style={{ color: C.accent }}>desfazer</button>}</span>}
                     </td>
-                    <td className="px-3 py-2">{!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title="Excluir registro" style={{ color: C.sub }}><Trash2 size={14} /></button>}</td>
+                    <td className="px-3 py-2">{!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title={n.erp?.status === "AUTORIZADA" ? "Nota autorizada: cancele antes de excluir" : "Excluir registro"} style={{ opacity: n.erp?.status === "AUTORIZADA" ? 0.3 : 1, color: C.sub }}><Trash2 size={14} /></button>}</td>
                   </tr>
                 );
               })}
