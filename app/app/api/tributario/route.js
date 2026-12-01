@@ -34,6 +34,14 @@ export async function GET(req) {
   }
   // v1189 — NF-e emitidas pelo ERP
   if (sp.get("acao") === "nfe") { const { listarEmissoes } = await import("@/lib/nfeEmissao"); return Response.json({ notas: await listarEmissoes(sp.get("empresa") || null) }); }
+  // v1244 — eventos (cancelamento, CC-e, inutilização)
+  if (sp.get("acao") === "nfeEventos") { if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 }); const { listarEventos } = await import("@/lib/nfeEventos"); return Response.json({ eventos: await listarEventos(sp.get("empresa") || null) }); }
+  if (sp.get("acao") === "nfeEventoXml") {
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { xmlEvento } = await import("@/lib/nfeEventos"); const x = await xmlEvento(sp.get("id"));
+    if (!x) return Response.json({ error: "Evento não encontrado." }, { status: 404 });
+    return new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } });
+  }
   if (sp.get("acao") === "nfePedido") {   // v1192 — rascunho da NF-e do pedido + NF-e já emitidas para ele
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { rascunhoNfePedido, nfesDoPedido } = await import("@/lib/nfePedido");
@@ -82,6 +90,16 @@ export async function POST(req) {
   if (b.acao === "testarSefaz") {
     try { const { statusServico } = await import("@/lib/nfeSefaz"); return Response.json(await statusServico(b.empresa, b.ambiente)); }
     catch (e) { return Response.json({ ok: false, erro: e.message }); }
+  }
+  if (["cancelarNfe", "cceNfe", "inutilizarNfe"].includes(b.acao)) {   // v1244
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try {
+      const E = await import("@/lib/nfeEventos");
+      const r = b.acao === "cancelarNfe" ? await E.cancelar(b.id, b.justificativa, u.nome)
+        : b.acao === "cceNfe" ? await E.cartaCorrecao(b.id, b.correcao, u.nome)
+        : await E.inutilizarFaixa({ empresa: b.empresa, ambiente: b.ambiente, serie: b.serie, nIni: b.nIni, nFin: b.nFin, justificativa: b.justificativa }, u.nome);
+      return Response.json(r, { status: r.error ? 400 : 200 });
+    } catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
   if (b.acao === "emitirTeste") {
     try { const { emitirTeste } = await import("@/lib/nfeEmissao"); const r = await emitirTeste(b.empresa === "NORT" ? "NORT" : "MERIDIAN", u.nome); return Response.json(r, { status: r.error ? 400 : 200 }); }

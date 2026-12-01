@@ -2,7 +2,7 @@
 // v628 — Dados › Tributário: emitente, naturezas de operação e classificação fiscal dos produtos (base para emitir NF-e pelo Bling)
 import React, { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Loader2, X, Star } from "lucide-react";
-import { alerta, confirmar } from "./dialogo";
+import { alerta, confirmar, perguntar } from "./dialogo";
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", accentSoft: "#FFF0E6", navy: "#001E41", green: "#12A150", red: "#D92D20" };
 const CRT = [["1", "1 · Simples Nacional"], ["2", "2 · Simples Nacional — excesso de sublimite"], ["3", "3 · Regime normal (Lucro Presumido/Real)"], ["4", "4 · MEI"]];
@@ -279,8 +279,43 @@ function Certificado({ emp, info, user, ambiente }) {
 
 // v1189 — NF-e emitidas pelo ERP (etapa 2: nota de teste em homologação)
 function NfeEmitidas({ emp, user }) {
-  const [notas, setNotas] = useState(null), [st, setSt] = useState(""), [ult, setUlt] = useState(null);
-  const carregar = () => fetch(`/api/tributario?u=${user.id}&acao=nfe&empresa=${emp}`).then((r) => r.json()).then((x) => setNotas(x.notas || [])).catch(() => setNotas([]));
+  const [notas, setNotas] = useState(null), [st, setSt] = useState(""), [ult, setUlt] = useState(null), [evs, setEvs] = useState([]);
+  const carregar = () => {
+    fetch(`/api/tributario?u=${user.id}&acao=nfe&empresa=${emp}`).then((r) => r.json()).then((x) => setNotas(x.notas || [])).catch(() => setNotas([]));
+    fetch(`/api/tributario?u=${user.id}&acao=nfeEventos&empresa=${emp}`).then((r) => r.json()).then((x) => setEvs(x.eventos || [])).catch(() => setEvs([]));
+  };
+  // v1244 — cancelamento, carta de correção e inutilização
+  const post = (corpo) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+  const fimEvento = async (r, oque) => {
+    setSt(""); carregar();
+    if (r.error) return alerta(r.error);
+    const e = r.evento || {};
+    if (!r.ok) return alerta(`${oque} recusado pela SEFAZ: ${e.cStat || ""} · ${e.xMotivo || ""}`);
+    const d = r.desfeito;
+    alerta(`${oque} registrado na SEFAZ (protocolo ${e.protocolo || "-"}).${d ? `\n\n${[...(d.feito || []), ...(d.avisos || []).map((a) => `⚠ ${a}`)].join("\n")}` : ""}`);
+  };
+  const cancelarNf = async (n) => {
+    const j = await perguntar(`Cancelar a NF-e ${n.numero} (${n.destNome}, ${brl(n.valor)})?${n.ambiente === "PRODUCAO" ? "\n\nEm produção o cancelamento é definitivo: a nota sai do pedido e as contas a receber dela são canceladas." : ""}\n\nJustificativa (mínimo 15 caracteres):`, "");
+    if (j == null || j === false) return;
+    setSt("Enviando o cancelamento à SEFAZ-MG…");
+    fimEvento(await post({ acao: "cancelarNfe", id: n.id, justificativa: j }), "Cancelamento");
+  };
+  const cce = async (n) => {
+    const t = await perguntar(`Carta de correção da NF-e ${n.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, "");
+    if (t == null || t === false) return;
+    setSt("Enviando a carta de correção à SEFAZ-MG…");
+    fimEvento(await post({ acao: "cceNfe", id: n.id, correcao: t }), "Carta de correção");
+  };
+  const inutilizarNums = async () => {
+    const faixa = await perguntar(`Inutilizar números da ${emp} (série do ERP). Use para números que pularam e nunca vão ser usados.\n\nNúmero ou faixa (ex.: 15 ou 15-18):`, "");
+    if (!faixa) return;
+    const [a, b] = String(faixa).split(/[-–a ]+/).map((x) => Number(String(x).replace(/\D/g, "")));
+    const ambiente = (await confirmar("Os números são da série de PRODUÇÃO?\n\nOK = produção · Cancelar = homologação (teste)")) ? "PRODUCAO" : "HOMOLOGACAO";
+    const j = await perguntar("Justificativa (mínimo 15 caracteres):", "Numeracao pulada por falha no envio, sem emissao de NF-e");
+    if (!j) return;
+    setSt("Enviando a inutilização à SEFAZ-MG…");
+    fimEvento(await post({ acao: "inutilizarNfe", empresa: emp, ambiente, nIni: a, nFin: b || a, justificativa: j }), "Inutilização");
+  };
   useEffect(() => { setUlt(null); carregar(); }, [emp]);
   const testar = async () => {
     if (!(await confirmar(`Emitir uma NF-e de TESTE da ${emp} em homologação (sem valor fiscal)?`))) return;
@@ -290,14 +325,21 @@ function NfeEmitidas({ emp, user }) {
     if (r.error) return alerta(r.error);
     setUlt(r.nota); carregar();
   };
-  const cor = (s) => (s === "AUTORIZADA" ? C.green : s === "PENDENTE" ? C.accent : C.red);
-  const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const cor = (s) => (s === "AUTORIZADA" ? C.green : s === "PENDENTE" ? C.accent : s === "CANCELADA" ? C.sub : C.red);
+  function brl(v) { return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+  const TIPO = { CANCELAMENTO: "Cancelamento", CCE: "CC-e", INUTILIZACAO: "Inutilização" };
+  const linkEv = (e) => <a key={e.id} href={`/api/tributario?u=${user.id}&acao=nfeEventoXml&id=${e.id}`} className="underline mr-2" style={{ color: e.status === "REGISTRADO" ? C.navy : C.red }}
+    title={`${e.texto}${e.status !== "REGISTRADO" ? ` — ${e.cStat || ""} ${e.xMotivo || ""}` : ""}`}>{TIPO[e.tipo]}{e.tipo === "CCE" ? ` ${e.nSeq}` : ""}{e.status !== "REGISTRADO" ? " (recusado)" : ""}</a>;
+  const inuts = evs.filter((e) => e.tipo === "INUTILIZACAO");
   return (
     <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>NF-e emitidas pelo ERP</div>
-        <button onClick={testar} disabled={!!st} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
+        <button onClick={inutilizarNums} disabled={!!st} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Inutilizar números</button>
+        <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
       </div>
+      {inuts.length > 0 && <div className="text-[11px] mb-2" style={{ color: C.sub }}>Inutilizações: {inuts.map((e) => <span key={e.id} className="mr-3">
+        série {e.serie} nº {e.nIni}{e.nFin !== e.nIni ? `–${e.nFin}` : ""} · {e.ambiente === "PRODUCAO" ? "produção" : "homologação"} · {linkEv(e)}</span>)}</div>}
       {st && <div className="flex items-center gap-1 text-xs mb-2" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> {st}</div>}
       {ult && (
         <div className="mb-2 text-xs rounded-lg px-3 py-2" style={{ background: ult.status === "AUTORIZADA" ? "#E7F6EE" : "#FDECEA", color: cor(ult.status) }}>
@@ -314,7 +356,9 @@ function NfeEmitidas({ emp, user }) {
               <td>{n.destNome}</td>
               <td className="text-right whitespace-nowrap">{brl(n.valor)}</td>
               <td className="pl-3"><b style={{ color: cor(n.status) }}>{n.status}</b>{n.status !== "AUTORIZADA" && n.xMotivo ? <div style={{ color: C.sub }}>{n.cStat} · {n.xMotivo}</div> : n.protocolo ? <div style={{ color: C.sub }}>prot. {n.protocolo}</div> : null}</td>
-              <td className="text-right whitespace-nowrap"><a href={`/api/tributario?u=${user.id}&acao=danfe&id=${n.id}`} target="_blank" rel="noreferrer" className="underline mr-2" style={{ color: C.navy }}>DANFE</a><a href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${n.id}`} className="underline" style={{ color: C.navy }}>XML</a></td>
+              <td className="text-right whitespace-nowrap"><a href={`/api/tributario?u=${user.id}&acao=danfe&id=${n.id}`} target="_blank" rel="noreferrer" className="underline mr-2" style={{ color: C.navy }}>DANFE</a><a href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${n.id}`} className="underline" style={{ color: C.navy }}>XML</a>
+                {n.status === "AUTORIZADA" && <div className="mt-0.5"><button onClick={() => cce(n)} disabled={!!st} className="underline mr-2" style={{ color: C.navy }}>CC-e</button><button onClick={() => cancelarNf(n)} disabled={!!st} className="underline" style={{ color: C.red }}>Cancelar</button></div>}
+                {evs.some((e) => e.emissaoId === n.id) && <div className="mt-0.5 text-[11px]">{evs.filter((e) => e.emissaoId === n.id).map(linkEv)}</div>}</td>
             </tr>))}</tbody>
         </table>
       )}

@@ -11,8 +11,10 @@ const amb = (a) => (a === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO");
 
 // próximo número: maior número já usado (autorizada, denegada ou pendente) + 1 · rejeitada não consome número
 export async function proximoNumero(empresa, ambiente, serie) {
-  const u = await prisma.nfeEmissao.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), status: { in: ["AUTORIZADA", "DENEGADA", "PENDENTE"] } }, orderBy: { numero: "desc" } });
-  return (u?.numero || 0) + 1;
+  const u = await prisma.nfeEmissao.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), status: { in: ["AUTORIZADA", "DENEGADA", "PENDENTE", "CANCELADA"] } }, orderBy: { numero: "desc" } });
+  // v1244 — faixa inutilizada no fim da sequência também não volta a ser usada
+  const i = await prisma.nfeEvento.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), tipo: "INUTILIZACAO", status: "REGISTRADO" }, orderBy: { nFin: "desc" } }).catch(() => null);
+  return Math.max(u?.numero || 0, i?.nFin || 0) + 1;
 }
 
 export async function emitir(nota, { empresa, ambiente, quem, origem = "AVULSA", pedidoNumero = null }) {
@@ -57,7 +59,7 @@ export async function emitirTeste(empresa, quem) {
   return emitir(nota, { empresa, ambiente: "HOMOLOGACAO", quem, origem: "TESTE" });
 }
 
-const resumo = (x) => ({ id: x.id, empresa: x.empresa, ambiente: x.ambiente, serie: x.serie, numero: x.numero, chave: x.chave, status: x.status, cStat: x.cStat, xMotivo: x.xMotivo,
+export const resumo = (x) => ({ id: x.id, empresa: x.empresa, ambiente: x.ambiente, serie: x.serie, numero: x.numero, chave: x.chave, status: x.status, cStat: x.cStat, xMotivo: x.xMotivo,
   protocolo: x.protocolo, dhRecbto: x.dhRecbto, natOp: x.natOp, destNome: x.destNome, valor: Number(x.valor), origem: x.origem, criadoPorNome: x.criadoPorNome, createdAt: x.createdAt });
 
 export async function listarEmissoes(empresa) {

@@ -3132,6 +3132,34 @@ model NfeEmissao {
   @@index([empresa, ambiente, serie, numero])
 }
 
+// v1244 — eventos da NF-e emitida pelo ERP: cancelamento, carta de correção e inutilização de numeração
+model NfeEvento {
+  id            Int       @id @default(autoincrement())
+  empresa       String
+  ambiente      String
+  tipo          String                          // CANCELAMENTO | CCE | INUTILIZACAO
+  emissaoId     Int?
+  chave         String?
+  nSeq          Int       @default(1)
+  serie         Int?
+  nIni          Int?
+  nFin          Int?
+  texto         String                          // justificativa ou correção
+  status        String                          // REGISTRADO | REJEITADO | ERRO
+  cStat         String?
+  xMotivo       String?
+  protocolo     String?
+  dhRegistro    String?
+  xml           String
+  xmlProc       String?
+  resultado     Json?                           // o que foi desfeito no ERP (cancelamento em produção)
+  criadoPorNome String?
+  createdAt     DateTime  @default(now())
+
+  @@index([emissaoId])
+  @@index([empresa, ambiente, tipo])
+}
+
 // v1196 — cobrança Bradesco pelo ERP: instruções do boleto (registro, baixa, vencimento, valor, abatimento, protesto) e remessas geradas
 model BoletoInstrucao {
   id            Int       @id @default(autoincrement())

@@ -7,7 +7,7 @@ import { certificado } from "@/lib/nfeCert";
 const UF_MG = "31";
 // webservices da SEFAZ-MG (autorizador próprio)
 const ws = (h) => ({ status: `https://${h}/nfe2/services/NFeStatusServico4`, autorizacao: `https://${h}/nfe2/services/NFeAutorizacao4`,
-  retAutorizacao: `https://${h}/nfe2/services/NFeRetAutorizacao4`, consulta: `https://${h}/nfe2/services/NFeConsultaProtocolo4`, evento: `https://${h}/nfe2/services/NFeRecepcaoEvento4` });
+  retAutorizacao: `https://${h}/nfe2/services/NFeRetAutorizacao4`, consulta: `https://${h}/nfe2/services/NFeConsultaProtocolo4`, evento: `https://${h}/nfe2/services/NFeRecepcaoEvento4`, inutilizacao: `https://${h}/nfe2/services/NFeInutilizacao4` });
 export const WS_MG = { HOMOLOGACAO: ws("hnfe.fazenda.mg.gov.br"), PRODUCAO: ws("nfe.fazenda.mg.gov.br") };
 const tag = (xml, t) => (String(xml).match(new RegExp(`<(?:\\w+:)?${t}>([^<]*)</(?:\\w+:)?${t}>`)) || [])[1] || null;
 
@@ -69,4 +69,34 @@ export async function autorizar(emp, ambiente, nfeAssinada) {
   const protNFe = prot.replace(/<(\/?)\w+:/g, "<$1");   // tira prefixo de namespace, se vier
   return { ok: pc === "100" || pc === "150", denegada: ["110", "301", "302", "303"].includes(pc), cStat: pc, xMotivo: pm, protocolo: tag(prot, "nProt"), dhRecbto: tag(prot, "dhRecbto"),
     nfeProc: `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${nfeAssinada}${protNFe.includes("xmlns=") ? protNFe : protNFe.replace(/^<protNFe/, '<protNFe xmlns="http://www.portalfiscal.inf.br/nfe"')}</nfeProc>` };
+}
+
+// v1244 — eventos (cancelamento 110111, CC-e 110110) e inutilização de numeração
+export async function enviarEvento(emp, ambiente, eventoAssinado) {
+  const amb = ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
+  const c = await certificado(emp);
+  const corpo = `<envEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><idLote>${String(Date.now()).slice(-15)}</idLote>${eventoAssinado}</envEvento>`;
+  let r;
+  try { r = await soap(WS_MG[amb].evento, "NFeRecepcaoEvento4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
+  catch (e) { return { ok: false, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
+  const ret = bloco(r.xml, "retEvento");
+  if (!ret) return { ok: false, cStat: tag(r.xml, "cStat"), xMotivo: tag(r.xml, "xMotivo") || `Resposta inesperada da SEFAZ (HTTP ${r.http}).` };
+  const retEvento = ret.replace(/<(\/?)\w+:/g, "<$1");
+  const cStat = tag(retEvento, "cStat");
+  const ok = ["135", "136", "155"].includes(cStat);
+  return { ok, cStat, xMotivo: tag(retEvento, "xMotivo"), protocolo: tag(retEvento, "nProt"), dhRegistro: tag(retEvento, "dhRegEvento"),
+    procEvento: ok ? `<?xml version="1.0" encoding="UTF-8"?><procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">${eventoAssinado}${retEvento.includes("xmlns=") ? retEvento : retEvento.replace(/^<retEvento/, '<retEvento xmlns="http://www.portalfiscal.inf.br/nfe"')}</procEventoNFe>` : null };
+}
+export async function inutilizar(emp, ambiente, inutAssinado) {
+  const amb = ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
+  const c = await certificado(emp);
+  let r;
+  try { r = await soap(WS_MG[amb].inutilizacao, "NFeInutilizacao4", inutAssinado, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
+  catch (e) { return { ok: false, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
+  const ret = bloco(r.xml, "retInutNFe");
+  const cStat = tag(ret || r.xml, "cStat");
+  const ok = cStat === "102";
+  const retLimpo = ret ? ret.replace(/<(\/?)\w+:/g, "<$1") : "";
+  return { ok, cStat, xMotivo: tag(ret || r.xml, "xMotivo") || `Resposta inesperada da SEFAZ (HTTP ${r.http}).`, protocolo: tag(ret || "", "nProt"), dhRegistro: tag(ret || "", "dhRecbto"),
+    procInut: ok ? `<?xml version="1.0" encoding="UTF-8"?><ProcInutNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${inutAssinado}${retLimpo.includes("xmlns=") ? retLimpo : retLimpo.replace(/^<retInutNFe/, '<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe"')}</ProcInutNFe>` : null };
 }

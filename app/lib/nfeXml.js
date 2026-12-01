@@ -136,8 +136,12 @@ export function montarNFe(n) {
 }
 
 // ── assinatura (enveloped, C14N inclusiva, RSA-SHA1 + SHA-1 — padrão da NF-e 4.00) ──
-export function assinar(infNFe, id, { keyPem, certPem }) {
-  const canon = infNFe.replace(/^<infNFe /, `<infNFe xmlns="${NS}" `);
+export function assinar(infNFe, id, c) {
+  return `<NFe xmlns="${NS}">${infNFe}${assinatura(infNFe, "infNFe", id, c)}</NFe>`;
+}
+// v1244 — assinatura de qualquer grupo (infNFe, infEvento, infInut): o elemento já vem canônico e herda o xmlns do pai
+export function assinatura(inf, tag, id, { keyPem, certPem }) {
+  const canon = inf.replace(new RegExp(`^<${tag} `), `<${tag} xmlns="${NS}" `);
   const digest = crypto.createHash("sha1").update(canon, "utf8").digest("base64");
   const si = `<SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod>`
     + `<SignatureMethod Algorithm="${DS}rsa-sha1"></SignatureMethod><Reference URI="#${id}"><Transforms>`
@@ -146,5 +150,5 @@ export function assinar(infNFe, id, { keyPem, certPem }) {
   const siCanon = si.replace(/^<SignedInfo>/, `<SignedInfo xmlns="${DS}">`);
   const valor = crypto.createSign("RSA-SHA1").update(siCanon, "utf8").sign(keyPem, "base64");
   const x509 = String(certPem).replace(/-----(BEGIN|END) CERTIFICATE-----/g, "").replace(/\s+/g, "");
-  return `<NFe xmlns="${NS}">${infNFe}<Signature xmlns="${DS}">${si}<SignatureValue>${valor}</SignatureValue><KeyInfo><X509Data><X509Certificate>${x509}</X509Certificate></X509Data></KeyInfo></Signature></NFe>`;
+  return `<Signature xmlns="${DS}">${si}<SignatureValue>${valor}</SignatureValue><KeyInfo><X509Data><X509Certificate>${x509}</X509Certificate></X509Data></KeyInfo></Signature>`;
 }
