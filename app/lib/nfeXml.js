@@ -85,7 +85,8 @@ export function montarNFe(n) {
   const cDV = dvChave(c43), chave = c43 + cDV, id = `NFe${chave}`;
   const d = n.dest || {}, ufDest = d.uf || "MG";
   const idDest = ufDest === "EX" ? 3 : ufDest === "MG" ? 1 : 2;
-  const docDest = dig(d.cnpj || d.cpf);
+  // v1249 — CNPJ que perdeu os zeros à esquerda no cadastro (vindo do KM como número: 982885000171) volta a ter 14 dígitos
+  const docDest = ((x) => (x.length > 11 && x.length < 14 ? x.padStart(14, "0") : x))(dig(d.cnpj || d.cpf));
   const ieDest = d.ie && !/isento/i.test(d.ie) ? dig(d.ie) : "";
   const indIEDest = d.indIEDest || (ieDest ? 1 : (docDest.length === 14 && /isento/i.test(d.ie || "") ? 2 : 9));
   const indFinal = n.indFinal != null ? Number(n.indFinal) : (indIEDest === 9 ? 1 : 0);

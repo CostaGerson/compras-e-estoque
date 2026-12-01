@@ -70,11 +70,13 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   const emit = t.empresas[empresa] || t.empresas.MERIDIAN;
   const avisos = [];
   // destinatário pelo CNPJ do pedido
-  const doc = dig(p.cnpj);
+  // v1249 — CNPJ sem os zeros à esquerda (12–13 dígitos, vindo do KM) volta a ter 14
+  const pad14 = (x) => (x.length > 11 && x.length < 14 ? x.padStart(14, "0") : x);
+  const doc0 = dig(p.cnpj), doc = pad14(doc0);
   let c = null;
   if (doc) {
-    c = await prisma.cliente.findFirst({ where: { cnpj: { in: [doc, p.cnpj].filter(Boolean) } } }).catch(() => null);
-    if (!c) { const h = (await prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { id: true, cnpj: true } })).find((x) => dig(x.cnpj) === doc); if (h) c = await prisma.cliente.findUnique({ where: { id: h.id } }); }
+    c = await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([doc, doc0, p.cnpj])].filter(Boolean) } } }).catch(() => null);
+    if (!c) { const h = (await prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { id: true, cnpj: true } })).find((x) => pad14(dig(x.cnpj)) === doc); if (h) c = await prisma.cliente.findUnique({ where: { id: h.id } }); }
   }
   if (!doc) avisos.push("O pedido está sem CNPJ/CPF do cliente.");
   else if (!c) avisos.push("Cliente não encontrado no cadastro: preencha o endereço abaixo.");
