@@ -241,7 +241,7 @@ function FreteCampo({ v, onChange, veVal = true }) {
     </div>
   );
 }
-export function GradeEditor({ grade, tamanhos, onChange, personalizada = null, onPersonalizada = null, numerica = false }) {   // v744 — personalizada: opção do menu de grade especial
+export function GradeEditor({ grade, tamanhos, onChange, personalizada = null, onPersonalizada = null, numerica = false, codigos = false, travado = false }) {   // v1263 — codigos: código especial do cliente por tamanho (sai na NF no lugar do nosso)   // v744 — personalizada: opção do menu de grade especial
   const G = gradesDe(tamanhos);
   const base = numerica ? "NUM" : "MASC";   // v890 — calça/bermuda: numérica é a base e a padrão vira "variação"
   const presentes = new Set(grade.map((g) => secaoTam(g.tam)));
@@ -284,6 +284,9 @@ export function GradeEditor({ grade, tamanhos, onChange, personalizada = null, o
                     <button type="button" onClick={() => passo(g, -1)} className="flex-1 flex items-center justify-center rounded text-sm font-bold leading-none select-none" style={{ height: 22, color: "#001E41", background: "#fff", border: "1px solid #001E4155" }}>–</button>
                     <button type="button" onClick={() => passo(g, 1)} className="flex-1 flex items-center justify-center rounded text-sm font-bold leading-none select-none" style={{ height: 22, color: "#fff", background: "#001E41" }}>+</button>
                   </div>
+                  {codigos && <input value={g.cod || ""} onChange={(e) => up(g.tam, { cod: e.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 60) })} disabled={travado} placeholder="código"
+                    title={`Código especial do cliente para o tamanho ${rotTam(g.tam)}: sai na NF no lugar do código do produto`}
+                    className="w-full mt-0.5 px-0.5 rounded outline-none text-center text-[10px] font-semibold" style={{ height: 18, background: "#fff", color: "#3D6799", border: `1px solid ${num(g.qtd) && !String(g.cod || "").trim() ? C.accent : C.line}` }} />}
                 </div>
               ))}
             </div></div>
@@ -410,7 +413,12 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const api = (url, o = {}) => fetch(url, { cache: "no-store", ...o, headers: { ...(o.headers || {}), "Content-Type": "application/json", "x-usuario-id": String(uid || "") } });
   const [ppId, setPpId] = useState(ppId0 || null);
   const [f, setF] = useState(() => (somenteServico ? { ...vazioF(), servico: true } : nort ? { ...vazioF(), interno: true, prazoTipo: "CORRIDOS" } : vazioF()));
+  // v1263 — Mart Minas: grade com o tamanho LXG no fim
+  const tamsCliente = /mart\s*minas/.test(norm(f.clienteNome)) && !tamanhos.includes("LXG") ? [...tamanhos, "LXG"] : tamanhos;
   const [itens, setItens] = useState(() => [somenteServico ? novoServico() : novoItem()]);
+  // v1263 — código especial: um código do cliente para cada tamanho de cada item (ex.: agasalhos Mart Minas); liga sozinho se o pedido já tem códigos
+  const [codEsp, setCodEsp] = useState(false);
+  useEffect(() => { if (itens.some((it) => (it.grade || []).some((g) => String(g.cod || "").trim()))) setCodEsp(true); }, [itens]);
   const [anexos, setAnexos] = useState([]);
   const [descAprov, setDescAprov] = useState(null);   // v1122 — aprovação do desconto pelo financeiro
   const [envArq, setEnvArq] = useState("");   // v865 — progresso do envio de arquivo grande
@@ -1159,6 +1167,16 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           {!buscaPadrao && <div className="flex flex-wrap gap-1.5 mt-2">{padroes.slice(0, 10).map((p) => <button key={p.id} onClick={() => usarPadrao(p)} className="text-xs px-2 py-1 rounded" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.text }}>+ {p.nomeInterno}</button>)}</div>}
         </div>
       )}
+      {!f.servico && <label className="flex items-center gap-2 mb-3 text-sm cursor-pointer select-none w-fit" title="Liga um campo de código em cada tamanho de cada item: esse código sai na NF no lugar do código do produto">
+        <input type="checkbox" checked={codEsp} disabled={!podeLancar} onChange={async (e) => {
+          if (e.target.checked) return setCodEsp(true);
+          const tem = itens.some((it) => (it.grade || []).some((g) => String(g.cod || "").trim()));
+          if (tem && !(await confirmar("Desligar o código especial apaga os códigos já digitados nos tamanhos. Continuar?"))) return;
+          setItens((arr) => arr.map((it) => ({ ...it, grade: (it.grade || []).map(({ cod, ...g }) => g) }))); setCodEsp(false);
+        }} />
+        <span className="font-semibold" style={{ color: C.navy }}>CÓDIGO ESPECIAL</span>
+        <span className="text-xs" style={{ color: C.sub }}>código do cliente por tamanho · sai na NF no lugar do nosso código</span>
+      </label>}
       {!f.servico && itens.map((it, i) => {
         const comps = componentes[it.tipoPecaNome] || [];
         const extras = Object.keys(it.parametros || {}).filter((k) => !comps.includes(k) && !paramFora(k));
@@ -1244,7 +1262,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                 </div>}
                 <div className="text-xs mb-1" style={{ color: C.sub }}>Grade · total {somaItem(it)} pç{veVal ? ` · ${money(totalItem(it))}` : ""}
                   {it.fpp?.leadTime > 0 && <span className="ml-2 px-1.5 py-0.5 rounded font-semibold" style={{ background: C.accentSoft, color: C.accent }} title="Lead time da FPP, contado da emissão do pedido">entrega prevista {dataBR(somaDias(f.emissao || hojeISO(), it.fpp.leadTime, "CORRIDOS"))} · lead time {it.fpp.leadTime} dias</span>}</div>
-                <GradeEditor grade={it.grade} tamanhos={tamanhos} onChange={(grade) => upItem(i, { grade })} numerica={gradeNumerica(it.tipoPecaNome)}
+                <GradeEditor grade={it.grade} tamanhos={tamsCliente} onChange={(grade) => upItem(i, { grade })} numerica={gradeNumerica(it.tipoPecaNome)} codigos={codEsp} travado={!podeLancar}
                   personalizada={!!(it.dadosUnitarios && Array.isArray(it.dadosUnitarios.campos))} onPersonalizada={podeLancar && !efetivado ? () => upItem(i, { dadosUnitarios: vazioDU() }) : null} />
                 {/* v699 — dado unitário: lista peça a peça (colada, digitada ou pelo link do cliente) */}
                 {it.dadosUnitarios && Array.isArray(it.dadosUnitarios.campos) && <DadosUnitarios semChave travado={!podeLancar} du={it.dadosUnitarios || null} onChange={(v) => upItem(i, { dadosUnitarios: v })} grade={it.grade} onGrade={(grade) => upItem(i, { grade })}

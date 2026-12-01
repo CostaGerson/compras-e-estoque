@@ -100,13 +100,15 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
     const preco = num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
     const n = (it.codigo && ncms[it.codigo]) || ncmPeloNome(it.descricao);
     const grade = (it.grade || []).filter((g) => num(g.qtd) > 0);
-    const linhas = grade.length ? grade.map((g) => ({ tam: g.tam, qtd: num(g.qtd) })) : [{ tam: null, qtd: num(it.qtd) }];
+    const linhas = grade.length ? grade.map((g) => ({ tam: g.tam, qtd: num(g.qtd), cod: String(g.cod || "").trim() })) : [{ tam: null, qtd: num(it.qtd), cod: "" }];
     for (const l of linhas) {
       if (!l.qtd) continue;
       const tam = String(l.tam || "").toUpperCase();
       let faturada = 0;
-      for (const k of [`${it.codigo || ""}|${tam}`, `${it.codigo || ""}|`]) { const u = Math.min(resto[k] || 0, l.qtd - faturada); if (u > 0) { faturada += u; resto[k] -= u; } }
-      itens.push({ codigo: it.codigo || "", tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
+      // v1263 — código especial do cliente (por tamanho) vai no cProd no lugar do nosso código
+      const codNf = l.cod || it.codigo || "";
+      for (const k of [...new Set([`${codNf}|${tam}`, `${it.codigo || ""}|${tam}`, `${codNf}|`, `${it.codigo || ""}|`])]) { const u = Math.min(resto[k] || 0, l.qtd - faturada); if (u > 0) { faturada += u; resto[k] -= u; } }
+      itens.push({ codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
         pedida: l.qtd, faturada, qtd: Math.max(0, l.qtd - faturada), valorUnit: preco });
     }
   }

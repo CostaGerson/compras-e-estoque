@@ -230,7 +230,7 @@ export async function ajustarContasPedidosV797() {
 // itens do pedido de venda no formato do KM (codigo, descricao, qtd, preco, total, grade, parametros)
 function itensPv(pp) {
   return (pp.itens || []).map((it) => {
-    const grade = safe(it.gradeJson, []).filter((g) => num(g.qtd) > 0).map((g) => ({ tam: g.tam, qtd: num(g.qtd) }));
+    const grade = safe(it.gradeJson, []).filter((g) => num(g.qtd) > 0).map((g) => ({ tam: g.tam, qtd: num(g.qtd), ...(String(g.cod || "").trim() ? { cod: String(g.cod).trim() } : {}) }));   // v1263 — código especial do cliente
     const params = Object.entries(safe(it.parametrosJson, {})).filter(([k, v]) => !paramFora(k) && v)
       .map(([t, v]) => ({ t, v: typeof v === "object" ? partesTecido(v).join(" · ").toUpperCase() : String(v) }));
     // v890 — tamanho especial: as dimensões vão como parâmetro
