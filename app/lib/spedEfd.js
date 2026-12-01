@@ -454,8 +454,8 @@ export async function gerarEfd(competencia, opcoes = {}) {
   }
   crit("RET", `Apuração normal: débitos R$ ${v2(deb)} − créditos R$ ${v2(cred)} − transferido ao RET R$ ${v2(ajCredDoc)} = ${sdNormal >= 0 ? `a recolher R$ ${v2(recNormal)} (DAE ${ret.codRecNormal})` : `saldo credor R$ ${v2(credorNormal)}`}.`);
   crit("RET", `Sub-apuração ${ret.indApur} (RET): ${sub.docs} venda(s), operações R$ ${v2(sub.opr)}, débito transferido R$ ${v2(sub.transf)} − crédito presumido R$ ${v2(credPres)} (${ret.codCredPres}) = a recolher R$ ${v2(sdSub)} (${ret.aliqEfetiva}%, DAE ${ret.codRecRet}, venc. ${venc.slice(0, 2)}/${venc.slice(2, 4)}).`);
-  crit("PENDENTE", "Saldo credor do mês anterior (E110 e 1920) sai zerado: o SPED do KM não tem Bloco E. Confirmar com a contadora o saldo de setembro para lançar.");
-  if (!ret.lancarEstorno) crit("PENDENTE", `Estorno dos créditos de entrada ligados às vendas do RET (${ret.codEstorno}) NÃO lançado — aguardando a contadora (nota a nota ou proporcional, art. 23). Sem ele, o saldo credor da apuração normal fica maior que o real.`);
+  crit("PENDENTE", "Saldo credor do mês anterior (E110 e 1920) sai zerado: os SPEDs do KM não têm apuração (Bloco E). Pedir à contadora o saldo credor do mês anterior para lançar.");
+  if (!ret.lancarEstorno) crit("PENDENTE", `Estorno dos créditos de entrada (${ret.codEstorno}): sai por uma NF de estorno 5949 da Meridian para ela mesma no fechamento do mês, pela proporção das saídas beneficiadas (orientação da contadora, 30/11). O ERP ainda não gera essa nota: até lá, o saldo credor da apuração normal fica maior que o real.`);
   // v1243 — contadora (30/11): crédito presumido nas saídas beneficiadas = MG020002 (1921); bonificação sem crédito de ICMS
   crit("PENDENTE", `A confirmar com a contadora: livro ${ret.indApur} = IND_APUR_ICMS ${ret.indApur} ("Apuração 1") e débito transferido com ${ret.codTransfDeb}.`);
   E.push(["E500", "0", dt(ini), dt(fim)]);
