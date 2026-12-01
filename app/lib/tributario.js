@@ -42,7 +42,7 @@ export const CLASSES_NCM = [
   ["SUÉTER", "61109000", "Suéteres"],
   ["BLAZER", "61043900", "Blazers sociais"],
   ["VESTIDO", "61044900", "Vestidos"],
-  ["BONÉ", "65051900", "Bonés"],
+  ["BONÉ", "65050011", "Bonés"],   // v1248 — 6505.19.00 não existe na TIPI: boné de algodão (brim) = 6505.00.11
   ["LENÇO", "62029900", "Lenços"],
   ["MEIA", "61151022", "Meias e meiões"],
   ["SAPATO", "64042000", "Sapatos"],
@@ -63,6 +63,8 @@ const txt = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim
 export async function dadosTributarios(db = prisma) {
   if (!(await db.tribNatureza.count())) await db.tribNatureza.createMany({ data: NATUREZAS_INICIAIS });
   await aplicarPlanilhaNcm(db).catch((e) => console.log("trib/ncm:", e.message));   // v677
+  // v1248 — NCM inexistente do boné (6505.19.00, rejeição 778 da SEFAZ) vira 6505.00.11 onde estiver gravado
+  await db.tribProduto.updateMany({ where: { ncm: { in: ["65051900", "6505.19.00"] } }, data: { ncm: "65050011" } }).catch(() => null);
   const [cfg, naturezas, produtos] = await Promise.all([
     db.finConfig.findUnique({ where: { chave: K_EMP } }).catch(() => null),
     db.tribNatureza.findMany({ where: { ativo: true }, orderBy: [{ tipo: "desc" }, { nome: "asc" }] }),

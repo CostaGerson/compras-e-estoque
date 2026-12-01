@@ -12,9 +12,11 @@ const amb = (a) => (a === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO");
 // próximo número: maior número já usado (autorizada, denegada ou pendente) + 1 · rejeitada não consome número
 export async function proximoNumero(empresa, ambiente, serie) {
   const u = await prisma.nfeEmissao.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), status: { in: ["AUTORIZADA", "DENEGADA", "PENDENTE", "CANCELADA"] } }, orderBy: { numero: "desc" } });
-  // v1244 — faixa inutilizada no fim da sequência também não volta a ser usada
-  const i = await prisma.nfeEvento.findFirst({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), tipo: "INUTILIZACAO", status: "REGISTRADO" }, orderBy: { nFin: "desc" } }).catch(() => null);
-  return Math.max(u?.numero || 0, i?.nFin || 0) + 1;
+  // v1248 — pula só faixa inutilizada que começa logo no próximo número (antes, inutilizar o 10 fazia a série saltar do 3 para o 11)
+  const inuts = await prisma.nfeEvento.findMany({ where: { empresa, ambiente: amb(ambiente), serie: Number(serie), tipo: "INUTILIZACAO", status: "REGISTRADO" }, select: { nIni: true, nFin: true } }).catch(() => []);
+  let prox = (u?.numero || 0) + 1, mudou = true;
+  while (mudou) { mudou = false; for (const f of inuts) if (f.nIni <= prox && prox <= f.nFin) { prox = f.nFin + 1; mudou = true; } }
+  return prox;
 }
 
 export async function emitir(nota, { empresa, ambiente, quem, origem = "AVULSA", pedidoNumero = null }) {

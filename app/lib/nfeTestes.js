@@ -11,7 +11,8 @@ const so = (s) => String(s || "").replace(/\D/g, "");
 const dia = (n) => { const d = new Date(Date.now() - 3 * 3600e3 + n * 86400e3); return d.toISOString().slice(0, 10); };
 
 async function segura() {
-  const c = await prisma.cliente.findFirst({ where: { OR: [{ razaoSocial: { contains: "SEGURA", mode: "insensitive" } }, { nomeFantasia: { contains: "SEGURA", mode: "insensitive" } }] }, orderBy: { id: "asc" } });
+  // v1248 — "SEGURA" sozinho pegava a GRABER SEGURANCA: procura "SEGURA UNIFORMES"
+  const c = await prisma.cliente.findFirst({ where: { OR: [{ razaoSocial: { contains: "SEGURA UNIFORMES", mode: "insensitive" } }, { nomeFantasia: { contains: "SEGURA UNIFORMES", mode: "insensitive" } }] }, orderBy: { id: "asc" } });
   if (!c) throw new Error("Cliente SEGURA UNIFORMES não encontrado no cadastro de clientes.");
   const uf = String(c.uf || "MG").toUpperCase();
   const d = { cnpj: so(c.cnpj), nome: c.razaoSocial, ie: c.inscricaoEstadual || "", logradouro: c.logradouro, numero: c.numero, complemento: c.complemento, bairro: c.bairro,
@@ -26,7 +27,7 @@ const ITENS = {
   polo: { codigo: "POLO-PQ-01", descricao: "CAMISA POLO PIQUET", ncm: "62052000", qtdPadrao: 30, valorUnit: 54.5 },
   calca: { codigo: "CAL-BRIM-01", descricao: "CALCA OPERACIONAL BRIM", ncm: "61046900", qtdPadrao: 20, valorUnit: 89.9 },
   jaqueta: { codigo: "JAQ-NYL-01", descricao: "JAQUETA NYLON IMPERMEAVEL FORRADA", ncm: "61019090", qtdPadrao: 10, valorUnit: 149.0 },
-  bone: { codigo: "BONE-01", descricao: "BONE BRIM BORDADO", ncm: "65051900", qtdPadrao: 40, valorUnit: 24.0 },
+  bone: { codigo: "BONE-01", descricao: "BONE BRIM BORDADO", ncm: "65050011", qtdPadrao: 40, valorUnit: 24.0 },
 };
 const it = (k, tam, qtd) => ({ ...ITENS[k], codigo: `${ITENS[k].codigo}${tam ? ` - ${tam}` : ""}`, qtd: qtd ?? ITENS[k].qtdPadrao, cfop: "5101", unidade: "UN" });
 
@@ -61,7 +62,7 @@ export async function emitirTestesVariados(quem) {
 
   const out = [];
   for (const c of C) {
-    const nota = { natOp: "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: 9, indFinal: 0, dest: c.dest, itens: c.itens, modFrete: c.modFrete, transportadora: c.transportadora,
+    const nota = { natOp: "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: 9, dest: c.dest, itens: c.itens, modFrete: c.modFrete, transportadora: c.transportadora,
       volumes: c.volumes, vFrete: c.vFrete || 0, dup: c.dup || [], pag: c.pag, infCpl: `TESTE ERP - ${c.titulo} | ${RET}` };
     const r = await emitir(nota, { empresa: "MERIDIAN", ambiente: "HOMOLOGACAO", quem, origem: "TESTE" }).catch((e) => ({ error: e.message }));
     out.push({ titulo: c.titulo, ok: !!r.ok, erro: r.error || null, nota: r.nota || null });
