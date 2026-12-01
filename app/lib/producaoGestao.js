@@ -50,9 +50,12 @@ function resumoPedido(p, hoje) {
   // v555 — peças concluídas na expedição sem NF casada
   const ciP = ci.filter((i) => Number(i.pecas ?? i.qtd) > 0);
   const concl = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0);
-  const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || 0), 0);
-  const semNf = !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
-  const critica = parcial && (saldoPecas == null ? saldoValor > 0 : saldoPecas > 0) && p.cronoSituacao === "NÃO ESTÁ NO CRONOGRAMA"
+  // v1271 — NFS-e não traz peças: conta as peças pela fração do valor faturado
+  const pecasTot = ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || Number(p.qtd) || 0;
+  const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || (n.modo === "NFSE" && Number(p.total) > 0 ? Math.round(pecasTot * Math.min(1, (Number(n.valor) || 0) / Number(p.total))) : 0)), 0);
+  const fatTudo = p.status === "FATURADO";   // v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
+  const semNf = !fatTudo && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
+  const critica = !fatTudo && parcial && (saldoPecas == null ? saldoValor > 0 : saldoPecas > 0) && p.cronoSituacao === "NÃO ESTÁ NO CRONOGRAMA"
     ? `Faturamento parcial: o saldo (${saldoPecas != null ? `${saldoPecas} peça(s), ` : ""}${saldoValor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) não está no PCP do Maycon`
     : semNf ? `${semNf} peça(s) concluída(s) na expedição sem NF casada` : null;
   // v1022 — NFs que o KM liga ao pedido (livsaida ou Monta notas): soma da parte do pedido; parcial quando não cobre o total
@@ -64,8 +67,12 @@ function resumoPedido(p, hoje) {
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
   const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
-  const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v794 — interno não fatura
+  const faturar = fatTudo ? "FATURADO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v794 — interno não fatura
   return {
+    // v1271 — números das NFs do pedido (chip "Faturado · NF …")
+    nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
+      const b = l.length ? l : nk.length ? nk.map((x) => String(x.numero)) : String(p.nfNumero || "").split(/[,\s]+/).filter(Boolean);
+      return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
@@ -81,7 +88,7 @@ function resumoPedido(p, hoje) {
   };
 }
 
-const CAMPOS_LISTA = { obs: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
+const CAMPOS_LISTA = { obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
 
