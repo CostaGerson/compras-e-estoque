@@ -168,7 +168,7 @@ export const DOCS_ENTREGA = {
   CONTA_ORDEM: "Remessa por conta e ordem de terceiros",
 };
 // parâmetros que não são mais lançados no pedido
-export const PARAMS_FORA = ["PERÍODO PERSONALIZAÇÃO", "PERÍODO FACÇÃO", "VALOR TERCEIRIZADO"];
+export const PARAMS_FORA = ["PERÍODO PERSONALIZAÇÃO", "PERÍODO FACÇÃO", "VALOR TERCEIRIZADO", "PECA_GRUPO", "PECA_ORDEM"];   // v1276 — vínculo de serviços na mesma peça não é parâmetro
 const semAc = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
 export const paramFora = (t) => PARAMS_FORA.some((x) => semAc(x) === semAc(t));
 

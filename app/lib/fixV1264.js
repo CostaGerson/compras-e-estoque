@@ -77,3 +77,21 @@ export async function acertosV1273() {
   console.log("[v1273] NF-e MERIDIAN em PRODUÇÃO");
   return true;
 }
+
+// v1276 — cadastro da FLIP UNIFORMES (ficha cadastral enviada pelo Igor em 01/12/2026). Idempotente pelo CNPJ.
+export async function acertosV1276() {
+  const K = "FIX|v1276|CLIENTE_FLIP";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const FLIP = { razaoSocial: "INDUSTRIA E COMERCIO FLIP UNIFORMES LTDA", nomeFantasia: "FLIP UNIFORMES FITNESS", cnpj: "20972015000129", inscricaoEstadual: "0024243110077",
+    logradouro: "RUA FRANCISCO BICALHO", numero: "782", bairro: "PADRE EUSTAQUIO", municipio: "BELO HORIZONTE", uf: "MG", cep: "30720412",
+    preposto: "FILIPE SALVADOR F COSTA", telefones: "(31) 3412-8113 · WhatsApp (31) 99863-3818", emailNf: "flipsalvador@gmail.com",
+    obs: "Responsável: FILIPE SALVADOR F COSTA (RG MG 10634952 · CPF 072.852.896-71) · Instagram @flipuniformes · www.flipuniformes.com.br\n" +
+      "Ref. bancária: ITAÚ ag. 5435 c/c 27830-3\nRef. comerciais: RVB MALHAS (31) 99173-5408 GRACY · SANTA CONSTÂNCIA TECELAGEM (31) 99982-7882 MURILO · ALPINO LINHAS (31) 2102-7400 JUNIOR" };
+  const atual = await prisma.cliente.findFirst({ where: { OR: [{ cnpj: FLIP.cnpj }, { cnpj: "20.972.015/0001-29" }] } });
+  const c = atual
+    ? await prisma.cliente.update({ where: { id: atual.id }, data: Object.fromEntries(Object.entries(FLIP).filter(([k, v]) => k === "cnpj" ? false : !atual[k] || k === "obs" ? v : false).map(([k, v]) => [k, k === "obs" && atual.obs ? `${atual.obs}\n${v}` : v])) })
+    : await prisma.cliente.create({ data: { ...FLIP, ativo: true } });
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), clienteId: c.id, jaExistia: !!atual }) } });
+  console.log(`[v1276] FLIP ${atual ? "atualizada" : "cadastrada"} (cliente ${c.id})`);
+  return c.id;
+}

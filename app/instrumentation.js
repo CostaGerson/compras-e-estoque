@@ -34,7 +34,7 @@ export async function register() {
     // v1255 — NFS-e de produção autorizadas com o pedido ainda "a faturar": fatura e acerta o vencimento pela condição (idempotente)
     { const rodar = async () => { try { const { acertarNfsePendentes } = await import("./lib/nfsePedido"); await acertarNfsePendentes(); } catch (e) { console.error("[v1255] nfse:", e.message); } };
       setTimeout(rodar, 90 * 1000); setInterval(rodar, 60 * 60 * 1000); }
-    setTimeout(async () => { try { const { trocarRpcPorCenario } = await import("./lib/fixV1264"); await trocarRpcPorCenario(); const { acertosV1266 } = await import("./lib/fixV1264"); await acertosV1266(); const { acertosV1270 } = await import("./lib/fixV1264"); await acertosV1270(); const { acertosV1273 } = await import("./lib/fixV1264"); await acertosV1273(); } catch (e) { console.error("[v1264]", e.message); } }, 30 * 1000);   // v1264 — RPC → CENARIO (uma vez)
+    setTimeout(async () => { try { const { trocarRpcPorCenario } = await import("./lib/fixV1264"); await trocarRpcPorCenario(); const { acertosV1266 } = await import("./lib/fixV1264"); await acertosV1266(); const { acertosV1270 } = await import("./lib/fixV1264"); await acertosV1270(); const { acertosV1273 } = await import("./lib/fixV1264"); await acertosV1273(); const { acertosV1276 } = await import("./lib/fixV1264"); await acertosV1276(); } catch (e) { console.error("[v1264]", e.message); } }, 30 * 1000);   // v1264 — RPC → CENARIO (uma vez)
     const { agendarArtes } = await import("./lib/artesDrive");   // v1003 — artes e layouts vão para o Google Drive (a cada 5 min)
     agendarArtes();
     // v972 — layouts aprovados com a gravação nos itens pela metade: retoma 1 min após subir e a cada 10 min

@@ -88,7 +88,9 @@ function resumoPedido(p, hoje) {
   };
 }
 
-const CAMPOS_LISTA = { faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
+// v1276 — identificador do pedido logo após o cliente: "FLIP - TURMA 3º ANO"
+const comIdent = (p) => { if (p?.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`; return p; };
+const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
 
@@ -127,6 +129,7 @@ export async function gestaoProducao() {
   const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO" }, select: CAMPOS_LISTA, orderBy: [{ despacho: "asc" }, { numero: "asc" }] });
   for (const p of ps) if (p.interno && !doPortal.includes(p.numero)) p.semFaturar = true;
   for (const p of ps) { const r = rotPortal[p.numero]; if (r && r.includes(" - ")) p.cliente = `${p.cliente || r.split(" - ")[0]} - ${r.split(" - ").slice(1).join(" - ")}`; }   // v896
+  for (const p of ps) comIdent(p);   // v1276
   // pedido antigo que não está no PCP (antes da integração com o KM) fica de fora, como no painel de pedidos
   const desde = process.env.KM_ENTRADA_DESDE || "2026-10-22";
   // v627 — situação em compras dos pedidos do sistema lida na hora (atendido pelo estoque → A programar sem esperar o PCP)
@@ -147,7 +150,7 @@ export async function gestaoProducao() {
     const fs = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO", OR: [{ faturadoEm: { gte: desde30 } },
       { emissao: { gte: new Date(`${process.env.KM_ENTRADA_DESDE || "2026-10-22"}T00:00:00Z`) }, OR: [{ cronoConcluido: false }, { cronoFimProgramado: { gte: desde30 } }] }] },
       select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 400 });
-    for (const p of fs) { const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
+    for (const p of fs) { comIdent(p); const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
     const { docsDosPedidos } = await import("@/lib/pedidoDocs");
     const docs = await docsDosPedidos(lista.map((p) => p.numero));
     for (const p of lista) if (docs[p.numero]) p.docs = docs[p.numero];
@@ -173,6 +176,7 @@ export async function detalhePedido(numero) {
     const r = pp ? (await import("@/lib/layoutFluxo")).clienteRotulo(pp) : "";
     if (r.includes(" - ")) p.cliente = `${p.cliente || r.split(" - ")[0]} - ${r.split(" - ").slice(1).join(" - ")}`;
   } catch {}
+  comIdent(p);   // v1276
   const r = resumoPedido(p, hoje);
   const itens = itensDoPedido(p);
   const vinc = await prisma.compraItem.findMany({ where: { pedidoNumero: p.numero } });

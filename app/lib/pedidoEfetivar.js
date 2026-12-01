@@ -21,7 +21,7 @@ export const chaveParcela = (numero, i) => `PED|${numero}|PARC|${i}`;
 
 // ---------- salvar (rascunho ou edição) ----------
 export const LIMITE_NORT = 70;   // v1083 — pedido NORT até 70 peças; acima é venda Meridian
-const CAMPOS_PP = ["clienteNome", "clienteCnpj", "clienteIe", "clienteEndereco", "clienteContato", "oc", "vendedor", "obs", "nfObs"];
+const CAMPOS_PP = ["clienteNome", "clienteCnpj", "clienteIe", "clienteEndereco", "clienteContato", "oc", "vendedor", "obs", "nfObs", "identificador"];   // v1276 identificador
 // v806 — personalizações do item (silk, DTF, bordado…): medidas da estampa; os arquivos vão em anexosJson com { aplicacao: uid }
 const numOuNull = (v) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
 export function limparAplicacoes(l) {
@@ -99,7 +99,7 @@ export async function salvarPp(id, b, quem) {
     aplicacoes: (!servico && limparAplicacoes(it.aplicacoes)) || undefined,   // v806
     dispensaDesign: !servico && !!it.dispensaDesign,   // v796
     itemPadraoId: Number(it.itemPadraoId) || null, valorVenda: num(it.valorVenda) > 0 ? r2(num(it.valorVenda)) : null,   // v711
-    ...(servico ? { tipoPecaNome: "SERVIÇO", codigo: null, gradeJson: JSON.stringify([{ tam: "UN", qtd: num(it.quantidade ?? qtdGrade(it.grade)) }]), parametrosJson: JSON.stringify((it.tipoServico || it.parametros?.TIPO_SERVICO) ? { TIPO_SERVICO: String(it.tipoServico || it.parametros.TIPO_SERVICO) } : {}),   // v826
+    ...(servico ? { tipoPecaNome: "SERVIÇO", codigo: null, gradeJson: JSON.stringify([{ tam: "UN", qtd: num(it.quantidade ?? qtdGrade(it.grade)) }]), parametrosJson: JSON.stringify({ ...((it.tipoServico || it.parametros?.TIPO_SERVICO) ? { TIPO_SERVICO: String(it.tipoServico || it.parametros.TIPO_SERVICO) } : {}), ...pecaDe(it) }),   // v826 · v1276 peça
       quantidade: num(it.quantidade ?? qtdGrade(it.grade)), valorTotal: r2(num(it.quantidade ?? qtdGrade(it.grade)) * num(it.valorUnitario)) || null } : {}),
   }));
   let pp;
@@ -239,8 +239,14 @@ function itensPv(pp) {
     const qtd = grade.reduce((s, g) => s + g.qtd, 0);
     return { codigo: it.codigo || null, descricao: it.descricao || "", qtd, preco: num(it.valorUnitario), total: r2(qtd * num(it.valorUnitario)), grade, parametros: params,
       fppId: it.fppId || null, fppNumero: it.fppNumero ?? null, tipoPeca: it.tipoPecaNome || null, entrega: it.entregaData || null,   // v869
-      corFpp: (() => { const t = safe(it.parametrosJson, {}).TECIDO; return t && typeof t === "object" && t.cor ? String(t.cor).toUpperCase() : null; })() };   // v664
+      corFpp: (() => { const t = safe(it.parametrosJson, {}).TECIDO; return t && typeof t === "object" && t.cor ? String(t.cor).toUpperCase() : null; })(),   // v664
+      peca: (() => { const pj = safe(it.parametrosJson, {}); return Number(pj.PECA_GRUPO) > 0 ? { grupo: Number(pj.PECA_GRUPO), ordem: Number(pj.PECA_ORDEM) || 1 } : null; })() };   // v1276 — null limpa o vínculo antigo no merge
   });
+}
+// v1276 — serviços vinculados à mesma peça: { PECA_GRUPO, PECA_ORDEM } (a ordem é a sequência de execução no PCP)
+function pecaDe(it) {
+  const g = Number(it?.peca?.grupo ?? it?.pecaGrupo) || 0;
+  return g > 0 ? { PECA_GRUPO: g, PECA_ORDEM: Number(it?.peca?.ordem ?? it?.pecaOrdem) || 1 } : {};
 }
 
 // ---------- v777 — #62: rascunho ----------
@@ -312,7 +318,7 @@ export async function efetivarPedido(id, quem) {
   const atual = await prisma.pedidoVenda.findUnique({ where: { numero }, select: { id: true, status: true, fonte: true, itens: true, condicao: true, entradaValor: true } });
   if (atual && atual.fonte !== "SISTEMA" && !pp.kmAssumidoEm) return { ok: false, erros: [`O pedido ${numero} veio do KM: as contas e o faturamento seguem pelo KM. Lance pedidos novos pelo botão "Novo pedido".`], avisos };
   const dados = {
-    cliente: up(pp.clienteNome) || "SEM CLIENTE", cnpj: so(pp.clienteCnpj) || null, emissao: pp.emissao ? dUTC(pp.emissao) : dUTC(hojeISO()),
+    cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 emissao: pp.emissao ? dUTC(pp.emissao) : dUTC(hojeISO()),
     despacho: despacho ? dUTC(despacho) : null, condicao: pp.condicaoPagamento || null, entradaValor: calc ? (calc.entrada?.valor || 0) : null,
     vendedor: up(pp.vendedor), tipoPedido: pp.tipoPedido === "SERVIÇO" ? "SERVIÇO" : pp.interno ? "INTERNO" : "VENDA NORMAL", oc: up(pp.oc), total, qtd, itens, interno: !!pp.interno,
     frete: frete > 0 ? frete : null, freteTipo: frete > 0 ? "CONTRATADO" : null,   // v746

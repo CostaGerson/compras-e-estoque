@@ -891,11 +891,12 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   for (const p of servs) {
     if (out[p.numero]) continue;
     const its = itensDoPedido(p);
+    const pecas = pecasDoServico(p.itens || [], its);   // v1276 — serviços na mesma peça: sequência de execução
     out[p.numero] = { pedido: p.numero, cliente: p.cliente, cnpj: p.cnpj, emissao: p.emissao, entrega: p.despacho, oc: p.oc, vendedor: p.vendedor, tipoPedido: p.tipoPedido,
       condicao: p.condicao, obs: p.obs, interno: p.interno, totalItens: its.length, fonte: "SISTEMA", destino: "A_PROGRAMAR", servico: true,
       itens: its.map((i, k) => ({ _n: k + 1, chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd,
         grade: (p.itens || [])[k]?.grade || [], op: null, parametros: (p.itens || [])[k]?.parametros || [], origemMaterial: "SERVICO",   // v792c — serviço também manda grade e detalhes
-        liberadoEm: p.createdAt, fppNumero: null, materiais: [], aviamentosPendentes: false })) };
+        liberadoEm: p.createdAt, fppNumero: null, materiais: [], aviamentosPendentes: false, peca: pecas[k] || null })) };
   }
   // PCP: preço de facção sugerido na FPP do item (R$/peça), para vir pré-preenchido na OS de costura
   const nums = [...new Set(Object.values(out).flatMap((p) => p.itens.map((i) => Number(i.fppNumero)).filter((n) => n > 0)))];
@@ -907,9 +908,28 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   // v1085 — DTF/sublimação feitos no sistema da NORT (Gerson): status de cada item (o PCP segue lendo que o item está nessa etapa)
   let perso = {};
   try { perso = await (await import("@/lib/personalizacaoExt")).statusParaPcp(Object.keys(out)); } catch (e) { console.log("perso/pcp:", e.message); }
+  // v1276 — identificador do pedido: "CLIENTE - IDENTIFICADOR" (clienteRotulo) para diferenciar pedidos do mesmo cliente
+  const idents = Object.keys(out).length ? await db.pedidoVenda.findMany({ where: { numero: { in: Object.keys(out) } }, select: { numero: true, identificador: true } }).catch(() => []) : [];
+  for (const x of idents) if (out[x.numero]) { out[x.numero].identificador = x.identificador || null; }
+  for (const o of Object.values(out)) { o.identificador ??= null; o.clienteRotulo = o.identificador ? `${o.cliente} - ${o.identificador}` : o.cliente; }
   // v775 — #59: cada item traz o endereço dos arquivos (layout e detalhes de personalização) — GET /api/ext/arquivos, mesmo X-Api-Key
   return Object.values(out).map((p) => ({ ...p, liberadosItens: p.itens.length, pedidoCompleto: p.itens.length >= p.totalItens,
     itens: p.itens.map(({ _n, ...i }) => ({ ...i, faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
+}
+
+// v1276 — serviços vinculados à mesma peça (item.peca = { grupo, ordem } no pedido): cada um sabe qual vem antes e depois.
+//   O PCP só inicia um serviço quando o anterior da mesma peça termina.
+export function pecasDoServico(itensPv, its) {
+  const grupos = {};
+  itensPv.forEach((it, k) => { const g = Number(it?.peca?.grupo) || 0; if (g > 0) (grupos[g] ||= []).push({ k, ordem: Number(it.peca.ordem) || 1 }); });
+  const r = {};
+  for (const [g, l] of Object.entries(grupos)) {
+    if (l.length < 2) continue;   // peça com um serviço só não tem sequência
+    l.sort((a, b) => a.ordem - b.ordem || a.k - b.k);
+    l.forEach((x, i) => { r[x.k] = { grupo: `PECA${g}`, ordem: i + 1, total: l.length, servicos: l.map((y) => its[y.k]?.chave).filter(Boolean),
+      anterior: i > 0 ? its[l[i - 1].k]?.chave || null : null, proximo: i < l.length - 1 ? its[l[i + 1].k]?.chave || null : null }; });
+  }
+  return r;
 }
 
 // ---------- v685 — excluir demanda de compra em qualquer etapa e gerar de novo as demandas de um pedido ----------

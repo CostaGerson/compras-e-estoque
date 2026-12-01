@@ -23,7 +23,7 @@ export async function GET(req) {
   const pps = await prisma.pp.findMany({
     where: { status: { not: "EXCLUIDO" } },   // v552 — pedido na lixeira
     orderBy: { createdAt: "desc" },
-    select: { id: true, numero: true, status: true, clienteNome: true, oc: true, valorTotal: true, origem: true, dtDespacho: true, vendedor: true, createdAt: true, _count: { select: { itens: true } },
+    select: { id: true, numero: true, status: true, clienteNome: true, identificador: true, oc: true, valorTotal: true, origem: true, dtDespacho: true, vendedor: true, createdAt: true, _count: { select: { itens: true } },
       interno: true, efetivadoEm: true, entregaModo: true, portalClienteId: true, portalStatus: true, portalNumero: true, anexos: { select: { id: true, nome: true, tipo: true, categoria: true }, orderBy: { id: "asc" } } },   // v595
   });
   const tem = async (campo) => new Set((await prisma.pp.findMany({ where: { [campo]: { not: null } }, select: { id: true } })).map((x) => x.id));

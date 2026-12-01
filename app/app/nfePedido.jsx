@@ -100,10 +100,10 @@ export default function NfePedidoModal({ numero, user, onClose }) {
 
         <Sec t="Destinatário">
           <div className="grid grid-cols-6 gap-2">
-            <div className="col-span-3"><Campo rot={<span className="flex items-center">Razão social
-              <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e atualiza o cadastro geral do cliente" className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>{completando ? "buscando…" : "Completar cadastro"}</button></span>}>{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
+            <div className="col-span-3"><Campo rot={<span className="flex items-center w-full">Razão social
+              <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e atualiza o cadastro geral do cliente" className="ml-auto text-[10px] font-semibold px-1.5 leading-4 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>{completando ? "buscando…" : "Completar cadastro"}</button></span>}>{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
             <Campo rot="CNPJ / CPF">{I(n.dest.cnpj || n.dest.cpf, (v) => { const dg = v.replace(/\D/g, ""); setN((o) => ({ ...o, dest: { ...o.dest, cnpj: dg.length > 11 ? dg : "", cpf: dg.length <= 11 ? dg : "" } })); })}</Campo>
-            <Campo rot={`Inscrição estadual${n.contribuinte ? ` · ${n.contribuinte.contribuinte ? "contribuinte" : "NÃO contribuinte"}${n.contribuinte.fonte ? ` (${n.contribuinte.fonte})` : ""}` : ""}`}>{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
+            <Campo rot={`IE${n.contribuinte ? ` · ${n.contribuinte.contribuinte ? "contribuinte" : "NÃO contribuinte"}${n.contribuinte.fonte ? ` (${n.contribuinte.fonte})` : ""}` : " (inscrição estadual)"}`}>{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
             <Campo rot="E-mail NF">{I(n.dest.email, (v) => setDest("email", v))}</Campo>
             <div className="col-span-2"><Campo rot="Endereço">{I(n.dest.logradouro, (v) => setDest("logradouro", v))}</Campo></div>
             <Campo rot="Número">{I(n.dest.numero, (v) => setDest("numero", v))}</Campo>
@@ -206,7 +206,8 @@ export default function NfePedidoModal({ numero, user, onClose }) {
   );
 }
 
-function Campo({ rot, children, w }) { return <label className="text-[10px] uppercase block" style={{ color: C.sub, width: w }}>{rot}<div className="mt-0.5 normal-case">{children}</div></label>; }
+// v1276 — rótulo numa linha só (altura fixa): campos da mesma linha ficam alinhados mesmo com rótulo longo (ex.: IE · SEFAZ)
+function Campo({ rot, children, w }) { return <label className="text-[10px] uppercase block min-w-0" style={{ color: C.sub, width: w }}><div className="h-5 flex items-end whitespace-nowrap overflow-hidden text-ellipsis" title={typeof rot === "string" ? rot : undefined}>{rot}</div><div className="mt-0.5 normal-case">{children}</div></label>; }
 function Sec({ t, children }) {
   return <div className="rounded-lg p-3" style={{ border: `1px solid ${C.line}` }}><div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>{t}</div>{children}</div>;
 }

@@ -410,6 +410,7 @@ model Pp {
   dtDespacho        String?
   tipoPedido        String?
   vendedor          String?
+  identificador     String?   // v1276 — identificação do pedido (ex.: nome do evento/turma): aparece como "CLIENTE - IDENTIFICADOR" nas listas
   obs               String?
   valorTotal        Decimal? @db.Decimal(14, 2)
   arquivoPcPdf      String?
@@ -2173,6 +2174,7 @@ model PedidoVenda {
   semNotaEm     DateTime?
   numero        String    @unique
   cliente       String
+  identificador String?                     // v1276 — do lançamento (Pp.identificador): listas mostram "CLIENTE - IDENTIFICADOR"
   clienteCodigo String?
   cnpj          String?
   emissao       DateTime? @db.Date

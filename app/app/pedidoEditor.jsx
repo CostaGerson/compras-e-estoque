@@ -3,7 +3,7 @@
 // itens do cadastro do KM + FPP indexada (artigo e rendimento), entregas única/fracionada/terceiros com grade por local,
 // prazo de pagamento (entrada + parcelas por emissão / NF / entrega), obs da NF e anexos por arraste.
 import React, { useState, useEffect, useRef } from "react";
-import { Plus, Trash2, Printer, Paperclip, FileText, X, Copy, Search, Wand2, RotateCcw } from "lucide-react";
+import { Plus, Trash2, Printer, Paperclip, FileText, X, Copy, Search, Wand2, RotateCcw, Link2, ArrowUp, ArrowDown } from "lucide-react";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";
 import DadosUnitarios from "./dadosUnitarios";
 import { vazioDU, gradeDaLista, conferirComGrade } from "@/lib/dadosUnitarios";   // v743 · v1231
@@ -390,7 +390,7 @@ function Modal({ titulo, onFechar, children, largura = 640 }) {
 
 const vazioF = () => ({
   numero: "", emissao: hojeISO(), interno: false, servico: false, clienteNome: "", clienteCnpj: "", clienteIe: "", clienteEndereco: "", clienteContato: "",
-  oc: "", vendedor: "", obs: "", nfObs: "", prazoDias: "", prazoTipo: "UTEIS", entregaPorItem: false, entregaModo: "UNICA", entregas: [],
+  oc: "", identificador: "", vendedor: "", obs: "", nfObs: "", prazoDias: "", prazoTipo: "UTEIS", entregaPorItem: false, entregaModo: "UNICA", entregas: [],
   frete: { contratado: false, valor: "" },   // v746 — frete da entrega única
   comissao: { vendedorId: null, tipo: "PCT", valor: "" },   // v747 — venda comissionada
   desconto: { tipo: "PCT", valor: "" },   // v750 — desconto no total do pedido
@@ -469,7 +469,8 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         let grade = []; try { grade = it.gradeJson ? JSON.parse(it.gradeJson) : []; } catch {}
         const tams = new Set(grade.map((g) => g.tam));
         if (d.tipoPedido === "SERVIÇO") return { ...novoServico(), descricao: it.descricao || "", valorUnitario: it.valorUnitario != null ? String(it.valorUnitario).replace(".", ",") : "",
-          quantidade: String(grade.reduce((q, g) => q + (Number(g.qtd) || 0), 0) || "").replace(".", ","), anexos: Array.isArray(it.anexosJson) ? it.anexosJson : [] };   // v792
+          quantidade: String(grade.reduce((q, g) => q + (Number(g.qtd) || 0), 0) || "").replace(".", ","), anexos: Array.isArray(it.anexosJson) ? it.anexosJson : [],   // v792
+          parametros: par.TIPO_SERVICO ? { TIPO_SERVICO: par.TIPO_SERVICO } : {}, pecaGrupo: Number(par.PECA_GRUPO) || null, entregaData: it.entregaData || "" };   // v1276 — serviços na mesma peça
         return { tipoPecaNome: TIPOS.includes(it.tipoPecaNome) ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || ""), codigo: it.codigo || "", descricao: it.descricao || "",
           valorUnitario: it.valorUnitario != null ? String(it.valorUnitario).replace(".", ",") : "",
           grade: gradeParaTipo([...grade.filter((g) => num(g.qtd) > 0 || secaoTam(g.tam) !== "MASC" || tamanhos.includes(g.tam) || g.esp), ...tamanhos.filter((t) => !tams.has(t)).map((t) => ({ tam: t, qtd: "" }))], TIPOS.includes(it.tipoPecaNome) ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || ""), tamanhos),
@@ -547,6 +548,24 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   // ---------- itens ----------
   // v890 — trocou o tipo de peça: calça/bermuda passa para a grade numérica (e volta para a padrão)
   const ajTipo = (it) => ({ ...it, grade: gradeParaTipo(it.grade, it.tipoPecaNome, tamanhos), parametros: fundirParams(it.parametros, componentes[it.tipoPecaNome] || []) });   // v917 — #88
+  // v1276 — serviços vinculados à mesma peça: o PCP executa na ordem da lista (o seguinte só começa quando o anterior termina)
+  const [selPeca, setSelPeca] = useState([]);
+  const vincularPeca = () => {
+    if (selPeca.length < 2) return alerta("Marque ao menos 2 serviços para vincular à mesma peça.");
+    const ja = selPeca.map((i) => Number(itens[i]?.pecaGrupo) || 0).filter((g) => g > 0);
+    const g = ja.length ? Math.min(...ja) : Math.max(0, ...itens.map((x) => Number(x.pecaGrupo) || 0)) + 1;
+    setItens((arr) => arr.map((it, j) => (selPeca.includes(j) || (ja.includes(Number(it.pecaGrupo)) && it.pecaGrupo) ? { ...it, pecaGrupo: g } : it)));
+    setSelPeca([]);
+  };
+  const desvincularPeca = (i) => setItens((arr) => {
+    const g = arr[i]?.pecaGrupo; const n = arr.map((it, j) => (j === i ? { ...it, pecaGrupo: null } : it));
+    return n.filter((x) => x.pecaGrupo === g).length < 2 ? n.map((x) => (x.pecaGrupo === g ? { ...x, pecaGrupo: null } : x)) : n;
+  });
+  const moverNaPeca = (i, dir) => setItens((arr) => {   // troca de lugar com o serviço anterior/seguinte da mesma peça
+    const g = arr[i]?.pecaGrupo; const idx = arr.map((x, j) => (x.pecaGrupo === g ? j : -1)).filter((j) => j >= 0);
+    const k = idx.indexOf(i); const o = idx[k + dir]; if (o == null) return arr;
+    const n = [...arr]; [n[i], n[o]] = [n[o], n[i]]; return n;
+  });
   const upItem = (i, patch) => setItens((arr) => arr.map((it, j) => (j === i ? (patch.tipoPecaNome !== undefined && patch.tipoPecaNome !== it.tipoPecaNome ? ajTipo({ ...it, ...patch }) : { ...it, ...patch }) : it)));
   const upGrade = (i, gi, qtd) => setItens((arr) => arr.map((it, j) => (j === i ? { ...it, grade: it.grade.map((g, k) => (k === gi ? { ...g, qtd } : g)) } : it)));
   const upParam = (i, nome, val) => setItens((arr) => arr.map((it, j) => (j === i ? { ...it, parametros: { ...it.parametros, [nome]: val } } : it)));
@@ -775,7 +794,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   // ---------- salvar / efetivar / faturar ----------
   const payload = () => ({
     ...f, prazoDias: f.prazoDias === "" ? null : num(f.prazoDias), clienteCnpj: dig(f.clienteCnpj) ? fmtCnpj(f.clienteCnpj) : "",
-    itens: itens.map((it) => ({ ...it, fpp: undefined })),
+    itens: itens.map((it, i) => ({ ...it, fpp: undefined, ...(f.servico && Number(it.pecaGrupo) > 0 ? { pecaOrdem: itens.slice(0, i + 1).filter((x) => x.pecaGrupo === it.pecaGrupo).length } : { pecaGrupo: null }) })),   // v1276 — ordem = sequência na lista
     comissao: veVal ? f.comissao : undefined,   // v747 — quem não vê valores não mexe na comissão
     desconto: veVal ? f.desconto : undefined,   // v750
     anexos: anexos.map((a) => (a.id ? { id: a.id, categoria: a.categoria } : a)),
@@ -1068,6 +1087,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             <ClienteFinalForm valor={clienteFinal || vazioClienteFinal()} onChange={setClienteFinal} />
           </Campo>}
           {!nortCanal && <In label="OC do cliente" value={f.oc} onChange={(e) => set("oc", e.target.value)} />}
+          {f.servico && <In label="Identificador do pedido" value={f.identificador} onChange={(e) => set("identificador", e.target.value)} />}   {/* v1276 — aparece como "CLIENTE - IDENTIFICADOR" na operação */}
           <Campo label="Prazo de entrega" cls="col-span-2">
             {/* v869 — data de entrega única (padrão) ou uma data por item */}
             <label className="flex items-center gap-1.5 text-xs mb-1 cursor-pointer" style={{ color: f.entregaPorItem ? C.sub : C.accent }} title="Desmarque para informar uma data de entrega em cada item">
@@ -1096,11 +1116,12 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
 
       {/* ---------- Itens ---------- */}
       {f.servico && <Card titulo="Serviços" extra={veVal && <span className="text-sm">Total <b style={{ color: C.accent }}>{money(totalGeral)}</b></span>}>
-        <div className="grid gap-2 text-xs font-semibold mb-1" style={{ color: C.sub, gridTemplateColumns: "190px 1fr 110px 140px 140px 28px" }}>
-          <span>Tipo de serviço</span><span>Descrição</span><span className="text-right">Quantidade</span>{veVal ? <><span className="text-right">Valor unit. (R$)</span><span className="text-right">Total</span></> : <><span /><span /></>}<span />
+        <div className="grid gap-2 text-xs font-semibold mb-1" style={{ color: C.sub, gridTemplateColumns: "22px 190px 1fr 110px 140px 140px 28px" }}>
+          <span title="Marque para vincular serviços à mesma peça"><Link2 size={12} /></span><span>Tipo de serviço</span><span>Descrição</span><span className="text-right">Quantidade</span>{veVal ? <><span className="text-right">Valor unit. (R$)</span><span className="text-right">Total</span></> : <><span /><span /></>}<span />
         </div>
         {itens.map((it, i) => (
-          <div key={i} className="grid gap-2 items-center mb-2" style={{ gridTemplateColumns: "190px 1fr 110px 140px 140px 28px" }}>
+          <div key={i} className="grid gap-2 items-center mb-2" style={{ gridTemplateColumns: "22px 190px 1fr 110px 140px 140px 28px" }}>
+            <input type="checkbox" disabled={!podeLancar} checked={selPeca.includes(i)} onChange={(e) => setSelPeca((l) => (e.target.checked ? [...l, i] : l.filter((x) => x !== i)))} title="Marcar para vincular à mesma peça" />
             {(() => { const tp = it.tipoServico ?? it.parametros?.TIPO_SERVICO ?? servicoDe(null, it.descricao)?.k ?? ""; return (
               <select value={tp} onChange={(e) => upItem(i, { tipoServico: e.target.value })} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, borderColor: tp ? undefined : C.accent }} title="Define a conta de receita do serviço no financeiro">
                 <option value="">Escolha…</option>{SERVICOS.map((s) => <option key={s.k} value={s.k}>{s.nome}</option>)}
@@ -1111,7 +1132,19 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
               <input value={it.valorUnitario} onChange={(e) => upItem(i, { valorUnitario: e.target.value })} placeholder="0,00" className="w-full px-2 py-1.5 rounded outline-none text-sm text-right" style={inp} />
               <div className="text-right text-sm font-semibold" style={{ color: C.text }}>{money(totalItem(it))}</div>
             </> : <><span /><span /></>}
-            {podeLancar && itens.length > 1 ? <button type="button" onClick={() => setItens((arr) => arr.filter((_, j) => j !== i))} style={{ color: "#C77" }}><Trash2 size={15} /></button> : <span />}
+            {podeLancar && itens.length > 1 ? <button type="button" onClick={() => { setSelPeca([]); setItens((arr) => { const g = arr[i]?.pecaGrupo; const n = arr.filter((_, j) => j !== i); return g && n.filter((x) => x.pecaGrupo === g).length < 2 ? n.map((x) => (x.pecaGrupo === g ? { ...x, pecaGrupo: null } : x)) : n; }); }} style={{ color: "#C77" }}><Trash2 size={15} /></button> : <span />}
+            {Number(it.pecaGrupo) > 0 && (() => {   // v1276 — vínculo com a peça e a ordem de execução
+              const mem = itens.map((x, j) => (x.pecaGrupo === it.pecaGrupo ? j : -1)).filter((j) => j >= 0); const k = mem.indexOf(i);
+              const cor = ["#2F6FDE", "#12A150", "#B5651D", "#8E44AD", "#C0392B", "#16807A"][(Number(it.pecaGrupo) - 1) % 6];
+              return <div className="flex items-center gap-2 text-[11px]" style={{ gridColumn: "2 / -1" }}>
+                <span className="px-2 py-0.5 rounded font-semibold" style={{ color: "#fff", background: cor }}><Link2 size={11} className="inline mr-1" />PEÇA {it.pecaGrupo} · {k + 1}º de {mem.length}</span>
+                <span style={{ color: C.sub }}>{k === 0 ? "começa primeiro" : `só começa quando "${(itens[mem[k - 1]].descricao || `serviço ${mem[k - 1] + 1}`).slice(0, 40)}" terminar`}</span>
+                {podeLancar && <>
+                  <button type="button" disabled={k === 0} onClick={() => moverNaPeca(i, -1)} title="Executar antes" style={{ color: k === 0 ? C.line : C.accent }}><ArrowUp size={13} /></button>
+                  <button type="button" disabled={k === mem.length - 1} onClick={() => moverNaPeca(i, 1)} title="Executar depois" style={{ color: k === mem.length - 1 ? C.line : C.accent }}><ArrowDown size={13} /></button>
+                  <button type="button" onClick={() => desvincularPeca(i)} className="underline" style={{ color: C.sub }}>desvincular</button>
+                </>}
+              </div>; })()}
             {f.entregaPorItem && <div className="flex items-center gap-2 text-xs" style={{ gridColumn: "1 / -1" }}>   {/* v869 */}
               <span className="font-semibold" style={{ color: C.navy }}>Entrega deste serviço</span>
               <input type="date" value={it.entregaData || ""} min={f.emissao || undefined} disabled={!podeLancar} onChange={(e) => upItem(i, { entregaData: e.target.value })}
@@ -1135,7 +1168,13 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             </div>
           </div>
         ))}
-        {podeLancar && <button type="button" onClick={() => setItens((arr) => [...arr, novoServico()])} className="mt-1 px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Adicionar serviço</button>}
+        {podeLancar && <div className="flex items-center gap-2 mt-1">
+          <button type="button" onClick={() => setItens((arr) => [...arr, novoServico()])} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Adicionar serviço</button>
+          {itens.length > 1 && <button type="button" onClick={vincularPeca} disabled={selPeca.length < 2} title="Os serviços marcados são executados na mesma peça, na ordem da lista: o seguinte só começa quando o anterior terminar"
+            className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: selPeca.length >= 2 ? "#fff" : C.sub, background: selPeca.length >= 2 ? C.accent : "transparent", border: `1px solid ${selPeca.length >= 2 ? C.accent : C.line}` }}>
+            <Link2 size={14} /> Vincular à mesma peça{selPeca.length ? ` (${selPeca.length})` : ""}</button>}
+          {itens.length > 1 && !selPeca.length && <span className="text-[11px]" style={{ color: C.sub }}>marque os serviços na 1ª coluna para vincular</span>}
+        </div>}
       </Card>}
       {!f.servico && podeLancar && (
         <div className="rounded-lg p-4 mb-4" style={{ background: C.accentSoft, border: `2px solid ${C.accent}` }}>
