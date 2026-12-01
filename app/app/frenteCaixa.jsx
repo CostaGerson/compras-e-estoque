@@ -388,7 +388,7 @@ function VendaDetalhe({ api, numero, onVoltar, onEditar }) {
       <div className="rounded-xl p-4 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-xl font-bold" style={{ color: C.navy }}>Venda {v.numero}</div><Chip s={v.status} />
-          {v.pedidoNumero && <span className="text-xs font-semibold px-2 py-0.5 rounded" style={{ background: C.blueSoft, color: C.blue }}>Pedido {v.pedidoNumero}</span>}
+          {v.pedidoNumero && <a href={`/?v=pedido&numero=${encodeURIComponent(v.pedidoNumero)}`} target="_blank" rel="noopener" title="Abrir o pedido na Operação (nova guia)" className="text-xs font-semibold px-2 py-0.5 rounded hover:underline" style={{ background: C.panel2 || "#F1F3F5", color: C.sub || "#667085" }}>Pedido {v.pedidoNumero}</a>}
           <div className="ml-auto text-right"><div className="text-xl font-bold" style={{ color: C.navy }}>{brl(v.total)}</div>{v.status !== "ORCAMENTO" && <div className="text-xs" style={{ color: v.saldo ? C.red : C.green }}>{v.saldo ? `saldo ${brl(v.saldo)}` : "quitada"}</div>}</div>
         </div>
         <div className="text-sm mt-1" style={{ color: C.sub }}>{v.cliente?.nome}{v.cliente?.telefone ? ` · ${v.cliente.telefone}` : ""} · {v.vendedorNome || ""}{v.previsao ? ` · previsão ${dBR(v.previsao)}` : ""}</div>
