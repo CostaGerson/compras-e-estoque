@@ -75,3 +75,29 @@ export async function situacaoIcms({ cnpj, uf, clienteId = null, forcar = false 
     ...(r.contribuinte && r.ie ? { inscricaoEstadual: r.ie } : {}) } }).catch((e) => console.log("contribuinte/gravar:", e.message));
   return { ...r, em, avisoSefaz: erroSefaz };
 }
+
+// v1273 — "Completar cadastro": Receita (BrasilAPI → Minha Receita → CNPJ.ws) + SEFAZ da UF / SINTEGRA → cadastro geral do cliente
+//   Preenche o que está vazio no cadastro (não apaga o que já foi digitado) e devolve o destinatário para a NF.
+export async function completarCadastro(cnpj, { clienteId = null, nomePedido = null } = {}) {
+  let d = dig(cnpj); if (d.length > 11 && d.length < 14) d = d.padStart(14, "0");
+  if (d.length !== 14) return { error: "CNPJ com 14 dígitos." };
+  const { consultarReceita } = await import("@/lib/cnpjConsulta");
+  const r = await consultarReceita(d);
+  if (r.error) return r;
+  const x = r.dados;
+  let c = clienteId ? await prisma.cliente.findUnique({ where: { id: Number(clienteId) } }).catch(() => null)
+    : await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([d, d.replace(/^0+/, "")])] } } }).catch(() => null);
+  const novo = { razaoSocial: x.nome, nomeFantasia: x.fantasia || null, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento || null, bairro: x.bairro, municipio: x.municipio,
+    uf: x.uf, cep: x.cep, emailNf: x.email || null, inscricaoEstadual: x.ie || null };
+  const vazio = (v) => v == null || String(v).trim() === "";
+  if (c) {
+    const data = Object.fromEntries(Object.entries(novo).filter(([k, v]) => !vazio(v) && vazio(c[k])));
+    if (dig(c.cnpj) !== d) data.cnpj = d;
+    if (Object.keys(data).length) c = await prisma.cliente.update({ where: { id: c.id }, data });
+  } else c = await prisma.cliente.create({ data: { ...Object.fromEntries(Object.entries(novo).filter(([, v]) => !vazio(v))), razaoSocial: x.nome || String(nomePedido || "").toUpperCase(), cnpj: d } });
+  const sit = await situacaoIcms({ cnpj: d, uf: c.uf || x.uf, clienteId: c.id, forcar: true }).catch((e) => ({ error: e.message }));
+  c = await prisma.cliente.findUnique({ where: { id: c.id } });
+  return { ok: true, fonte: x.fonte, situacao: sit, cliente: { id: c.id },
+    dest: { nome: c.razaoSocial, cnpj: d, ie: sit && !sit.error && !sit.contribuinte ? "" : c.inscricaoEstadual || "", email: c.emailNf || "", logradouro: c.logradouro || "", numero: c.numero || "",
+      complemento: c.complemento || "", bairro: c.bairro || "", municipio: c.municipio || "", uf: (c.uf || "").toUpperCase(), cep: c.cep || "", telefone: dig(c.telefones).slice(0, 11) } };
+}

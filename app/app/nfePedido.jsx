@@ -20,6 +20,7 @@ export default function NfePedidoModal({ numero, user, onClose }) {
   const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
+  const [completando, setCompletando] = useState(false);   // v1273
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState("MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
@@ -31,6 +32,19 @@ export default function NfePedidoModal({ numero, user, onClose }) {
   if (!d || !n) return <Moldura onClose={onClose}><div className="p-8 flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Montando a NF-e do pedido {numero}…</div></Moldura>;
 
   const set = (k, v) => setN((o) => ({ ...o, [k]: v }));
+  // v1273 — completa o cadastro do cliente (Receita + SEFAZ) e o destinatário desta nota; contribuinte decide IE/CFOP/DIFAL
+  const completar = async () => {
+    const doc = String(n.dest.cnpj || n.dest.cpf || "").replace(/\D/g, "");
+    if (doc.length < 12) return alerta("Informe o CNPJ do cliente.");
+    setCompletando(true);
+    const r = await fetch(`/api/tributario?u=${user.id}&acao=completarCadastro&cnpj=${doc}&nome=${encodeURIComponent(n.dest.nome || "")}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setCompletando(false);
+    if (r.error) return alerta(r.error);
+    setN((o) => ({ ...o, dest: { ...o.dest, ...Object.fromEntries(Object.entries(r.dest).filter(([, v]) => v !== "" && v != null)), ie: r.dest.ie }, contribuinte: r.situacao && !r.situacao.error ? r.situacao : o.contribuinte }));
+    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
+    if (x?.nota) { setD(x); setN((o) => ({ ...x.nota, itens: o.itens, dup: o.dup, volumes: o.volumes, transportadora: o.transportadora, modFrete: o.modFrete, vFrete: o.vFrete, ambiente: o.ambiente })); }
+    alerta(`Cadastro do cliente atualizado (${r.fonte}).${r.situacao && !r.situacao.error ? `\nICMS: ${r.situacao.contribuinte ? "contribuinte" : "NÃO contribuinte"} (${r.situacao.fonte}).` : ""}`);
+  };
   const setDest = (k, v) => setN((o) => ({ ...o, dest: { ...o.dest, [k]: v } }));
   // v1193 — mudou quantidade/preço: refaz as duplicatas pela condição do pedido (até alguém editá-las à mão)
   const refaz = (o, forca = false) => {
@@ -79,14 +93,15 @@ export default function NfePedidoModal({ numero, user, onClose }) {
       <div className="p-4 space-y-3 text-xs" style={{ color: C.text }}>
         <div className="flex flex-wrap items-center gap-2">
           {["MERIDIAN", "NORT"].map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? C.navy : C.panel2, color: emp === e ? "#fff" : C.text }}>{e}</button>)}
-          <span className="px-2 py-1 rounded-md font-bold" style={{ background: hom ? "#FEF0C7" : "#E7F6EE", color: hom ? C.amber : C.green }}>{hom ? "HOMOLOGAÇÃO · sem valor fiscal" : "PRODUÇÃO"}</span>
+          <button type="button" title="Clique para trocar o ambiente desta nota" onClick={async () => { if (hom && !(await confirmar("Emitir esta nota em PRODUÇÃO (vale como nota fiscal)?"))) return; set("ambiente", hom ? "PRODUCAO" : "HOMOLOGACAO"); }} className="px-2 py-1 rounded-md font-bold" style={{ background: hom ? "#FEF0C7" : "#E7F6EE", color: hom ? C.amber : C.green }}>{hom ? "HOMOLOGAÇÃO · sem valor fiscal" : "PRODUÇÃO"} ⇄</button>
           <span className="ml-auto" style={{ color: C.sub }}>Pedido {brl(d.pedido.total)}{d.pedido.condicao ? ` · ${d.pedido.condicao}` : ""}{d.pedido.entrada ? ` · entrada ${brl(d.pedido.entrada)}${d.pedido.entradaRestante < d.pedido.entrada ? ` (falta abater ${brl(d.pedido.entradaRestante)})` : " (abatida das duplicatas)"}` : ""}</span>
         </div>
         {d.avisos?.length > 0 && <div className="rounded-lg px-3 py-2 space-y-0.5" style={{ background: "#FEF0C7", color: C.amber }}>{d.avisos.map((a, i) => <div key={i} className="flex gap-1"><AlertTriangle size={13} /> {a}</div>)}</div>}
 
         <Sec t="Destinatário">
           <div className="grid grid-cols-6 gap-2">
-            <div className="col-span-3"><Campo rot="Razão social">{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
+            <div className="col-span-3"><Campo rot={<span className="flex items-center">Razão social
+              <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e atualiza o cadastro geral do cliente" className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>{completando ? "buscando…" : "Completar cadastro"}</button></span>}>{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
             <Campo rot="CNPJ / CPF">{I(n.dest.cnpj || n.dest.cpf, (v) => { const dg = v.replace(/\D/g, ""); setN((o) => ({ ...o, dest: { ...o.dest, cnpj: dg.length > 11 ? dg : "", cpf: dg.length <= 11 ? dg : "" } })); })}</Campo>
             <Campo rot={`Inscrição estadual${n.contribuinte ? ` · ${n.contribuinte.contribuinte ? "contribuinte" : "NÃO contribuinte"}${n.contribuinte.fonte ? ` (${n.contribuinte.fonte})` : ""}` : ""}`}>{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
             <Campo rot="E-mail NF">{I(n.dest.email, (v) => setDest("email", v))}</Campo>

@@ -64,3 +64,16 @@ export async function acertosV1270() {
   console.log("[v1270]", log.join(" · "));
   return log;
 }
+
+// v1273 — emissão de NF-e da Meridian em PRODUÇÃO (pedido do Igor em 01/12/2026)
+export async function acertosV1273() {
+  const K = "FIX|v1273|NFE_PRODUCAO";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { dadosTributarios, salvarEmpresa } = await import("@/lib/tributario");
+  const T = await dadosTributarios();
+  const e = T.empresas?.MERIDIAN || T.empresa;
+  if (e && e.ambiente !== "PRODUCAO") await salvarEmpresa({ ...e, ambiente: "PRODUCAO" }, prisma, "MERIDIAN");
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), antes: e?.ambiente || null }) } });
+  console.log("[v1273] NF-e MERIDIAN em PRODUÇÃO");
+  return true;
+}
