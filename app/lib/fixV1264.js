@@ -25,3 +25,18 @@ export async function trocarRpcPorCenario() {
   console.log("[v1264]", log.join(" · "));
   return log;
 }
+
+// v1266 — inscrição municipal da Cenário e o pedido 26115037 (estava como IMAGEM UNIFORMES) passa para a Cenário
+export async function acertosV1266() {
+  const K = "FIX|v1266|CENARIO";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const log = [];
+  const c = await prisma.cliente.updateMany({ where: { cnpj: CENARIO.cnpj }, data: { inscricaoMunicipal: "03437260016" } });
+  log.push(`IM na Cenário: ${c.count}`);
+  const p = await prisma.pedidoVenda.updateMany({ where: { numero: "26115037" }, data: { cliente: CENARIO.razaoSocial, cnpj: CENARIO.cnpj, atualizadoPorNome: "SISTEMA (v1266)" } });
+  const pp = await prisma.pp.updateMany({ where: { numero: "26115037" }, data: { clienteNome: CENARIO.razaoSocial, clienteCnpj: CENARIO.cnpj, clienteEndereco: "RUA RIO GRANDE DO SUL, 259 - CENTRO - BELO HORIZONTE/MG - 30170-110" } }).catch((e) => ({ count: `erro ${e.message}` }));
+  log.push(`26115037 → Cenário: pedido ${p.count}, PP ${pp.count}`);
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), log }) } });
+  console.log("[v1266]", log.join(" · "));
+  return log;
+}

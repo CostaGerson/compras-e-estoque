@@ -156,6 +156,7 @@ model Fornecedor {
   razaoSocial       String?
   nomeFantasia      String?
   inscricaoEstadual String?
+  inscricaoMunicipal String?                   // v1266 — opcional (tomador da NFS-e)
   logradouro        String?
   numero            String?
   complemento       String?
@@ -783,6 +784,7 @@ model Cliente {
   nomeFantasia      String?
   cnpj              String?  @unique
   inscricaoEstadual String?
+  inscricaoMunicipal String?                   // v1266 — opcional (tomador da NFS-e)
   logradouro        String?
   numero            String?
   complemento       String?

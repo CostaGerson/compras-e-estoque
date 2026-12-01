@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 const soDig = (v) => String(v || "").replace(/\D/g, "");
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
-const CAMPOS = ["nomeFantasia", "inscricaoEstadual", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep", "preposto", "telefones", "emailNf", "obs"];
+const CAMPOS = ["nomeFantasia", "inscricaoEstadual", "inscricaoMunicipal", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep", "preposto", "telefones", "emailNf", "obs"];
 
 export async function PATCH(req, { params }) {
   const id = Number(params.id);

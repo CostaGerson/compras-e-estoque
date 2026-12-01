@@ -63,7 +63,10 @@ export function nfsDoPedido(p) {
 // fatura já (contas lançadas) ou deixa pendente em andamento — "dados" é o que iria junto com status FATURADO
 // v618 — pedido do sistema que a regra automática marcou como faturado por uma NF (sem passar pelo faturamento do editor) volta para andamento
 export async function desfazerAutoFaturadosDoSistema() {
-  const ps = await prisma.pedidoVenda.findMany({ where: { fonte: "SISTEMA", OR: [{ status: "FATURADO" }, { faturamentoPendente: { not: null } }] }, select: { id: true, numero: true, total: true, qtd: true, obs: true, status: true } });
+  const ps0 = await prisma.pedidoVenda.findMany({ where: { fonte: "SISTEMA", OR: [{ status: "FATURADO" }, { faturamentoPendente: { not: null } }] }, select: { id: true, numero: true, total: true, qtd: true, obs: true, status: true, nfsFaturadas: true } });
+  // v1266 — NF casada à mão ou NF-e/NFS-e emitida pelo ERP a partir do pedido não é "regra automática": não desfaz
+  const deVerdade = (p) => (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).some((x) => ["MANUAL", "NFSE"].includes(x?.modo) || x?.fiscalNotaId) || /EMITIDA PELO ERP|CASAMENTO MANUAL|INCLUIR FATURAMENTO/.test(String(p.obs || ""));
+  const ps = ps0.filter((p) => !deVerdade(p));
   if (!ps.length) return 0;
   const pps = await prisma.pp.findMany({ where: { numero: { in: ps.map((p) => p.numero) } }, select: { numero: true, status: true } });
   const fatPeloEditor = new Set(pps.filter((x) => x.status === "FATURADO").map((x) => x.numero));

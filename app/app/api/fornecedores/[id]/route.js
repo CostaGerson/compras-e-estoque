@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 const soDigitos = (s) => (s || "").replace(/\D/g, "");
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
-const RICOS = ["razaoSocial", "nomeFantasia", "inscricaoEstadual", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep", "preposto", "telefones", "emailNf", "obs", "chavePix"];
+const RICOS = ["razaoSocial", "nomeFantasia", "inscricaoEstadual", "inscricaoMunicipal", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep", "preposto", "telefones", "emailNf", "obs", "chavePix"];
 
 // v1157 — grupo de fornecedores pelo nome (vazio = sem grupo; nome novo cria o grupo)
 async function grupoIdDe(nome) {
@@ -18,7 +18,7 @@ function camposRicos(b) {
     if (b[k] === undefined) continue;
     if (k === "cep") d[k] = soDigitos(b[k]) || null;
     else if (k === "emailNf") d[k] = b[k] ? String(b[k]).trim().toLowerCase() : null;
-    else if (k === "preposto" || k === "telefones" || k === "obs" || k === "inscricaoEstadual" || k === "chavePix") d[k] = b[k] ? String(b[k]).trim() : null;
+    else if (k === "preposto" || k === "telefones" || k === "obs" || k === "inscricaoEstadual" || k === "inscricaoMunicipal" || k === "chavePix") d[k] = b[k] ? String(b[k]).trim() : null;
     else d[k] = up(b[k]);
   }
   return d;

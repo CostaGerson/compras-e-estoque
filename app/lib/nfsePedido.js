@@ -14,7 +14,7 @@ const qtdBR = (v) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDig
 function tomadorDoCliente(c) {
   if (!c) return null;
   return { doc: dig(c.cnpj), nome: up(c.razaoSocial || c.nomeFantasia), logradouro: up(c.logradouro), numero: up(c.numero), complemento: up(c.complemento), bairro: up(c.bairro),
-    municipio: up(c.municipio), uf: up(c.uf), cep: dig(c.cep), email: String(c.emailNf || "").split(/[;, ]/)[0] || "", clienteId: c.id };
+    municipio: up(c.municipio), uf: up(c.uf), cep: dig(c.cep), email: String(c.emailNf || "").split(/[;, ]/)[0] || "", im: dig(c.inscricaoMunicipal), clienteId: c.id };   // v1266 — IM
 }
 async function acharCliente(cnpj, nome) {
   if (dig(cnpj).length >= 11) { const c = await prisma.cliente.findFirst({ where: { cnpj: dig(cnpj) } }); if (c) return c; }
@@ -87,7 +87,7 @@ export async function emitirNfsePedido(numero, nota, u) {
     try {
       const doc = dig(t.doc);
       const dadosC = { razaoSocial: up(t.nome), logradouro: up(t.logradouro) || null, numero: up(t.numero) || null, complemento: up(t.complemento) || null, bairro: up(t.bairro) || null,
-        municipio: up(t.municipio) || null, uf: up(t.uf) || null, cep: dig(t.cep) || null, ...(t.email ? { emailNf: String(t.email).toLowerCase() } : {}) };
+        municipio: up(t.municipio) || null, uf: up(t.uf) || null, cep: dig(t.cep) || null, inscricaoMunicipal: dig(t.im) || null, ...(t.email ? { emailNf: String(t.email).toLowerCase() } : {}) };
       const c = await prisma.cliente.findFirst({ where: { cnpj: doc } });
       if (c) await prisma.cliente.update({ where: { id: c.id }, data: Object.fromEntries(Object.entries(dadosC).filter(([k, v]) => v && !c[k])) });
       else await prisma.cliente.create({ data: { ...dadosC, cnpj: doc, nomeFantasia: up(p.cliente) || up(t.nome) } });

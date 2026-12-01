@@ -32,7 +32,8 @@ function Tomador({ t, set, user }) {
     <div className="grid grid-cols-6 gap-2">
       <Campo t="CNPJ / CPF" cls="col-span-2"><div className="flex gap-1"><input value={fmtDoc(t.doc)} onChange={(e) => up("doc", dig(e.target.value))} className={inp} style={iS} placeholder="00.000.000/0000-00" />
         <button type="button" onClick={buscar} disabled={busc} title="Buscar na Receita" className="px-2 rounded-md" style={{ border: `1px solid ${C.line}`, color: C.accent }}>{busc ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}</button></div></Campo>
-      <Campo t="Razão social" cls="col-span-4"><input value={t.nome || ""} onChange={(e) => up("nome", e.target.value.toUpperCase())} className={inp} style={iS} /></Campo>
+      <Campo t="Razão social" cls="col-span-3"><input value={t.nome || ""} onChange={(e) => up("nome", e.target.value.toUpperCase())} className={inp} style={iS} /></Campo>
+      <Campo t="Inscrição municipal (opcional)"><input value={t.im || ""} onChange={(e) => up("im", dig(e.target.value).slice(0, 15))} className={inp} style={iS} placeholder="—" /></Campo>
       <Campo t="CEP"><input value={t.cep || ""} onChange={(e) => up("cep", dig(e.target.value).slice(0, 8))} className={inp} style={iS} /></Campo>
       <Campo t="Logradouro" cls="col-span-3"><input value={t.logradouro || ""} onChange={(e) => up("logradouro", e.target.value.toUpperCase())} className={inp} style={iS} /></Campo>
       <Campo t="Número"><input value={t.numero || ""} onChange={(e) => up("numero", e.target.value.toUpperCase())} className={inp} style={iS} /></Campo>
@@ -104,8 +105,8 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
       <div className="grid grid-cols-3 gap-3 mb-4">
         <Campo t="Ambiente"><select value={ambiente} onChange={(e) => setAmbiente(e.target.value)} className={inp} style={iS}>
           <option value="PRODUCAO">Produção (nota fiscal válida)</option><option value="HOMOLOGACAO">Produção restrita (teste, sem valor fiscal)</option></select></Campo>
-        <Campo t="Código do serviço (nacional + BH, 9 dígitos · silk = 130501003)"><input value={cTrib} onChange={(e) => setCTrib(dig(e.target.value).slice(0, 9))} className={inp} style={iS} /></Campo>
-        <div className="text-[11px] self-end pb-1" style={{ color: C.sub }}>14.05.01 = estamparia/serigrafia em peças do cliente (LC 116, 14.05). O ISS é calculado pela Sefin com a alíquota de Belo Horizonte.</div>
+        <Campo t="Código do serviço (silk = 130501003)"><input value={cTrib} onChange={(e) => setCTrib(dig(e.target.value).slice(0, 9))} className={inp} style={iS} /></Campo>
+        <div className="text-[11px] self-end pb-1" style={{ color: C.sub }}>9 dígitos: 6 do código nacional + 3 do código de BH. 13.05.01.003 = serigrafia (silk-screen) em peças do cliente. O ISS é calculado pela Sefin com a alíquota de Belo Horizonte.</div>
       </div>
       {tomComum && <div className="rounded-lg p-3 mb-4" style={{ border: `1px solid ${C.line}` }}>
         <div className="text-xs font-bold mb-2" style={{ color: C.navy }}>TOMADOR (o mesmo nas {peds.length} notas)</div>

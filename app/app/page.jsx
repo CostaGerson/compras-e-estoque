@@ -4253,7 +4253,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
   const v = (x) => (x == null ? "" : String(x));
   const [f, setF] = useState({
     razaoSocial: v(cliente.razaoSocial), nomeFantasia: v(cliente.nomeFantasia),
-    cnpj: v(cliente.cnpj), inscricaoEstadual: v(cliente.inscricaoEstadual),
+    cnpj: v(cliente.cnpj), inscricaoEstadual: v(cliente.inscricaoEstadual), inscricaoMunicipal: v(cliente.inscricaoMunicipal),
     logradouro: v(cliente.logradouro), numero: v(cliente.numero), complemento: v(cliente.complemento),
     bairro: v(cliente.bairro), municipio: v(cliente.municipio), uf: v(cliente.uf), cep: v(cliente.cep),
     preposto: v(cliente.preposto), telefones: v(cliente.telefones), emailNf: v(cliente.emailNf), obs: v(cliente.obs),
@@ -4289,6 +4289,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
             <In label="Nome fantasia" value={f.nomeFantasia} onChange={(e) => set("nomeFantasia", e.target.value)} />
             <In label="CNPJ" value={f.cnpj} onChange={(e) => set("cnpj", e.target.value)} placeholder="00.000.000/0000-00" />
             <In label="Inscrição estadual" value={f.inscricaoEstadual} onChange={(e) => set("inscricaoEstadual", e.target.value)} />
+            <In label="Inscrição municipal (opcional)" value={f.inscricaoMunicipal} onChange={(e) => set("inscricaoMunicipal", e.target.value)} />
           </div>
 
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>ENDEREÇO COMPLETO</div>
@@ -4511,7 +4512,7 @@ function FornecedorFullModal({ fornecedor, onClose, onSaved }) {
   const v = (x) => (x == null ? "" : String(x));
   const [f, setF] = useState({
     nome: v(fornecedor.nome), razaoSocial: v(fornecedor.razaoSocial), nomeFantasia: v(fornecedor.nomeFantasia),
-    inscricaoEstadual: v(fornecedor.inscricaoEstadual),
+    inscricaoEstadual: v(fornecedor.inscricaoEstadual), inscricaoMunicipal: v(fornecedor.inscricaoMunicipal),
     logradouro: v(fornecedor.logradouro), numero: v(fornecedor.numero), complemento: v(fornecedor.complemento),
     bairro: v(fornecedor.bairro), municipio: v(fornecedor.municipio), uf: v(fornecedor.uf), cep: v(fornecedor.cep),
     preposto: v(fornecedor.preposto), telefones: v(fornecedor.telefones), emailNf: v(fornecedor.emailNf), obs: v(fornecedor.obs), chavePix: v(fornecedor.chavePix),
@@ -4551,6 +4552,7 @@ function FornecedorFullModal({ fornecedor, onClose, onSaved }) {
             <In label="Nome fantasia" value={f.nomeFantasia} onChange={(e) => set("nomeFantasia", e.target.value)} />
             <In label="Razão social" value={f.razaoSocial} onChange={(e) => set("razaoSocial", e.target.value)} />
             <In label="Inscrição estadual" value={f.inscricaoEstadual} onChange={(e) => set("inscricaoEstadual", e.target.value)} />
+            <In label="Inscrição municipal (opcional)" value={f.inscricaoMunicipal} onChange={(e) => set("inscricaoMunicipal", e.target.value)} />
           </div>
 
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>CNPJ(s)</div>
