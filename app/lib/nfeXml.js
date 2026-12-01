@@ -6,6 +6,7 @@
 //     PIS 0,65% / COFINS 3% (CST 01) e o grupo IBS/CBS de 2026 (IBS UF 0,10%, CBS 0,90%, base = valor − ICMS − PIS − COFINS).
 //   · NORT (CRT 1, Bling): ICMSSN102 (CSOSN 102), PIS/COFINS Outr CST 49 zerados, sem IPI e sem IBS/CBS.
 import crypto from "crypto";
+import { difalItem, textoDifal } from "@/lib/difal";   // v1267
 
 export const NS = "http://www.portalfiscal.inf.br/nfe";
 const DS = "http://www.w3.org/2000/09/xmldsig#";
@@ -101,8 +102,20 @@ export function montarNFe(n) {
     let acum = 0;
     n.itens = n.itens.map((it, i) => { const f = i === n.itens.length - 1 ? r2(freteTot - acum) : r2(freteTot * r2(it.qtd * it.valorUnit) / tot); acum = r2(acum + f); return { ...it, frete: f }; });
   }
+  // v1267 — DIFAL (venda para não contribuinte de outra UF): grupo ICMSUFDest em cada item, totais e texto em infCpl
+  const ufDifal = n.difalUf && idDest === 2 && indFinal === 1 && indIEDest === 9 ? String(n.difalUf).toUpperCase() : null;
+  let vDifalTot = 0, vFcpTot = 0;
   n.itens.forEach((it, i) => {
     const im = impostosItem(crt, it, n.aliq);
+    if (ufDifal) {
+      const df = difalItem(im.base, ufDifal);
+      if (!df) throw new Error(`Sem a tabela de DIFAL da UF ${ufDifal}.`);
+      vDifalTot = r2(vDifalTot + df.vICMSUFDest); vFcpTot = r2(vFcpTot + df.vFCPUFDest);
+      const g = `<ICMSUFDest><vBCUFDest>${f2(df.vBCUFDest)}</vBCUFDest>${df.fcp > 0 ? `<vBCFCPUFDest>${f2(df.vBCFCPUFDest)}</vBCFCPUFDest><pFCPUFDest>${f2(df.fcp)}</pFCPUFDest>` : ""}`
+        + `<pICMSUFDest>${f2(df.interna)}</pICMSUFDest><pICMSInter>${f2(it.pICMS ?? df.inter)}</pICMSInter><pICMSInterPart>100.00</pICMSInterPart>`
+        + `${df.fcp > 0 ? `<vFCPUFDest>${f2(df.vFCPUFDest)}</vFCPUFDest>` : ""}<vICMSUFDest>${f2(df.vICMSUFDest)}</vICMSUFDest><vICMSUFRemet>0.00</vICMSUFRemet></ICMSUFDest>`;
+      im.xml = im.xml.includes("<IBSCBS>") ? im.xml.replace("<IBSCBS>", `${g}<IBSCBS>`) : im.xml + g;
+    }
     T.vFrete = r2(T.vFrete + (it.frete || 0));
     for (const k of Object.keys(T)) T[k] = r2(T[k] + (im[k] || 0));
     const cfop = String(it.cfop || "");
@@ -124,7 +137,7 @@ export function montarNFe(n) {
     + `${raw("IE", dig(e.ie))}<CRT>${crt}</CRT></emit>`;
   const dest = docDest ? `<dest>${docDest.length === 14 ? `<CNPJ>${docDest}</CNPJ>` : `<CPF>${docDest}</CPF>`}${el("xNome", hom ? HOMOLOG_NOME : d.nome, 60)}`
     + `${d.logradouro ? ender("enderDest", { ...d, uf: ufDest }, d.telefone) : ""}<indIEDest>${indIEDest}</indIEDest>${indIEDest === 1 ? raw("IE", ieDest) : ""}${el("email", d.email, 60)}</dest>` : "";
-  const tot = `<total><ICMSTot><vBC>${f2(T.vBC)}</vBC><vICMS>${f2(T.vICMS)}</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>`
+  const tot = `<total><ICMSTot><vBC>${f2(T.vBC)}</vBC><vICMS>${f2(T.vICMS)}</vICMS><vICMSDeson>0.00</vICMSDeson>${ufDifal ? `<vFCPUFDest>${f2(vFcpTot)}</vFCPUFDest><vICMSUFDest>${f2(vDifalTot)}</vICMSUFDest><vICMSUFRemet>0.00</vICMSUFRemet>` : ""}<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>`
     + `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${f2(T.vProd)}</vProd><vFrete>${f2(T.vFrete)}</vFrete><vSeg>0.00</vSeg><vDesc>${f2(T.vDesc)}</vDesc><vII>0.00</vII>`
     + `<vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>0.00</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
     + (crt === "3" ? `<IBSCBSTot><vBCIBSCBS>${f2(T.bIBS)}</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>${f2(T.vIBSUF)}</vIBSUF></gIBSUF>`
@@ -143,11 +156,12 @@ export function montarNFe(n) {
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
   const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
-  const infAdic = n.infCpl ? `<infAdic>${el("infCpl", n.infCpl, 5000)}</infAdic>` : "";
+  const infCpl = [n.infCpl, ufDifal ? textoDifal(ufDifal, vDifalTot, vFcpTot) : ""].filter(Boolean).join(" | ");
+  const infAdic = infCpl ? `<infAdic>${el("infCpl", infCpl, 5000)}</infAdic>` : "";
   const rt = n.respTec || {};
   const respTec = `<infRespTec><CNPJ>${dig(rt.cnpj || cnpj)}</CNPJ>${el("xContato", rt.contato || e.razaoSocial, 60)}${el("email", rt.email || e.email || "contato@nortsports.com.br", 60)}${raw("fone", dig(rt.fone || e.telefone || "3136564398"))}</infRespTec>`;
   const infNFe = `<infNFe Id="${id}" versao="4.00">${ide}${emit}${dest}${det}${tot}${transp}${cobr}${pag}${infAdic}${respTec}</infNFe>`;
-  return { chave, id, cNF, dhEmi, serie, numero, infNFe, totais: { ...T, vNF } };
+  return { chave, id, cNF, dhEmi, serie, numero, infNFe, totais: { ...T, vNF, ...(ufDifal ? { difal: { uf: ufDifal, vICMSUFDest: vDifalTot, vFCPUFDest: vFcpTot } } : {}) } };
 }
 
 // ── assinatura (enveloped, C14N inclusiva, RSA-SHA1 + SHA-1 — padrão da NF-e 4.00) ──

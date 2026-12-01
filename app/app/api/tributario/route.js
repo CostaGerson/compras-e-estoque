@@ -16,6 +16,12 @@ export async function GET(req) {
     const { levantamentoFiscal } = await import("@/lib/levantamentoFiscal");
     return Response.json(await levantamentoFiscal({ meses: Number(sp.get("meses")) || 12, empresa: sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN" }));
   }
+  // v1267 — contribuinte do ICMS (SEFAZ da UF / SINTEGRA) pelo CNPJ e UF do cliente
+  if (sp.get("acao") === "situacaoIcms") {
+    if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const { situacaoIcms } = await import("@/lib/contribuinte"); const r = await situacaoIcms({ cnpj: sp.get("cnpj"), uf: sp.get("uf"), clienteId: Number(sp.get("clienteId")) || null, forcar: sp.get("forcar") === "1" }); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
+  }
   // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
   if (String(sp.get("acao") || "").startsWith("nfse")) {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });

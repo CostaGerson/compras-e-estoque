@@ -4248,6 +4248,26 @@ function ClienteHistoricoModal({ cliente, master, money, onClose, onChanged }) {
   );
 }
 
+// v1267 — contribuinte do ICMS: consulta a SEFAZ da UF do cliente (certificado da Meridian) ou o SINTEGRA; decide IE, CFOP e DIFAL na NF-e
+function SituacaoIcms({ cliente, cnpj, uf, onIe }) {
+  const ini = cliente?.contribuinteIcms == null ? null : { contribuinte: cliente.contribuinteIcms, situacao: cliente.ieSituacao, fonte: cliente.ieFonte, em: cliente.ieConsultaEm };
+  const [r, setR] = useState(ini), [busy, setBusy] = useState(false);
+  const consultar = async () => {
+    setBusy(true);
+    const x = await fetch(`/api/tributario?u=${(() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id || ""; } catch { return ""; } })()}&acao=situacaoIcms&cnpj=${String(cnpj || "").replace(/\D/g, "")}&uf=${uf || ""}&forcar=1${cliente?.id ? `&clienteId=${cliente.id}` : ""}`).then((y) => y.json()).catch((e) => ({ error: e.message }));
+    setBusy(false); setR(x);
+    if (x.contribuinte && x.ie) onIe(x.ie);
+  };
+  return (
+    <div className="col-span-2 flex items-center gap-2 text-xs rounded-md px-3 py-2" style={{ background: C.panel2 }}>
+      <span className="font-semibold" style={{ color: C.sub }}>ICMS:</span>
+      {r?.error ? <span style={{ color: C.red }}>{r.error}</span>
+        : r ? <span><b style={{ color: r.contribuinte ? C.green : C.accent }}>{r.contribuinte ? "contribuinte" : "NÃO contribuinte"}</b>{r.situacao ? ` · ${r.situacao}` : ""}{r.fonte ? ` · ${r.fonte}` : ""}{r.em ? ` · ${new Date(r.em).toLocaleDateString("pt-BR")}` : ""}{!r.contribuinte ? " · venda para fora de MG sai com DIFAL" : ""}</span>
+        : <span style={{ color: C.sub }}>não consultado</span>}
+      <button type="button" onClick={consultar} disabled={busy || String(cnpj || "").replace(/\D/g, "").length < 14 || !uf} className="ml-auto px-2 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.accent, opacity: busy ? 0.6 : 1 }}>{busy ? "consultando…" : "Consultar SEFAZ"}</button>
+    </div>
+  );
+}
 function ClienteEditModal({ cliente, onClose, onSaved }) {
   const novo = !cliente.id;
   const v = (x) => (x == null ? "" : String(x));
@@ -4290,6 +4310,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
             <In label="CNPJ" value={f.cnpj} onChange={(e) => set("cnpj", e.target.value)} placeholder="00.000.000/0000-00" />
             <In label="Inscrição estadual" value={f.inscricaoEstadual} onChange={(e) => set("inscricaoEstadual", e.target.value)} />
             <In label="Inscrição municipal (opcional)" value={f.inscricaoMunicipal} onChange={(e) => set("inscricaoMunicipal", e.target.value)} />
+            <SituacaoIcms cliente={cliente} cnpj={f.cnpj} uf={f.uf} onIe={(ie) => set("inscricaoEstadual", ie)} />
           </div>
 
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>ENDEREÇO COMPLETO</div>

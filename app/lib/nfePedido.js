@@ -5,6 +5,7 @@ import { dadosTributarios, naturezaPara, CLASSES_NCM } from "@/lib/tributario";
 import { aliquotaIcms } from "@/lib/icmsInterestadual";
 import { condicaoParaPagamento } from "@/lib/lancamentoSkill";
 import { emitir } from "@/lib/nfeEmissao";
+import { difalItem, parametrosDifal } from "@/lib/difal";   // v1267
 import IBGE from "@/lib/municipiosIbge.json";
 
 // código IBGE pelo nome do município + UF (tabela IBGE, 5.570 municípios)
@@ -85,10 +86,18 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
     uf: (c?.uf || "MG").toUpperCase(), cep: c?.cep || "", codigoMunicipio: ibgeMunicipio(c?.municipio, c?.uf),
     email: c?.emailNf || "", telefone: dig(c?.telefones).slice(0, 11) };
   if (!dest.codigoMunicipio && c) avisos.push(`Município "${c.municipio || ""}/${c.uf || ""}" do cliente não encontrado na tabela do IBGE: confira o nome.`);
+  // v1267 — contribuinte do ICMS pela SEFAZ da UF do cliente (ou SINTEGRA); decide IE, CFOP e DIFAL
+  let sit = null;
+  if (doc) { try { const { situacaoIcms } = await import("@/lib/contribuinte"); sit = await situacaoIcms({ cnpj: doc, uf: dest.uf, clienteId: c?.id }); } catch (e) { sit = { error: e.message }; } }
+  const contrib = sit && !sit.error ? !!sit.contribuinte : !!(dest.ie && !/ISENT/i.test(dest.ie));
+  if (sit?.error) avisos.push(`Não consegui confirmar se o cliente é contribuinte do ICMS (${sit.error}). Considerei ${contrib ? "contribuinte, pela IE do cadastro" : "NÃO contribuinte (sem IE no cadastro)"}: confira.`);
+  if (contrib && sit?.ie) dest.ie = sit.ie;
+  if (!contrib) dest.ie = "";
   // natureza e CFOP
   const nat = await naturezaPara("VENDA");
   const fora = dest.uf !== "MG";
-  const cfop = (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
+  const difalUf = fora && !contrib ? dest.uf : null;
+  const cfop = difalUf ? "6107" : (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
   // itens: uma linha por tamanho da grade (como o KM), código do item e " - TAM" na descrição
   const itensP = Array.isArray(p.itens) ? p.itens : [];
   let pcp = null;
@@ -143,12 +152,22 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   const modFrete = p.formaEntrega === "PROPRIA" ? 3 : p.formaEntrega === "RETIRADA" ? 4 : /FOB/.test(ft) ? 1 : /CIF/.test(ft) ? 0 : p.formaEntrega === "TRANSPORTADORA" ? 0 : 3;
   const crt3 = String(emit.crt) === "3";
   const obs = [`Pedido ${p.numero}${p.oc ? ` - OC ${p.oc}` : ""}`, p.nfObs, crt3 ? "Empresa detentora de Regime Especial de Tributacao do Estado de Minas Gerais conforme e-PTA-RE 45.000047072-14" : "Documento emitido por ME ou EPP optante pelo Simples Nacional."].filter(Boolean).join(" | ");
-  const indIEDest = dest.ie && !/ISENT/i.test(dest.ie) ? 1 : 9;
-  if (fora && indIEDest === 9) avisos.push("Venda para fora de MG a não contribuinte exige DIFAL (ainda não feito no ERP): emita pelo KM.");
+  const indIEDest = contrib ? 1 : 9;
+  const contribuinte = sit && !sit.error ? { contribuinte: contrib, ie: sit.ie || null, situacao: sit.situacao, fonte: sit.fonte, em: sit.em } : { contribuinte: contrib, situacao: "NÃO CONFIRMADO" };
+  let difal = null;
+  if (difalUf) {
+    const pd = parametrosDifal(difalUf);
+    if (!pd) avisos.push(`Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade antes de emitir.`);
+    else {
+      const est = difalItem(total, difalUf);
+      difal = { uf: difalUf, tipo: pd.tipo, inter: pd.inter, interna: pd.interna, fcp: pd.fcp, guia: pd.guia, link: pd.link, vICMSUFDest: est.vICMSUFDest, vFCPUFDest: est.vFCPUFDest };
+      avisos.push(`Cliente NÃO contribuinte do ICMS${sit?.fonte ? ` (${sit.fonte})` : ""}: venda para ${difalUf} sai com CFOP 6107 e DIFAL. Estimativa sobre esta nota: DIFAL R$ ${est.vICMSUFDest.toFixed(2)}${est.vFCPUFDest ? ` + FCP R$ ${est.vFCPUFDest.toFixed(2)}` : ""} (${difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE"} cód. ${pd.guia}). A guia paga segue com a mercadoria.`);
+    }
+  }
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
-    nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens,
-      pICMS: fora && indIEDest === 1 ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "15", modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
+    nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "15", modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
     avisos,
   };
 }
@@ -175,23 +194,32 @@ export async function emitirNfePedido(numero, nota, u) {
   const d = { ...(nota.dest || {}) };
   d.uf = String(d.uf || "MG").toUpperCase();
   d.codigoMunicipio = ibgeMunicipio(d.municipio, d.uf) || d.codigoMunicipio;
-  if (d.uf && d.uf !== "MG" && !(d.ie && !/ISENT/i.test(d.ie))) return { error: "Venda para fora de MG a não contribuinte exige o DIFAL, que ainda não está no ERP." };
+  // v1267 — fora de MG sem IE (não contribuinte): DIFAL na própria nota (grupo ICMSUFDest) e texto em infCpl
+  const foraUf = d.uf && d.uf !== "MG", comIe = !!(d.ie && !/ISENT/i.test(d.ie));
+  const difalUf = foraUf && !comIe ? d.uf : null;
+  if (difalUf && !parametrosDifal(difalUf)) return { error: `Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade.` };
+  if (difalUf) { d.indIEDest = 9; d.ie = ""; }
   for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
-  const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), cfop: i.cfop, unidade: i.unidade || "UN",
-    qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: num(nota.pICMS) || 12, xPed: p.oc ? String(p.oc).slice(0, 15) : undefined }));
+  const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN",
+    qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: foraUf ? aliquotaIcms("MG", d.uf) : num(nota.pICMS) || 12, xPed: p.oc ? String(p.oc).slice(0, 15) : undefined }));
   const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0) + num(nota.vFrete));
   const dup = (nota.dup || []).map((x) => ({ venc: x.venc, valor: num(x.valor) })).filter((x) => x.valor > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.venc));
   const somaDup = r2(dup.reduce((s, x) => s + x.valor, 0));
   if (somaDup > total + 0.01) return { error: `As duplicatas (R$ ${somaDup.toFixed(2)}) passam do total da nota (R$ ${total.toFixed(2)}).` };
   const aprazo = dup.some((x) => x.venc > hojeBR());
   const n = {
-    natOp: nota.natOp, indPres: Number(nota.indPres ?? 9), indFinal: Number(nota.indFinal ?? 1), dest: d, itens,
+    natOp: nota.natOp, indPres: Number(nota.indPres ?? 9), indFinal: difalUf ? 1 : Number(nota.indFinal ?? 1), dest: d, itens, difalUf,
     modFrete: Number(nota.modFrete ?? 9), volumes: (Array.isArray(nota.volumes) ? nota.volumes : nota.volumes ? [nota.volumes] : []).filter((v) => num(v.qVol) > 0),
     transportadora: nota.transportadora?.nome ? nota.transportadora : null, vFrete: num(nota.vFrete), infCpl: nota.infCpl,
     dup, pag: [{ indPag: aprazo ? 1 : 0, tPag: nota.tPag || "15" }],   // v1245 — vPag = total da nota (com frete)
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero });
+  // v1267 — DIFAL da nota autorizada: valores e o caminho da guia (a guia paga acompanha a mercadoria)
+  if (r.ok && difalUf) {
+    try { const e = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } }); const t = e?.dados?.totais?.difal; const pd = parametrosDifal(difalUf);
+      if (t) r.difal = { ...t, guia: pd.guia, link: pd.link, tipoGuia: difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE" }; } catch {}
+  }
   // produção: a NF autorizada entra no movimento fiscal, gera as contas a receber e casa com o pedido (parcial ou completo)
   if (r.ok && r.nota?.ambiente === "PRODUCAO") {
     try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, r2(Math.min(rasc.pedido?.entradaRestante || 0, Math.max(0, total - somaDup))), u); }

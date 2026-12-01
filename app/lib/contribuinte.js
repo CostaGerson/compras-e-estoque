@@ -1,0 +1,77 @@
+// v1267 — o cliente é ou não contribuinte do ICMS? (decide indIEDest, CFOP 6107/6108 e o DIFAL da venda para fora de MG)
+//   1) SEFAZ da UF do cliente — consulta cadastro (CadConsultaCadastro4, Cadastro Centralizado de Contribuintes) com o certificado A1 da Meridian
+//   2) reserva: inscrições estaduais ligadas ao CNPJ (publica.cnpj.ws, que reúne SINTEGRA/CCC)
+//   CPF → não contribuinte. O resultado fica no cadastro do cliente (contribuinteIcms, ieSituacao, ieFonte, ieConsultaEm) e vale por 30 dias.
+import { prisma } from "@/lib/prisma";
+import { soap } from "@/lib/nfeSefaz";
+import { certificado } from "@/lib/nfeCert";
+
+const dig = (s) => String(s || "").replace(/\D/g, "");
+const tag = (xml, t) => (String(xml).match(new RegExp(`<(?:\\w+:)?${t}>([^<]*)</(?:\\w+:)?${t}>`)) || [])[1] || null;
+const blocos = (xml, t) => String(xml).match(new RegExp(`<(?:\\w+:)?${t}[\\s>][\\s\\S]*?</(?:\\w+:)?${t}>`, "g")) || [];
+
+// webservices de consulta cadastro (produção). UF sem serviço próprio cai na consulta de reserva.
+const SVRS = "https://cad.svrs.rs.gov.br/ws/cadconsultacadastro/cadconsultacadastro4.asmx";
+export const WS_CAD = {
+  MG: "https://nfe.fazenda.mg.gov.br/nfe2/services/CadConsultaCadastro4",
+  SP: "https://nfe.fazenda.sp.gov.br/ws/cadconsultacadastro4.asmx",
+  RS: "https://cad.sefazrs.rs.gov.br/ws/cadconsultacadastro/cadconsultacadastro4.asmx",
+  PR: "https://nfe.sefa.pr.gov.br/nfe/CadConsultaCadastro4",
+  BA: "https://nfe.sefaz.ba.gov.br/webservices/CadConsultaCadastro4/CadConsultaCadastro4.asmx",
+  GO: "https://nfe.sefaz.go.gov.br/nfe/services/CadConsultaCadastro4",
+  MS: "https://nfe.sefaz.ms.gov.br/ws/CadConsultaCadastro4",
+  MT: "https://nfe.sefaz.mt.gov.br/nfews/v2/services/CadConsultaCadastro4",
+  PE: "https://nfe.sefaz.pe.gov.br/nfe-service/services/CadConsultaCadastro4",
+  AC: SVRS, ES: SVRS, PB: SVRS, RN: SVRS, SC: SVRS,
+};
+
+export async function consultarSefaz(cnpj, uf) {
+  const url = WS_CAD[uf];
+  if (!url) return { error: `A SEFAZ-${uf} não oferece a consulta cadastro por webservice.` };
+  let c; try { c = await certificado("MERIDIAN"); } catch (e) { return { error: e.message }; }
+  if (!c) return { error: "Sem certificado digital da Meridian no ERP." };
+  const corpo = `<ConsCad xmlns="http://www.portalfiscal.inf.br/nfe" versao="2.00"><infCons><xServ>CONS-CAD</xServ><UF>${uf}</UF><CNPJ>${dig(cnpj)}</CNPJ></infCons></ConsCad>`;
+  let r; try { r = await soap(url, "CadConsultaCadastro4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); } catch (e) { return { error: `SEFAZ-${uf} sem resposta: ${e.message}` }; }
+  const cStat = tag(r.xml, "cStat"), xMotivo = tag(r.xml, "xMotivo");
+  if (cStat === "259") return { contribuinte: false, ie: null, situacao: "SEM IE NA UF", fonte: `SEFAZ-${uf}`, xMotivo };
+  if (!["111", "112"].includes(cStat)) return { error: `SEFAZ-${uf}: ${cStat || `HTTP ${r.http}`} ${xMotivo || ""}`.trim() };
+  const cads = blocos(r.xml, "infCad").map((b) => ({ ie: tag(b, "IE"), cSit: tag(b, "cSit"), nome: tag(b, "xNome") }));
+  const ativa = cads.find((x) => x.cSit === "1" && dig(x.ie));
+  return ativa ? { contribuinte: true, ie: dig(ativa.ie), situacao: "HABILITADO", fonte: `SEFAZ-${uf}` }
+    : { contribuinte: false, ie: dig(cads[0]?.ie) || null, situacao: "NÃO HABILITADO", fonte: `SEFAZ-${uf}` };
+}
+
+export async function consultarReserva(cnpj, uf) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(`https://publica.cnpj.ws/cnpj/${dig(cnpj)}`, { signal: ctl.signal, headers: { Accept: "application/json" } });
+    if (r.status === 429) return { error: "Consulta de reserva com limite de uso: tente de novo em 1 minuto." };
+    if (!r.ok) return { error: `Consulta de reserva: HTTP ${r.status}` };
+    const j = await r.json();
+    const ies = (j?.estabelecimento?.inscricoes_estaduais || []).filter((x) => !uf || x?.estado?.sigla === uf);
+    const ativa = ies.find((x) => x.ativo && dig(x.inscricao_estadual));
+    return ativa ? { contribuinte: true, ie: dig(ativa.inscricao_estadual), situacao: "ATIVA", fonte: "CNPJ.ws (SINTEGRA)" }
+      : { contribuinte: false, ie: dig(ies[0]?.inscricao_estadual) || null, situacao: ies.length ? "IE INATIVA" : "SEM IE NA UF", fonte: "CNPJ.ws (SINTEGRA)" };
+  } catch (e) { return { error: `Consulta de reserva: ${e.name === "AbortError" ? "sem resposta em 15 s" : e.message}` }; }
+  finally { clearTimeout(t); }
+}
+
+// consulta e grava no cliente; forcar ignora o cache de 30 dias
+export async function situacaoIcms({ cnpj, uf, clienteId = null, forcar = false }) {
+  let d = dig(cnpj); if (d.length > 11 && d.length < 14) d = d.padStart(14, "0");
+  uf = String(uf || "").toUpperCase();
+  if (d.length === 11) return { contribuinte: false, situacao: "PESSOA FÍSICA", fonte: "CPF" };
+  if (d.length !== 14 || !/^[A-Z]{2}$/.test(uf)) return { error: "Informe o CNPJ e a UF do cliente." };
+  const c = clienteId ? await prisma.cliente.findUnique({ where: { id: clienteId } }).catch(() => null)
+    : await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([d, d.replace(/^0+/, "")])] } } }).catch(() => null);
+  if (!forcar && c?.ieConsultaEm && c.contribuinteIcms != null && Date.now() - new Date(c.ieConsultaEm).getTime() < 30 * 86400e3 && (c.uf || "").toUpperCase() === uf)
+    return { contribuinte: c.contribuinteIcms, ie: c.inscricaoEstadual || null, situacao: c.ieSituacao, fonte: c.ieFonte, em: c.ieConsultaEm, cache: true };
+  let r = await consultarSefaz(d, uf);
+  const erroSefaz = r.error || null;
+  if (r.error) r = await consultarReserva(d, uf);
+  if (r.error) return { error: [erroSefaz, r.error].filter(Boolean).join(" · ") };
+  const em = new Date();
+  if (c) await prisma.cliente.update({ where: { id: c.id }, data: { contribuinteIcms: r.contribuinte, ieSituacao: r.situacao, ieFonte: r.fonte, ieConsultaEm: em,
+    ...(r.contribuinte && r.ie ? { inscricaoEstadual: r.ie } : {}) } }).catch((e) => console.log("contribuinte/gravar:", e.message));
+  return { ...r, em, avisoSefaz: erroSefaz };
+}

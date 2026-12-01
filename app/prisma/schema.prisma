@@ -785,6 +785,10 @@ model Cliente {
   cnpj              String?  @unique
   inscricaoEstadual String?
   inscricaoMunicipal String?                   // v1266 — opcional (tomador da NFS-e)
+  contribuinteIcms  Boolean?                   // v1267 — contribuinte do ICMS (SEFAZ da UF / SINTEGRA); null = não consultado
+  ieSituacao        String?
+  ieFonte           String?
+  ieConsultaEm      DateTime?
   logradouro        String?
   numero            String?
   complemento       String?

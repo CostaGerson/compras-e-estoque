@@ -66,6 +66,11 @@ export default function NfePedidoModal({ numero, user, onClose }) {
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
+    // v1267 — venda a não contribuinte de outra UF: pagar o DIFAL antes de despachar
+    if (r.nota?.status === "AUTORIZADA" && r.difal) {
+      await alerta(`NF-e com DIFAL (${r.difal.uf}): ICMS DIFAL ${brl(r.difal.vICMSUFDest)}${r.difal.vFCPUFDest ? ` + FCP ${brl(r.difal.vFCPUFDest)}` : ""}.\n\nEmita e pague a ${r.difal.tipoGuia} (código ${r.difal.guia}) com a chave da nota. A guia paga segue junto com a mercadoria e a NF.\n\nO portal da guia vai abrir em outra aba.`);
+      window.open(r.difal.link, "_blank");
+    }
   };
   const I = (v, on, est = {}) => <input value={v ?? ""} onChange={(e) => on(e.target.value)} className={inp} style={{ ...iS, ...est }} />;
 
@@ -83,7 +88,7 @@ export default function NfePedidoModal({ numero, user, onClose }) {
           <div className="grid grid-cols-6 gap-2">
             <div className="col-span-3"><Campo rot="Razão social">{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
             <Campo rot="CNPJ / CPF">{I(n.dest.cnpj || n.dest.cpf, (v) => { const dg = v.replace(/\D/g, ""); setN((o) => ({ ...o, dest: { ...o.dest, cnpj: dg.length > 11 ? dg : "", cpf: dg.length <= 11 ? dg : "" } })); })}</Campo>
-            <Campo rot="Inscrição estadual">{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
+            <Campo rot={`Inscrição estadual${n.contribuinte ? ` · ${n.contribuinte.contribuinte ? "contribuinte" : "NÃO contribuinte"}${n.contribuinte.fonte ? ` (${n.contribuinte.fonte})` : ""}` : ""}`}>{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
             <Campo rot="E-mail NF">{I(n.dest.email, (v) => setDest("email", v))}</Campo>
             <div className="col-span-2"><Campo rot="Endereço">{I(n.dest.logradouro, (v) => setDest("logradouro", v))}</Campo></div>
             <Campo rot="Número">{I(n.dest.numero, (v) => setDest("numero", v))}</Campo>
