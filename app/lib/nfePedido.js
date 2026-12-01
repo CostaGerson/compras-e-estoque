@@ -144,7 +144,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens,
-      pICMS: fora && indIEDest === 1 ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "15", modFrete, volumes: { qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }, infCpl: obs },
+      pICMS: fora && indIEDest === 1 ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "15", modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
     avisos,
   };
 }
@@ -175,15 +175,16 @@ export async function emitirNfePedido(numero, nota, u) {
   for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
   const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), cfop: i.cfop, unidade: i.unidade || "UN",
     qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: num(nota.pICMS) || 12, xPed: p.oc ? String(p.oc).slice(0, 15) : undefined }));
-  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0));
+  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0) + num(nota.vFrete));
   const dup = (nota.dup || []).map((x) => ({ venc: x.venc, valor: num(x.valor) })).filter((x) => x.valor > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.venc));
   const somaDup = r2(dup.reduce((s, x) => s + x.valor, 0));
   if (somaDup > total + 0.01) return { error: `As duplicatas (R$ ${somaDup.toFixed(2)}) passam do total da nota (R$ ${total.toFixed(2)}).` };
   const aprazo = dup.some((x) => x.venc > hojeBR());
   const n = {
     natOp: nota.natOp, indPres: Number(nota.indPres ?? 9), indFinal: Number(nota.indFinal ?? 1), dest: d, itens,
-    modFrete: Number(nota.modFrete ?? 9), volumes: nota.volumes?.qVol ? nota.volumes : null, infCpl: nota.infCpl,
-    dup, pag: [{ indPag: aprazo ? 1 : 0, tPag: nota.tPag || "15", vPag: total }],
+    modFrete: Number(nota.modFrete ?? 9), volumes: (Array.isArray(nota.volumes) ? nota.volumes : nota.volumes ? [nota.volumes] : []).filter((v) => num(v.qVol) > 0),
+    transportadora: nota.transportadora?.nome ? nota.transportadora : null, vFrete: num(nota.vFrete), infCpl: nota.infCpl,
+    dup, pag: [{ indPag: aprazo ? 1 : 0, tPag: nota.tPag || "15" }],   // v1245 — vPag = total da nota (com frete)
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero });

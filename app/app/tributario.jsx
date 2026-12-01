@@ -30,12 +30,13 @@ export default function Tributario({ user, tiposPeca = [] }) {
     <div className={aba === "produtos" || aba === "icms" ? "w-full" : "max-w-6xl"}>   {/* v679 — tabelas largas ocupam a página toda */}
       <p className="text-sm mb-4" style={{ color: C.sub }}>Dados fiscais que o sistema manda ao <b>Bling</b> para emitir a NF-e do pedido: o emitente, a <b>natureza de operação</b> (CFOP e tributação, escolhida pelo documento de entrega do pedido) e a <b>classificação fiscal</b> de cada tipo de peça (NCM, origem, unidade). Confira os impostos com a contabilidade.</p>
       <div className="flex gap-1 mb-4">
-        {[["naturezas", "Naturezas de operação"], ["produtos", "Produtos (NCM)"], ["icms", "ICMS interestadual"], ["empresa", "Emitente"]].map(([k, t]) => <button key={k} onClick={() => setAba(k)} className="px-3 py-1.5 rounded-md text-sm"
+        {[["naturezas", "Naturezas de operação"], ["produtos", "Produtos (NCM)"], ["icms", "ICMS interestadual"], ["empresa", "Emitente"], ["transp", "Transportadoras"]].map(([k, t]) => <button key={k} onClick={() => setAba(k)} className="px-3 py-1.5 rounded-md text-sm"
           style={{ background: aba === k ? C.accentSoft : C.panel, color: aba === k ? C.accent : C.sub, border: `1px solid ${aba === k ? C.accent : C.line}` }}>{t}</button>)}
       </div>
       {aba === "empresa" && <Empresa d={d} post={post} user={user} />}
       {aba === "produtos" && <Produtos d={d} post={post} tiposPeca={tiposPeca} />}
       {aba === "icms" && <IcmsInter d={d} />}
+      {aba === "transp" && <Transportadoras user={user} />}
       {aba === "naturezas" && <>
         <div className="flex justify-end mb-2"><button onClick={() => setNat({ tipo: "SAIDA", finalidade: 1, presenca: 9 })} className="px-3 py-1.5 rounded-md text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><Plus size={14} /> Nova natureza</button></div>
         <div className="rounded-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -306,6 +307,15 @@ function NfeEmitidas({ emp, user }) {
     setSt("Enviando a carta de correção à SEFAZ-MG…");
     fimEvento(await post({ acao: "cceNfe", id: n.id, correcao: t }), "Carta de correção");
   };
+  // v1245 — 6 NF-e de teste: SEGURA e NORT, pagamentos, fretes, Braspress, caixa/fardo/rolo
+  const testesVariados = async () => {
+    if (!(await confirmar("Emitir 6 NF-e de TESTE da Meridian em homologação (sem valor fiscal) para a SEGURA UNIFORMES e a NORT, com pagamentos, fretes e volumes diferentes?"))) return;
+    setSt("Emitindo as 6 notas de teste na SEFAZ-MG…");
+    const r = await post({ acao: "emitirTestesVariados" });
+    setSt(""); carregar();
+    if (r.error) return alerta(r.error);
+    alerta((r.notas || []).map((x) => `${x.ok ? "✓" : "✗"} ${x.nota ? `NF ${x.nota.numero}` : ""} ${x.titulo}${x.ok ? "" : ` — ${x.erro || `${x.nota?.cStat} ${x.nota?.xMotivo}`}`}`).join("\n"));
+  };
   const inutilizarNums = async () => {
     const faixa = await perguntar(`Inutilizar números da ${emp} (série do ERP). Use para números que pularam e nunca vão ser usados.\n\nNúmero ou faixa (ex.: 15 ou 15-18):`, "");
     if (!faixa) return;
@@ -336,6 +346,7 @@ function NfeEmitidas({ emp, user }) {
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>NF-e emitidas pelo ERP</div>
         <button onClick={inutilizarNums} disabled={!!st} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Inutilizar números</button>
+        {emp === "MERIDIAN" && <button onClick={testesVariados} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>6 notas de teste variadas</button>}
         <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
       </div>
       {inuts.length > 0 && <div className="text-[11px] mb-2" style={{ color: C.sub }}>Inutilizações: {inuts.map((e) => <span key={e.id} className="mr-3">
@@ -362,6 +373,32 @@ function NfeEmitidas({ emp, user }) {
             </tr>))}</tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+// v1245 — transportadoras usadas na NF-e (a Braspress já vem cadastrada)
+function Transportadoras({ user }) {
+  const [l, setL] = useState(null), [st, setSt] = useState("");
+  useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setL(x.transportadoras || [])).catch(() => setL([])); }, []);
+  const up = (i, k, v) => setL((o) => o.map((t, j) => (j === i ? { ...t, [k]: v } : t)));
+  const salvar = async () => {
+    setSt("Salvando…");
+    const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "transportadoras", lista: l }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setSt(""); if (r.error) return alerta(r.error); setL(r.transportadoras); alerta("Transportadoras salvas.");
+  };
+  if (!l) return <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>;
+  const col = [["nome", "Razão social", 260], ["cnpj", "CNPJ", 140], ["ie", "IE", 120], ["endereco", "Endereço", 260], ["municipio", "Município", 140], ["uf", "UF", 50]];
+  return (
+    <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      <div className="text-xs mb-3" style={{ color: C.sub }}>Aparecem no campo Transportadora da NF-e do pedido. Espécies de volume disponíveis na nota: CAIXA, FARDO, ROLO, SACO, PACOTE e VOLUME.</div>
+      <table className="text-xs"><thead><tr style={{ color: C.sub }}>{col.map(([k, t]) => <th key={k} className="text-left pr-2">{t}</th>)}<th></th></tr></thead>
+        <tbody>{l.map((t, i) => <tr key={t.id || i}>{col.map(([k, , w]) => <td key={k} className="pr-2 py-1"><input value={t[k] || ""} onChange={(e) => up(i, k, e.target.value)} className={inp} style={{ ...iS, width: w }} /></td>)}
+          <td><button onClick={() => setL((o) => o.filter((_, j) => j !== i))}><Trash2 size={14} style={{ color: C.sub }} /></button></td></tr>)}</tbody></table>
+      <div className="flex gap-2 mt-3">
+        <button onClick={() => setL((o) => [...o, { nome: "", cnpj: "", ie: "", endereco: "", municipio: "", uf: "" }])} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}><Plus size={13} /> transportadora</button>
+        <button onClick={salvar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>{st || "Salvar"}</button>
+      </div>
     </div>
   );
 }

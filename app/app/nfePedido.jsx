@@ -13,7 +13,11 @@ const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", c
 const MODFRETE = [[0, "0 · Remetente (CIF)"], [1, "1 · Destinatário (FOB)"], [2, "2 · Terceiros"], [3, "3 · Próprio, por conta do remetente"], [4, "4 · Próprio, por conta do destinatário"], [9, "9 · Sem frete"]];
 const TPAG = [["15", "Boleto"], ["17", "PIX"], ["03", "Cartão de crédito"], ["01", "Dinheiro"], ["05", "Crédito loja"], ["90", "Sem pagamento"], ["99", "Outros"]];
 
+const ESPECIES = ["CAIXA", "FARDO", "ROLO", "SACO", "PACOTE", "VOLUME"];   // v1245
+
 export default function NfePedidoModal({ numero, user, onClose }) {
+  const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
+  useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState("MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
@@ -39,7 +43,7 @@ export default function NfePedidoModal({ numero, user, onClose }) {
   const setDup = (i, k, v) => { setDupMan(true); setN((o) => ({ ...o, dup: o.dup.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })); };
   const todos = (modo) => setN((o) => refaz({ ...o, itens: o.itens.map((x) => ({ ...x, qtd: modo === "saldo" ? Math.max(0, (x.pedida || 0) - (x.faturada || 0)) : 0 })) }));
   const pecasNota = n.itens.reduce((s2, i) => s2 + num(i.qtd), 0);
-  const total = n.itens.reduce((s, i) => s + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100, 0);
+  const total = n.itens.reduce((s, i) => s + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100, 0) + num(n.vFrete);   // v1245 — com o frete cobrado
   const somaDup = n.dup.reduce((s, x) => s + num(x.valor), 0);
   const hom = n.ambiente !== "PRODUCAO";
   const trocaEmp = (e) => { setEmp(e); carregar(e); };
@@ -132,9 +136,22 @@ export default function NfePedidoModal({ numero, user, onClose }) {
           <Sec t="Transporte e observações">
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-3"><Campo rot="Frete"><select value={n.modFrete} onChange={(e) => set("modFrete", Number(e.target.value))} className={inp} style={iS}>{MODFRETE.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></Campo></div>
-              <Campo rot="Volumes">{I(n.volumes?.qVol, (v) => set("volumes", { ...n.volumes, qVol: v }))}</Campo>
-              <Campo rot="Espécie">{I(n.volumes?.esp, (v) => set("volumes", { ...n.volumes, esp: v }))}</Campo>
-              <Campo rot="Peso bruto (kg)">{I(n.volumes?.pesoB, (v) => set("volumes", { ...n.volumes, pesoB: v, pesoL: n.volumes?.pesoL || v }))}</Campo>
+              {Number(n.modFrete) !== 9 && <div className="col-span-2"><Campo rot="Transportadora"><select value={n.transportadora?.id || ""} onChange={(e) => set("transportadora", transps.find((t) => t.id === e.target.value) || null)} className={inp} style={iS}>
+                <option value="">— própria / sem transportadora —</option>{transps.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></Campo></div>}
+              {Number(n.modFrete) !== 9 && <Campo rot="Valor do frete na nota">{I(n.vFrete, (v) => set("vFrete", v))}</Campo>}
+              <div className="col-span-3">
+                <div className="text-[10px] uppercase" style={{ color: C.sub }}>Volumes</div>
+                {(Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []).map((v, i, arr) => {
+                  const up = (k, x) => set("volumes", arr.map((y, j) => (j === i ? { ...y, [k]: x } : y)));
+                  return <div key={i} className="flex gap-1 mt-1 items-center">
+                    <div style={{ width: 60 }}>{I(v.qVol, (x) => up("qVol", x))}</div>
+                    <select value={v.esp || "CAIXA"} onChange={(e) => up("esp", e.target.value)} className={inp} style={{ ...iS, width: 110 }}>{ESPECIES.map((e) => <option key={e}>{e}</option>)}</select>
+                    <div style={{ width: 90 }}>{I(v.pesoB, (x) => up("pesoB", x), {})}</div><span className="text-[10px]" style={{ color: C.sub }}>kg</span>
+                    <button onClick={() => set("volumes", arr.filter((_, j) => j !== i))}><Trash2 size={13} style={{ color: C.sub }} /></button>
+                  </div>;
+                })}
+                <button onClick={() => set("volumes", [...(Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []), { qVol: 1, esp: "CAIXA", pesoB: "" }])} className="flex items-center gap-1 mt-1 text-xs font-semibold" style={{ color: C.accent }}><Plus size={13} /> volume</button>
+              </div>
               <div className="col-span-3"><Campo rot="Natureza da operação">{I(n.natOp, (v) => set("natOp", v))}</Campo></div>
               <div className="col-span-3"><Campo rot="Informações complementares"><textarea value={n.infCpl || ""} onChange={(e) => set("infCpl", e.target.value)} rows={3} className={inp} style={iS} /></Campo></div>
             </div>

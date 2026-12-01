@@ -92,9 +92,17 @@ export function montarNFe(n) {
   const indPres = Number(n.indPres ?? 9);
   if (!n.itens?.length) throw new Error("NF-e sem itens.");
 
-  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0 };
+  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0 };
+  // v1245 — valor do frete cobrado na nota: rateado pelos itens (entra na base do ICMS) e somado ao total
+  const freteTot = r2(n.vFrete || 0);
+  if (freteTot > 0) {
+    const tot = n.itens.reduce((s2, it) => s2 + r2(it.qtd * it.valorUnit), 0) || 1;
+    let acum = 0;
+    n.itens = n.itens.map((it, i) => { const f = i === n.itens.length - 1 ? r2(freteTot - acum) : r2(freteTot * r2(it.qtd * it.valorUnit) / tot); acum = r2(acum + f); return { ...it, frete: f }; });
+  }
   n.itens.forEach((it, i) => {
     const im = impostosItem(crt, it, n.aliq);
+    T.vFrete = r2(T.vFrete + (it.frete || 0));
     for (const k of Object.keys(T)) T[k] = r2(T[k] + (im[k] || 0));
     const cfop = String(it.cfop || "");
     if (!/^\d{4}$/.test(cfop)) throw new Error(`Item ${i + 1}: CFOP inválido.`);
@@ -102,10 +110,10 @@ export function montarNFe(n) {
     det += `<det nItem="${i + 1}"><prod>${el("cProd", it.codigo || String(i + 1), 60)}<cEAN>SEM GTIN</cEAN>${el("xProd", it.descricao, 120)}${raw("NCM", dig(it.ncm))}`
       + `${raw("CFOP", cfop)}${el("uCom", it.unidade || "UN", 6)}<qCom>${f4(it.qtd)}</qCom><vUnCom>${f4(it.valorUnit)}</vUnCom><vProd>${f2(im.vProd)}</vProd>`
       + `<cEANTrib>SEM GTIN</cEANTrib>${el("uTrib", it.unidade || "UN", 6)}<qTrib>${f4(it.qtd)}</qTrib><vUnTrib>${f4(it.valorUnit)}</vUnTrib>`
-      + `${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
+      + `${it.frete ? `<vFrete>${f2(it.frete)}</vFrete>` : ""}${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
       + `<imposto>${im.xml}</imposto></det>`;
   });
-  const vNF = r2(T.vProd - T.vDesc);
+  const vNF = r2(T.vProd - T.vDesc + T.vFrete);
   const ide = `<ide><cUF>31</cUF><cNF>${cNF}</cNF>${el("natOp", n.natOp, 60)}<mod>55</mod><serie>${serie}</serie><nNF>${numero}</nNF>`
     + `<dhEmi>${dhEmi}</dhEmi><dhSaiEnt>${dhEmi}</dhSaiEnt><tpNF>${n.tpNF ?? 1}</tpNF><idDest>${idDest}</idDest><cMunFG>${dig(e.codigoMunicipio) || "3106200"}</cMunFG>`
     + `<tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${hom ? 2 : 1}</tpAmb><finNFe>${n.finNFe || 1}</finNFe><indFinal>${indFinal}</indFinal>`
@@ -116,18 +124,24 @@ export function montarNFe(n) {
   const dest = docDest ? `<dest>${docDest.length === 14 ? `<CNPJ>${docDest}</CNPJ>` : `<CPF>${docDest}</CPF>`}${el("xNome", hom ? HOMOLOG_NOME : d.nome, 60)}`
     + `${d.logradouro ? ender("enderDest", { ...d, uf: ufDest }, d.telefone) : ""}<indIEDest>${indIEDest}</indIEDest>${indIEDest === 1 ? raw("IE", ieDest) : ""}${el("email", d.email, 60)}</dest>` : "";
   const tot = `<total><ICMSTot><vBC>${f2(T.vBC)}</vBC><vICMS>${f2(T.vICMS)}</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>`
-    + `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${f2(T.vProd)}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>${f2(T.vDesc)}</vDesc><vII>0.00</vII>`
+    + `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${f2(T.vProd)}</vProd><vFrete>${f2(T.vFrete)}</vFrete><vSeg>0.00</vSeg><vDesc>${f2(T.vDesc)}</vDesc><vII>0.00</vII>`
     + `<vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>0.00</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
     + (crt === "3" ? `<IBSCBSTot><vBCIBSCBS>${f2(T.bIBS)}</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>${f2(T.vIBSUF)}</vIBSUF></gIBSUF>`
       + `<gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>${f2(T.vIBSMun)}</vIBSMun></gIBSMun><vIBS>${f2(T.vIBSUF + T.vIBSMun)}</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>`
       + `<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>${f2(T.vCBS)}</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot>` : "")
     + `</total>`;
-  const v = n.volumes;
-  const transp = `<transp><modFrete>${n.modFrete ?? 9}</modFrete>${v && v.qVol ? `<vol><qVol>${Number(v.qVol)}</qVol>${el("esp", v.esp, 60)}<pesoL>${(Number(v.pesoL) || 0).toFixed(3)}</pesoL><pesoB>${(Number(v.pesoB) || 0).toFixed(3)}</pesoB></vol>` : ""}</transp>`;
+  // v1245 — transportadora e vários volumes (caixa, fardo, rolo…)
+  const vols = (Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []).filter((v) => Number(v.qVol) > 0);
+  const kg = (x) => (Number(String(x ?? "").replace(",", ".")) || 0).toFixed(3);
+  const tr = n.transportadora, trDoc = dig(tr?.cnpj || tr?.cpf);
+  const transporta = tr && (trDoc || tr.nome) ? `<transporta>${trDoc.length === 14 ? `<CNPJ>${trDoc}</CNPJ>` : trDoc.length === 11 ? `<CPF>${trDoc}</CPF>` : ""}${el("xNome", tr.nome, 60)}`
+    + `${tr.ie && !/isent/i.test(tr.ie) ? raw("IE", dig(tr.ie)) : ""}${el("xEnder", tr.endereco, 60)}${el("xMun", tr.municipio, 60)}${raw("UF", tr.uf)}</transporta>` : "";
+  const transp = `<transp><modFrete>${n.modFrete ?? 9}</modFrete>${Number(n.modFrete) === 9 ? "" : transporta}`
+    + vols.map((v) => `<vol><qVol>${Number(v.qVol)}</qVol>${el("esp", v.esp, 60)}${el("marca", v.marca, 60)}<pesoL>${kg(v.pesoL || v.pesoB)}</pesoL><pesoB>${kg(v.pesoB || v.pesoL)}</pesoB></vol>`).join("") + `</transp>`;
   const cobr = n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>0.00</vDesc><vLiq>${f2(vNF)}</vLiq></fat>`
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
-  const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : p.vPag)}</vPag></detPag>`).join("")}</pag>`;
+  const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
   const infAdic = n.infCpl ? `<infAdic>${el("infCpl", n.infCpl, 5000)}</infAdic>` : "";
   const rt = n.respTec || {};
   const respTec = `<infRespTec><CNPJ>${dig(rt.cnpj || cnpj)}</CNPJ>${el("xContato", rt.contato || e.razaoSocial, 60)}${el("email", rt.email || e.email || "contato@nortsports.com.br", 60)}${raw("fone", dig(rt.fone || e.telefone || "3136564398"))}</infRespTec>`;

@@ -34,6 +34,8 @@ export async function GET(req) {
   }
   // v1189 — NF-e emitidas pelo ERP
   if (sp.get("acao") === "nfe") { const { listarEmissoes } = await import("@/lib/nfeEmissao"); return Response.json({ notas: await listarEmissoes(sp.get("empresa") || null) }); }
+  // v1245 — transportadoras da NF-e
+  if (sp.get("acao") === "transportadoras") { const { transportadoras, ESPECIES } = await import("@/lib/nfeTransp"); return Response.json({ transportadoras: await transportadoras(), especies: ESPECIES }); }
   // v1244 — eventos (cancelamento, CC-e, inutilização)
   if (sp.get("acao") === "nfeEventos") { if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 }); const { listarEventos } = await import("@/lib/nfeEventos"); return Response.json({ eventos: await listarEventos(sp.get("empresa") || null) }); }
   if (sp.get("acao") === "nfeEventoXml") {
@@ -90,6 +92,15 @@ export async function POST(req) {
   if (b.acao === "testarSefaz") {
     try { const { statusServico } = await import("@/lib/nfeSefaz"); return Response.json(await statusServico(b.empresa, b.ambiente)); }
     catch (e) { return Response.json({ ok: false, erro: e.message }); }
+  }
+  if (b.acao === "transportadoras") {   // v1245
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { salvarTransportadoras } = await import("@/lib/nfeTransp"); const r = await salvarTransportadoras(b.lista); return Response.json(r, { status: r.error ? 400 : 200 });
+  }
+  if (b.acao === "emitirTestesVariados") {   // v1245 — NF-e de teste em homologação: Segura e NORT, pagamentos e fretes variados
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const { emitirTestesVariados } = await import("@/lib/nfeTestes"); return Response.json(await emitirTestesVariados(u.nome)); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
   if (["cancelarNfe", "cceNfe", "inutilizarNfe"].includes(b.acao)) {   // v1244
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
