@@ -107,7 +107,7 @@ const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR"
 const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
 const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["ENTREGUE", "Entregue", C.green]];
-const entregaDe = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
+const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
   : e.etapa === "AGENDAR_COLETA" || (e.etapa === "CONFIRMAR" && e.modo === "COLETA") ? "AGUARD_COLETA" : e.etapa === "CONFIRMAR" && e.modo === "RETIRADA" ? "AGUARD_RETIRADA" : "PROVIDENCIAR");
 // v1022 — NF já emitida no KM (livsaida ou Monta notas): total ou parcial
 const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -213,11 +213,11 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     let l = d.pedidos.filter((p) => !filtro || (filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase));
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
-    if (fEnt.length) l = l.filter((p) => fEnt.includes(entregaDe(p.entrega) || "SEM"));
+    if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
     if (termos.length) l = l.filter((p) => { const hay = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt} ${p.total.toFixed(2)} ${p.total.toFixed(2).replace(".", ",")}`); return termos.every((t) => hay.includes(t)); });
     const val = { fase: (p) => (p.faseIdx < 0 ? 99 : p.faseIdx), numero: (p) => p.numero, lancamento: (p) => p.lancamento || "", cliente: (p) => p.cliente || "", pecas: (p) => p.pecas, total: (p) => p.total,
       prazo: (p) => p.prazo || "9", previsto: (p) => p.previsto || "9", status: (p) => (p.status === "ATRASADO" ? 0 : 1),
-      entrega: (p) => { const k = entregaDe(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
+      entrega: (p) => { const k = etapaEnt(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
     const f = val[ord.k] || val.fase;
     return [...l].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return (c || String(a.prazo || "9").localeCompare(String(b.prazo || "9"))) * ord.dir; });
   }, [d, filtro, q, ord, fFase, fStatus, fEnt]);
@@ -258,7 +258,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   };
   const conta = (fn) => (d ? d.pedidos.filter(fn).length : 0);
   const opFase = [...FASES_UI, "FORA"].map((f) => [f, <ChipFase f={f} />, conta((p) => p.fase === f)]).filter(([f, , n]) => n > 0 || fFase.includes(f));
-  const opEnt = [...ENT_OPC.map(([v, t, c]) => [v, <Chip cor={c}>{t}</Chip>, conta((p) => entregaDe(p.entrega) === v)]), ["SEM", <span className="text-xs" style={{ color: C.sub }}>Sem entrega ainda</span>, conta((p) => !p.entrega)]].filter(([v, , n]) => n > 0 || fEnt.includes(v));
+  const opEnt = [...ENT_OPC.map(([v, t, c]) => [v, <Chip cor={c}>{t}</Chip>, conta((p) => etapaEnt(p.entrega) === v)]), ["SEM", <span className="text-xs" style={{ color: C.sub }}>Sem entrega ainda</span>, conta((p) => !p.entrega)]].filter(([v, , n]) => n > 0 || fEnt.includes(v));
   const opStatus = STATUS_OPC.map(([v]) => [v, <ChipStatusOpc v={v} />, conta((p) => statusDe(p).includes(v))]).filter(([v, , n]) => n > 0 || fStatus.includes(v));
   useEffect(() => { if (!menu) return; const f = () => setMenu(null); window.addEventListener("click", f); return () => window.removeEventListener("click", f); }, [menu]);
   const k = d?.kpis;
@@ -488,7 +488,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
 // ---------- pedido em tela grande ----------
 // v1272 — entrega do pedido faturado: chip (gerenciar → em rota / coleta a agendar → confirmar → entregue) e card
 const ChipEntrega = ({ e, onClick }) => (!e ? null : <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}>
-  <Chip cor={ENT_OPC.find((o) => o[0] === entregaDe(e))?.[2] || C.sub}>{ENT_OPC.find((o) => o[0] === entregaDe(e))?.[1] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>);
+  <Chip cor={ENT_OPC.find((o) => o[0] === etapaEnt(e))?.[2] || C.sub}>{ENT_OPC.find((o) => o[0] === etapaEnt(e))?.[1] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>);
 const lerB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); });
 function EntregaModal({ numero, user, onClose, onFeito }) {
   const [d, setD] = useState(null), [modo, setModo] = useState(null), [f, setF] = useState({}), [busy, setBusy] = useState(false), [trocar, setTrocar] = useState(false);
