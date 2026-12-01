@@ -2645,8 +2645,8 @@ function NfsDaOc({ o, user, onMudou }) {
       {nfs.map((n) => (
         <div key={n.id} className="flex flex-wrap items-center gap-2 mt-2 text-xs px-2 py-1.5 rounded" style={{ background: C.panel2 }}>
           <b style={{ color: C.navy }}>NF {n.numero}</b><span style={{ color: C.sub }}>{dBR(n.emissao)} · {brl(n.valor)} · {n.parceiro}</span>
-          {n.temXml ? <a href={`/api/compras/oc/nf?id=${n.id}&arq=xml`} target="_blank" rel="noreferrer" style={{ color: C.blue }}>XML</a> : <span style={{ color: C.sub }}>sem XML</span>}
-          {n.temPdf ? <a href={`/api/compras/oc/nf?id=${n.id}&arq=pdf`} target="_blank" rel="noreferrer" style={{ color: C.red }}>PDF</a> : <span style={{ color: C.sub }}>sem PDF</span>}
+          {n.temXml ? <a href={`/api/compras/oc/nf?id=${n.id}&arq=xml`} download style={{ color: C.blue }}>XML</a> : <span style={{ color: C.sub }}>sem XML</span>}
+          {n.temPdf ? <a href={`/api/compras/oc/nf?id=${n.id}&arq=pdf`} download style={{ color: C.red }}>PDF</a> : <span style={{ color: C.sub }}>sem PDF</span>}
           <Chip cor={n.contas ? C.green : C.yellow} fundo={n.contas ? C.greenSoft : C.yellowSoft}>{n.contas ? `${n.contas} conta(s) lançada(s)` : n.acao === "LANCADA" ? "lançada" : "sem contas"}</Chip>
           <button onClick={() => excluir(n)} className="ml-auto flex items-center gap-1" style={{ color: C.red }}><X size={12} /> excluir</button>
         </div>

@@ -3780,8 +3780,8 @@ function MovimentoModal({ artigo, onClose }) {
                     <div className="w-28" style={{ color: C.sub }}>{fmtQtd(m.quantidade, artigo.unidade)}</div>
                     <div className="w-40 truncate" style={{ color: C.sub }} title={m.responsavel || ""}>{m.responsavel || "—"}</div>
                     <div className="w-16 text-center flex items-center justify-center gap-1">
-                      {m.nf?.temPdf ? <a href={`/api/nf/${m.nf.id}/pdf`} target="_blank" rel="noreferrer" title="PDF" style={{ color: "#D64545", fontWeight: 700, fontSize: 11, textDecoration: "none" }}>PDF</a> : null}
-                      {m.nf?.temXml ? <a href={`/api/nf/${m.nf.id}/xml`} target="_blank" rel="noreferrer" title="XML" style={{ color: C.blue, fontWeight: 700, fontSize: 11, textDecoration: "none" }}>XML</a> : null}
+                      {m.nf?.temPdf ? <a href={`/api/nf/${m.nf.id}/pdf`} download title="PDF" style={{ color: "#D64545", fontWeight: 700, fontSize: 11, textDecoration: "none" }}>PDF</a> : null}
+                      {m.nf?.temXml ? <a href={`/api/nf/${m.nf.id}/xml`} download title="XML" style={{ color: C.blue, fontWeight: 700, fontSize: 11, textDecoration: "none" }}>XML</a> : null}
                       {m.fme ? <a href={`/api/fme/${m.fme.id}/pdf`} target="_blank" rel="noreferrer" title="PDF da FME" style={{ color: "#D64545", fontWeight: 700, fontSize: 11, textDecoration: "none" }}>PDF</a> : null}
                       {!m.nf && !m.fme ? <span style={{ color: C.line }}>—</span> : null}
                     </div>

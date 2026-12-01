@@ -179,8 +179,8 @@ export default function NfRegistro({ user }) {
                         : Object.entries(st).map(([s, q]) => { const [c, bg, t] = ST[s] || ST.EXCLUIDA; return <span key={s} className="mr-1 px-1.5 py-0.5 rounded" style={{ background: bg, color: c }}>{q} {t}</span>; })}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {n.temXml && <a href={arqLink(n, "xml")} target="_blank" rel="noreferrer" className="mr-2 inline-flex items-center gap-0.5" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
-                      {n.temPdf && <a href={arqLink(n, "pdf")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
+                      {n.temXml && <a href={`${arqLink(n, "xml")}${n.idCompras ? "" : "&baixar=1"}`} download className="mr-2 inline-flex items-center gap-0.5" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
+                      {n.temPdf && <a href={`${arqLink(n, "pdf")}${n.idCompras ? "" : "&baixar=1"}`} download className="inline-flex items-center gap-0.5" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {!n.temXml && !n.temPdf && <span style={{ color: C.sub }}>—</span>}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-[10px]" style={{ color: C.sub }}>{n.origem}</td>

@@ -287,8 +287,8 @@ export default function MovimentoFiscal({ user }) {
                           })}</div>}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
-                      {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
+                      {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
+                      {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.estoqueStatus === "PENDENTE" && <button onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" className="block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Dar entrada no estoque</button>}
                       {n.estoqueStatus === "LANCADO" && <span className="flex items-center gap-1 mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque
                         <button onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" className="px-1.5 py-0.5 rounded font-semibold" style={{ border: `1px solid ${n.semEtiquetas ? C.red : C.line}`, color: n.semEtiquetas ? C.red : C.text, background: "#fff" }}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</button>
@@ -1007,8 +1007,8 @@ function NfDevolucaoInfo({ dm }) {
       <Linha r="Número / série" v={`${d.nfNumero || "—"}${d.nfSerie ? ` / ${d.nfSerie}` : ""}`} k="num" />
       <Linha r="Emissão · valor" v={`${d.nfEmissao ? d.nfEmissao.split("-").reverse().join("/") : "—"} · ${brl(d.nfValor)}`} k="em" />
       <div className="flex gap-2 my-2">
-        {d.temXml && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=xml`} target="_blank" rel="noreferrer" className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>XML da NF</a>}
-        {d.temPdf && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=pdf`} target="_blank" rel="noreferrer" className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>PDF (DANFE)</a>}
+        {d.temXml && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=xml`} download className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>XML da NF</a>}
+        {d.temPdf && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=pdf`} download className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>PDF (DANFE)</a>}
         {!d.temXml && !d.temPdf && <span className="text-xs" style={{ color: C.yellow }}>NF sem arquivo anexado na OC.</span>}
       </div>
       <div className="text-xs font-bold uppercase tracking-wide mt-2 mb-1" style={{ color: C.sub }}>Destinatário da devolução (fornecedor)</div>
