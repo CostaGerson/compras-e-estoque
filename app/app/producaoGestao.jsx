@@ -103,8 +103,12 @@ const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado<
 const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
-const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["CRITICA", "Com crítica"]];
-const statusDe = (p) => [p.status, p.faturar, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean);
+const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
+const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean))];
+// v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
+const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["ENTREGUE", "Entregue", C.green]];
+const entregaDe = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
+  : e.etapa === "AGENDAR_COLETA" || (e.etapa === "CONFIRMAR" && e.modo === "COLETA") ? "AGUARD_COLETA" : e.etapa === "CONFIRMAR" && e.modo === "RETIRADA" ? "AGUARD_RETIRADA" : "PROVIDENCIAR");
 // v1022 — NF já emitida no KM (livsaida ou Monta notas): total ou parcial
 const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const ChipNfKm = ({ n }) => (!n ? null : n.total
@@ -124,7 +128,7 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 })}</span>);
 // v1268 — pedido com NF ativa (emitida pelo ERP, casada ou faturado) não pode ser excluído
 const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d.cancelada));
-const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
+const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
   const [d, setD] = useState(null);
@@ -146,6 +150,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [casar, setCasar] = useState(null);   // v555 — nº do pedido para casar com NF
   const [fFase, setFFase] = useState([]);   // v641 — filtro por fase (clique no título da coluna)
   const [fStatus, setFStatus] = useState([]);   // v641 — filtro por status
+  const [fEnt, setFEnt] = useState([]);   // v1279 — filtro da coluna Entrega
   const [menu, setMenu] = useState(null);   // "fase" | "status"
   // v553 — excluir só pela lista de pedidos da Produção, com justificativa obrigatória
   const excluir = async (p) => {
@@ -208,12 +213,14 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     let l = d.pedidos.filter((p) => !filtro || (filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase));
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
+    if (fEnt.length) l = l.filter((p) => fEnt.includes(entregaDe(p.entrega) || "SEM"));
     if (termos.length) l = l.filter((p) => { const hay = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt} ${p.total.toFixed(2)} ${p.total.toFixed(2).replace(".", ",")}`); return termos.every((t) => hay.includes(t)); });
     const val = { fase: (p) => (p.faseIdx < 0 ? 99 : p.faseIdx), numero: (p) => p.numero, lancamento: (p) => p.lancamento || "", cliente: (p) => p.cliente || "", pecas: (p) => p.pecas, total: (p) => p.total,
-      prazo: (p) => p.prazo || "9", previsto: (p) => p.previsto || "9", status: (p) => (p.status === "ATRASADO" ? 0 : 1) };
+      prazo: (p) => p.prazo || "9", previsto: (p) => p.previsto || "9", status: (p) => (p.status === "ATRASADO" ? 0 : 1),
+      entrega: (p) => { const k = entregaDe(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
     const f = val[ord.k] || val.fase;
     return [...l].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return (c || String(a.prazo || "9").localeCompare(String(b.prazo || "9"))) * ord.dir; });
-  }, [d, filtro, q, ord, fFase, fStatus]);
+  }, [d, filtro, q, ord, fFase, fStatus, fEnt]);
 
   const Th = ({ k, children, w }) => (
     <th onClick={() => setOrd((o) => ({ k, dir: o.k === k ? -o.dir : 1 }))} className="text-left px-3 py-2 font-semibold cursor-pointer select-none whitespace-nowrap" style={{ width: w }}>
@@ -251,6 +258,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   };
   const conta = (fn) => (d ? d.pedidos.filter(fn).length : 0);
   const opFase = [...FASES_UI, "FORA"].map((f) => [f, <ChipFase f={f} />, conta((p) => p.fase === f)]).filter(([f, , n]) => n > 0 || fFase.includes(f));
+  const opEnt = [...ENT_OPC.map(([v, t, c]) => [v, <Chip cor={c}>{t}</Chip>, conta((p) => entregaDe(p.entrega) === v)]), ["SEM", <span className="text-xs" style={{ color: C.sub }}>Sem entrega ainda</span>, conta((p) => !p.entrega)]].filter(([v, , n]) => n > 0 || fEnt.includes(v));
   const opStatus = STATUS_OPC.map(([v]) => [v, <ChipStatusOpc v={v} />, conta((p) => statusDe(p).includes(v))]).filter(([v, , n]) => n > 0 || fStatus.includes(v));
   useEffect(() => { if (!menu) return; const f = () => setMenu(null); window.addEventListener("click", f); return () => window.removeEventListener("click", f); }, [menu]);
   const k = d?.kpis;
@@ -328,7 +336,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, valor ou item…" className="py-1.5 text-sm outline-none w-72" />
               {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
             </div>
-            <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · fase: ${fFase.map((x) => FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · status: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
+            <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · status PCP: ${fFase.map((x) => FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · posição comercial: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{fEnt.length ? ` · entrega: ${fEnt.map((x) => ENT_OPC.find((o) => o[0] === x)?.[1] || "sem entrega").join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
             {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
             {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
             {(() => { const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero)); return ps.some(comNf) ? <>
@@ -342,7 +350,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <table className="w-full text-sm">
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2 w-6"><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero">Pedido</Th><Th k="lancamento">Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas">Peças</Th><Th k="total">Valor</Th><Th k="prazo">Entrega</Th><Th k="previsto">Prev. término</Th>{ThFiltro({ k: "fase", children: "Fase", opcoes: opFase, sel: fFase, setSel: setFFase })}{ThFiltro({ k: "status", children: "Status", opcoes: opStatus, sel: fStatus, setSel: setFStatus })}<th /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero">Pedido</Th><Th k="lancamento">Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas">Peças</Th><Th k="total">Valor</Th><Th k="prazo">Prazo</Th><Th k="previsto">Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus })}{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt })}<th /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -358,11 +366,12 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
                     <td className="px-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
-                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}<ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} onCce={cceDoc} onCancelar={cancelarDocs} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
-                {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
+                {!lista.length && <tr><td colSpan={12} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -478,10 +487,8 @@ function SemNfModal({ numero, user, onClose, onFim }) {
 
 // ---------- pedido em tela grande ----------
 // v1272 — entrega do pedido faturado: chip (gerenciar → em rota / coleta a agendar → confirmar → entregue) e card
-const COR_ENT = { GERENCIAR: C.yellow, EM_ROTA: C.blue, AGENDAR_COLETA: C.yellow, CONFIRMAR: C.accent, ENTREGUE: C.green };
-const ROT_ENT = { GERENCIAR: "Gerenciar entrega", EM_ROTA: "Em rota", AGENDAR_COLETA: "Coleta a agendar", CONFIRMAR: "Confirmar entrega", ENTREGUE: "Entregue" };
 const ChipEntrega = ({ e, onClick }) => (!e ? null : <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}>
-  <Chip cor={COR_ENT[e.etapa] || C.sub}>{ROT_ENT[e.etapa] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>);
+  <Chip cor={ENT_OPC.find((o) => o[0] === entregaDe(e))?.[2] || C.sub}>{ENT_OPC.find((o) => o[0] === entregaDe(e))?.[1] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>);
 const lerB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); });
 function EntregaModal({ numero, user, onClose, onFeito }) {
   const [d, setD] = useState(null), [modo, setModo] = useState(null), [f, setF] = useState({}), [busy, setBusy] = useState(false), [trocar, setTrocar] = useState(false);

@@ -12,7 +12,7 @@ const dUTC = (s) => new Date(`${s}T12:00:00Z`);
 const nomeU = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase() || null;
 const juntaEnd = (o) => [[o.logradouro, o.numero].filter(Boolean).join(", "), o.complemento, o.bairro, [o.municipio, o.uf].filter(Boolean).join(" - "), o.cep ? `CEP ${o.cep}` : null].filter(Boolean).join(", ");
 const MODO_DA_FORMA = { PROPRIA: "ROTA", TRANSPORTADORA: "COLETA", FRETEBRAS: "COLETA", RETIRADA: "RETIRADA" };
-export const ROTULO = { GERENCIAR: "Gerenciar entrega", EM_ROTA: "Em rota", AGENDAR_COLETA: "Coleta a agendar", CONFIRMAR: "Confirmar entrega", ENTREGUE: "Entregue" };
+export const ROTULO = { GERENCIAR: "Providenciar entrega", EM_ROTA: "Aguardando rota", AGENDAR_COLETA: "Aguardando coleta", CONFIRMAR: "Aguardando retirada/coleta", ENTREGUE: "Entregue" };
 
 const nfsDo = (p) => [...new Set([...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.numero) : []), ...(Array.isArray(p.kmNfs) ? p.kmNfs.filter((x) => !x?.cancelada).map((x) => x?.numero) : []),
   ...String(p.nfNumero || "").split(/[,\s]+/)].filter(Boolean).map((x) => String(x).replace(/^NF\s*/i, "")))];
