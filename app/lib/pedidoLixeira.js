@@ -13,6 +13,13 @@ export async function excluirPedido(numero, { motivo, quem } = {}) {
   if (!p) return { error: "Pedido não encontrado." };
   if (String(motivo || "").trim().length < 5) return { error: "Justificativa obrigatória para excluir o pedido." };   // v553
   if (await prisma.pedidoExcluido.findUnique({ where: { numero: n } })) return { error: "Pedido já está na lixeira." };
+  // v1268 — pedido com NF emitida não vai para a lixeira: cancele a NF antes (ou exclua antes de emitir)
+  const nfAtiva = [
+    ...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: n, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { numero: true } }).catch(() => [])).map((x) => `NF-e ${x.numero}`),
+    ...(await prisma.nfseEmissao.findMany({ where: { pedidoNumero: n, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { numero: true } }).catch(() => [])).map((x) => `NFS-e ${x.numero}`),
+    ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => x?.numero).filter(Boolean).map((x) => (/^NF/i.test(String(x)) ? String(x) : `NF ${x}`)),
+  ];
+  if (p.status === "FATURADO" || nfAtiva.length) return { error: `Pedido ${n} tem NF emitida (${[...new Set(nfAtiva)].join(", ") || "faturado"}): cancele a NF antes de excluir.` };
   const pp = await prisma.pp.findUnique({ where: { numero: n }, select: { id: true, status: true } }).catch(() => null);
   const dispensaAntes = await prisma.compraDispensa.findUnique({ where: { pedidoNumero: n } }).catch(() => null);
   const filtroItens = { pedidoNumero: n, OR: [{ status: "LEVANTAMENTO" }, { status: "ESTOQUE", reservaLiberada: false }, { status: "REPROVADO" }] };

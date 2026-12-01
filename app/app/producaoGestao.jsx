@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
 import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store } from "lucide-react";
 import { FppResumo } from "./compras";
-import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
+import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
 import { imprimirPedido, dadosImpressaoPp, dadosImpressaoPedido } from "./impressaoPedido";   // v638 — Imprimir PV / OP no card
 import { CasarPedidoModal, descasar } from "./casamentoNf";   // v555   // v450 — Incluir faturamento (XML e PDF, como no movimento fiscal)
@@ -111,14 +111,19 @@ const ChipNfKm = ({ n }) => (!n ? null : n.total
   ? <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}`}><Chip cor={C.green}>NF no KM</Chip></span>
   : <span title={`NF ${n.nums} no KM · ${brlK(n.soma)}${n.pecas ? ` · ${n.pecas} pç` : ""} · falta ${brlK(n.falta)}`}><Chip cor={C.navy}>Parcial · falta {brlK(n.falta)}</Chip></span>);
 // v1259 — NF-e / NFS-e emitidas pelo ERP, na coluna de ações, com os mesmos links do Movimento fiscal (XML azul, PDF vermelho)
-const DocsNf = ({ docs, u }) => (!docs?.length ? null : <span className="inline-flex items-center mr-1">{docs.map((d) => {
+const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span className="inline-flex items-center mr-1">{docs.map((d) => {
   const t = `${d.tipo} ${d.numero}${d.cancelada ? " (cancelada)" : ""}`;
   return <span key={`${d.tipo}${d.id}`} className="inline-flex items-center" style={d.cancelada ? { opacity: 0.45 } : undefined}>
     {d.tipo === "NF-e" && <LinkHtml href={`/api/tributario?u=${u}&acao=danfe&id=${d.id}`} titulo={`DANFE para imprimir · ${t}`} />}
     <LinkXml href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "nfeXml" : "nfseXml"}&id=${d.id}`} titulo={`XML · ${t}`} />
     <LinkPdf href={`/api/tributario?u=${u}&acao=${d.tipo === "NF-e" ? "danfePdf" : "nfseDanfse"}&id=${d.id}`} titulo={`${d.tipo === "NF-e" ? "DANFE" : "DANFSe"} em PDF · ${t}`} />
+    {/* v1268 — CC-e só existe para NF-e (a NFS-e nacional não tem carta de correção: corrige-se cancelando e emitindo outra) */}
+    {!d.cancelada && d.tipo === "NF-e" && onCce && <button onClick={(e) => { e.stopPropagation(); onCce(d); }} title={`Carta de correção · ${t}`} className="inline-flex items-center gap-0.5 ml-1.5 text-xs font-semibold" style={{ color: C.navy }}><Pencil size={12} /> CC-e</button>}
+    {!d.cancelada && onCancelar && <button onClick={(e) => { e.stopPropagation(); onCancelar([d]); }} title={`Cancelar · ${t}`} className="inline-flex items-center gap-0.5 ml-1.5 text-xs font-semibold" style={{ color: C.red }}><X size={12} /> Cancelar</button>}
   </span>;
 })}</span>);
+// v1268 — pedido com NF ativa (emitida pelo ERP, casada ou faturado) não pode ser excluído
+const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d.cancelada));
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
@@ -167,6 +172,29 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     }
     setMarcados([]); carregar();
     if (erros.length) alerta(`Não excluídos:\n${erros.join("\n")}`);
+  };
+  // v1268 — cancelar NF-e / NFS-e emitidas pelo ERP (uma ou várias) e carta de correção da NF-e
+  const postTrib = (corpo) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+  const cancelarDocs = async (docs) => {
+    const ativos = docs.filter((x) => !x.cancelada);
+    if (!ativos.length) return alerta("Nenhuma NF emitida pelo ERP para cancelar nestes pedidos (NF do KM se cancela no KM).");
+    let cMotivo = 1;
+    if (ativos.some((x) => x.tipo === "NFS-e")) { const m = await escolher("Motivo do cancelamento da NFS-e:", [{ valor: "1", texto: "Erro na emissão" }, { valor: "2", texto: "Serviço não prestado" }, { valor: "9", texto: "Outros" }]); if (!m) return; cMotivo = Number(m); }
+    const j = await perguntar(`Cancelar ${ativos.length === 1 ? `a ${ativos[0].tipo} ${ativos[0].numero}` : `${ativos.length} notas (${ativos.map((x) => `${x.tipo} ${x.numero}`).join(", ")})`}?\n\nO cancelamento é definitivo: as contas a receber são canceladas e o pedido volta para "a faturar".\n\nJustificativa (mínimo 15 caracteres):`, "");
+    if (j == null || j === false) return;
+    const res = [];
+    for (const x of ativos) {
+      const r = await postTrib(x.tipo === "NFS-e" ? { acao: "cancelarNfse", id: x.id, cMotivo, justificativa: j } : { acao: "cancelarNfe", id: x.id, justificativa: j });
+      res.push(r.error ? `✗ ${x.tipo} ${x.numero}: ${r.error}` : !r.ok ? `✗ ${x.tipo} ${x.numero}: ${r.erro || r.evento?.xMotivo || "recusado"}` : `✓ ${x.tipo} ${x.numero} cancelada${(r.desfeito?.avisos || []).length ? ` (⚠ ${r.desfeito.avisos.join("; ")})` : ""}`);
+    }
+    setMarcados([]); carregar();
+    alerta(res.join("\n"));
+  };
+  const cceDoc = async (x) => {
+    const t = await perguntar(`Carta de correção da NF-e ${x.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, "");
+    if (t == null || t === false) return;
+    const r = await postTrib({ acao: "cceNfe", id: x.id, correcao: t });
+    alerta(r.error || (!r.ok ? `Recusada: ${r.evento?.xMotivo || "—"}` : `Carta de correção registrada (protocolo ${r.evento?.protocolo || "—"}).`));
   };
   // v1121 — só abre o pedido logo depois do clique que pediu (antes reabria toda vez que se voltava para Operação)
   useEffect(() => { if (abrirPedido?.numero && Date.now() - (abrirPedido.t || 0) < 8000) setAberto(String(abrirPedido.numero)); }, [abrirPedido?.t]);   // v450 — vindo da tarefa FATURAR
@@ -301,8 +329,11 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             </div>
             <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · fase: ${fFase.map((x) => FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · status: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
             {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
-            {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO") && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
-            {marcados.length > 0 && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
+            {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
+            {(() => { const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero)); return ps.some(comNf) ? <>
+              <button onClick={() => cancelarDocs(ps.flatMap((p) => p.docs || []))} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><X size={14} /> Cancelar NF de {ps.filter(comNf).length} pedido(s)</button>
+              {ps.some((p) => !comNf(p)) && <span className="text-xs" style={{ color: C.sub }}>a seleção tem pedido sem NF: exclusão só separada</span>}</> : null; })()}
+            {marcados.length > 0 && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
             <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
           </div>
@@ -327,7 +358,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
                     <td className="px-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
                     <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); excluir(p); }} title="Excluir pedido (lixeira)" className="p-1.5 rounded" style={{ color: C.sub }}><Trash2 size={15} /></button></td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} onCce={cceDoc} onCancelar={cancelarDocs} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
                 {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
