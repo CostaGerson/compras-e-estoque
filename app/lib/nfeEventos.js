@@ -61,27 +61,17 @@ export async function cancelar(id, justificativa, quem) {
   return { ok: true, evento: resumoEv(ev), desfeito };
 }
 
-// produção: pedido volta a ter o saldo, contas a receber da nota canceladas, nota fica no movimento fiscal como cancelada
+// produção: pedido volta para a faturar (com a exclamação no PCP), contas a receber da nota canceladas, nota fica no movimento fiscal como cancelada
+// v1264 — contas canceladas (não excluídas) e a nota continua no movimento fiscal com XML/PDF (lib/nfCancelamento)
 async function desfazerNoErp(x, procEvento, quem) {
-  const avisos = [], feito = [];
+  const C = await import("@/lib/nfCancelamento");
   const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: x.chave }, { chaveRegistro: x.chave }] } });
-  if (x.pedidoNumero) {
-    const { descasarNf } = await import("@/lib/faturamentoCasamento");
-    const d = await descasarNf({ pedidoNumero: x.pedidoNumero, numero: String(x.numero), quem }).catch((e) => ({ error: e.message }));
-    if (d?.error) avisos.push(`Pedido ${x.pedidoNumero}: ${d.error}`); else feito.push(`NF tirada do pedido ${x.pedidoNumero} (o saldo volta para faturar)`);
-  }
-  if (fn) {
-    const { excluirRegistro, registrarDaContabilidade } = await import("@/lib/fiscal");
-    const e = await excluirRegistro(fn.id, quem);
-    if (e.error) { avisos.push(e.error); await prisma.fiscalNota.update({ where: { id: fn.id }, data: { motivo: "NF CANCELADA" } }).catch(() => null); }
-    else {
-      if (e.contas) feito.push(`${e.contas} conta(s) a receber cancelada(s)`);
-      await registrarDaContabilidade(x.xmlProc || x.xml, `${x.chave}-procNFe.xml`, null, { cancelada: true }).catch((er) => avisos.push(`Registro da nota cancelada no movimento fiscal: ${er.message}`));
-      feito.push("nota registrada como cancelada no movimento fiscal");
-    }
-  }
+  const ped = x.pedidoNumero || fn?.pedidoNumero || null;
+  const r1 = await C.cancelarContasDaNota(fn, quem).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
+  const r2 = await C.voltarPedidoAFaturar(ped, String(x.numero), quem).catch((e) => ({ avisos: [`Pedido ${ped}: ${e.message}`] }));
+  if (!fn) r1.avisos = [...(r1.avisos || []), "A nota não estava no movimento fiscal."];
   if (procEvento) await prisma.finNfSaida.deleteMany({ where: { chave: x.chave } }).catch(() => null);
-  return { feito, avisos };
+  return C.juntar(r1, r2);
 }
 
 export async function cartaCorrecao(id, correcao, quem) {

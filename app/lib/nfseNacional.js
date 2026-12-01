@@ -188,3 +188,63 @@ export async function xmlNfse(id) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });
   return x ? { xml: x.xmlNfse || x.xmlDps, nome: `${x.xmlNfse ? "NFSe" : "DPS"}-${x.numero || x.nDps}.xml` } : null;
 }
+
+// v1264 — cancelamento da NFS-e (evento e101101) na Sefin Nacional
+//   POST {base}/nfse/{chave}/eventos { pedidoRegistroEventoXmlGZipB64 } · pedRegEvento/infPedReg Id = "PRE" + chave (50) + tpEvento (6)
+//   cMotivo: 1 erro na emissão · 2 serviço não prestado · 9 outros · xMotivo 15–255
+export const MOTIVOS_CANC = { 1: "Erro na emissão", 2: "Serviço não prestado", 9: "Outros" };
+export function montarPedidoCancelamento({ chave, cnpj, ambiente, cMotivo, xMotivo, verAplic }, { keyPem, certPem }) {
+  const id = `PRE${chave}101101`;
+  const inf = `<infPedReg Id="${id}">` + tag("tpAmb", amb(ambiente) === "PRODUCAO" ? "1" : "2") + tag("verAplic", verAplic || CFG_PADRAO.verAplic)
+    + tag("dhEvento", dhBR(new Date(Date.now() - 120e3))) + tag("CNPJAutor", dig(cnpj)) + tag("chNFSe", chave)
+    + `<e101101>${tag("xDesc", "Cancelamento de NFS-e")}${tag("cMotivo", String(cMotivo))}${tag("xMotivo", limpa(xMotivo, 255))}</e101101></infPedReg>`;
+  const canon = inf.replace(/^<infPedReg /, `<infPedReg xmlns="${NS}" `);
+  const digest = crypto.createHash("sha1").update(canon, "utf8").digest("base64");
+  const si = `<SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod>`
+    + `<SignatureMethod Algorithm="${DS}rsa-sha1"></SignatureMethod><Reference URI="#${id}"><Transforms>`
+    + `<Transform Algorithm="${DS}enveloped-signature"></Transform><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform></Transforms>`
+    + `<DigestMethod Algorithm="${DS}sha1"></DigestMethod><DigestValue>${digest}</DigestValue></Reference></SignedInfo>`;
+  const valor = crypto.createSign("RSA-SHA1").update(si.replace(/^<SignedInfo>/, `<SignedInfo xmlns="${DS}">`), "utf8").sign(keyPem, "base64");
+  const x509 = String(certPem).replace(/-----(BEGIN|END) CERTIFICATE-----/g, "").replace(/\s+/g, "");
+  return `<?xml version="1.0" encoding="UTF-8"?><pedRegEvento xmlns="${NS}" versao="1.00">${inf}<Signature xmlns="${DS}">${si}<SignatureValue>${valor}</SignatureValue><KeyInfo><X509Data><X509Certificate>${x509}</X509Certificate></X509Data></KeyInfo></Signature></pedRegEvento>`;
+}
+
+export async function cancelarNfse(id, { cMotivo = 1, xMotivo } = {}, quem = null) {
+  const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });
+  if (!x) return { error: "NFS-e não encontrada." };
+  if (x.status !== "AUTORIZADA" || !x.chaveAcesso) return { error: `Só NFS-e autorizada pode ser cancelada (situação: ${x.status}).` };
+  if (limpa(xMotivo, 255).length < 15) return { error: "O motivo do cancelamento precisa ter pelo menos 15 caracteres." };
+  const cm = [1, 2, 9].includes(Number(cMotivo)) ? Number(cMotivo) : 1;
+  const { dadosTributarios } = await import("@/lib/tributario");
+  const T = await dadosTributarios();
+  const emp = T.empresas?.[x.empresa === "NORT" ? "NORT" : "MERIDIAN"] || T.empresa;
+  let tls; try { tls = await tlsDe(x.empresa === "NORT" ? "NORT" : "MERIDIAN"); } catch (e) { return { error: e.message }; }
+  const cfg = await configNfse();
+  const xml = montarPedidoCancelamento({ chave: x.chaveAcesso, cnpj: emp.cnpj, ambiente: x.ambiente, cMotivo: cm, xMotivo, verAplic: cfg.verAplic }, { keyPem: tls.key, certPem: tls.cert });
+  let r;
+  try { r = await requisicao(`${SEFIN[amb(x.ambiente)]}/nfse/${x.chaveAcesso}/eventos`, { method: "POST", corpo: { pedidoRegistroEventoXmlGZipB64: zlib.gzipSync(Buffer.from(xml, "utf8")).toString("base64") }, tls }); }
+  catch (e) { return { ok: false, erro: `Sem resposta da Sefin Nacional (${e.message}). Confira no Emissor Nacional se a NFS-e foi cancelada antes de tentar de novo.` }; }
+  let j = null; try { j = JSON.parse(r.buf.toString("utf8")); } catch {}
+  const dados0 = x.dados && typeof x.dados === "object" ? x.dados : {};
+  if (!(r.http >= 200 && r.http < 300)) {
+    const msg = txtErros(j) || `HTTP ${r.http}: ${r.buf.toString("utf8").slice(0, 400)}`;
+    await prisma.nfseEmissao.update({ where: { id: x.id }, data: { dados: { ...dados0, cancelamentoTentativa: { em: new Date().toISOString(), erro: msg.slice(0, 1000), quem } } } }).catch(() => null);
+    return { ok: false, erro: msg };
+  }
+  let ev = null; try { ev = j?.eventoXmlGZipB64 ? zlib.gunzipSync(Buffer.from(j.eventoXmlGZipB64, "base64")).toString("utf8") : null; } catch {}
+  await prisma.nfseEmissao.update({ where: { id: x.id }, data: { status: "CANCELADA",
+    mensagem: `Cancelada em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}${quem ? ` por ${quem}` : ""}: ${MOTIVOS_CANC[cm]} — ${limpa(xMotivo, 255)}`,
+    dados: { ...dados0, cancelamento: { em: new Date().toISOString(), cMotivo: cm, xMotivo: limpa(xMotivo, 255), quem, pedido: xml, evento: ev } } } });
+  let desfeito = null;
+  if (x.ambiente === "PRODUCAO") {
+    const C = await import("@/lib/nfCancelamento");
+    const cnpjE = String(x.chaveAcesso).slice(9, 23);
+    const fn = await prisma.fiscalNota.findFirst({ where: { tipo: "SAIDA", modelo: "NFS-e", OR: [{ chave: x.chaveAcesso }, { chaveRegistro: { contains: x.chaveAcesso } },
+      { numero: String(x.numero || "").replace(/^0+(?=\d)/, ""), chaveRegistro: { contains: cnpjE } }] } });
+    const r1 = await C.cancelarContasDaNota(fn, quem).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
+    if (!fn) r1.avisos = [...(r1.avisos || []), "A NFS-e não estava no movimento fiscal."];
+    const r2 = await C.voltarPedidoAFaturar(x.pedidoNumero || fn?.pedidoNumero, `NFS-e ${x.numero}`, quem).catch((e) => ({ avisos: [e.message] }));
+    desfeito = C.juntar(r1, r2);
+  }
+  return { ok: true, numero: x.numero, desfeito };
+}

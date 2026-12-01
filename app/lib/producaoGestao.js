@@ -62,9 +62,11 @@ function resumoPedido(p, hoje) {
     total: Number(p.total) > 0 && nkSoma >= Number(p.total) * 0.98, falta: r2(Math.max(0, (Number(p.total) || 0) - nkSoma)) } : null;
   // v1261 — parcial = já recebeu alguma NF (no ERP ou no KM) e ainda tem saldo; a faturar = concluído aguardando a 1ª NF
   const temNf = parcial || (!!nfKm && !nfKm.total);
-  const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : p.cronoConcluido ? "A_FATURAR" : null;   // v794 — interno não fatura
+  // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
+  const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).join(" · ") || null;
+  const faturar = p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v794 — interno não fatura
   return {
-    nfKm, faturar, critica, parcial, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
+    nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
@@ -79,7 +81,7 @@ function resumoPedido(p, hoje) {
   };
 }
 
-const CAMPOS_LISTA = { semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
+const CAMPOS_LISTA = { obs: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
 

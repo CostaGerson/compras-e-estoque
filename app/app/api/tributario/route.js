@@ -109,6 +109,11 @@ export async function POST(req) {
     try { const { emitirTestesVariados } = await import("@/lib/nfeTestes"); return Response.json(await emitirTestesVariados(u.nome)); }
     catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
+  if (b.acao === "cancelarNfse") {   // v1264 — cancelamento da NFS-e na Sefin Nacional
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const { cancelarNfse } = await import("@/lib/nfseNacional"); const r = await cancelarNfse(b.id, { cMotivo: b.cMotivo, xMotivo: b.justificativa }, u.nome); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
+  }
   if (["cancelarNfe", "cceNfe", "inutilizarNfe"].includes(b.acao)) {   // v1244
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try {

@@ -1,0 +1,27 @@
+// v1264 — uma vez: os pedidos de serviço lançados para a RPC CONFECCAO são da CENARIO COMERCIAL (ficha de inscrição da PBH).
+//   Exclui o cadastro da RPC, cadastra a Cenário e troca o cliente dos pedidos (as NFS-e da RPC são canceladas pelo movimento fiscal).
+import { prisma } from "@/lib/prisma";
+
+const CHAVE = "FIX|v1264|RPC_CENARIO";
+const PEDIDOS = ["26115029", "26115038", "26115039", "26115045", "26115057"];
+const RPC = ["07073508000169", "7073508000169"];
+const CENARIO = { razaoSocial: "CENARIO COMERCIAL LTDA", nomeFantasia: "CENARIO COMERCIAL", cnpj: "22108377000100", logradouro: "RUA RIO GRANDE DO SUL", numero: "259",
+  bairro: "CENTRO", municipio: "BELO HORIZONTE", uf: "MG", cep: "30170110", obs: "INSCRIÇÃO MUNICIPAL (PBH) 0.343.726/001-6 · responsável PATRICIA LODI CARSALADE VON GOSSLER KUBITZ" };
+
+export async function trocarRpcPorCenario() {
+  if (await prisma.finConfig.findUnique({ where: { chave: CHAVE } })) return null;
+  const log = [];
+  const c = await prisma.cliente.upsert({ where: { cnpj: CENARIO.cnpj }, create: CENARIO, update: CENARIO });
+  log.push(`cliente ${c.id} CENARIO cadastrado`);
+  const ps = await prisma.pedidoVenda.updateMany({ where: { numero: { in: PEDIDOS } }, data: { cliente: CENARIO.razaoSocial, cnpj: CENARIO.cnpj, atualizadoPorNome: "SISTEMA (v1264)" } });
+  log.push(`${ps.count} pedido(s) trocados para a CENARIO`);
+  const pp = await prisma.pp.updateMany({ where: { numero: { in: PEDIDOS } }, data: { clienteNome: CENARIO.razaoSocial, clienteCnpj: CENARIO.cnpj, clienteEndereco: "RUA RIO GRANDE DO SUL, 259 - CENTRO - BELO HORIZONTE/MG - 30170-110" } }).catch((e) => ({ count: `erro ${e.message}` }));
+  log.push(`${pp.count} PP(s) trocados`);
+  const outros = await prisma.pedidoVenda.findMany({ where: { cnpj: { in: RPC } }, select: { numero: true } });
+  if (outros.length) log.push(`ainda com o CNPJ da RPC: ${outros.map((x) => x.numero).join(", ")}`);
+  const del = await prisma.cliente.deleteMany({ where: { cnpj: { in: RPC } } }).catch((e) => ({ count: `erro ${e.message}` }));
+  log.push(`${del.count} cadastro(s) da RPC excluído(s)`);
+  await prisma.finConfig.create({ data: { chave: CHAVE, valor: JSON.stringify({ em: new Date().toISOString(), log }) } });
+  console.log("[v1264]", log.join(" · "));
+  return log;
+}

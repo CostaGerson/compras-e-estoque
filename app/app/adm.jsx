@@ -6,11 +6,11 @@ import { CasarNotaModal } from "./casamentoNf";   // v555
 import { unzipSync } from "fflate";
 import {
   Upload, Loader2, Search, Trash2, FileCode2, FileText, AlertTriangle, CheckCircle2, X, Plus, ArrowDownLeft, ArrowUpRight,
-  Link2, Circle, CirclePlay, ChevronDown, List, Columns3, Pencil, CalendarDays, Flag, Route as IcoRota, Truck,
+  Link2, Circle, CirclePlay, ChevronDown, List, Columns3, Pencil, CalendarDays, Flag, Route as IcoRota, Truck, Ban, FilePen,
 } from "lucide-react";
 import { Soltar, Rateio, ModalContas as Modal, ValorContas as Valor, CoresContas as C } from "./contas";
 import { BotoesCritica } from "./nfRegistro";   // v365
-import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
+import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import ParametrizarNf, { VolumesNf } from "./parametrizarNf";   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -128,6 +128,32 @@ export default function MovimentoFiscal({ user }) {
     try { await api("/api/fiscal", "POST", { usuarioId: user.id, acao: "dispensarEtiquetas", id: n.id, motivo, desfazer }); carregar(); } catch (e) { alerta(e.message); }
   };
   const [casarNota, setCasarNota] = useState(null);   // v555 — id da NF de saída para casar com pedido
+  // v1264 — cancelar NF-e / NFS-e e carta de correção (NF-e) emitidas pelo ERP, direto do movimento fiscal
+  const postTrib = (corpo) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+  const [eventoSt, setEventoSt] = useState("");
+  const fimEv = (r, oque) => {
+    setEventoSt("");
+    if (r.error) return alerta(r.error);
+    if (!r.ok) return alerta(`${oque} recusado: ${r.erro || [r.evento?.cStat, r.evento?.xMotivo].filter(Boolean).join(" · ") || "sem detalhe"}`);
+    const d = r.desfeito;
+    alerta(`${oque} registrado${r.evento?.protocolo ? ` (protocolo ${r.evento.protocolo})` : ""}.${d ? `\n\n${[...(d.feito || []), ...(d.avisos || []).map((a) => `⚠ ${a}`)].join("\n")}` : ""}`);
+    carregar();
+  };
+  const cancelarNota = async (n) => {
+    const nfse = n.erp.tipo === "NFS-e";
+    let cMotivo = 1;
+    if (nfse) { const m = await escolher(`Motivo do cancelamento da NFS-e ${n.numero}:`, [{ valor: "1", texto: "Erro na emissão" }, { valor: "2", texto: "Serviço não prestado" }, { valor: "9", texto: "Outros" }]); if (!m) return; cMotivo = Number(m); }
+    const j = await perguntar(`Cancelar a ${n.erp.tipo} ${n.numero} (${n.parceiro}, ${brl(n.valor)})?\n\nO cancelamento é definitivo: as contas a receber da nota são canceladas e o pedido volta para "a faturar".\n\nJustificativa (mínimo 15 caracteres):`, "");
+    if (j == null || j === false) return;
+    setEventoSt(`Enviando o cancelamento da ${n.erp.tipo} ${n.numero}…`);
+    fimEv(await postTrib(nfse ? { acao: "cancelarNfse", id: n.erp.id, cMotivo, justificativa: j } : { acao: "cancelarNfe", id: n.erp.id, justificativa: j }), "Cancelamento");
+  };
+  const cceNota = async (n) => {
+    const t = await perguntar(`Carta de correção da NF-e ${n.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, "");
+    if (t == null || t === false) return;
+    setEventoSt(`Enviando a carta de correção da NF-e ${n.numero}…`);
+    fimEv(await postTrib({ acao: "cceNfe", id: n.erp.id, correcao: t }), "Carta de correção");
+  };
   const [msg, setMsg] = useState("");
 
   const carregar = async () => {
@@ -239,6 +265,7 @@ export default function MovimentoFiscal({ user }) {
         {msg && <div className="mx-4 mt-3 p-2 rounded text-xs flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {msg}<button className="ml-auto" onClick={() => setMsg("")}><X size={13} /></button></div>}
         {erro && <div className="mx-4 mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
         {tot.km > 0 && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex items-center gap-2" style={{ background: C.redSoft, color: C.red }}><AlertTriangle size={14} className="shrink-0" /> {tot.km} NF(s) emitida(s) no KM sem XML/PDF no sistema — importe os arquivos aqui (a crítica some sozinha).</div>}
+        {eventoSt && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex items-center gap-2" style={{ background: C.panel2, color: C.text }}><Loader2 size={14} className="animate-spin" /> {eventoSt}</div>}
         {tot.contab > 0 && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold" style={{ background: C.redSoft, color: C.red }}>{tot.contab} NF(s) sem conta lançada — verificar contas (importe o XML da nota aqui para lançar as contas; o aviso some).</div>}
         {/* v1151 — críticas no mesmo formato, uma abaixo da outra, com espaço antes da tabela */}
         {(lista || []).some((n) => n.semEtiquetas) && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex flex-wrap items-center gap-2" style={{ background: C.redSoft, color: C.red }}>
@@ -289,6 +316,11 @@ export default function MovimentoFiscal({ user }) {
                     <td className="px-3 py-2 whitespace-nowrap">
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
+                      {n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <>
+                        {n.erp.tipo === "NF-e" && <button onClick={() => cceNota(n)} title="Carta de correção (CC-e)" className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e</button>}
+                        <button onClick={() => cancelarNota(n)} title={`Cancelar a ${n.erp.tipo} ${n.numero}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><Ban size={13} /> Cancelar</button>
+                      </>}
+                      {n.erp?.status === "CANCELADA" && <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>}
                       {n.estoqueStatus === "PENDENTE" && <button onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" className="block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Dar entrada no estoque</button>}
                       {n.estoqueStatus === "LANCADO" && <span className="flex items-center gap-1 mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque
                         <button onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" className="px-1.5 py-0.5 rounded font-semibold" style={{ border: `1px solid ${n.semEtiquetas ? C.red : C.line}`, color: n.semEtiquetas ? C.red : C.text, background: "#fff" }}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</button>

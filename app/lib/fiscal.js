@@ -651,8 +651,21 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
   const l = await prisma.fiscalNota.findMany({
     where, orderBy: [{ emissao: "desc" }, { id: "desc" }], take: 2000,
     select: { id: true, tipo: true, empresa: true, modelo: true, chave: true, numero: true, serie: true, emissao: true, parceiro: true, documento: true, natureza: true,
-      valor: true, acao: true, motivo: true, temXml: true, temPdf: true, parcelas: true, criadoPorNome: true, createdAt: true, pedidoNumero: true, estoqueStatus: true, obsNf: true, etqDispensa: true },
+      valor: true, acao: true, motivo: true, temXml: true, temPdf: true, parcelas: true, criadoPorNome: true, createdAt: true, pedidoNumero: true, estoqueStatus: true, obsNf: true, etqDispensa: true, chaveRegistro: true },
   });
+  // v1264 — notas de saída emitidas pelo ERP: id da emissão para cancelar / CC-e direto do movimento fiscal
+  const erpDe = new Map();
+  try {
+    const sai = l.filter((n) => n.tipo === "SAIDA");
+    const chaves = sai.map((n) => n.chave).filter((c) => /^\d{44}$/.test(String(c || "")));
+    if (chaves.length) for (const e of await prisma.nfeEmissao.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true, status: true, ambiente: true, numero: true } }))
+      erpDe.set(e.chave, { tipo: "NF-e", id: e.id, status: e.status, ambiente: e.ambiente });
+    const nfs = sai.filter((n) => n.modelo === "NFS-e" && /^NFSE\|/.test(String(n.chaveRegistro || "")));
+    if (nfs.length) {
+      const es = await prisma.nfseEmissao.findMany({ where: { ambiente: "PRODUCAO", numero: { in: [...new Set(nfs.map((n) => String(n.numero)))] }, chaveAcesso: { not: null } }, select: { id: true, numero: true, chaveAcesso: true, status: true, ambiente: true } });
+      for (const e of es) erpDe.set(`NFSE|${String(e.chaveAcesso).slice(9, 23)}|${String(e.numero).replace(/^0+(?=\d)/, "")}`, { tipo: "NFS-e", id: e.id, status: e.status, ambiente: e.ambiente });
+    }
+  } catch (e) { console.log("fiscal/erp:", e.message); }
   // v555 — pedido atendido por cada NF de saída (casamento manual ou pelas regras automáticas)
   const pedDaNf = new Map();
   if (l.some((n) => n.tipo === "SAIDA")) {
@@ -677,6 +690,7 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
       ...n, valor: Number(n.valor), emissao: n.emissao ? new Date(n.emissao).toISOString().slice(0, 10) : null,
       // v1259 — sem PDF guardado, o ERP gera do XML: DANFE (NF-e) e DANFSe (NFS-e de saída, padrão nacional)
       temPdf: n.temPdf || (n.temXml && (n.modelo === "NF-e" || (n.modelo === "NFS-e" && n.tipo === "SAIDA"))),
+      erp: n.tipo === "SAIDA" ? erpDe.get(n.chave) || erpDe.get(n.chaveRegistro) || null : null,
       pedido: n.tipo === "SAIDA" ? (n.pedidoNumero ? { numero: n.pedidoNumero } : pedDaNf.get(String(n.numero).replace(/^0+(?=\d)/, "")) || null) : null,
       origem: n.criadoPorNome === ORIGEM_CONTAB ? "IMPORTAÇÃO CONTABILIDADE" : "MOVIMENTO FISCAL",   // v363
       // v363 — crítica: nota que gera conta e não tem conta lançada
