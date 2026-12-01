@@ -2210,6 +2210,7 @@ model PedidoVenda {
   pagamento     Json?                       // v595 — condição montada no lançamento: { entrada, parcelas: [{ dias, tipo, base: EMISSAO|NF|ENTREGA, valor }] }
   entregaModo   String?                     // v595 — UNICA | FRACIONADA | TERCEIROS
   entregas      Json?                       // v595 — locais de entrega com a grade de cada um
+  entregaGestao Json?                       // v1272 — { modo: ROTA|RETIRADA|COLETA, rotaDemandaId, admDemandaId, entregueEm, comprovanteId, confirmadoPor }
   nfObs         String?                     // v595 — texto das observações da NF (pedido + OC + obs)
   cronoCompras  Json?                       // v421 — compras pendentes do PCP (/api/ext/compras) das OPs do pedido: [{ produto, nome, fornecedor, pedido, dataPedido }]
   pvPdf         String?                     // base64
@@ -3257,3 +3258,17 @@ model NfseEmissao {
   @@index([pedidoNumero])
 }
 
+
+// v1272 — arquivos do pedido (comprovante de entrega…)
+model PedidoArquivo {
+  id            Int      @id @default(autoincrement())
+  pedidoNumero  String
+  tipo          String                        // COMPROVANTE_ENTREGA
+  nome          String
+  mime          String?
+  conteudo      String                        // base64
+  criadoPorNome String?
+  createdAt     DateTime @default(now())
+
+  @@index([pedidoNumero])
+}

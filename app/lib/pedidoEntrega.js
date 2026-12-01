@@ -1,0 +1,128 @@
+// v1272 — gestão da entrega do pedido faturado (chip no PCP):
+//   GERENCIAR (amarelo) → escolher: ROTA de entrega (demanda de rota já preenchida; a conclusão pelo motorista traz a data),
+//                         RETIRADA pelo cliente, ou COLETA por transportadora (demanda ADM para a Brenda agendar a coleta da NF)
+//   EM_ROTA → ENTREGUE quando o motorista conclui a parada · AGENDAR_COLETA → CONFIRMAR quando a demanda ADM é concluída
+//   CONFIRMAR (retirada / coleta agendada) → data da entrega + comprovante → ENTREGUE (vai para a linha do tempo do pedido)
+import { prisma } from "@/lib/prisma";
+
+const dig = (s) => String(s || "").replace(/\D/g, "");
+const up = (s) => String(s || "").toUpperCase().trim();
+const hojeSP = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const dUTC = (s) => new Date(`${s}T12:00:00Z`);
+const nomeU = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase() || null;
+const juntaEnd = (o) => [[o.logradouro, o.numero].filter(Boolean).join(", "), o.complemento, o.bairro, [o.municipio, o.uf].filter(Boolean).join(" - "), o.cep ? `CEP ${o.cep}` : null].filter(Boolean).join(", ");
+const MODO_DA_FORMA = { PROPRIA: "ROTA", TRANSPORTADORA: "COLETA", FRETEBRAS: "COLETA", RETIRADA: "RETIRADA" };
+export const ROTULO = { GERENCIAR: "Gerenciar entrega", EM_ROTA: "Em rota", AGENDAR_COLETA: "Coleta a agendar", CONFIRMAR: "Confirmar entrega", ENTREGUE: "Entregue" };
+
+const nfsDo = (p) => [...new Set([...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.numero) : []), ...(Array.isArray(p.kmNfs) ? p.kmNfs.filter((x) => !x?.cancelada).map((x) => x?.numero) : []),
+  ...String(p.nfNumero || "").split(/[,\s]+/)].filter(Boolean).map((x) => String(x).replace(/^NF\s*/i, "")))];
+
+// estado atual (sem gravar); a rota concluída e a demanda ADM concluída são lidas aqui
+export async function estadoEntrega(p, cache = {}) {
+  const g = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {};
+  const temNf = p.status === "FATURADO" || nfsDo(p).length > 0;
+  if (!temNf && !g.modo) return null;
+  if (g.entregueEm) return { etapa: "ENTREGUE", modo: g.modo || null, entregueEm: g.entregueEm, texto: `entregue em ${String(g.entregueEm).slice(0, 10).split("-").reverse().join("/")}${g.modo === "ROTA" ? " (rota)" : g.modo === "COLETA" ? " (coleta)" : g.modo === "RETIRADA" ? " (retirada)" : ""}`, temComprovante: !!g.comprovanteId };
+  if (g.modo === "ROTA" && g.rotaDemandaId) {
+    const d = cache.rotas?.get(g.rotaDemandaId) ?? await prisma.rotaDemanda.findUnique({ where: { id: g.rotaDemandaId }, select: { id: true, status: true, concluidaEm: true, data: true } }).catch(() => null);
+    if (d?.status === "CONCLUIDA") return { etapa: "ENTREGUE", modo: "ROTA", entregueEm: d.concluidaEm, texto: `entregue pela rota em ${new Date(d.concluidaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`, rotaDemandaId: d.id };
+    if (d && d.status !== "CANCELADA") return { etapa: "EM_ROTA", modo: "ROTA", texto: `rota de entrega em ${new Date(d.data).toISOString().slice(0, 10).split("-").reverse().join("/")}`, rotaDemandaId: d.id };
+    return { etapa: "GERENCIAR", sugestao: MODO_DA_FORMA[p.formaEntrega] || null, texto: "a rota de entrega foi cancelada" };
+  }
+  if (g.modo === "COLETA") {
+    const t = g.admDemandaId ? (cache.adm?.get(g.admDemandaId) ?? await prisma.admDemanda.findUnique({ where: { id: g.admDemandaId }, select: { status: true, retorno: true, concluidaEm: true } }).catch(() => null)) : null;
+    if (t && t.status !== "CONCLUIDA") return { etapa: "AGENDAR_COLETA", modo: "COLETA", texto: "coleta da transportadora a agendar (ADM)" };
+    return { etapa: "CONFIRMAR", modo: "COLETA", texto: `coleta agendada${t?.retorno ? `: ${t.retorno}` : ""}` };
+  }
+  if (g.modo === "RETIRADA") return { etapa: "CONFIRMAR", modo: "RETIRADA", texto: "retirada pelo cliente" };
+  return { etapa: "GERENCIAR", sugestao: MODO_DA_FORMA[p.formaEntrega] || null, texto: p.formaEntrega ? `forma do pedido: ${p.formaEntrega.toLowerCase()}` : null };
+}
+
+// lote (lista do PCP): busca rotas e demandas ADM de uma vez
+export async function estadosEntrega(ps) {
+  const gs = ps.map((p) => (p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}));
+  const rIds = [...new Set(gs.map((g) => g.rotaDemandaId).filter(Boolean))], aIds = [...new Set(gs.map((g) => g.admDemandaId).filter(Boolean))];
+  const rotas = new Map((rIds.length ? await prisma.rotaDemanda.findMany({ where: { id: { in: rIds } }, select: { id: true, status: true, concluidaEm: true, data: true } }).catch(() => []) : []).map((x) => [x.id, x]));
+  const adm = new Map((aIds.length ? await prisma.admDemanda.findMany({ where: { id: { in: aIds } }, select: { id: true, status: true, retorno: true, concluidaEm: true } }).catch(() => []) : []).map((x) => [x.id, x]));
+  const out = {};
+  for (const p of ps) { try { out[p.numero] = await estadoEntrega(p, { rotas, adm }); } catch {} }
+  return out;
+}
+
+async function clienteDo(p) {
+  const cn = dig(p.cnpj); const c14 = cn.length > 11 && cn.length < 14 ? cn.padStart(14, "0") : cn;
+  return (cn ? await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([cn, c14, cn.replace(/^0+/, "")])] } } }) : null)
+    || (p.cliente ? await prisma.cliente.findFirst({ where: { OR: [{ razaoSocial: { equals: p.cliente, mode: "insensitive" } }, { nomeFantasia: { equals: p.cliente, mode: "insensitive" } }] } }) : null);
+}
+
+// dados para o card "Gerenciar entrega"
+export async function dadosEntrega(numero) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const c = await clienteDo(p);
+  return { estado: await estadoEntrega(p), nfs: nfsDo(p), formaEntrega: p.formaEntrega || null, cliente: p.cliente,
+    endereco: c ? juntaEnd(c) : "", contato: c?.preposto || "", telefone: c?.telefones || "", clienteId: c?.id || null, hoje: hojeSP() };
+}
+
+// b: { modo: ROTA|RETIRADA|COLETA, data?, endereco?, contato?, telefone?, obs? }
+export async function definirEntrega(numero, b, u) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {};
+  if (g0.entregueEm) return { error: "O pedido já está com a entrega confirmada." };
+  const modo = ["ROTA", "RETIRADA", "COLETA"].includes(b.modo) ? b.modo : null;
+  if (!modo) return { error: "Escolha: rota de entrega, retirada ou coleta da transportadora." };
+  const nfs = nfsDo(p);
+  const g = { modo, definidoEm: new Date().toISOString(), definidoPor: nomeU(u), nfs, historico: [...(g0.historico || []), ...(g0.modo ? [{ modo: g0.modo, ate: new Date().toISOString() }] : [])].slice(-10) };
+  if (modo === "ROTA") {
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(String(b.data || "")) ? b.data : hojeSP();
+    const c = await clienteDo(p);
+    const { salvarDemanda } = await import("@/lib/rotas");
+    const r = await salvarDemanda({ data, objetivo: "ENTREGA", destinoTipo: c ? "CLIENTE" : "OUTRO", destinoId: c?.id || null, destinoNome: up(c ? c.nomeFantasia || c.razaoSocial : p.cliente),
+      endereco: String(b.endereco || (c ? juntaEnd(c) : "")).trim(), contato: b.contato ?? c?.preposto ?? "", telefone: b.telefone ?? c?.telefones ?? "",
+      tarefa: `ENTREGA PEDIDO ${p.numero}${nfs.length ? ` · NF ${nfs.join(", ")}` : ""}`, horarioTipo: "LIVRE", obs: b.obs || null }, u);
+    if (r?.error) return r;
+    const d = r.demanda || r.d || r;
+    const id = Number(d?.id) || null;
+    if (id) await prisma.rotaDemanda.update({ where: { id }, data: { origem: "PEDIDO", origemRef: p.numero } }).catch(() => null);
+    g.rotaDemandaId = id;
+  } else if (modo === "COLETA") {
+    const resp = await prisma.usuario.findFirst({ where: { ativo: true, nome: { contains: "BRENDA", mode: "insensitive" } }, select: { id: true, nome: true, sobrenome: true } })
+      || await prisma.usuario.findFirst({ where: { ativo: true, setor: "ADMINISTRATIVO" }, orderBy: { id: "asc" }, select: { id: true, nome: true, sobrenome: true } });
+    const desc = [`Agendar com a transportadora a coleta da NF ${nfs.join(", ") || "—"} do pedido ${p.numero} (${p.cliente}).`, b.obs ? `Obs.: ${b.obs}` : null,
+      "Ao concluir, escreva no retorno a data e a transportadora: o pedido passa para \"Confirmar entrega\"."].filter(Boolean).join("\n");
+    const d = await prisma.admDemanda.create({ data: { titulo: `AGENDAR COLETA · NF ${nfs.join(", ") || "—"} · PEDIDO ${p.numero} · ${up(p.cliente)}`.slice(0, 200), descricao: desc,
+      responsavelId: resp?.id || null, responsavelNome: resp ? nomeU(resp) : null, prazo: dUTC(hojeSP()), prioridade: "NORMAL", tipo: "AGENDAR_COLETA", pedidoNumero: p.numero, ref: `NF:${nfs.join(",")}`,
+      dados: { nfs, pedido: p.numero }, criadoPorId: u?.id || null, criadoPorNome: nomeU(u) || "SISTEMA" } });
+    g.admDemandaId = d.id;
+    if (resp?.id) { const m = await prisma.usuario.findFirst({ where: { ativo: true, isMaster: true }, select: { id: true } });
+      await prisma.mensagem.create({ data: { deId: u?.id || m?.id || resp.id, paraId: resp.id, texto: `NOVA DEMANDA ADM: ${d.titulo} — ver em ADM › Demandas ADM.` } }).catch(() => null); }
+  }
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
+  return { ok: true, estado: await estadoEntrega({ ...p, entregaGestao: g }) };
+}
+
+// b: { data: AAAA-MM-DD, comprovante?: { nome, mime, base64 }, obs? }
+export async function confirmarEntrega(numero, b, u) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) } });
+  if (!p) return { error: "Pedido não encontrado." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data || ""))) return { error: "Informe a data da entrega." };
+  if (b.data > hojeSP()) return { error: "A data da entrega não pode ser futura." };
+  const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
+  let comprovanteId = null;
+  if (b.comprovante?.base64) {
+    const a = await prisma.pedidoArquivo.create({ data: { pedidoNumero: p.numero, tipo: "COMPROVANTE_ENTREGA", nome: String(b.comprovante.nome || "comprovante").slice(0, 200), mime: b.comprovante.mime || null,
+      conteudo: String(b.comprovante.base64).replace(/^data:[^,]*,/, ""), criadoPorNome: nomeU(u) } });
+    comprovanteId = a.id;
+  }
+  Object.assign(g, { entregueEm: b.data, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, modo: g.modo || "RETIRADA" });
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
+  await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
+  return { ok: true, estado: await estadoEntrega({ ...p, entregaGestao: g }) };
+}
+
+export async function comprovante(numero) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) }, select: { entregaGestao: true } });
+  const id = p?.entregaGestao?.comprovanteId;
+  return id ? prisma.pedidoArquivo.findUnique({ where: { id } }) : null;
+}

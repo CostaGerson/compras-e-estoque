@@ -88,7 +88,7 @@ function resumoPedido(p, hoje) {
   };
 }
 
-const CAMPOS_LISTA = { obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
+const CAMPOS_LISTA = { status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
 
@@ -151,6 +151,8 @@ export async function gestaoProducao() {
     const { docsDosPedidos } = await import("@/lib/pedidoDocs");
     const docs = await docsDosPedidos(lista.map((p) => p.numero));
     for (const p of lista) if (docs[p.numero]) p.docs = docs[p.numero];
+    // v1272 — chip de entrega (gerenciar / em rota / coleta / confirmar / entregue)
+    try { const { estadosEntrega } = await import("@/lib/pedidoEntrega"); const est = await estadosEntrega([...ps, ...fs]); for (const p of lista) if (est[p.numero]) p.entrega = est[p.numero]; } catch (e) { console.log("producao/entrega:", e.message); }
   } catch (e) { console.log("producao/faturados:", e.message); }
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,
@@ -233,10 +235,16 @@ export async function detalhePedido(numero) {
   let fin = null; try { fin = await (await import("@/lib/faturamentoCasamento")).financeiroPedido(p); } catch (e) { console.log("producao/financeiro:", e.message); }   // v555
   let despesas = null; try { despesas = await (await import("@/lib/finTituloPedidos")).despesasDoPedido(p.numero); } catch (e) { console.log("producao/despesas:", e.message); }   // v1131
   const comentarios = await prisma.pedidoComentario.findMany({ where: { pedidoNumero: p.numero }, orderBy: { createdAt: "asc" } });
+  // v1272 — linha do tempo completa (compras, produção, faturamento, transporte, contas) e entrega
+  let entrega = null, ciclo = null, marcos = null;
+  try { entrega = await (await import("@/lib/pedidoEntrega")).estadoEntrega(p); } catch (e) { console.log("producao/entrega:", e.message); }
+  try { const lt = await (await import("@/lib/pedidoLinhaTempo")).linhaDoTempo(p, { vinc, pcp, fin, entrega }); marcos = lt.marcos; ciclo = lt.ciclo;
+    const design = oc.find((o) => o.tipo === "DESIGN"); if (design) marcos.splice(1, 0, design);
+  } catch (e) { console.log("producao/linha do tempo:", e.message); }
   const pecasTotal = itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0);
   return {
     ...r, emissao: iso(p.emissao), obs: p.obs || "", condicao: p.condicao || null, criadoPorNome: p.criadoPorNome || null,
-    itens: itensOut, ocorrencias: oc, erroPcp, fonte: p.fonte || null, tipoPedido: p.tipoPedido || null, nfObs: p.nfObs || null,
+    itens: itensOut, ocorrencias: marcos || oc, ciclo, entrega, erroPcp, fonte: p.fonte || null, tipoPedido: p.tipoPedido || null, nfObs: p.nfObs || null,
     pp: pp ? { id: pp.id, origem: pp.origem || null, temPv: !!pp.arquivoPedidoPdf, temOp: !!pp.arquivoOpPdf } : null,
     // v1074 — pedido do portal (Loja Way): rastreio do envio e entrega marcada pelo cliente
     portal: pp?.portalClienteId ? { numero: pp.portalNumero ? String(pp.portalNumero).padStart(4, "0") : null, clienteFinal: pp.clienteFinal || null, custosExtras: Array.isArray(pp.custosExtras) ? pp.custosExtras : [], rastreio: pp.rastreio || null, despachadoEm: pp.despachadoEm || null, despachadoPor: pp.despachadoPor || null, entregueEm: pp.entregueEm || null, entreguePor: pp.entreguePor || null } : null,
