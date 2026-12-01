@@ -22,6 +22,9 @@ export async function estadoEntrega(p, cache = {}) {
   const g = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {};
   const temNf = p.status === "FATURADO" || nfsDo(p).length > 0;
   if (!temNf && !g.modo) return null;
+  // v1274 — só pedidos faturados a partir da virada do ERP (01/12/2026); os antigos já foram entregues fora do sistema
+  const ultFat = [p.faturadoEm, ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
+  if (!g.modo && !g.entregueEm && !(ultFat && ultFat >= (process.env.ENTREGA_DESDE || "2026-12-01"))) return null;
   if (g.entregueEm) return { etapa: "ENTREGUE", modo: g.modo || null, entregueEm: g.entregueEm, texto: `entregue em ${String(g.entregueEm).slice(0, 10).split("-").reverse().join("/")}${g.modo === "ROTA" ? " (rota)" : g.modo === "COLETA" ? " (coleta)" : g.modo === "RETIRADA" ? " (retirada)" : ""}`, temComprovante: !!g.comprovanteId };
   if (g.modo === "ROTA" && g.rotaDemandaId) {
     const d = cache.rotas?.get(g.rotaDemandaId) ?? await prisma.rotaDemanda.findUnique({ where: { id: g.rotaDemandaId }, select: { id: true, status: true, concluidaEm: true, data: true } }).catch(() => null);

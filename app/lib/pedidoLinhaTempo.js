@@ -78,15 +78,19 @@ export async function linhaDoTempo(p, { vinc, pcp, fin, entrega }) {
   const nfs = (fin?.nfs || []).filter((n) => n.emissao);
   const ultNf = maxD(nfs.map((n) => n.emissao));
   const prontoPcp = prod?.fim || null;
+  // v1274 — NF emitida antes do fim da produção (faturamento antecipado): o marco fica na data da NF
+  const antecipado = !!(ultNf && prontoPcp && ultNf < prontoPcp);
   if (prontoPcp || ultNf) {
     const fatTudo = p.status === "FATURADO";
-    marcos.push({ tipo: "FATURAMENTO", titulo: "Faturamento", inicio: prontoPcp || ultNf, fim: fatTudo ? ultNf : null, emCurso: !fatTudo, dias: dias(prontoPcp || ultNf, (fatTudo ? ultNf : null) || hoje()),
-      obs: nfs.length ? `NF ${nfs.map((n) => n.numero).join(", ")}` : "aguardando a emissão da NF" });
+    const ini = antecipado ? ultNf : prontoPcp || ultNf;
+    marcos.push({ tipo: "FATURAMENTO", titulo: "Faturamento", inicio: ini, fim: fatTudo ? ultNf : null, emCurso: !fatTudo, dias: dias(ini, (fatTudo ? ultNf : null) || hoje()),
+      obs: [nfs.length ? `NF ${nfs.map((n) => n.numero).join(", ")}` : "aguardando a emissão da NF", antecipado ? "faturamento antecipado (NF antes do fim da produção)" : null].filter(Boolean).join(" · ") });
   }
-  // transporte
+  // transporte: da NF (ou do fim da produção, se a NF foi antecipada) até a entrega
   if (ultNf) {
     const ent = entrega?.entregueEm ? d10(entrega.entregueEm) : null;
-    marcos.push({ tipo: "TRANSPORTE", titulo: "Transporte", inicio: ultNf, fim: ent, emCurso: !ent, dias: dias(ultNf, ent || hoje()),
+    const iniT = antecipado ? prontoPcp : ultNf;
+    marcos.push({ tipo: "TRANSPORTE", titulo: "Transporte", inicio: iniT, fim: ent, emCurso: !ent, dias: dias(iniT, ent || hoje()),
       obs: entrega?.texto || (ent ? "entrega confirmada" : "aguardando a entrega") });
   }
   // contas a receber (vencimentos e recebimentos)

@@ -88,7 +88,7 @@ function resumoPedido(p, hoje) {
   };
 }
 
-const CAMPOS_LISTA = { status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
+const CAMPOS_LISTA = { faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
 
