@@ -2975,30 +2975,7 @@ function FornecedorEditModal({ fornecedor, onClose, onSaved }) {
   const inativar = async () => {
     if (!(await confirmar("Inativar este fornecedor? Ele deixa de aparecer na lista."))) return;
     await fetch(`/api/fornecedores/${fornecedor.id}`, { method: "DELETE" });
-    if (f.__propagar) {   // v1328 — "Atualizar cadastro": leva nome, IE e endereço também aos pedidos em aberto do cliente
-      const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
-      const x = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: uid, acao: "atualizarCadastro",
-        dest: { cnpj: f.cnpj, nome: f.razaoSocial, ie: f.inscricaoEstadual, logradouro: f.logradouro, numero: f.numero, complemento: f.complemento, bairro: f.bairro, municipio: f.municipio, uf: f.uf, cep: f.cep, email: f.emailNf } }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
-      if (x.error) await alerta(`Cadastro salvo, mas os pedidos não foram atualizados: ${x.error}`);
-    }
     onSaved();
-  };
-  // v1328 — busca na Receita pelo CNPJ e preenche o que está vazio na tela (o usuário confere e salva)
-  const [buscando, setBuscando] = useState(false);
-  const buscarCnpj = async () => {
-    const doc = String(f.cnpj || "").replace(/\D/g, "");
-    if (doc.length < 12) return setErro("Informe o CNPJ.");
-    const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
-    setErro(""); setBuscando(true);
-    const r = await fetch(`/api/tributario?u=${uid}&acao=consultaCnpj&cnpj=${doc}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
-    setBuscando(false);
-    if (r.error) return setErro(r.error);
-    const x = r.dados || {};
-    const mapa = { razaoSocial: x.nome, nomeFantasia: x.fantasia, inscricaoEstadual: x.ie, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento, bairro: x.bairro, municipio: x.municipio, uf: x.uf, cep: x.cep, emailNf: x.email };
-    const vaz = (v) => v == null || String(v).trim() === "";
-    const novos = Object.fromEntries(Object.entries(mapa).filter(([k, v]) => !vaz(v) && vaz(f[k])));
-    setF((s) => ({ ...s, ...Object.fromEntries(Object.entries(novos).map(([k, v]) => [k, String(v)])) }));
-    alerta(Object.keys(novos).length ? `Preenchido pela ${x.fonte || "Receita"}: ${Object.keys(novos).length} campo(s). Confira e clique em Salvar ou Atualizar cadastro.` : `A ${x.fonte || "Receita"} não trouxe nada novo: os campos já estão preenchidos.`);
   };
 
   return (
@@ -4398,7 +4375,30 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
     const r = await fetch(url, { method: novo ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
     setSalvando(false);
     if (!r.ok) { const e = await r.json().catch(() => ({})); return setErro(e.error || "Erro ao salvar."); }
+    if (f.__propagar) {   // v1328 — "Atualizar cadastro": leva nome, IE e endereço também aos pedidos em aberto do cliente
+      const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
+      const x = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: uid, acao: "atualizarCadastro",
+        dest: { cnpj: f.cnpj, nome: f.razaoSocial, ie: f.inscricaoEstadual, logradouro: f.logradouro, numero: f.numero, complemento: f.complemento, bairro: f.bairro, municipio: f.municipio, uf: f.uf, cep: f.cep, email: f.emailNf } }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
+      if (x.error) await alerta(`Cadastro salvo, mas os pedidos não foram atualizados: ${x.error}`);
+    }
     onSaved();
+  };
+  // v1328 — busca na Receita pelo CNPJ e preenche o que está vazio na tela (o usuário confere e salva)
+  const [buscando, setBuscando] = useState(false);
+  const buscarCnpj = async () => {
+    const doc = String(f.cnpj || "").replace(/\D/g, "");
+    if (doc.length < 12) return setErro("Informe o CNPJ.");
+    const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
+    setErro(""); setBuscando(true);
+    const r = await fetch(`/api/tributario?u=${uid}&acao=consultaCnpj&cnpj=${doc}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setBuscando(false);
+    if (r.error) return setErro(r.error);
+    const x = r.dados || {};
+    const mapa = { razaoSocial: x.nome, nomeFantasia: x.fantasia, inscricaoEstadual: x.ie, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento, bairro: x.bairro, municipio: x.municipio, uf: x.uf, cep: x.cep, emailNf: x.email };
+    const vaz = (v) => v == null || String(v).trim() === "";
+    const novos = Object.fromEntries(Object.entries(mapa).filter(([k, v]) => !vaz(v) && vaz(f[k])));
+    setF((s) => ({ ...s, ...Object.fromEntries(Object.entries(novos).map(([k, v]) => [k, String(v)])) }));
+    alerta(Object.keys(novos).length ? `Preenchido pela ${x.fonte || "Receita"}: ${Object.keys(novos).length} campo(s). Confira e clique em Salvar ou Atualizar cadastro.` : `A ${x.fonte || "Receita"} não trouxe nada novo: os campos já estão preenchidos.`);
   };
 
   return (
