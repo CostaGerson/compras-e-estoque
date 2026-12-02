@@ -1,15 +1,56 @@
-// v1255 — documentos fiscais emitidos pelo ERP para cada pedido (produção, autorizados): NF-e (DANFE HTML, PDF, XML) e NFS-e (PDF, XML)
+// Documentos fiscais de cada pedido para a coluna "Documentos" da Operação.
+// v1289 — fonte única com o status atual: notas do movimento fiscal ligadas ao pedido (casamento, chave ou número da NF do pedido)
+//   + NF-e/NFS-e emitidas pelo ERP (que ainda não estejam no movimento fiscal) + NFs do KM sem registro (chip sem link).
+//   Cancelada no movimento fiscal ou na SEFAZ → cancelada: true (chip fosco). PDF: rota do ERP quando emitida aqui, senão a do movimento fiscal.
 import { prisma } from "@/lib/prisma";
+
+const semZ = (x) => String(x ?? "").trim().replace(/^NF(S-?E)?\s*/i, "").replace(/^0+(?=\d)/, "");
+const dig = (s) => String(s || "").replace(/\D/g, "");
 
 export async function docsDosPedidos(numeros) {
   const ns = [...new Set((numeros || []).map(String).filter(Boolean))];
   if (!ns.length) return {};
-  const [nfe, nfse] = await Promise.all([
-    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, valor: true, pedidoNumero: true }, orderBy: { numero: "asc" } }).catch(() => []),
-    prisma.nfseEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true, numero: true, valor: true, pedidoNumero: true }, orderBy: { id: "asc" } }).catch(() => []),
+  const [nfe, nfse, pvs] = await Promise.all([
+    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, valor: true, pedidoNumero: true, chave: true }, orderBy: { numero: "asc" } }).catch(() => []),
+    prisma.nfseEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, pedidoNumero: true, chaveAcesso: true }, orderBy: { id: "asc" } }).catch(() => []),
+    prisma.pedidoVenda.findMany({ where: { numero: { in: ns } }, select: { numero: true, cnpj: true, nfNumero: true, nfsFaturadas: true, kmNfs: true } }).catch(() => []),
   ]);
+  // notas do movimento fiscal: pelo pedido, pela chave e pelo número (com o CNPJ do cliente)
+  const chaves = new Set(), porNum = [];
+  for (const p of pvs) {
+    for (const x of Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []) { if (x?.chave) chaves.add(String(x.chave)); if (x?.numero) porNum.push({ ped: p.numero, num: semZ(x.numero), doc: dig(p.cnpj) }); }
+    for (const x of Array.isArray(p.kmNfs) ? p.kmNfs : []) if (x?.numero) porNum.push({ ped: p.numero, num: semZ(x.numero), doc: dig(p.cnpj), km: x });
+    for (const n of String(p.nfNumero || "").split(/[,\s]+/).filter(Boolean)) porNum.push({ ped: p.numero, num: semZ(n), doc: dig(p.cnpj) });
+  }
+  for (const x of nfe) if (x.chave) chaves.add(x.chave);
+  const nums = [...new Set(porNum.map((x) => x.num).filter(Boolean))];
+  const fns = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", OR: [{ pedidoNumero: { in: ns } }, ...(chaves.size ? [{ chave: { in: [...chaves] } }] : []), ...(nums.length ? [{ numero: { in: nums } }] : [])] },
+    select: { id: true, numero: true, modelo: true, chave: true, chaveRegistro: true, documento: true, pedidoNumero: true, motivo: true, valor: true } }).catch(() => []);
+
   const out = {};
-  for (const x of nfe) (out[x.pedidoNumero] ||= []).push({ tipo: "NF-e", id: x.id, numero: String(x.numero), valor: Number(x.valor), cancelada: x.status === "CANCELADA" });
-  for (const x of nfse) (out[x.pedidoNumero] ||= []).push({ tipo: "NFS-e", id: x.id, numero: String(x.numero || ""), valor: Number(x.valor) });
+  const vistos = new Set();
+  const add = (ped, d) => {
+    const k = `${ped}|${d.tipo}|${semZ(d.numero)}`;
+    const l = (out[ped] ||= []);
+    const i = l.findIndex((x) => `${ped}|${x.tipo}|${semZ(x.numero)}` === k);
+    if (i >= 0) { l[i] = { ...l[i], ...Object.fromEntries(Object.entries(d).filter(([, v]) => v != null)), cancelada: l[i].cancelada || d.cancelada }; return; }
+    vistos.add(k); l.push(d);
+  };
+  // 1) emitidas pelo ERP
+  for (const x of nfe) add(x.pedidoNumero, { tipo: "NF-e", id: x.id, numero: String(x.numero), valor: Number(x.valor), cancelada: x.status === "CANCELADA", pdf: { acao: "danfePdf", id: x.id } });
+  for (const x of nfse) add(x.pedidoNumero, { tipo: "NFS-e", id: x.id, numero: String(x.numero || ""), cancelada: x.status === "CANCELADA", pdf: { acao: "nfseDanfse", id: x.id } });
+  // 2) movimento fiscal (status atual: motivo "NF CANCELADA")
+  const pedDaChave = new Map();
+  for (const p of pvs) for (const x of Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []) if (x?.chave) pedDaChave.set(String(x.chave), p.numero);
+  for (const x of nfe) if (x.chave) pedDaChave.set(x.chave, x.pedidoNumero);
+  for (const f of fns) {
+    const ped = (f.pedidoNumero && ns.includes(f.pedidoNumero) ? f.pedidoNumero : null) || (f.chave && pedDaChave.get(f.chave))
+      || porNum.find((x) => x.num === semZ(f.numero) && (!x.doc || !dig(f.documento) || x.doc === dig(f.documento)))?.ped;
+    if (!ped) continue;
+    const tipo = f.modelo === "NFS-e" ? "NFS-e" : "NF-e";
+    add(ped, { tipo, fiscalId: f.id, numero: semZ(f.numero), valor: Number(f.valor) || null, cancelada: String(f.motivo || "").includes("CANCELADA") });
+  }
+  // 3) NF do pedido (KM ou casada) sem registro no ERP: chip sem link
+  for (const x of porNum) if (x.num && !(out[x.ped] || []).some((d) => semZ(d.numero) === x.num)) add(x.ped, { tipo: "NF-e", numero: x.num, cancelada: !!x.km?.cancelada, km: true });
   return out;
 }

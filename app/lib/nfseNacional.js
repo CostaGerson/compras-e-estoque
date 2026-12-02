@@ -243,7 +243,7 @@ export async function cancelarNfse(id, { cMotivo = 1, xMotivo } = {}, quem = nul
     const cnpjE = String(x.chaveAcesso).slice(9, 23);
     const fn = await prisma.fiscalNota.findFirst({ where: { tipo: "SAIDA", modelo: "NFS-e", OR: [{ chave: x.chaveAcesso }, { chaveRegistro: { contains: x.chaveAcesso } },
       { numero: String(x.numero || "").replace(/^0+(?=\d)/, ""), chaveRegistro: { contains: cnpjE } }] } });
-    const r1 = await C.cancelarContasDaNota(fn, quem).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
+    const r1 = await C.cancelarContasDaNota(fn, quem, `${MOTIVOS_CANC[cm]} — ${limpa(xMotivo, 255)}`).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
     if (!fn) r1.avisos = [...(r1.avisos || []), "A NFS-e não estava no movimento fiscal."];
     const r2 = await C.voltarPedidoAFaturar(x.pedidoNumero || fn?.pedidoNumero, `NFS-e ${x.numero}`, quem).catch((e) => ({ avisos: [e.message] }));
     desfeito = C.juntar(r1, r2);

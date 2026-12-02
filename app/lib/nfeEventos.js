@@ -55,7 +55,7 @@ export async function cancelar(id, justificativa, quem) {
   await prisma.nfeEmissao.update({ where: { id: x.id }, data: { status: "CANCELADA" } });
   let desfeito = null;
   if (x.ambiente === "PRODUCAO") {
-    desfeito = await desfazerNoErp(x, r.procEvento, quem).catch((e) => ({ avisos: [`A NF foi cancelada na SEFAZ, mas o ERP não conseguiu desfazer tudo: ${e.message}`] }));
+    desfeito = await desfazerNoErp(x, r.procEvento, quem, justificativa).catch((e) => ({ avisos: [`A NF foi cancelada na SEFAZ, mas o ERP não conseguiu desfazer tudo: ${e.message}`] }));
     await prisma.nfeEvento.update({ where: { id: ev.id }, data: { resultado: desfeito } });
   }
   return { ok: true, evento: resumoEv(ev), desfeito };
@@ -63,11 +63,11 @@ export async function cancelar(id, justificativa, quem) {
 
 // produção: pedido volta para a faturar (com a exclamação no PCP), contas a receber da nota canceladas, nota fica no movimento fiscal como cancelada
 // v1264 — contas canceladas (não excluídas) e a nota continua no movimento fiscal com XML/PDF (lib/nfCancelamento)
-async function desfazerNoErp(x, procEvento, quem) {
+async function desfazerNoErp(x, procEvento, quem, justificativa) {
   const C = await import("@/lib/nfCancelamento");
   const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: x.chave }, { chaveRegistro: x.chave }] } });
   const ped = x.pedidoNumero || fn?.pedidoNumero || null;
-  const r1 = await C.cancelarContasDaNota(fn, quem).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
+  const r1 = await C.cancelarContasDaNota(fn, quem, justificativa).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
   const r2 = await C.voltarPedidoAFaturar(ped, String(x.numero), quem).catch((e) => ({ avisos: [`Pedido ${ped}: ${e.message}`] }));
   if (!fn) r1.avisos = [...(r1.avisos || []), "A nota não estava no movimento fiscal."];
   if (procEvento) await prisma.finNfSaida.deleteMany({ where: { chave: x.chave } }).catch(() => null);

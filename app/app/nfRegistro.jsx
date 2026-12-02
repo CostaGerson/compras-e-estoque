@@ -154,11 +154,11 @@ export default function NfRegistro({ user }) {
             <Th k="emissao" t="Emissão" /><Th k="numero" t="Nº" /><Th k="modelo" t="Modelo" />
             <Th k="parceiro" t={ent ? "Emitente (fornecedor)" : "Destinatário (cliente)"} /><Th k="documento" t="CNPJ/CPF" />
             <Th k="natureza" t="Natureza" /><Th k="valor" t="Valor" right /><Th k="contas" t="Contas" />
-            <Th k="arquivos" t="Arquivos" /><Th k="origem" t="Origem" />
+            <Th k="arquivos" t="Arquivos" /><th className="text-left px-3 py-2 font-semibold">Obs.</th><Th k="origem" t="Origem" />
           </tr></thead>
           <tbody>
-            {!lista && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}><Loader2 size={15} className="inline animate-spin mr-1" /> Carregando…</td></tr>}
-            {lista && !notas.length && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota {filtrado ? "com estes filtros" : "neste período"}.</td></tr>}
+            {!lista && <tr><td colSpan={11} className="px-3 py-8 text-center" style={{ color: C.sub }}><Loader2 size={15} className="inline animate-spin mr-1" /> Carregando…</td></tr>}
+            {lista && !notas.length && <tr><td colSpan={11} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota {filtrado ? "com estes filtros" : "neste período"}.</td></tr>}
             {notas.map((n) => {
               const st = n.parcelas.reduce((m, p) => ({ ...m, [p.status]: (m[p.status] || 0) + 1 }), {});
               const ab = aberta === n.id;
@@ -183,10 +183,12 @@ export default function NfRegistro({ user }) {
                       {n.temPdf && <a href={`${arqLink(n, "pdf")}${n.idCompras ? "" : "&baixar=1"}`} download className="inline-flex items-center gap-0.5" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {!n.temXml && !n.temPdf && <span style={{ color: C.sub }}>—</span>}
                     </td>
+                    {/* v1289 — nota cancelada: motivo do cancelamento */}
+                    <td className="px-3 py-2 text-[11px]" style={{ color: C.red, maxWidth: 280 }}>{n.cancelada ? <span title={n.obsCancel}><b>CANCELADA</b>{n.obsCancel ? ` · ${n.obsCancel}` : ""}</span> : <span style={{ color: C.sub }}>—</span>}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-[10px]" style={{ color: C.sub }}>{n.origem}</td>
                   </tr>
                   {ab && (
-                    <tr style={{ background: C.panel2 }}><td colSpan={10} className="px-6 pb-3 pt-1">
+                    <tr style={{ background: C.panel2 }}><td colSpan={11} className="px-6 pb-3 pt-1">
                       <div className="text-[11px] mb-1.5" style={{ color: C.sub }}>
                         {n.chave && <>Chave {n.chave} · </>}{n.motivo && <>Motivo do só registro: {n.motivo} · </>}{n.criadoPorNome && <>Importada por {n.criadoPorNome}</>}
                       </div>

@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 const semZ = (x) => String(x || "").trim().replace(/^0+(?=\d)/, "");
 
-export async function cancelarContasDaNota(fn, quem) {
+export async function cancelarContasDaNota(fn, quem, justificativa) {
   const feito = [], avisos = [];
   if (!fn) return { feito, avisos };
   const parc = Array.isArray(fn.parcelas) ? fn.parcelas : [];
@@ -26,7 +26,7 @@ export async function cancelarContasDaNota(fn, quem) {
     n++;
   }
   if (n) feito.push(`${n} conta(s) a receber cancelada(s)`);
-  await prisma.fiscalNota.update({ where: { id: fn.id }, data: { acao: "REGISTRADA", motivo: "NF CANCELADA",
+  await prisma.fiscalNota.update({ where: { id: fn.id }, data: { acao: "REGISTRADA", motivo: `NF CANCELADA${justificativa ? ` · ${String(justificativa).trim()}` : ""}`.slice(0, 500),   // v1289 — motivo aparece na coluna Obs. do movimento fiscal
     parcelas: parc.map((p) => ({ ...p, situacao: "CANCELADA" })) } });
   if (fn.tipo === "SAIDA") await prisma.finNfSaida.deleteMany({ where: { chave: String(fn.chave || fn.chaveRegistro || "").slice(0, 60), docId: null } }).catch(() => null);
   feito.push("nota marcada como cancelada no movimento fiscal");

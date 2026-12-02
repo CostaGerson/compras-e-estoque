@@ -666,6 +666,17 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
       for (const e of es) erpDe.set(`NFSE|${String(e.chaveAcesso).slice(9, 23)}|${String(e.numero).replace(/^0+(?=\d)/, "")}`, { tipo: "NFS-e", id: e.id, status: e.status, ambiente: e.ambiente });
     }
   } catch (e) { console.log("fiscal/erp:", e.message); }
+  // v1289 — motivo do cancelamento (coluna Obs.): gravado no motivo ("NF CANCELADA · …") ou, nas canceladas antes, lido do evento/emissão do ERP
+  const motCanc = new Map();
+  try {
+    const canc = l.filter((n) => String(n.motivo || "").includes("CANCELADA") && !String(n.motivo).includes(" · "));
+    const ch = canc.map((n) => n.chave).filter(Boolean);
+    if (ch.length) for (const e of await prisma.nfeEvento.findMany({ where: { tipo: "CANCELAMENTO", status: "REGISTRADO", chave: { in: ch } }, select: { chave: true, texto: true } })) motCanc.set(e.chave, e.texto);
+    for (const n of canc.filter((n) => n.modelo === "NFS-e")) {
+      const e = await prisma.nfseEmissao.findFirst({ where: { ambiente: "PRODUCAO", status: "CANCELADA", numero: String(n.numero).replace(/^0+(?=\d)/, "") }, select: { dados: true } }).catch(() => null);
+      const c = e?.dados?.cancelamento; if (c?.xMotivo) motCanc.set(n.chaveRegistro, c.xMotivo);
+    }
+  } catch (e) { console.log("fiscal/motivo cancelamento:", e.message); }
   // v555 — pedido atendido por cada NF de saída (casamento manual ou pelas regras automáticas)
   const pedDaNf = new Map();
   if (l.some((n) => n.tipo === "SAIDA")) {
@@ -693,6 +704,8 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
       erp: n.tipo === "SAIDA" ? erpDe.get(n.chave) || erpDe.get(n.chaveRegistro) || null : null,
       pedido: n.tipo === "SAIDA" ? (n.pedidoNumero ? { numero: n.pedidoNumero } : pedDaNf.get(String(n.numero).replace(/^0+(?=\d)/, "")) || null) : null,
       origem: n.criadoPorNome === ORIGEM_CONTAB ? "IMPORTAÇÃO CONTABILIDADE" : "MOVIMENTO FISCAL",   // v363
+      cancelada: String(n.motivo || "").includes("CANCELADA"),   // v1289
+      obsCancel: String(n.motivo || "").includes("CANCELADA") ? (String(n.motivo).split(" · ").slice(1).join(" · ") || motCanc.get(n.chave) || motCanc.get(n.chaveRegistro) || "motivo não registrado") : null,
       // v363 — crítica: nota que gera conta e não tem conta lançada
       critica: n.acao === ACAO_CONTAB ? (n.motivo || CRITICA_CONTAB) : n.acao === "LANCADA" && !(Array.isArray(n.parcelas) && n.parcelas.length) ? "NF sem conta lançada, verificar contas" : null,
       boletos: [...new Set((Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => porId[p.tituloId]).filter((t) => t?.nossoNumero && t.status !== "CANCELADO").map((t) => t.id))],   // v1275
