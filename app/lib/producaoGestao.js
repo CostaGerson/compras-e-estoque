@@ -53,8 +53,8 @@ function resumoPedido(p, hoje) {
   // v1271 — NFS-e não traz peças: conta as peças pela fração do valor faturado
   const pecasTot = ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || Number(p.qtd) || 0;
   const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || (n.modo === "NFSE" && Number(p.total) > 0 ? Math.round(pecasTot * Math.min(1, (Number(n.valor) || 0) / Number(p.total))) : 0)), 0);
-  const fatTudo = p.status === "FATURADO";   // v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
-  const semNf = !fatTudo && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
+  const fatTudo = p.status === "FATURADO";   // v1318 — faturado sem nota também não critica NF casada · v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
+  const semNf = !fatTudo && !p.semNota && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
   const critica = !fatTudo && parcial && (saldoPecas == null ? saldoValor > 0 : saldoPecas > 0) && p.cronoSituacao === "NÃO ESTÁ NO CRONOGRAMA"
     ? `Faturamento parcial: o saldo (${saldoPecas != null ? `${saldoPecas} peça(s), ` : ""}${saldoValor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) não está no PCP do Maycon`
     : semNf ? `${semNf} peça(s) concluída(s) na expedição sem NF casada` : null;
