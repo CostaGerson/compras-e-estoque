@@ -611,6 +611,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   // v647 — itens padrão do cliente: campo em destaque com autocompletar; o item escolhido entra preenchido (nome NF, preço, parâmetros, foto, FPP)
   const [padroes, setPadroes] = useState([]);
   const [buscaPadrao, setBuscaPadrao] = useState("");
+  const cliFech = (() => { const d = dig(f.clienteCnpj); return d ? clientes.find((c) => dig(c.cnpj) === d)?.fechamento || null : null; })();   // v1319
   const clienteIdSel = (() => { const d = dig(f.clienteCnpj); return d ? clientes.find((c) => dig(c.cnpj) === d)?.id || null : null; })();
   useEffect(() => {
     if (!clienteIdSel) { setPadroes([]); return; }
@@ -1421,6 +1422,18 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       
       {!f.interno ? veVal && (
         <Card titulo="Prazo de pagamento" extra={<span className="text-sm">Total do pedido <b style={{ color: C.accent }}>{money(totalGeral)}</b>{freteV > 0 && <span className="text-xs ml-1" style={{ color: C.sub }}>(com frete {money(freteV)})</span>}</span>}>
+          {/* v1319 — cliente com fechamento mensal: condição "Fechamento" (fatura e cobra no fechamento); sem ela, o pedido é excepcional e corre normal */}
+          {(cliFech?.ativo || f.pagamento?.fechamento) && (
+            <div className="flex items-center gap-2 mb-3 text-sm flex-wrap p-2 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
+              {f.pagamento?.fechamento
+                ? <><b style={{ color: C.navy }}>Condição: FECHAMENTO MENSAL</b><span className="text-xs" style={{ color: C.sub }}>{cliFech?.ativo ? `período dia ${cliFech.diaIni} a dia ${cliFech.diaFim}` : "cliente sem fechamento no cadastro"} · sem contas no lançamento: entra no fechamento do cliente (Operação › Fechamentos)</span>
+                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ entrada: null, parcelas: [] }))} className="ml-auto px-3 py-1 rounded text-xs font-semibold" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>Pedido excepcional (prazo próprio)</button></>
+                : <><span style={{ color: C.sub }}>Este cliente tem fechamento mensal.</span>
+                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ fechamento: true, forma: cliFech?.pagamento?.forma || null, entrada: null, parcelas: [] }))} className="px-3 py-1 rounded text-xs font-semibold" style={{ color: "#fff", background: "#001E41" }}>Fechamento</button>
+                    <span className="text-xs" style={{ color: C.sub }}>sem selecionar, o pedido fica de fora do fechamento e corre como pedido normal</span></>}
+            </div>
+          )}
+          {!f.pagamento?.fechamento && <>
           {/* v1275 — forma de pagamento: vai para a NF (meio de pagamento) e, se boleto Bradesco, a NF já emite os boletos */}
           <label className="flex items-center gap-2 mb-3 text-sm"><span className="font-semibold" style={{ color: C.navy }}>Forma de pagamento</span>
             <select value={f.pagamento?.forma || ""} disabled={!podeLancar} onChange={(e) => setPag((p) => ({ ...p, forma: e.target.value || null }))} className="px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, width: 240 }}>
@@ -1481,6 +1494,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             </div>
           )}
           <div className="text-xs mt-1" style={{ color: C.sub }}>Parcela sem valor divide igualmente o que sobra. Parcelas da emissão do pedido vão para o contas a receber ao efetivar; as da NF e da entrega, ao faturar.</div>
+          </>}
         </Card>
       ) : nortCanal ? <VendaFinalNort canal={nortCanal} vendaF={vendaF} setVendaF={setVendaF} clienteFinal={clienteFinal} setClienteFinal={setClienteFinal} pecas={totalPecas} emissao={f.emissao} sugerido={totalGeral} />   /* v1083 */
         : <Card titulo="Prazo de pagamento"><div className="text-sm" style={{ color: C.sub }}>Pedido interno: não gera contas a receber — entra só nos dados gerenciais (peças produzidas etc.).</div></Card>}

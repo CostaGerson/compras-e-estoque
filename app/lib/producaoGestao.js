@@ -54,7 +54,8 @@ function resumoPedido(p, hoje) {
   const pecasTot = ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || Number(p.qtd) || 0;
   const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || (n.modo === "NFSE" && Number(p.total) > 0 ? Math.round(pecasTot * Math.min(1, (Number(n.valor) || 0) / Number(p.total))) : 0)), 0);
   const fatTudo = p.status === "FATURADO";   // v1318 — faturado sem nota também não critica NF casada · v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
-  const semNf = !fatTudo && !p.semNota && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
+  const fech = !!p.pagamento?.fechamento;   // v1319 — pedido de fechamento mensal: fatura no fechamento do cliente
+  const semNf = !fatTudo && !fech && !p.semNota && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
   const critica = !fatTudo && parcial && (saldoPecas == null ? saldoValor > 0 : saldoPecas > 0) && p.cronoSituacao === "NÃO ESTÁ NO CRONOGRAMA"
     ? `Faturamento parcial: o saldo (${saldoPecas != null ? `${saldoPecas} peça(s), ` : ""}${saldoValor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) não está no PCP do Maycon`
     : semNf ? `${semNf} peça(s) concluída(s) na expedição sem NF casada` : null;
@@ -67,7 +68,7 @@ function resumoPedido(p, hoje) {
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
   const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
-  const faturar = fatTudo ? "FATURADO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? (p.cronoConcluido && semNf > 0 ? "A_FATURAR" : "PARCIAL") : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
+  const faturar = fatTudo ? "FATURADO" : fech ? "FECHAMENTO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? (p.cronoConcluido && semNf > 0 ? "A_FATURAR" : "PARCIAL") : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
   return {
     // v1271 — números das NFs do pedido (chip "Faturado · NF …")
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
@@ -99,7 +100,7 @@ const comFinal = (cliente, rot) => {
 const comIdent = (p) => { if (p?.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`; return p; };
 const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
-  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true };   // v794 interno   // v450 · v618 fonte
+  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
 
 // v738 — pedidos com tarefa de layout em aberto (criação ou aprovação) → { numero: { etapa, com, desde, texto } }
 export async function layoutsPendentes() {

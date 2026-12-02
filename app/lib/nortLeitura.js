@@ -22,7 +22,7 @@ export async function salvarConfig({ url, token }) {
   await gravar(K_CFG, { url: u, token: String(token || "").trim() || atual.token || "" });
 }
 
-async function getNort(cfg, caminho) {
+export async function getNort(cfg, caminho) {   // v1319 — exportada (fechamentos)
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 20000);
   try {
     const r = await fetch(`${cfg.url}${caminho}`, { headers: { "X-Api-Key": cfg.token, Accept: "application/json" }, signal: ac.signal, cache: "no-store" });

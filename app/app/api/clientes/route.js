@@ -32,8 +32,18 @@ export async function POST(req) {
   }
   data.aceitaAntecipacao = b.aceitaAntecipacao === true || b.aceitaAntecipacao === false ? b.aceitaAntecipacao : null;   // v1147 · v1149
   data.vendedor = String(b.vendedor || "").trim().toUpperCase() || null;   // v1148
+  if (b.fechamento !== undefined) data.fechamento = limparFechamento(b.fechamento);   // v1319
   if (data.emailNf) { const er = await (await import("@/lib/nfEnvioCliente")).validarEmails(data.emailNf); if (er.length) return NextResponse.json({ error: `E-mail inválido: ${er.join(" · ")}` }, { status: 400 }); }   // v1283
   const cli = await prisma.cliente.create({ data });
   await (await import("@/lib/clientePendencias")).avisarPendenciasCliente(cli, b.usuarioId);   // v1148
   return NextResponse.json(cli);
+}
+
+// v1319 — fechamento mensal: limpa o que veio da tela
+function limparFechamento(x) {
+  if (!x || typeof x !== "object" || !x.ativo) return x && typeof x === "object" ? { ...x, ativo: false } : null;
+  const d = (v) => Math.max(1, Math.min(31, Math.round(Number(v) || 0))) || null;
+  const pg = x.pagamento || {};
+  return { ativo: true, diaIni: d(x.diaIni), diaFim: d(x.diaFim), diaEnvio: d(x.diaEnvio), portalNort: String(x.portalNort || "").trim().toLowerCase().slice(0, 30) || null,
+    pagamento: { dias: String(pg.dias || "").replace(/[^0-9/]/g, "").replace(/\/+/g, "/").replace(/^\/|\/$/g, "") || "30", tipo: pg.tipo === "UTEIS" ? "UTEIS" : "CORRIDOS", forma: pg.forma || null } };
 }

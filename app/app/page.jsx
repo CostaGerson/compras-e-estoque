@@ -4300,6 +4300,47 @@ function EmailsNfCampo({ valor, onChange, onValido }) {
     </div>
   );
 }
+// v1319 — fechamento mensal do cliente: período (dia x do mês anterior ao dia y do mês), dia de envio, condição e forma de pagamento
+const FORMAS_FECH = [["BOLETO_BRADESCO", "Boleto Bradesco"], ["PIX", "PIX"], ["TRANSFERENCIA", "Transferência"], ["CARTAO_CREDITO", "Cartão de crédito"], ["CARTAO_DEBITO", "Cartão de débito"], ["DINHEIRO", "Dinheiro"], ["OUTRO", "Outro"]];
+function FechamentoCampo({ v, onChange }) {
+  const fe = v || { ativo: false };
+  const up = (patch) => onChange({ ...fe, ...patch });
+  const upPag = (patch) => onChange({ ...fe, pagamento: { ...(fe.pagamento || {}), ...patch } });
+  const inp = { background: C.panel2, color: C.text, border: `1px solid ${C.line}` };
+  const dia = (k, w = 56) => <input type="number" min="1" max="31" value={fe[k] ?? ""} onChange={(e) => up({ [k]: e.target.value === "" ? "" : Math.max(1, Math.min(31, Number(e.target.value))) })} className="px-2 py-1 rounded outline-none text-sm" style={{ ...inp, width: w }} />;
+  return (
+    <div className="rounded p-3" style={{ border: `1px solid ${C.line}` }}>
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <input type="checkbox" checked={!!fe.ativo} onChange={(e) => onChange(e.target.checked ? { diaIni: 25, diaFim: 24, diaEnvio: 25, pagamento: { dias: "30", tipo: "CORRIDOS", forma: "BOLETO_BRADESCO" }, ...fe, ativo: true } : { ...fe, ativo: false })} />
+        <b>Fechamento mensal</b><span className="text-xs" style={{ color: C.sub }}>pedidos lançados com a condição "Fechamento" são faturados e cobrados uma vez por mês</span>
+      </label>
+      {fe.ativo && (
+        <div className="mt-3 space-y-2 text-sm">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span style={{ color: C.sub }}>Período: do dia</span>{dia("diaIni")}<span style={{ color: C.sub }}>do mês anterior até o dia</span>{dia("diaFim")}<span style={{ color: C.sub }}>do mês</span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span style={{ color: C.sub }}>Envio do fechamento ao cliente: dia</span>{dia("diaEnvio")}
+            {Number(fe.diaEnvio) && Number(fe.diaFim) && Number(fe.diaEnvio) <= Number(fe.diaFim) ? <span className="text-xs" style={{ color: C.sub }}>(do mês seguinte ao fim do período)</span> : null}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span style={{ color: C.sub }}>Condição de pagamento</span>
+            <input value={fe.pagamento?.dias ?? ""} onChange={(e) => upPag({ dias: e.target.value.replace(/[^0-9/ ]/g, "") })} placeholder="30 ou 30/60" className="px-2 py-1 rounded outline-none text-sm" style={{ ...inp, width: 110 }} />
+            <select value={fe.pagamento?.tipo || "CORRIDOS"} onChange={(e) => upPag({ tipo: e.target.value })} className="px-2 py-1 rounded outline-none text-sm" style={inp}><option value="CORRIDOS">dias corridos</option><option value="UTEIS">dias úteis</option></select>
+            <span style={{ color: C.sub }}>do fechamento · forma</span>
+            <select value={fe.pagamento?.forma || ""} onChange={(e) => upPag({ forma: e.target.value || null })} className="px-2 py-1 rounded outline-none text-sm" style={inp}>
+              <option value="">— escolha —</option>{FORMAS_FECH.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span style={{ color: C.sub }}>Portal no sistema de produção Nort (DTF)</span>
+            <input value={fe.portalNort ?? ""} onChange={(e) => up({ portalNort: e.target.value.trim().toLowerCase() })} placeholder="ex.: flip (vazio = sem DTF)" className="px-2 py-1 rounded outline-none text-sm" style={{ ...inp, width: 200 }} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 function ClienteEditModal({ cliente, onClose, onSaved }) {
   const novo = !cliente.id;
   const v = (x) => (x == null ? "" : String(x));
@@ -4311,6 +4352,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
     preposto: v(cliente.preposto), telefones: v(cliente.telefones), emailNf: v(cliente.emailNf), obs: v(cliente.obs),
     aceitaAntecipacao: cliente.aceitaAntecipacao === true || cliente.aceitaAntecipacao === false ? cliente.aceitaAntecipacao : null,   // v1147 · v1149
     vendedor: v(cliente.vendedor),   // v1148
+    fechamento: cliente.fechamento && typeof cliente.fechamento === "object" ? cliente.fechamento : null,   // v1319
   });
   const set = (k, val) => setF((s) => ({ ...s, [k]: val }));
   const [salvando, setSalvando] = useState(false);
@@ -4321,6 +4363,13 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
     setErro("");
     if (!f.cnpj.replace(/\D/g, "")) return setErro("Informe o CNPJ.");
     if (!emailsOk) return setErro("Corrija o e-mail marcado em vermelho antes de salvar.");
+    if (f.fechamento?.ativo) {   // v1319
+      const fe = f.fechamento, okD = (x) => Number(x) >= 1 && Number(x) <= 31;
+      if (!okD(fe.diaIni) || !okD(fe.diaFim)) return setErro("Fechamento: informe o período (dia de abertura e dia de fechamento).");
+      if (!okD(fe.diaEnvio)) return setErro("Fechamento: informe o dia de envio ao cliente.");
+      if (!String(fe.pagamento?.dias || "").trim()) return setErro("Fechamento: informe a condição de pagamento (ex.: 30 ou 30/60).");
+      if (!fe.pagamento?.forma) return setErro("Fechamento: escolha a forma de pagamento.");
+    }
     setSalvando(true);
     const url = novo ? "/api/clientes" : `/api/clientes/${cliente.id}`;
     const r = await fetch(url, { method: novo ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
@@ -4374,6 +4423,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
               ))}
             </div>
           </div>
+          <FechamentoCampo v={f.fechamento} onChange={(x) => set("fechamento", x)} />
           {/* v1147 — aceita antecipação de recebíveis */}
           {/* v1149 — obrigatório marcar Sim ou Não */}
           <div className="flex items-center gap-2 flex-wrap py-1">

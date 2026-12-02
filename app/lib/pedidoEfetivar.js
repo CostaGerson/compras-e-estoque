@@ -171,7 +171,7 @@ export function criticas(pp) {
   const kmSemPag = pp.kmAssumidoEm && !(pp.pagamento?.parcelas?.length || pp.pagamento?.entrada);   // v730
   if (!pp.interno && !kmSemPag) {
     const c = parcelasCalc(pp.pagamento, Number(pp.valorTotal) || 0, { emissao: pp.emissao });
-    if (!c.entrada && !c.parcelas.length) erros.push("Monte o prazo de pagamento (entrada e/ou parcelas).");
+    if (!c.entrada && !c.parcelas.length && !c.fechamento) erros.push("Monte o prazo de pagamento (entrada e/ou parcelas).");
     else if (!c.ok) erros.push(`Prazo de pagamento não fecha com o total do pedido (diferença R$ ${c.dif.toFixed(2).replace(".", ",")}).`);
     if (c.entrada && !c.entrada.data) erros.push("Informe a data da entrada.");
   }

@@ -2,7 +2,7 @@
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX } from "lucide-react";
+import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -13,6 +13,7 @@ import { lancaPP, gerencial } from "@/lib/acesso";
 import { abrirEtiqueta, destinatarioDe, faltasDestinatario } from "@/lib/etiquetaEnvio";   // v1076
 import NfePedidoModal from "./nfePedido";   // v1192 — emitir NF-e do pedido direto na SEFAZ
 import NfseLoteModal from "./nfseLote";   // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
+import Fechamentos from "./fechamentos";   // v1319 — fechamento mensal de clientes
 import ConteudoImportacao from "./conteudoImportacao";   // v1034   // v728 — botão Editar no card do pedido
 
 const C = {
@@ -99,12 +100,13 @@ const Chip = ({ cor, children, titulo }) => <span title={titulo} className="inli
 const ChipFaturar = ({ f, saldo, nfs }) => (f === "FATURADO" ? <Chip cor={C.green} titulo={nfs || undefined}>Faturado</Chip>   // v1289 — a NF fica na coluna Documentos
   : f === "PARCIAL" ? <Chip cor={C.navy} titulo={`Já recebeu NF e ainda tem saldo a faturar${saldo > 0 ? `: ${brlK(saldo)}` : ""}`}>Faturado parcial</Chip>
   : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
+  : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
   : f === "SEM_NOTA" ? <Chip cor={C.sub}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
 const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
-const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
+const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
 const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
 const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["ENTREGUE", "Entregue", C.green]];
@@ -177,6 +179,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [ord, setOrd] = useState({ k: "fase", dir: 1 });
   const [aberto, setAberto] = useState(null);
   const [lixeira, setLixeira] = useState(false);   // v552
+  const [fechAb, setFechAb] = useState(false);   // v1319
   const [casar, setCasar] = useState(null);   // v555 — nº do pedido para casar com NF
   const [fFase, setFFase] = useState([]);   // v641 — filtro por fase (clique no título da coluna)
   const [fStatus, setFStatus] = useState([]);   // v641 — filtro por status
@@ -346,7 +349,16 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <span className="block text-[11px] mt-0.5 leading-snug" style={{ color: C.sub }}>Pedidos em andamento, em dia, atrasados, entrega na semana e a faturar</span></span>
           {gestaoAb ? <ChevronUp size={16} style={{ color: C.sub }} /> : <ChevronDown size={16} style={{ color: C.sub }} />}
         </button>
+        {/* v1319 — Fechamentos: clientes com fechamento mensal (ex.: Flip 25→24) */}
+        <button onClick={() => setFechAb(!fechAb)} className="card-asana flex items-center gap-3 px-4 py-4 rounded-xl text-left"
+          style={{ background: C.panel, border: `1px solid ${fechAb ? C.accent : C.line}`, color: C.text, boxShadow: fechAb ? `0 0 0 2px ${C.accent}22` : "none" }}>
+          <CalendarCheck size={24} className="shrink-0" style={{ color: C.accent }} />
+          <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight" style={{ color: C.navy }}>Fechamentos</span>
+            <span className="block text-[11px] mt-0.5 leading-snug" style={{ color: C.sub }}>Fechamento mensal dos clientes: analítico, notas, contas e envio</span></span>
+          {fechAb ? <ChevronUp size={16} style={{ color: C.sub }} /> : <ChevronDown size={16} style={{ color: C.sub }} />}
+        </button>
       </div>}
+      {fechAb && <div className="mb-4"><Fechamentos user={user} /></div>}
       {erro && <div className="text-sm mb-3" style={{ color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Lendo o PCP…</div>}
       {d && (

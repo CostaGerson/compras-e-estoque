@@ -802,6 +802,7 @@ model Cliente {
   emailNf           String?
   obs               String?
   vendedor          String?                    // v1148 — vendedor que atende: IGOR | PEDRO | MAYCON | GERSON
+  fechamento        Json?                      // v1319 — fechamento mensal: { ativo, diaIni, diaFim, diaEnvio, portalNort, pagamento: { dias: "30/60", tipo, forma } }
   aceitaAntecipacao Boolean?                   // v1147 — cliente aceita antecipação de recebíveis · v1149: null = não informado (obrigatório marcar)
   ativo             Boolean  @default(true)
   // v521 — cadastro vindo do KM (solclien): id interno, código, linha crua e hash do último envio
@@ -3273,4 +3274,26 @@ model PedidoArquivo {
   createdAt     DateTime @default(now())
 
   @@index([pedidoNumero])
+}
+
+// v1319 — fechamento mensal de cliente (ex.: Flip 25→24): pedidos do ERP com condição "Fechamento" + produção do sistema Nort (DTF)
+model Fechamento {
+  id          Int       @id @default(autoincrement())
+  clienteId   Int
+  cliente     String
+  cnpj        String?
+  competencia String                         // AAAA-MM do fim do período
+  de          String                         // AAAA-MM-DD
+  ate         String                         // AAAA-MM-DD
+  status      String    @default("ABERTO")   // ABERTO | FECHADO
+  dados       Json?                          // retrato no fechamento: grupos, pedidos, totais
+  notas       Json?                          // [{ grupo, empresa, modelo, emissaoId, numero, fiscalNotaId, valor }]
+  titulos     Json?                          // [{ grupo, empresa, id, valor, venc }]
+  envio       Json?                          // { email, whatsapp, em }
+  fechadoEm   DateTime?
+  fechadoPor  String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([clienteId, competencia])
 }

@@ -117,6 +117,7 @@ export function aplicarRestricao(iso, r) {
 const valorDe = (x, total) => (x?.pct ? r2(r2(total) * num(x.valor) / 100) : r2(num(x?.valor)));
 export function parcelasCalc(pag, total, { emissao, nf, entrega } = {}) {
   const p = pag || {};
+  if (p.fechamento) return { entrada: null, parcelas: [], soma: r2(total), dif: 0, ok: true, resto: 0, fechamento: true };   // v1319 — fatura e cobra no fechamento mensal do cliente
   const ent = p.entrada && (num(p.entrada.valor) > 0)
     ? { data: p.entrada.dataFixa || aplicarRestricao(p.entrada.data || emissao || null, p.entrada.restricao), valor: valorDe(p.entrada, total), pct: !!p.entrada.pct } : null;
   const lst = Array.isArray(p.parcelas) ? p.parcelas : [];
@@ -144,6 +145,7 @@ export function parcelasCalc(pag, total, { emissao, nf, entrega } = {}) {
 const brl = (n) => "R$ " + r2(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SIG = { EMISSAO: "PEDIDO", NF: "NF", ENTREGA: "ENTREGA" };
 export function textoCondicao(pag, total) {
+  if (pag?.fechamento) return "FECHAMENTO MENSAL";   // v1319
   const c = parcelasCalc(pag, total);
   const partes = [];
   if (c.entrada) partes.push(`ENTRADA ${brl(c.entrada.valor)}`);
