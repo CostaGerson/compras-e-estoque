@@ -335,3 +335,52 @@ export async function diagBoletos({ de = "2026-11-01", ate = "2027-04-30", nfs =
         emRetorno: nn && nn !== "00000000000" ? retT.filter(({ t: x }) => x.includes(nn)).map(({ r }) => r.nome) : [] }; }),
   };
 }
+
+// v1325 — reprocessar no banco: boletos sem remessa e boletos com remessa sem confirmação de registro (critério do vigia, v1227),
+//   + instruções de registro enviadas sem confirmação. Prévia (executar=false) ou gera UMA remessa com o nº pedido (ex.: 1000).
+//   incluirIds: contas extras (ex.: pagas no ERP, mas sem registro) que entram mesmo fora do critério.
+export async function reprocessarBoletos({ executar = false, seq = null, incluirIds = [], excluirIds = [], quem = null } = {}) {
+  const ts = await prisma.finTitulo.findMany({
+    where: { tipo: "RECEBER", OR: [{ formaPagamento: "BOLETO" }, { nossoNumero: { not: null } }], createdAt: { gte: new Date("2026-10-01T00:00:00Z") }, NOT: { titulo: { startsWith: "NORT - " } } },
+    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, createdAt: true, remessa: true, remessaEm: true, registradoEm: true, cobranca: true,
+      antecipadoForma: true, nossoNumero: true, documento: true, formaPagamento: true, critica: true } });
+  const enviadas = await prisma.boletoInstrucao.findMany({ where: { tipo: "REGISTRO", status: { in: ["ENVIADA", "PENDENTE", "REJEITADA"] } } });
+  const instrDe = new Map(enviadas.map((i) => [i.tituloId, i]));
+  const extra = new Set((incluirIds || []).map(Number)), fora = new Set((excluirIds || []).map(Number));
+  const cand = [];
+  for (const t of ts) {
+    if (fora.has(t.id)) continue;
+    const semConfirm = !t.registradoEm && !["REGISTRADO", "LIQUIDADO", "DESCONTADO", "BAIXADO"].includes(String(t.cobranca || ""));
+    const ativo = t.status === "ABERTO" && !t.antecipadoForma && semConfirm;
+    const ins = instrDe.get(t.id);
+    if (!(ativo || extra.has(t.id) || (ins && t.status === "ABERTO"))) continue;
+    if (t.formaPagamento !== "BOLETO" && !t.nossoNumero && !extra.has(t.id)) continue;
+    const motivo = ins ? `instrução de registro ${ins.status.toLowerCase()}` : t.remessa ? `remessa ${t.remessa} sem confirmação` : "sem remessa";
+    cand.push({ id: t.id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), venc: dISO(t.vencimento), status: t.status, nosso: t.nossoNumero, remessa: t.remessa, motivo, cnpj: so(t.documento) });
+  }
+  if (!executar) return { candidatos: cand, config: await configCobranca() };
+  const n = Number(seq) || 0;
+  if (n) { const cfg = await configCobranca(); if (n < cfg.proxRemessa) return { error: `O nº ${n} é menor que o próximo permitido (${cfg.proxRemessa}).` }; await salvarConfig({ proxRemessa: n }); }
+  const ids = [], erros = [];
+  for (const c of cand) {
+    const ins = instrDe.get(c.id);
+    if (ins) {
+      if (ins.status !== "PENDENTE") await prisma.boletoInstrucao.update({ where: { id: ins.id }, data: { status: "PENDENTE", remessaId: null, retornoTxt: `REENVIO (REPROCESSAMENTO) · ${quem || "ERP"}` } });
+      ids.push(ins.id); continue;
+    }
+    const t = await prisma.finTitulo.findUnique({ where: { id: c.id } });
+    if (!t.documento || ![11, 14].includes(so(t.documento).length)) { erros.push(`${c.titulo} (${c.parceiro}): sem CNPJ/CPF`); continue; }
+    const data = {};
+    let nn = t.nossoNumero ? nossoBase(t) : null;
+    if (!nn) { const cfg = await configCobranca(); nn = String(cfg.proxNossoNumero).padStart(11, "0"); await salvarConfig({ proxNossoNumero: cfg.proxNossoNumero + 1 }); data.nossoNumero = nn + dvNossoNumero(CONTA_PADRAO.carteira, nn); }
+    if (!t.numeroDoc) data.numeroDoc = seuNumero(t);
+    data.formaPagamento = "BOLETO";
+    if (!t.cobranca) data.cobranca = "EMITIDO";
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { ...data, atualizadoPorNome: quem || null } });
+    const i = await prisma.boletoInstrucao.create({ data: { tituloId: t.id, tipo: "REGISTRO", ocorrencia: TIPOS.REGISTRO.oc, dados: { nossoNumero: nn, documento: data.numeroDoc || t.numeroDoc, reprocessamento: true }, criadoPorNome: quem || null } });
+    ids.push(i.id);
+  }
+  if (!ids.length) return { error: `Nada a enviar. ${erros.join(" · ")}` };
+  const r = await gerarRemessaPendentes(quem, ids);
+  return { ...r, erros: [...erros, ...(r.erros || [])], candidatos: cand.length };
+}
