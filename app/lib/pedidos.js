@@ -116,11 +116,19 @@ export async function faturarOuPendurar(id, cnpj, dados, origem) {
 }
 // pendentes cujas contas já foram lançadas → FATURADO
 export async function efetivarFaturamentos() {
-  const l = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", NOT: { faturamentoPendente: { equals: null } } }, select: { id: true, cnpj: true, obs: true, faturamentoPendente: true } });
+  const l = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", NOT: { faturamentoPendente: { equals: null } } }, select: { id: true, cnpj: true, obs: true, faturamentoPendente: true, total: true, nfsFaturadas: true } });
   const feitos = [];
   for (const p of l) {
     const f = p.faturamentoPendente || {};
-    if (!(await contasLancadas(nfsDe(f.nfNumero), p.cnpj))) continue;
+    let ok = await contasLancadas(nfsDe(f.nfNumero), p.cnpj);
+    // v1332 — as NFs do KM podem ser só as REMESSAS (simples remessa não gera conta): vale a(s) NF(s) de venda casada(s) com o pedido,
+    //   com contas lançadas e cobrindo o total
+    if (!ok) {
+      const vs = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).filter((x) => x?.numero);
+      const soma = vs.reduce((a, x) => a + (Number(x.valor) || 0), 0);
+      if (vs.length && soma >= Number(p.total) * 0.98 && await contasLancadas(vs.map((x) => String(x.numero).replace(/^NFS-e\s*/i, "")), p.cnpj)) { ok = true; f.nfNumero = vs.map((x) => x.numero).join(", "); }
+    }
+    if (!ok) continue;
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { status: "FATURADO", nfNumero: f.nfNumero || null, faturadoEm: f.faturadoEm ? dUTC(f.faturadoEm) : dUTC(hojeISO()),
       vlEntregar: 0, qtEntregar: 0, faturamentoPendente: null, atualizadoPorNome: "SISTEMA",
       obs: [p.obs, `FATURADO: NF ${f.nfNumero} COM CONTAS LANÇADAS (${f.origem || "—"})`].filter(Boolean).join(" · ").slice(0, 1000) } });
