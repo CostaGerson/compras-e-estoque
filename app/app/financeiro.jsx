@@ -4476,21 +4476,40 @@ function Recebimentos({ user, comp, setComp }) {
   const semNf = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.nf && naturezaDe(l) !== NAT_ANT).length;
   const naSemObs = (d?.linhas || []).filter((l) => nfNaoSeAplica(l) && !String(l.obs || "").trim()).length;   // v1219   // v1213: antecipação tem a NF só como referência
   // v1216 — seções: pendentes (a confirmar / incompletas) no topo, depois uma por natureza; a linha muda de seção na hora em que é completada
+  // v1299 — busca abrangente: qualquer campo da linha (pagador, CNPJ, NF, obs., natureza, tipo, valor em qualquer formato, data)
+  const [busca, setBusca] = useState("");
+  const normB = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const casaBusca = (l) => {
+    const termos = normB(busca).split(/\s+/).filter(Boolean);
+    if (!termos.length) return true;
+    const v = Number(l.valor) || 0;
+    const dt = String(l.data || "").slice(0, 10);
+    const txt = normB([...Object.values(l).filter((x) => x != null && typeof x !== "object"), naturezaDe(l), brl(v), v.toFixed(2), v.toFixed(2).replace(".", ","), String(v),
+      dt.split("-").reverse().join("/"), nfNaoSeAplica(l) ? "NAO SE APLICA N/A" : "", naturezaDe(l) === NAT_ANT ? "ANTECIPADO ANTECIPACAO" : "", String(l.cnpj || "").replace(/\D/g, "")].join(" | "));
+    return termos.every((t) => txt.includes(t) || txt.replace(/[.\-/]/g, "").includes(t.replace(/[.\-/]/g, "")));
+  };
   const secoes = useMemo(() => {
-    const ls = d?.linhas || [], cmp = cmpReceb(ord);
+    const ls = (d?.linhas || []).filter(casaBusca), cmp = cmpReceb(ord);
     const pend = ls.filter(pendente).sort(cmp);
     const out = [{ k: "PEND", label: "⚠ PENDENTES — A CONFIRMAR / DADOS INCOMPLETOS", cor: [C.red, C.redSoft], bloco: "CONFIRMAR", titulo: null, linhas: pend }];
     const COR = { [NAT_PIX]: [C.blue, C.blueSoft], [NAT_COB]: [C.green, C.greenSoft], [NAT_ANT]: ["#6B4FA3", "#F1ECFB"] };
     for (const n of NATUREZAS) out.push({ k: n, label: n, cor: COR[n] || [C.sub, C.panel2], bloco: blocoDaNatureza(n), titulo: n, linhas: ls.filter((l) => !pendente(l) && naturezaDe(l) === n).sort(cmp) });
-    return out.filter((x) => x.linhas.length || [NAT_PIX, NAT_COB, NAT_ANT].includes(x.k));
-  }, [d, ord]);
+    return out.filter((x) => x.linhas.length || (!busca.trim() && [NAT_PIX, NAT_COB, NAT_ANT].includes(x.k)));
+  }, [d, ord, busca]);
   const semCnpj = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR" && !l.cnpj && !nfNaoSeAplica(l)).length;
   const totalConc = (d?.linhas || []).filter((l) => l.bloco !== "CONFIRMAR").reduce((s, l) => s + Number(l.valor), 0);
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: C.sub }} />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar: cliente, CNPJ, NF, valor, obs., antecipado…"
+            className="pl-8 pr-7 py-2 rounded-lg text-sm outline-none" style={{ width: 320, background: C.panel, border: `1px solid ${busca ? C.accent : C.line}`, color: C.text }} />
+          {busca && <button onClick={() => setBusca("")} className="absolute right-2 top-1/2 -translate-y-1/2" title="Limpar"><X size={13} style={{ color: C.sub }} /></button>}
+        </div>
         <SeletorMes comp={comp} setComp={setComp} />
+        {busca.trim() && <span className="text-xs" style={{ color: C.sub }}>{secoes.reduce((a, x) => a + x.linhas.length, 0)} linha(s) encontrada(s) · R$ {brl(secoes.reduce((a, x) => a + x.linhas.reduce((b, l) => b + Number(l.valor), 0), 0))}</span>}
         {auto && <span className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> {auto}</span>}
         <a href={`/api/fin/recebimentos/xlsx?u=${user.id}&competencia=${comp}`}
           className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
