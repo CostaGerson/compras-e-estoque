@@ -32,7 +32,10 @@ export async function POST(req) {
     const v = !!b.valor;
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: v, semNotaPor: v ? b.autorNome || null : null, semNotaEm: v ? new Date() : null } });
     let lanc = { lancadas: [] };
-    if (v && Array.isArray(b.parcelas)) {   // v1073 — contas a receber lançadas à mão
+    if (v && b.semContas) {   // v1291 — faturado sem NF e sem contas a receber (registro na observação do pedido)
+      const pv = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { obs: true } });
+      await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [pv?.obs, `FATURADO SEM NF E SEM CONTAS A RECEBER · ${b.autorNome || "SISTEMA"} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join("\n").slice(0, 1000) } }).catch(() => null);
+    } else if (v && Array.isArray(b.parcelas)) {   // v1073 — contas a receber lançadas à mão
       const r = await (await import("@/lib/pedidoEfetivar")).lancarSemNotaManual(p.numero, b.autorNome || "SISTEMA", b.parcelas).catch((e) => ({ error: e.message }));
       if (r.error) { await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: false, semNotaPor: null, semNotaEm: null } }); return Response.json({ error: r.error }, { status: 400 }); }
       lanc = r;

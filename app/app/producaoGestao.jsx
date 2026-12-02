@@ -442,6 +442,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
   const [linhas, setLinhas] = useState([]);
   const [erro, setErro] = useState("");
   const [salv, setSalv] = useState(false);
+  const [semContas, setSemContas] = useState(false);   // v1291 — faturar sem NF sem lançar contas a receber
   const post = (b) => fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ numero, autorNome: nomeU(user), ...b }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
   useEffect(() => { post({ acao: "semNotaPrevia" }).then((r) => { if (r.error) return setErro(r.error); setD(r); setLinhas(r.parcelas.length ? r.parcelas.map((x) => ({ valor: String(x.valor.toFixed(2)).replace(".", ","), venc: x.venc, obs: "" })) : [{ valor: "", venc: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), obs: "" }]); }); }, [numero]);
   const nv = (s) => Number(String(s || "").replace(/\./g, "").replace(",", ".")) || 0;
@@ -449,6 +450,12 @@ function SemNfModal({ numero, user, onClose, onFim }) {
   const set = (i, k, v) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   async function gravar() {
     setErro("");
+    if (semContas) {
+      if (!(await confirmar(`Faturar o pedido ${numero} sem NF e SEM lançar contas a receber?`))) return;
+      setSalv(true); const r = await post({ acao: "semNota", valor: true, semContas: true }); setSalv(false);
+      if (r.error) return setErro(r.error);
+      return onFim(`Pedido ${numero} faturado sem NF, sem contas a receber lançadas.`);
+    }
     const ps = linhas.map((l) => ({ valor: nv(l.valor), venc: l.venc, obs: l.obs }));
     if (ps.some((l) => !(l.valor > 0) || !l.venc)) return setErro("Preencha valor e vencimento de todas as parcelas.");
     if (d && Math.abs(soma - d.aFaturar) > 0.01 && !(await confirmar(`A soma das parcelas (${brl(soma)}) é diferente do valor a faturar (${brl(d.aFaturar)}). Lançar mesmo assim?`))) return;
@@ -470,6 +477,10 @@ function SemNfModal({ numero, user, onClose, onFim }) {
           {!d && !erro && <Loader2 className="animate-spin" size={18} style={{ color: C.sub }} />}
           {d && <>
             <div className="text-xs mb-3" style={{ color: C.sub }}>O pedido sai do "a faturar" e a demanda de faturamento é concluída. Confira e ajuste as contas a receber abaixo (sugestão pelo prazo de pagamento do pedido).</div>
+            <label className="flex items-center gap-2 text-sm font-semibold mb-3 cursor-pointer select-none" style={{ color: C.navy }}>
+              <input type="checkbox" checked={semContas} onChange={(e) => setSemContas(e.target.checked)} style={{ accentColor: C.accent }} /> Não lançar contas a receber
+              <span className="text-xs font-normal" style={{ color: C.sub }}>(ex.: já recebido, cortesia, cobrado em outro pedido)</span></label>
+            {!semContas && <>
             {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (na emissão do pedido): {d.jaLanc.map((x) => `PARC ${x.n}/${x.de} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")}</div>}
             <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub }}><th className="text-left py-1 w-10">#</th><th className="text-left py-1">Valor (R$)</th><th className="text-left py-1">Vencimento</th><th className="text-left py-1">Obs.</th><th /></tr></thead>
               <tbody>{linhas.map((l, i) => (
@@ -485,12 +496,13 @@ function SemNfModal({ numero, user, onClose, onFim }) {
               <button onClick={() => setLinhas((ls) => [...ls, { valor: "", venc: ls[ls.length - 1]?.venc || "", obs: "" }])} className="text-xs font-semibold px-2 py-1 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>+ parcela</button>
               <span className="ml-auto text-xs" style={{ color: Math.abs(soma - d.aFaturar) > 0.01 ? C.red : C.green }}>Soma {brl(soma)} {Math.abs(soma - d.aFaturar) > 0.01 ? `· diferença ${brl(soma - d.aFaturar)}` : "· confere com o a faturar"}</span>
             </div>
+            </>}
           </>}
           {erro && <div className="text-xs mt-3 font-semibold" style={{ color: C.red }}>{erro}</div>}
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={gravar} disabled={!d || salv} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} Lançar contas e faturar sem NF</button>
+          <button onClick={gravar} disabled={!d || salv} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} {semContas ? "Faturar sem NF (sem contas)" : "Lançar contas e faturar sem NF"}</button>
         </div>
       </div>
     </div>
