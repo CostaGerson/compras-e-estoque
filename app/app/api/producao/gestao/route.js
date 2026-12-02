@@ -27,6 +27,13 @@ export async function GET(req) {
       select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, valorPago: true, vencimento: true, dataPagamento: true, lancamentoId: true, atualizadoPorNome: true, updatedAt: true, nossoNumero: true, cobranca: true } });
     return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor), valorPago: t.valorPago != null ? Number(t.valorPago) : null })));
   }
+  // v1333 — em que pedido do KM cada NF foi gerada (Monta notas)
+  if (sp.get("diagNfKm")) {
+    const nums = sp.get("diagNfKm").split(",").map((x) => x.trim().replace(/^0+(?=\d)/, "")).filter(Boolean);
+    const l = await prisma.kmNotaPedido.findMany({ where: { numero: { in: nums } }, orderBy: [{ numero: "asc" }, { pedido: "asc" }] }).catch((e) => ({ error: e.message }));
+    const tot = await prisma.kmNotaPedido.count().catch(() => null);
+    return Response.json({ registros: tot, nfs: Array.isArray(l) ? l.map((x) => ({ ...x, valor: Number(x.valor), valorNf: x.valorNf != null ? Number(x.valorNf) : null })) : l });
+  }
   if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");

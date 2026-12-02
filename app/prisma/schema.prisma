@@ -3297,3 +3297,21 @@ model Fechamento {
 
   @@unique([clienteId, competencia])
 }
+
+// v1333 — "Monta notas" do KM guardado inteiro (NF × pedido em que a NF foi gerada no KM, últimos 150 dias),
+//   inclusive de pedidos já fechados: o casamento NF × pedido do ERP confere aqui antes de ligar
+model KmNotaPedido {
+  id            Int       @id @default(autoincrement())
+  numero        String                              // nº da NF (sem zeros à esquerda)
+  pedido        String                              // nº do pedido no KM
+  emissao       DateTime? @db.Date
+  valor         Decimal   @default(0) @db.Decimal(14, 2)   // parte deste pedido na NF
+  valorNf       Decimal?  @db.Decimal(14, 2)
+  pecas         Int?
+  pedidosNaNota Int?
+  vistoEm       DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@unique([numero, pedido])
+  @@index([pedido])
+}

@@ -138,6 +138,7 @@ export async function sincronizarKm(pedidos, { previa = false, nfs, nfsDesde, mo
   for (const x of Array.isArray(montagem) ? montagem : []) { const n = String(x?.pedido || "").trim(); if (n) (porPed[n] ||= []).push(x); }
   if (Object.keys(porPed).length) pedidos = (Array.isArray(pedidos) ? pedidos : []).map((k) => (k && porPed[String(k.numero || "").trim()] ? { ...k, montagem: porPed[String(k.numero).trim()] } : k));
   if (!previa) { try { await revisarFaturadosKm(); } catch (e) { console.log("km/revisao:", e.message); } }
+  if (!previa && Array.isArray(montagem) && montagem.length) { try { await guardarMontagem(montagem); } catch (e) { console.log("km/montagem:", e.message); } }   // v1333
   const excl = await (await import("@/lib/pedidoLixeira")).numerosExcluidos();   // v552 — pedido na lixeira não volta pelo KM
   const lista = (Array.isArray(pedidos) ? pedidos : []).filter((k) => k && k.numero && !excl.has(String(k.numero).trim()));
   const nums = lista.map((k) => String(k.numero).trim());
@@ -226,4 +227,22 @@ export async function sincronizarKm(pedidos, { previa = false, nfs, nfsDesde, mo
   await prisma.kmSyncLog.create({ data: { recebidos: res.recebidos, novos: res.novos, atualizados: res.atualizados, iguais: res.iguais, entradas: res.entradas,
     erros: res.erros.length ? res.erros.slice(0, 50).join("\n") : null } });
   return res;
+}
+
+// v1333 — guarda o Monta notas inteiro (NF × pedido do KM), não só o dos pedidos em aberto
+const semZk = (n) => String(n ?? "").trim().replace(/^0+(?=\d)/, "");
+export async function guardarMontagem(montagem) {
+  const agora = new Date();
+  for (const x of montagem) {
+    const numero = semZk(x?.numero), pedido = semZk(x?.pedido);
+    if (!numero || !pedido) continue;
+    const em = /^\d{4}-\d{2}-\d{2}/.test(String(x.emissao || "")) ? new Date(`${String(x.emissao).slice(0, 10)}T00:00:00Z`) : null;
+    const d = { emissao: em, valor: Math.round((Number(x.valor) || 0) * 100) / 100, valorNf: x.valorNf != null ? Math.round(Number(x.valorNf) * 100) / 100 : null,
+      pecas: x.pecas != null ? Math.round(Number(x.pecas)) : null, pedidosNaNota: x.pedidosNaNota != null ? Number(x.pedidosNaNota) : null, vistoEm: agora };
+    await prisma.kmNotaPedido.upsert({ where: { numero_pedido: { numero, pedido } }, create: { numero, pedido, ...d }, update: d });
+  }
+}
+// pedidos do KM em que a NF foi gerada
+export async function pedidosKmDaNf(numero) {
+  return prisma.kmNotaPedido.findMany({ where: { numero: semZk(numero) }, orderBy: { pedido: "asc" } }).catch(() => []);
 }
