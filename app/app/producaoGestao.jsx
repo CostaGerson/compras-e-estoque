@@ -2,7 +2,7 @@
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store } from "lucide-react";
+import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -228,11 +228,11 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     </th>
   );
   // v641 — título de Fase/Status abre o filtro (seleção múltipla) e a ordenação
-  const ThFiltro = ({ k, children, opcoes, sel, setSel }) => {
+  const ThFiltro = ({ k, children, opcoes, sel, setSel, w }) => {
     const aberto = menu === k;
     const tog = (v) => setSel((a) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v]));
     return (
-      <th className="text-left px-3 py-2 font-semibold select-none whitespace-nowrap relative">
+      <th className="text-left px-3 py-2 font-semibold select-none whitespace-nowrap relative" style={{ width: w }}>
         <button onClick={(e) => { e.stopPropagation(); setMenu(aberto ? null : k); }} className="inline-flex items-center gap-1" style={{ color: sel.length ? C.accent : C.sub }}>
           {children}{sel.length ? <span className="px-1 rounded text-[10px] font-bold" style={{ background: C.accent, color: "#fff" }}>{sel.length}</span> : null}
           <Filter size={11} />{ord.k === k && (ord.dir > 0 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
@@ -350,7 +350,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <table className="w-full text-sm">
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2 w-6"><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero">Pedido</Th><Th k="lancamento">Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas">Peças</Th><Th k="total">Valor</Th><Th k="prazo">Prazo</Th><Th k="previsto">Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus })}{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt })}<th /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={92}>Pedido</Th><Th k="lancamento" w={104}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={70}>Peças</Th><Th k="total" w={120}>Valor</Th><Th k="prazo" w={100}>Prazo</Th><Th k="previsto" w={112}>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 170 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 200 })}{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 160 })}<th style={{ width: 110 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -359,7 +359,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       onChange={() => setMarcados((m) => (m.includes(p.numero) ? m.filter((x) => x !== p.numero) : [...m, p.numero]))} /></td>
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
-                    <td className="px-3 py-2" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub, maxWidth: 380 }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                    <td className="px-3 py-2" style={{ color: C.text, minWidth: 260 }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub, maxWidth: 520 }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
                     <td className="px-3 py-2 tabular-nums">{p.pecas}</td>
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap">{brl(p.total)}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{dBR(p.prazo)}</td>
@@ -608,13 +608,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
               {p && p.faturar !== "FATURADO" && <ChipStatus s={p.status} />}{p && <ChipFase f={p.fase} />}{p?.layout && <span className="text-xs font-semibold" style={{ color: "#7E3AF2" }}>{p.layout.texto}</span>}{p && <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />}{p && <ChipEntrega e={p.entrega} onClick={() => setEntregaAb(true)} />}
 {/* v819 — a faturar → "sem nota" (sai do a faturar e da demanda FATURAR); desfazer volta
                   v1073 — marcar abre o lançamento manual das contas a receber; vale também para pedido ainda em produção */}
-              {p && !p.interno && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || !p.faturar) && <button onClick={async () => {
-                if (p.faturar !== "SEM_NOTA") return setSemNf(true);
-                if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
-                const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
-                if (r.error) return alerta(r.error);
-                carregar();
-              }} className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>{p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF"}</button>}
+
               {p?.portal && <button onClick={() => pedirRastreio(p.portal.rastreio)} title={p.portal.rastreio ? `Rastreio ${p.portal.rastreio}${p.portal.entregueEm ? " · entregue" : ""}` : "Incluir código de rastreio (aparece no portal da loja)"}
                 className="text-xs px-2 py-0.5 rounded-full font-semibold flex items-center gap-1" style={{ border: `1px solid ${p.portal.rastreio ? C.green : C.accent}`, color: p.portal.rastreio ? C.green : C.accent, background: "#fff" }}>
                 <Truck size={12} /> {p.portal.rastreio ? <span className="font-mono">{p.portal.rastreio}</span> : "Rastreio"}{p.portal.entregueEm ? " · entregue" : ""}</button>}
@@ -650,6 +644,14 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
           {p && veVal && <button onClick={() => imprimir("PV")} disabled={!!imprimindo} title="Pedido de venda — com valores" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{imprimindo === "PV" ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir PV</button>}
           {p && p.tipoPedido === "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && <button onClick={() => setNfe(true)} title="Emitir a NFS-e do pedido pelo Emissor Nacional" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NFS-e</button>}
           {p && p.tipoPedido !== "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) ? <button onClick={() => setNfe(true)} title="Emitir a NF-e do pedido direto na SEFAZ-MG" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NF-e</button> : null}
+          {/* v1282 — Faturar sem NF: botão ao lado de Emitir NF-e */}
+          {p && !p.interno && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || !p.faturar) && <button onClick={async () => {
+                if (p.faturar !== "SEM_NOTA") return setSemNf(true);
+                if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
+                const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
+                if (r.error) return alerta(r.error);
+                carregar();
+              }} title={p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Faturar sem NF: lança as contas a receber à mão e tira o pedido do a faturar"} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileX size={14} /> {p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF"}</button>}
           {p && <button onClick={() => setFatura(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: p.faturar === "A_FATURAR" ? C.accent : C.panel, color: p.faturar === "A_FATURAR" ? "#fff" : C.accent, border: `1px solid ${C.accent}` }}><FileText size={14} /> Incluir faturamento</button>}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
         </div>
