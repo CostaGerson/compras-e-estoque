@@ -13,6 +13,13 @@ const TIPOS = ["PAGAR", "RECEBER"];
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioMaster(sp.get("u")))) return negado();
+  // v1335 — conferência KM × ERP: todas as contas a receber (qualquer situação, inclusive canceladas e excluídas), formato compacto
+  if (sp.get("exportReceber")) {
+    const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER" }, select: { id: true, titulo: true, numeroDoc: true, documento: true, parceiro: true, nossoNumero: true, valor: true, valorBruto: true,
+      vencimento: true, status: true, dataPagamento: true, antecipadoForma: true, cobranca: true, chaveImport: true } });
+    return Response.json(ts.map((t) => [t.id, t.titulo, t.numeroDoc, t.documento, t.parceiro, t.nossoNumero, Number(t.valorBruto || t.valor), t.vencimento ? t.vencimento.toISOString().slice(0, 10) : null,
+      t.status, t.dataPagamento ? t.dataPagamento.toISOString().slice(0, 10) : null, t.antecipadoForma || null, t.cobranca || null, t.chaveImport || null]));
+  }
   const tipo = TIPOS.includes(sp.get("tipo")) ? sp.get("tipo") : "PAGAR";
   await garantirContas();
   { const { limparExpirados } = await import("@/lib/finLixeira"); await limparExpirados(); }   // lixeira: some o que passou de 30 dias
