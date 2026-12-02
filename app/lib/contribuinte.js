@@ -125,3 +125,46 @@ export async function atualizarCadastroDoDest(dest, quem) {
   const pvs = await prisma.pedidoVenda.updateMany({ where: { cnpj: { in: docs }, status: "ANDAMENTO" }, data: { cliente: data.razaoSocial, ...(quem ? { atualizadoPorNome: quem } : {}) } }).catch(() => ({ count: 0 }));
   return { ok: true, clienteId: c.id, lancamentos: pps.count, pedidos: pvs.count };
 }
+
+// v1330 — completa em lote os cadastros de clientes pela Receita: só preenche o que está vazio (não sobrescreve)
+//   Roda em segundo plano (1 consulta a cada ~1,5 s para não ser bloqueado); progresso em FinConfig "CLIENTES|RECEITA_LOTE".
+const K_LOTE = "CLIENTES|RECEITA_LOTE";
+async function gravarLote(v) { const valor = JSON.stringify(v); await prisma.finConfig.upsert({ where: { chave: K_LOTE }, create: { chave: K_LOTE, valor }, update: { valor } }).catch(() => null); }
+export async function statusLoteReceita() { try { return JSON.parse((await prisma.finConfig.findUnique({ where: { chave: K_LOTE } }))?.valor || "null"); } catch { return null; } }
+export async function iniciarLoteReceita(quem, { todos = false } = {}) {
+  if (globalThis.__loteReceita) return { error: "Já está rodando.", status: await statusLoteReceita() };
+  const cs = await prisma.cliente.findMany({ where: { ativo: true, cnpj: { not: null } }, select: { id: true, cnpj: true, razaoSocial: true, nomeFantasia: true, logradouro: true, numero: true, bairro: true, municipio: true, uf: true, cep: true, inscricaoEstadual: true, emailNf: true, complemento: true } });
+  const vazio = (v) => v == null || String(v).trim() === "";
+  const alvo = cs.filter((c) => { const d = dig(c.cnpj); return d.length >= 12 && d.length <= 14 && (todos || ["logradouro", "bairro", "municipio", "uf", "cep"].some((k) => vazio(c[k]))); });
+  // primeiro os clientes com boleto esperando remessa (instrução de registro pendente)
+  try {
+    const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE" }, select: { tituloId: true } });
+    const docs = new Set((await prisma.finTitulo.findMany({ where: { id: { in: pend.map((x) => x.tituloId) } }, select: { documento: true } })).map((t) => dig(t.documento)));
+    alvo.sort((x, y) => (docs.has(dig(y.cnpj)) ? 1 : 0) - (docs.has(dig(x.cnpj)) ? 1 : 0));
+  } catch {}
+  const st = { inicio: new Date().toISOString(), por: quem || null, total: alvo.length, feitos: 0, atualizados: 0, semNovidade: 0, erros: [], fim: null };
+  await gravarLote(st);
+  globalThis.__loteReceita = true;
+  (async () => {
+    const { consultarReceita } = await import("@/lib/cnpjConsulta");
+    try {
+      for (const c of alvo) {
+        try {
+          const r = await consultarReceita(c.cnpj);
+          if (r.error) st.erros.push(`${c.nomeFantasia || c.razaoSocial || c.cnpj}: ${r.error}`.slice(0, 160));
+          else {
+            const x = r.dados;
+            const novo = { razaoSocial: x.nome, nomeFantasia: x.fantasia || null, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento || null, bairro: x.bairro, municipio: x.municipio,
+              uf: x.uf, cep: x.cep, emailNf: x.email || null, inscricaoEstadual: x.ie || null };
+            const data = Object.fromEntries(Object.entries(novo).filter(([k, v]) => !vazio(v) && vazio(c[k])));
+            if (Object.keys(data).length) { await prisma.cliente.update({ where: { id: c.id }, data }); st.atualizados++; } else st.semNovidade++;
+          }
+        } catch (e) { st.erros.push(`${c.nomeFantasia || c.razaoSocial || c.cnpj}: ${e.message}`.slice(0, 160)); }
+        st.feitos++;
+        if (st.feitos % 5 === 0) await gravarLote(st);
+        await new Promise((ok) => setTimeout(ok, 1500));
+      }
+    } finally { st.fim = new Date().toISOString(); await gravarLote(st); globalThis.__loteReceita = false; }
+  })();
+  return { ok: true, status: st };
+}

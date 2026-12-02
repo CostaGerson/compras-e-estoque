@@ -17,6 +17,10 @@ export async function GET(req) {
     return Response.json(await levantamentoFiscal({ meses: Number(sp.get("meses")) || 12, empresa: sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN" }));
   }
   // v1267 — contribuinte do ICMS (SEFAZ da UF / SINTEGRA) pelo CNPJ e UF do cliente
+  if (sp.get("acao") === "loteReceita") {   // v1330 — progresso do lote
+    if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    return Response.json({ status: await (await import("@/lib/contribuinte")).statusLoteReceita() });
+  }
   if (sp.get("acao") === "consultaCnpj") {   // v1328 — cadastro do cliente: dados da Receita sem gravar (a tela preenche e o usuário salva)
     if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try { const r = await (await import("@/lib/cnpjConsulta")).consultarReceita(sp.get("cnpj")); return Response.json(r, { status: r.error ? 400 : 200 }); }
@@ -118,6 +122,11 @@ export async function GET(req) {
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = await usuario(b.usuarioId);
+  if (b.acao === "loteReceita") {   // v1330 — completa os cadastros de clientes pela Receita (em segundo plano)
+    if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const r = await (await import("@/lib/contribuinte")).iniciarLoteReceita([u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase(), { todos: !!b.todos });
+    return Response.json(r, { status: r.error ? 400 : 200 });
+  }
   if (b.acao === "atualizarCadastro") {   // v1302 — destinatário da tela da NF-e → cadastro do cliente e pedidos dele
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const r = await (await import("@/lib/contribuinte")).atualizarCadastroDoDest(b.dest || {}, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase());

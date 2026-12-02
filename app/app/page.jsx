@@ -4068,6 +4068,7 @@ function ClientesPane({ master, money }) {
           className="px-4 py-2 rounded font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}`, opacity: km?.pedido ? 0.6 : 1 }}>
           {km?.pedido ? "Aguardando o KM…" : "Buscar do KM"}
         </button>
+        <LoteReceitaBtn onFim={carregar} />
         <button onClick={() => setEditando({})} className="px-4 py-2 rounded font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>
           <Plus size={16} /> Novo cliente
         </button>
@@ -4297,6 +4298,30 @@ function EmailsNfCampo({ valor, onChange, onValido }) {
             {k && s && s !== "ok" && <div className="text-[11px] mt-0.5" style={{ color: s === "checando" ? C.sub : "#D92D20" }}>{s === "checando" ? "conferindo…" : `E-mail inválido: ${s}`}</div>}
           </div>); })}
       </div>
+    </div>
+  );
+}
+// v1330 — completa todos os cadastros de clientes pela Receita (só campos vazios), em segundo plano, com progresso
+function LoteReceitaBtn({ onFim }) {
+  const [st, setSt] = useState(null);
+  const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
+  const ler = () => fetch(`/api/tributario?u=${uid}&acao=loteReceita`).then((r) => r.json()).then((j) => { setSt(j.status || null); return j.status; }).catch(() => null);
+  useEffect(() => { ler(); }, []);
+  const rodando = st && !st.fim;
+  useEffect(() => { if (!rodando) return; const t = setInterval(async () => { const s = await ler(); if (s?.fim) { clearInterval(t); onFim && onFim(); } }, 4000); return () => clearInterval(t); }, [rodando]);
+  const iniciar = async () => {
+    if (!(await confirmar("Buscar na Receita pelo CNPJ todos os clientes com endereço incompleto e preencher o que está vazio?\n\nNada que já está preenchido é alterado. Roda em segundo plano (cerca de 1,5 s por cliente); pode continuar usando o sistema."))) return;
+    const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: uid, acao: "loteReceita" }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    if (r.error) return alerta(r.error);
+    setSt(r.status);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <button onClick={iniciar} disabled={rodando} title="Busca na Receita pelo CNPJ e completa endereço, CEP, IE e e-mail que estão vazios"
+        className="px-4 py-2 rounded font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}`, opacity: rodando ? 0.6 : 1 }}>
+        {rodando ? `Receita: ${st.feitos}/${st.total}…` : "Completar cadastros pela Receita"}
+      </button>
+      {st?.fim && <span className="text-xs" style={{ color: C.sub }} title={(st.erros || []).join("\n")}>última: {st.atualizados} atualizado(s) de {st.total}{st.erros?.length ? ` · ${st.erros.length} sem consulta` : ""}</span>}
     </div>
   );
 }
