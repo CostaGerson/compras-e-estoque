@@ -273,7 +273,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
         </div>
         {/* v1240 — o pedido NORT agora chega como solicitação (tarefa "LANÇAR PEDIDO NORT") e é lançado aqui pelo PCP */}
         {podeLancar && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy || "#001E41", color: "#fff" }} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={15} /> Lançar pedido NORT</button>}
-        {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={15} /> Lançar pedido</button>}
+        {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={15} /> Lançar pedido MERIDIAN</button>}
       </div>
       {podeLancar && portalPend.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid ${C.yellow}55` }}>
         <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: C.yellow }}><AlertTriangle size={14} /> Pedido(s) do portal liberado(s) que não entraram sozinhos — confira e efetive</div>
