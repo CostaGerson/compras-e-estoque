@@ -36,6 +36,26 @@ export async function contasLancadas(nums, cnpj) {
   }
   return true;
 }
+// v1295 — diagnóstico do "NF sem contas": por NF, o que existe no movimento fiscal e no contas a receber (com e sem o CNPJ do cliente)
+export async function diagContasDoPedido(numero) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) }, select: { numero: true, cliente: true, cnpj: true, total: true, status: true, nfNumero: true, faturamentoPendente: true, nfsFaturadas: true, kmNfs: true } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const nums = [...new Set([...nfsDe(p.faturamentoPendente?.nfNumero), ...nfsDe(p.nfNumero), ...nfsDoPedido(p).map((x) => x.nf)])];
+  let doc = String(p.cnpj || "").replace(/\D/g, ""); if (doc.length > 11 && doc.length < 14) doc = doc.padStart(14, "0");
+  const raiz = doc.length === 14 ? doc.slice(0, 8) : doc;
+  const nfs = [];
+  for (const n of nums) {
+    const fns = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", numero: n }, select: { id: true, empresa: true, documento: true, parceiro: true, acao: true, motivo: true, valor: true, parcelas: true } });
+    const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", OR: [{ numeroDoc: { contains: n } }, { titulo: { contains: `NF ${n}` } }] }, select: { id: true, titulo: true, numeroDoc: true, documento: true, valor: true, status: true, vencimento: true } });
+    const casa = (t) => new RegExp(`(^|\\D)0*${n}(\\D|$)`).test(String(t.numeroDoc || "")) || new RegExp(`NF\\s*0*${n}(\\D|$)`).test(String(t.titulo || ""));
+    const tit = ts.filter(casa).map((t) => ({ ...t, valor: Number(t.valor), docConfere: !raiz || String(t.documento || "").startsWith(raiz), semDocumento: !t.documento }));
+    nfs.push({ nf: n,
+      movimentoFiscal: fns.map((f) => ({ id: f.id, empresa: f.empresa, parceiro: f.parceiro, documentoConfere: !raiz || String(f.documento || "").startsWith(raiz), acao: f.acao, motivo: f.motivo, valor: Number(f.valor), contasLigadas: (Array.isArray(f.parcelas) ? f.parcelas : []).filter((y) => y.tituloId).length })),
+      contasReceber: tit,
+      reconhecida: await contasLancadas([n], p.cnpj) });
+  }
+  return { pedido: p.numero, cliente: p.cliente, cnpj: p.cnpj, status: p.status, pendente: p.faturamentoPendente, nfs };
+}
 // v402 — em lote: quais NFs (nº + CNPJ do cliente) já têm conta a receber lançada — para tirar da previsão o que já foi faturado
 export async function nfsComContas(pares) {
   const nums = [...new Set(pares.map((x) => semZ(x.nf)).filter(Boolean))];

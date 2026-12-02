@@ -13,6 +13,7 @@ export async function GET(req) {
     const V = Object.fromEntries(pv.map((v) => [v.numero, v]));
     return Response.json(pps.map((p) => ({ ...p, pedidoVenda: p.numero ? V[p.numero] || "NÃO EXISTE" : null })));
   }
+  if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");
   if (n) {
     const d = await detalhePedido(n);
