@@ -141,3 +141,23 @@ export async function acertosV1286() {
   console.log(`[v1286] emissão preenchida em ${n} pedido(s)`);
   return n;
 }
+
+// v1292 — pedidos com faturamento completo em 02/12/2026 → entrega "Entregue" (decisão do Igor); conclui a tarefa PROVIDENCIAR ENTREGA
+export async function acertosV1292() {
+  const K = "FIX|v1292|FATURADOS_ENTREGUES";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const ps = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO" }, select: { id: true, numero: true, cliente: true, entregaGestao: true } });
+  const { sincronizarTarefasEntrega } = await import("@/lib/pedidoEntrega");
+  const feitos = [];
+  for (const p of ps) {
+    const g = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {};
+    if (g.entregueEm) continue;
+    await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: { ...g, entregueEm: "2026-12-02", confirmadoPor: "SISTEMA (v1292 · faturados até 02/12/2026)", confirmadoEm: new Date().toISOString() } } });
+    await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: new Date("2026-12-02T12:00:00Z"), entreguePor: "SISTEMA (v1292)" } }).catch(() => null);
+    feitos.push(p.numero);
+  }
+  await sincronizarTarefasEntrega(ps.filter((p) => feitos.includes(p.numero)).map((p) => ({ numero: p.numero, cliente: p.cliente, entrega: { etapa: "ENTREGUE", texto: "entregue (faturado até 02/12/2026)" } }))).catch(() => null);
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), n: feitos.length, pedidos: feitos }) } });
+  console.log(`[v1292] ${feitos.length} pedido(s) faturado(s) marcados como entregues`);
+  return feitos.length;
+}
