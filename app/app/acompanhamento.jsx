@@ -160,8 +160,9 @@ export function DetalhePcp({ user, numero, op = false, vazio = null }) {
         <tbody>
           {d.itens.map((i) => { const [c, bg] = SIT[i.situacao] || SIT["SEM PCP"]; const [pc, pbg, PI, pt] = PROG[i.prog?.k] || PROG.SEM; const ab = abertoItem === i.itemCode; return (
             <React.Fragment key={i.itemCode}>
-              <tr className="cursor-pointer" onClick={() => setAbertoItem(ab ? null : i.itemCode)} style={{ borderTop: `1px solid ${C.line}`, opacity: i.complemento ? 0.7 : 1 }}>
-                <td className="px-3 py-1.5"><div className="font-semibold" style={{ color: C.text }}>{i.produto}</div>
+              <tr className="cursor-pointer" onClick={() => setAbertoItem(ab ? null : i.itemCode)} style={{ borderTop: `1px solid ${C.line}`, opacity: i.complemento || i.removido ? 0.55 : 1 }}>
+                <td className="px-3 py-1.5"><div className="font-semibold" style={{ color: C.text, textDecoration: i.removido ? "line-through" : "none" }}>{i.produto}</div>
+                  {i.removido && <div className="text-[10px] font-bold" style={{ color: C.red }} title="O item saiu do pedido no ERP, mas o PCP ainda o mantém: o PCP precisa excluir">REMOVIDO DO PEDIDO · AINDA NO PCP</div>}
                   <div className="text-[10px]" style={{ color: C.sub }}>{i.itemCode}{i.complemento ? " · complemento (corte)" : ""}{i.prestador ? ` · ${i.prestador}` : ""}</div></td>
                 <td className="px-3 py-1.5 tabular-nums">{i.complemento ? `corte ${i.quantidade}` : i.pecas}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap"><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: c, background: bg }}>{i.situacao}{i.etapa && i.situacao === "EM PRODUÇÃO" ? ` · ${i.etapa}` : ""}</span></td>

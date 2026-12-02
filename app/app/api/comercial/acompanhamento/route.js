@@ -73,6 +73,10 @@ export async function GET(req) {
       for (const [k, i] of (Array.isArray(p.itens) ? p.itens : []).entries()) itens.push({ itemCode: i.codigo || `ITEM${k + 1}`, op: p.numero, produto: i.descricao, pecas: Number(i.qtd) || 0, quantidade: Number(i.qtd) || 0,
         complemento: false, situacao: sit, etapa: null, prestador: null, desde: null, entrega: ent, prog: { k: "SEM", t: sit === "A PROGRAMAR" ? "aguardando o PCP programar" : "materiais em compras" }, etapas: [] });
     }
+    // v1326 — item que ainda está no PCP mas saiu do pedido (pedido editado): marcado para o PCP excluir
+    const semA = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const atuais = (Array.isArray(p.itens) ? p.itens : []).map((i) => semA(i.descricao)).filter(Boolean);
+    if (atuais.length && !pcp.agrupado) for (const i of itens) if (!i.complemento && i.produto && !atuais.includes(semA(i.produto))) i.removido = true;
     return Response.json({ numero: p.numero, cliente: p.cliente, vendedor: p.vendedor, status: p.status, agrupado: pcp.agrupado, ops: pcp.ops, itens });
   }
 
