@@ -471,8 +471,10 @@ export async function faturarPelasNfsItens() {
     const dono = ocs.map((o) => ocDe.get(o)).find(Boolean);
     if (dono && dono.status !== "ANDAMENTO") continue;   // a O.C. é de um pedido já faturado/cancelado
     let melhor = null;
+    const donosKm = await pedidosKmDaNf(nf.numero);   // v1334 — NF gerada no KM para um pedido: só casa com ele
     for (const p of and) {
       if (p.status === "FATURADO") continue;
+      if (donosKm.length && !donosKm.includes(String(p.numero))) continue;
       const pc = soD(p.cnpj);
       const mesmoCliente = pc && nf.cnpj ? pc === nf.cnpj : mesmoNome(p.cliente, nf.nome);
       if (!mesmoCliente) continue;
@@ -791,4 +793,46 @@ export async function entradaAutomatica(numero) {
   const t = await lancarEntrada(p.id, {}, QUEM_KM);
   await prisma.finTitulo.update({ where: { id: t.id }, data: { critica: `ENTRADA LANÇADA AUTOMATICAMENTE PELO PEDIDO ${p.numero} DO KM (CONDIÇÃO ${p.condicao || "—"}) — CONFIRA VALOR E DATA` } });
   return "LANCADA";
+}
+
+// v1334 — pedidos do KM em que a NF foi gerada (Monta notas guardado em KmNotaPedido); vazio = o KM não diz
+export async function pedidosKmDaNf(numero) {
+  const n = String(numero ?? "").trim().replace(/^0+(?=\d)/, "");
+  if (!n) return [];
+  return (await prisma.kmNotaPedido.findMany({ where: { numero: n }, select: { pedido: true } }).catch(() => [])).map((x) => x.pedido);
+}
+// v1334 — NFs ligadas a pedido diferente do que o KM diz (prévia ou correção)
+//   executar: tira a NF errada do pedido; o pedido volta para em andamento com o saldo (ou segue faturado, se o resto cobre o total)
+export async function corrigirNfsPeloKm({ executar = false, pedidos = null } = {}) {
+  const km = await prisma.kmNotaPedido.findMany({ select: { numero: true, pedido: true } });
+  const dono = new Map(); for (const x of km) (dono.get(x.numero) || dono.set(x.numero, []).get(x.numero)).push(x.pedido);
+  const ps = await prisma.pedidoVenda.findMany({ where: { ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}), status: { in: ["ANDAMENTO", "FATURADO"] } },
+    select: { id: true, numero: true, cliente: true, total: true, status: true, nfNumero: true, nfsFaturadas: true, faturamentoPendente: true, obs: true, qtd: true, kmNfs: true } });
+  const out = [];
+  for (const p of ps) {
+    const fp = p.faturamentoPendente && typeof p.faturamentoPendente === "object" ? p.faturamentoPendente : null;
+    const lista = Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length ? p.nfsFaturadas : Array.isArray(fp?.nfsFaturadas) ? fp.nfsFaturadas : [];
+    const numsTxt = [...new Set([...lista.map((x) => String(x?.numero || "")), ...String(p.nfNumero || "").split(/[,\s]+/), ...String(fp?.nfNumero || "").split(/[,\s]+/)]
+      .map((x) => x.replace(/^NF\s*/i, "").replace(/^0+(?=\d)/, "")).filter((x) => /^\d+$/.test(x)))];
+    const erradas = numsTxt.filter((n) => dono.has(n) && !dono.get(n).includes(p.numero)).map((n) => ({ nf: n, pedidoKm: dono.get(n).join(", "), valor: Number(lista.find((x) => String(x?.numero).replace(/^0+(?=\d)/, "") === n)?.valor) || null }));
+    if (!erradas.length) continue;
+    const fora = new Set(erradas.map((e) => e.nf));
+    const resto = lista.filter((x) => !fora.has(String(x?.numero || "").replace(/^0+(?=\d)/, "")));
+    const valorResto = Math.round(resto.reduce((a, x) => a + (Number(x.valor) || 0), 0) * 100) / 100;
+    const completo = valorResto >= Number(p.total) * 0.98;
+    const certasKm = (Array.isArray(p.kmNfs) ? p.kmNfs : []).filter((x) => x?.numero && !x.cancelada).map((x) => String(x.numero));
+    const item = { pedido: p.numero, cliente: p.cliente, total: Number(p.total), status: p.status, erradas, ficam: resto.map((x) => x.numero), nfsDoKm: certasKm, aFaturar: Math.max(0, Math.round((Number(p.total) - valorResto) * 100) / 100), ficaFaturado: completo };
+    out.push(item);
+    if (executar) {
+      const nums = resto.map((x) => x.numero).join(", ");
+      const nota = `NF ${erradas.map((e) => `${e.nf} (É DO PEDIDO ${e.pedidoKm} NO KM)`).join(", ")} TIRADA(S) DESTE PEDIDO EM ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
+      await prisma.pedidoVenda.update({ where: { id: p.id }, data: completo
+        ? { nfsFaturadas: resto, nfNumero: nums.slice(0, 190) || null, faturamentoPendente: fp ? { ...fp, nfsFaturadas: resto, nfNumero: nums } : null, obs: [p.obs, nota].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: "SISTEMA" }
+        : { status: "ANDAMENTO", nfsFaturadas: resto, nfNumero: nums.slice(0, 190) || null, faturadoEm: null, faturamentoPendente: null, vlEntregar: item.aFaturar, qtEntregar: null,
+            obs: [String(p.obs || "").split(" · ").filter((x) => !/^(PARCIALMENTE FATURADO|FATURADO PEL)/.test(x)).join(" · "), nota].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: "SISTEMA" } });
+      if (!completo) await prisma.pp.updateMany({ where: { numero: p.numero, status: "FATURADO" }, data: { status: "LANCADO" } }).catch(() => null);
+      await prisma.fiscalNota.updateMany({ where: { tipo: "SAIDA", numero: { in: [...fora] }, pedidoNumero: p.numero }, data: { pedidoNumero: null } }).catch(() => null);
+    }
+  }
+  return { total: out.length, pedidos: out };
 }

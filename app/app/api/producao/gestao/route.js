@@ -28,6 +28,7 @@ export async function GET(req) {
     return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor), valorPago: t.valorPago != null ? Number(t.valorPago) : null })));
   }
   // v1333 — em que pedido do KM cada NF foi gerada (Monta notas)
+  if (sp.get("diagNfErradas")) return Response.json(await (await import("@/lib/pedidos")).corrigirNfsPeloKm({ executar: false }));   // v1334 — prévia
   if (sp.get("diagNfKm")) {
     const nums = sp.get("diagNfKm").split(",").map((x) => x.trim().replace(/^0+(?=\d)/, "")).filter(Boolean);
     const l = await prisma.kmNotaPedido.findMany({ where: { numero: { in: nums } }, orderBy: [{ numero: "asc" }, { pedido: "asc" }] }).catch((e) => ({ error: e.message }));

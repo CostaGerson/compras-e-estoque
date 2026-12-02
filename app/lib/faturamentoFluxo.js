@@ -204,6 +204,7 @@ export async function vincularNfAoPedido(numeroPedido, n) {
   const nf = semZ(n.numero);
   const ligada = await prisma.pedidoVenda.findFirst({ where: { OR: [{ nfsFaturadas: { array_contains: [{ numero: nf }] } }, { nfNumero: { contains: nf } }] }, select: { numero: true } });
   if (ligada) return { pedido: ligada.numero, jaLigada: true };
+  { const { pedidosKmDaNf } = await import("@/lib/pedidos"); const ds = await pedidosKmDaNf(nf); if (ds.length && !ds.includes(String(p.numero))) return null; }   // v1334 — NF de outro pedido no KM
   const itens = n.xml ? lerNfItens(n.xml).itens : [];
   const pecasNf = itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0);
   const lista = [...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []), { chave: n.chave || n.chaveRegistro || `NF|${nf}`, numero: nf, emissao: n.emissao, valor: r2(n.valor), modo: "MANUAL", pecas: pecasNf, itens: {} }];

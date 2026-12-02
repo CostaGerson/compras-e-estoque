@@ -116,6 +116,9 @@ export async function casarNf({ pedidoNumero, fiscalNotaId, quem }) {
   const nf = await nfDe(fn);
   const ja = await pedidoComNf(nf.numero, nf.chave);
   if (ja) return ja.numero === p.numero ? { ok: true, pedido: p.numero, jaCasada: true } : { error: `A NF ${nf.numero} já está casada com o pedido ${ja.numero}.` };
+  // v1334 — a NF foi gerada no KM para outro pedido: não casa
+  { const { pedidosKmDaNf } = await import("@/lib/pedidos"); const ds = await pedidosKmDaNf(nf.numero);
+    if (ds.length && !ds.includes(String(p.numero))) return { error: `A NF ${nf.numero} foi gerada no KM para o pedido ${ds.join(", ")}, não para o ${p.numero}.` }; }
   const info = await pecasDoPedidoInfo(p);
   const a = avaliar(p, info, nf);
   if (!a.cabe) return { error: `Não dá para casar a NF ${nf.numero} com o pedido ${p.numero}: ${a.motivo}. Peça em andamento não pode ser faturada.` };
