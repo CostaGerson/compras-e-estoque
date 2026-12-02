@@ -124,3 +124,20 @@ export async function acertosV1283() {
   console.log(`[v1283] e-mail de NF copiado em ${n} de ${cs.length} cliente(s) sem e-mail de NF`);
   return n;
 }
+
+// v1286 — v1276 deixou a emissão de fora ao efetivar (pedidos lançados de 01/12 em diante ficaram sem data de emissão)
+export async function acertosV1286() {
+  const K = "FIX|v1286|EMISSAO_PV";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const pvs = await prisma.pedidoVenda.findMany({ where: { emissao: null, createdAt: { gte: new Date("2026-12-01T00:00:00Z") } }, select: { id: true, numero: true, createdAt: true } });
+  let n = 0;
+  for (const v of pvs) {
+    const pp = await prisma.pp.findFirst({ where: { numero: v.numero }, select: { emissao: true } }).catch(() => null);
+    const ok = /^\d{4}-\d{2}-\d{2}/.test(String(pp?.emissao || ""));
+    const d = new Date(`${ok ? String(pp.emissao).slice(0, 10) : new Date(v.createdAt.getTime() - 3 * 3600e3).toISOString().slice(0, 10)}T12:00:00Z`);
+    await prisma.pedidoVenda.update({ where: { id: v.id }, data: { emissao: d } }); n++;
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), corrigidos: n, pedidos: pvs.map((v) => v.numero) }) } });
+  console.log(`[v1286] emissão preenchida em ${n} pedido(s)`);
+  return n;
+}

@@ -318,7 +318,8 @@ export async function efetivarPedido(id, quem) {
   const atual = await prisma.pedidoVenda.findUnique({ where: { numero }, select: { id: true, status: true, fonte: true, itens: true, condicao: true, entradaValor: true } });
   if (atual && atual.fonte !== "SISTEMA" && !pp.kmAssumidoEm) return { ok: false, erros: [`O pedido ${numero} veio do KM: as contas e o faturamento seguem pelo KM. Lance pedidos novos pelo botão "Novo pedido".`], avisos };
   const dados = {
-    cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 emissao: pp.emissao ? dUTC(pp.emissao) : dUTC(hojeISO()),
+    cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 identificador
+    emissao: pp.emissao ? dUTC(pp.emissao) : dUTC(hojeISO()),   // v1286 — linha tinha ficado dentro do comentário
     despacho: despacho ? dUTC(despacho) : null, condicao: pp.condicaoPagamento || null, entradaValor: calc ? (calc.entrada?.valor || 0) : null,
     vendedor: up(pp.vendedor), tipoPedido: pp.tipoPedido === "SERVIÇO" ? "SERVIÇO" : pp.interno ? "INTERNO" : "VENDA NORMAL", oc: up(pp.oc), total, qtd, itens, interno: !!pp.interno,
     frete: frete > 0 ? frete : null, freteTipo: frete > 0 ? "CONTRATADO" : null,   // v746

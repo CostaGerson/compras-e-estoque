@@ -88,6 +88,11 @@ function resumoPedido(p, hoje) {
   };
 }
 
+// v1286 — "CLIENTE - CLIENTE FINAL" sem repetir: pedido da Nort já gravado como "NORT - SARGENTO X" saía "NORT - SARGENTO X - SARGENTO X"
+const comFinal = (cliente, rot) => {
+  const fin = rot.split(" - ").slice(1).join(" - ").trim(), base = String(cliente || rot.split(" - ")[0]).trim();
+  return !fin || base.toUpperCase().includes(fin.toUpperCase()) ? base : `${base} - ${fin}`;
+};
 // v1276 — identificador do pedido logo após o cliente: "FLIP - TURMA 3º ANO"
 const comIdent = (p) => { if (p?.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`; return p; };
 const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
@@ -128,7 +133,7 @@ export async function gestaoProducao() {
   // v794 — todo pedido aparece, inclusive o interno (antes sumia da Produção); o interno só não entra no "a faturar"
   const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO" }, select: CAMPOS_LISTA, orderBy: [{ despacho: "asc" }, { numero: "asc" }] });
   for (const p of ps) if (p.interno && !doPortal.includes(p.numero)) p.semFaturar = true;
-  for (const p of ps) { const r = rotPortal[p.numero]; if (r && r.includes(" - ")) p.cliente = `${p.cliente || r.split(" - ")[0]} - ${r.split(" - ").slice(1).join(" - ")}`; }   // v896
+  for (const p of ps) { const r = rotPortal[p.numero]; if (r && r.includes(" - ")) p.cliente = comFinal(p.cliente, r); }   // v896 · v1286 sem repetir
   for (const p of ps) comIdent(p);   // v1276
   // pedido antigo que não está no PCP (antes da integração com o KM) fica de fora, como no painel de pedidos
   const desde = process.env.KM_ENTRADA_DESDE || "2026-10-22";
@@ -175,7 +180,7 @@ export async function detalhePedido(numero) {
   try {   // v896 — pedido do portal: cliente final junto ao nome
     const pp = await prisma.pp.findFirst({ where: { numero: p.numero, OR: [{ portalClienteId: { not: null } }, { extRef: { startsWith: "NORT|" } }] }, select: { clienteNome: true, clienteFinal: true } });
     const r = pp ? (await import("@/lib/layoutFluxo")).clienteRotulo(pp) : "";
-    if (r.includes(" - ")) p.cliente = `${p.cliente || r.split(" - ")[0]} - ${r.split(" - ").slice(1).join(" - ")}`;
+    if (r.includes(" - ")) p.cliente = comFinal(p.cliente, r);   // v1286
   } catch {}
   comIdent(p);   // v1276
   const r = resumoPedido(p, hoje);
