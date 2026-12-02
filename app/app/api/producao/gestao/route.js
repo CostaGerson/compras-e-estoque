@@ -13,6 +13,13 @@ export async function GET(req) {
     const V = Object.fromEntries(pv.map((v) => [v.numero, v]));
     return Response.json(pps.map((p) => ({ ...p, pedidoVenda: p.numero ? V[p.numero] || "NÃO EXISTE" : null })));
   }
+  // v1298 — diagnóstico: contas a receber (qualquer cliente/status, inclusive canceladas) com estes valores
+  if (sp.get("diagValor")) {
+    const vs = sp.get("diagValor").split(",").map((x) => Number(x)).filter((x) => x > 0);
+    const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", OR: vs.map((v) => ({ valor: { gte: v - 0.02, lte: v + 0.02 } })) }, take: 100,
+      select: { id: true, titulo: true, numeroDoc: true, documento: true, valor: true, status: true, vencimento: true, chaveImport: true, observacao: true } });
+    return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor) })));
+  }
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");
   if (n) {
