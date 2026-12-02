@@ -155,6 +155,7 @@ export async function PATCH(req, { params }) {
     if (b.formaPagamento !== undefined) data.formaPagamento = b.formaPagamento ? String(b.formaPagamento).toUpperCase() : null;
     if (b.previsao !== undefined) data.previsao = !!b.previsao;
     if (b.critica !== undefined) data.critica = b.critica ? String(b.critica).slice(0, 500) : null;
+    if (b.cobranca !== undefined) { data.cobranca = b.cobranca ? String(b.cobranca).toUpperCase().slice(0, 40) : null; if (data.cobranca === "REGISTRADO" && !t.registradoEm) data.registradoEm = new Date(); }   // v1331 — boleto emitido fora do ERP (internet banking)
     if (b.valor !== undefined) {
       const v = r2(b.valor);
       if (!(v >= 0) || (v === 0 && !t.recorrenciaId)) return Response.json({ error: "Valor inválido." }, { status: 400 });
