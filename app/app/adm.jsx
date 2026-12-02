@@ -304,15 +304,15 @@ export default function MovimentoFiscal({ user }) {
               <tr style={{ color: C.sub }}>
                 <th className="pl-3 py-2 w-6"><input type="checkbox" title="Selecionar todas" checked={!!visiveis.length && visiveis.every((n) => selNf.includes(n.id))}
                   onChange={(e) => setSelNf(e.target.checked ? [...new Set([...selNf, ...visiveis.filter((n) => !n.km).map((n) => n.id)])] : selNf.filter((id) => !visiveis.some((n) => n.id === id)))} style={{ accentColor: C.accent }} /></th>
-                {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos", ""].map((h, i) => (
-                  <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : "text-left"}`}>{h}</th>
+                {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos", "Obs.", ""].map((h, i) => (
+                  <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : ["Contas", "Arquivos", "Obs."].includes(h) ? "text-center" : "text-left"}`}>{h}</th>   /* v1293 — título centralizado nas colunas Contas/Arquivos/Obs. */
                 ))}
               </tr>
             </thead>
             <tbody>
-              {lista === null && <tr><td colSpan={10} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
-              {lista && !!lista.length && !visiveis.length && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota deste tipo no período.</td></tr>}
-              {lista && !lista.length && <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota neste período. Use <b>Importar NFs</b> ou arraste os arquivos para os cards acima.</td></tr>}
+              {lista === null && <tr><td colSpan={11} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
+              {lista && !!lista.length && !visiveis.length && <tr><td colSpan={11} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota deste tipo no período.</td></tr>}
+              {lista && !lista.length && <tr><td colSpan={11} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhuma nota neste período. Use <b>Importar NFs</b> ou arraste os arquivos para os cards acima.</td></tr>}
               {visiveis.filter((n) => !soEtq || n.semEtiquetas).map((n) => {
                 const T = TIPO[n.tipo] || TIPO.ENTRADA;
                 return (
@@ -327,7 +327,7 @@ export default function MovimentoFiscal({ user }) {
                         : n.acao !== "REGISTRADA" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <button onClick={() => setCasarNota(n.id)} className="mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>Casar com pedido</button>)}</td>
                     <td className="px-3 py-2" style={{ color: C.sub, maxWidth: 200 }}>{n.natureza || "—"}</td>
                     <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">{moeda(n.valor)}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 text-center">
                       {n.km
                         ? <span className="font-semibold" style={{ color: C.red }}>{n.critica}{podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <span className="inline-flex gap-1 ml-1 align-middle">
                             <button onClick={() => setImportar([])} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar</button>
@@ -336,13 +336,13 @@ export default function MovimentoFiscal({ user }) {
                         ? <span className="font-semibold" style={{ color: C.red }}>{n.critica}{podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <BotoesCritica user={user} n={n} onFeito={carregar} C={C} />}</span>
                         : n.acao === "REGISTRADA"
                         ? <span className="px-2 py-0.5 rounded-full" style={{ background: C.panel2, color: C.sub }} title={n.motivo || ""}>só registro</span>
-                        : <div className="flex flex-wrap gap-1">{n.parcelas.map((p, i) => {
+                        : <div className="flex flex-wrap gap-1 justify-center">{n.parcelas.map((p, i) => {
                             const [c, bg, t] = ST_PARC[p.status] || ST_PARC.ABERTO;
                             return <span key={i} className="px-1.5 py-0.5 rounded whitespace-nowrap" style={{ background: bg, color: c }} title={p.situacao === "CRIADA" ? "conta criada por esta importação" : "ligada a conta que já existia"}>
                               {p.situacao !== "CRIADA" && <Link2 size={10} className="inline mr-0.5" />}{dBR(p.vencimento).slice(0, 5)} · {brl(p.valor)} · {t}</span>;
                           })}</div>}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-3 py-2 whitespace-nowrap text-center">
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.boletos?.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${n.boletos.join(",")}&baixar=1&nome=${encodeURIComponent(`Boletos NF ${n.numero}`)}`} download title={`${n.boletos.length} boleto(s) Bradesco desta nota`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><FileText size={13} /> Boleto{n.boletos.length > 1 ? `s (${n.boletos.length})` : ""}</a>}
@@ -351,15 +351,18 @@ export default function MovimentoFiscal({ user }) {
                         {n.erp.tipo === "NF-e" && <button onClick={() => cceNota(n)} title="Carta de correção (CC-e)" className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e</button>}
                         <button onClick={() => cancelarNota(n)} title={`Cancelar a ${n.erp.tipo} ${n.numero}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><Ban size={13} /> Cancelar</button>
                       </>}
-                      {n.erp?.status === "CANCELADA" && <span className="ml-2 text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>}
                       {n.estoqueStatus === "PENDENTE" && <button onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" className="block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Dar entrada no estoque</button>}
-                      {n.estoqueStatus === "LANCADO" && <span className="flex items-center gap-1 mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque
+                      {n.estoqueStatus === "LANCADO" && <span className="flex items-center justify-center gap-1 mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque
                         <button onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" className="px-1.5 py-0.5 rounded font-semibold" style={{ border: `1px solid ${n.semEtiquetas ? C.red : C.line}`, color: n.semEtiquetas ? C.red : C.text, background: "#fff" }}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</button>
                         {n.semEtiquetas && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => dispensarEtq(n)} title="Esta NF não precisa de etiquetas de volume: tira a crítica" className="px-1.5 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>Dispensar</button>}</span>}
                       {n.semEtiquetas && <span className="block mt-1 text-[10px] font-semibold" style={{ color: C.red }} title="Emita as etiquetas quando o material for recebido">⚠ etiquetas não emitidas</span>}
-                      {n.etqDispensa && <span className="flex items-center gap-1 mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas
+                      {n.etqDispensa && <span className="flex items-center justify-center gap-1 mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas
                         {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => dispensarEtq(n, true)} className="underline" style={{ color: C.accent }}>desfazer</button>}</span>}
                     </td>
+                    {/* v1293 — Obs.: nota cancelada com o motivo do cancelamento */}
+                    <td className="px-3 py-2 text-[11px]" style={{ maxWidth: 260 }}>{(n.cancelada || n.erp?.status === "CANCELADA")
+                      ? <span title={n.obsCancel || ""}><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>{n.obsCancel && n.obsCancel !== "motivo não registrado" ? <span className="ml-1" style={{ color: C.red }}>{n.obsCancel}</span> : null}</span>
+                      : <span className="block text-center" style={{ color: C.sub }}>—</span>}</td>
                     <td className="px-3 py-2">{!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title={n.erp?.status === "AUTORIZADA" ? "Nota autorizada: cancele antes de excluir" : "Excluir registro"} style={{ opacity: n.erp?.status === "AUTORIZADA" ? 0.3 : 1, color: C.sub }}><Trash2 size={14} /></button>}</td>
                   </tr>
                 );
