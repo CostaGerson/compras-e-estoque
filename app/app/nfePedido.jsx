@@ -16,7 +16,23 @@ const TPAG = [["15", "Boleto"], ["17", "PIX"], ["03", "Cartão de crédito"], ["
 
 const ESPECIES = ["CAIXA", "FARDO", "ROLO", "SACO", "PACOTE", "VOLUME"];   // v1245
 
-export default function NfePedidoModal({ numero, user, onClose }) {
+// v1300 — soItens (itens concluídos na expedição): o monta notas já vem só com eles; o resto fica com 0
+function soProntos(x, soItens) {
+  if (!soItens?.length || !x?.nota?.itens) return x.nota;
+  const N = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+  const cods = new Set(soItens.map((i) => N(i.itemCode)).filter(Boolean)), nomes = soItens.map((i) => N(i.produto)).filter(Boolean);
+  const pronto = (it) => cods.has(N(it.codigoProduto)) || cods.has(N(it.codigo)) || nomes.some((nm) => nm && N(it.descricao).startsWith(nm));
+  const itens = x.nota.itens.map((it) => (pronto(it) ? it : { ...it, qtd: 0 }));
+  const nn = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
+  let dup = x.nota.dup;
+  if (x.estrutura?.length) {
+    const V = itens.reduce((s, i) => s + Math.round(nn(i.qtd) * nn(i.valorUnit) * 100) / 100, 0);
+    const liq = Math.max(0, V - Math.min(x.pedido?.entradaRestante || 0, V)); let ac = 0;
+    dup = x.estrutura.map((e, k) => { const v = k === x.estrutura.length - 1 ? Math.round((liq - ac) * 100) / 100 : Math.round(liq * e.fr * 100) / 100; ac = Math.round((ac + v) * 100) / 100; return { venc: e.venc, valor: v }; }).filter((e) => e.valor > 0);
+  }
+  return { ...x.nota, itens, dup };
+}
+export default function NfePedidoModal({ numero, user, onClose, soItens = null }) {
   const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
@@ -26,7 +42,7 @@ export default function NfePedidoModal({ numero, user, onClose }) {
     setD(null);
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}`).then((r) => r.json()).catch((er) => ({ error: er.message }));
     if (x.error) { await alerta(x.error); return onClose(); }
-    setD(x); setN(x.nota); setDupMan(false);
+    setD(x); setN(soProntos(x, soItens)); setDupMan(false);
   };
   useEffect(() => { carregar(); }, [numero]);
   if (!d || !n) return <Moldura onClose={onClose}><div className="p-8 flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Montando a NF-e do pedido {numero}…</div></Moldura>;

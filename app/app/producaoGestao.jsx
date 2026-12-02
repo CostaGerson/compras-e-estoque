@@ -181,6 +181,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [fStatus, setFStatus] = useState([]);   // v641 — filtro por status
   const [fEnt, setFEnt] = useState([]);   // v1279 — filtro da coluna Entrega
   const [docsAb, setDocsAb] = useState(null);   // v1297 — cartão com as NFs do pedido
+  const [prontosDe, setProntosDe] = useState(null);   // v1300 — faturamento parcial disponível
+  const [nfAuto, setNfAuto] = useState(null);   // v1300 — abre o pedido já com o monta notas dos itens prontos
   useEffect(() => { if (!docsAb) return; const f = () => setDocsAb(null); const t = setTimeout(() => window.addEventListener("click", f), 0); return () => { clearTimeout(t); window.removeEventListener("click", f); }; }, [docsAb]);
   const [menu, setMenu] = useState(null);   // "fase" | "status"
   // v553 — excluir só pela lista de pedidos da Produção, com justificativa obrigatória
@@ -396,7 +398,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
-                    <td className="px-3 py-2 text-center"><ChipFase f={p.fase} />{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
+                    <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 flex-wrap justify-center"><ChipFase f={p.fase} />{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setProntosDe(p); }} title="Há itens concluídos na expedição que já podem ser faturados" className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: "#fff", background: C.green }}>Fat. parcial · {p.pecasSemNf} pç</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
@@ -410,7 +412,26 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
         </>
       )}
       {entregaDe && <EntregaModal numero={entregaDe} user={user} onClose={() => setEntregaDe(null)} onFeito={carregar} />}
-      {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} onClose={() => setAberto(null)} />}
+      {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} nfAuto={nfAuto?.numero === aberto ? nfAuto : null} onClose={() => { setAberto(null); setNfAuto(null); }} />}
+      {/* v1300 — o que já está pronto para faturar e pergunta se cria o monta notas */}
+      {prontosDe && <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={() => setProntosDe(null)}>
+        <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-lg overflow-hidden shadow-2xl" style={{ background: C.panel }}>
+          <div className="flex items-center px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+            <div className="flex-1"><div className="font-bold" style={{ color: C.navy }}>Faturamento parcial disponível · pedido {prontosDe.numero}</div>
+              <div className="text-xs" style={{ color: C.sub }}>{prontosDe.cliente} · {prontosDe.pecasSemNf} peça(s) concluída(s) na expedição sem NF</div></div>
+            <button onClick={() => setProntosDe(null)}><X size={18} style={{ color: C.sub }} /></button>
+          </div>
+          <div className="p-5 text-sm">
+            <div className="text-xs mb-2 font-semibold" style={{ color: C.sub }}>Itens prontos</div>
+            <table className="w-full text-sm"><tbody>{prontosDe.prontos.map((x, i) => <tr key={i} style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}><td className="py-1.5 pr-3">{x.itemCode && <span className="font-mono text-xs mr-1" style={{ color: C.sub }}>{x.itemCode}</span>}{x.produto || "—"}</td><td className="py-1.5 text-right font-semibold tabular-nums whitespace-nowrap">{x.pecas} pç</td></tr>)}</tbody></table>
+            <div className="mt-4 text-sm" style={{ color: C.text }}>Deseja criar um monta notas com esses itens?</div>
+          </div>
+          <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
+            <button onClick={() => setProntosDe(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Agora não</button>
+            <button onClick={() => { setNfAuto({ numero: prontosDe.numero, itens: prontosDe.prontos }); setAberto(prontosDe.numero); setProntosDe(null); }} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Sim, criar monta notas</button>
+          </div>
+        </div>
+      </div>}
       {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={carregar} />}
       {lixeira && <LixeiraPedidos user={user} onClose={() => setLixeira(false)} onRestaurado={carregar} />}
       {nfseLote && <NfseLoteModal numeros={nfseLote} user={user} onClose={() => { setNfseLote(null); setMarcados([]); carregar(); }} />}
@@ -591,7 +612,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   );
 }
 let _usuarios = null;
-function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) {
+function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null }) {
   const [p, setP] = useState(null);
   const [erro, setErro] = useState("");
   const [obs, setObs] = useState("");
@@ -600,7 +621,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
   const [guia, setGuia] = useState("geral");   // v423 — visão geral | financeiro · v638 — OP (ordem de produção, item a item)
   const [imprimindo, setImprimindo] = useState("");
   const [fatura, setFatura] = useState(false);   // v450 — Incluir faturamento
-  const [nfe, setNfe] = useState(false);   // v1192 — Emitir NF-e
+  const [nfe, setNfe] = useState(!!nfAuto);   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
   const [semNf, setSemNf] = useState(false);   // v1073 — pedido sem NF: contas a receber lançadas à mão
   const [entregaAb, setEntregaAb] = useState(false);   // v1272
@@ -897,7 +918,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
         {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
         {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={carregar} />}
         {nfe && (p?.tipoPedido === "SERVIÇO" ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
-          : <NfePedidoModal numero={numero} user={user} onClose={() => { setNfe(false); carregar(); }} />)}
+          : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); carregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
         {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); carregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
       </div>
