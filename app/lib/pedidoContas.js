@@ -50,7 +50,8 @@ export async function contasDosPedidos(pedidos) {
     const l = [...lista.values()];
     const soma = r2(l.reduce((a, x) => a + x.valor, 0));
     const fech = !!p.pagamento?.fechamento && p.status === "FATURADO";
-    out[n] = { titulos: l, soma, total: r2(p.total), cobre: fech || p.interno || soma + 0.05 >= r2(p.total) * 0.98, fechamento: fech };
+    const conferido = v.conferido || null;   // v1337 — quitado/conferido pelo financeiro (recebido por fora das contas do ERP)
+    out[n] = { titulos: l, soma, total: r2(p.total), cobre: fech || p.interno || !!conferido || soma + 0.05 >= r2(p.total) * 0.98, fechamento: fech, conferido };
   }
   return out;
 }
@@ -82,4 +83,14 @@ export async function vincularContas(numero, ids, quem) {
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { contasVinculadas: v,
     obs: [p.obs, `CONTAS A RECEBER VINCULADAS (${ok.length}) POR ${quem || "—"} EM ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join(" · ").slice(0, 1000) } });
   return { ok: true, vinculadas: ok.length, contas: await contasDoPedido(numero) };
+}
+
+// v1337 — pedido quitado/conferido pelo financeiro: sai da crítica "Sem contas" sem vincular contas
+export async function marcarConferido(numero, quem, obs) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numero) }, select: { id: true, obs: true, contasVinculadas: true } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const em = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { contasVinculadas: { ...(p.contasVinculadas || {}), conferido: { por: quem || null, em: new Date().toISOString(), obs: obs || null } },
+    obs: [p.obs, `PAGO E CONFERIDO PELO FINANCEIRO (${quem || "—"}, ${em})${obs ? `: ${String(obs).toUpperCase()}` : ""}`].filter(Boolean).join(" · ").slice(0, 1000) } });
+  return { ok: true };
 }

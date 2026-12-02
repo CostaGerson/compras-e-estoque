@@ -73,6 +73,7 @@ export async function POST(req) {
     return Response.json({ ok: true, lancadas: lanc.lancadas });
   }
   // v1336 — contas a receber do pedido: vincular contas existentes
+  if (b.acao === "contasConferidas") { const r = await (await import("@/lib/pedidoContas")).marcarConferido(p.numero, b.autorNome || null, b.obs || null); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1337
   if (b.acao === "vincularContas") {
     const r = await (await import("@/lib/pedidoContas")).vincularContas(p.numero, b.ids, b.autorNome || null);
     return Response.json(r, { status: r.error ? 400 : 200 });
