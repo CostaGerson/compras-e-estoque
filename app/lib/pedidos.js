@@ -54,7 +54,10 @@ export async function diagContasDoPedido(numero) {
       contasReceber: tit,
       reconhecida: await contasLancadas([n], p.cnpj) });
   }
-  return { pedido: p.numero, cliente: p.cliente, cnpj: p.cnpj, status: p.status, pendente: p.faturamentoPendente, nfs };
+  // todas as contas a receber do cliente (mesma raiz de CNPJ), para achar conta lançada sem o nº da NF
+  const doCliente = raiz ? (await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", documento: { startsWith: raiz } }, orderBy: { vencimento: "asc" }, take: 200,
+    select: { id: true, titulo: true, numeroDoc: true, valor: true, status: true, vencimento: true, observacao: true } })).map((t) => ({ ...t, valor: Number(t.valor) })) : [];
+  return { pedido: p.numero, cliente: p.cliente, cnpj: p.cnpj, status: p.status, total: Number(p.total), pendente: p.faturamentoPendente, kmNfs: p.kmNfs, nfs, contasDoCliente: doCliente };
 }
 // v402 — em lote: quais NFs (nº + CNPJ do cliente) já têm conta a receber lançada — para tirar da previsão o que já foi faturado
 export async function nfsComContas(pares) {
