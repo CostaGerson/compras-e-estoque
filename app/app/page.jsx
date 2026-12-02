@@ -2975,7 +2975,30 @@ function FornecedorEditModal({ fornecedor, onClose, onSaved }) {
   const inativar = async () => {
     if (!(await confirmar("Inativar este fornecedor? Ele deixa de aparecer na lista."))) return;
     await fetch(`/api/fornecedores/${fornecedor.id}`, { method: "DELETE" });
+    if (f.__propagar) {   // v1328 — "Atualizar cadastro": leva nome, IE e endereço também aos pedidos em aberto do cliente
+      const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
+      const x = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: uid, acao: "atualizarCadastro",
+        dest: { cnpj: f.cnpj, nome: f.razaoSocial, ie: f.inscricaoEstadual, logradouro: f.logradouro, numero: f.numero, complemento: f.complemento, bairro: f.bairro, municipio: f.municipio, uf: f.uf, cep: f.cep, email: f.emailNf } }) }).then((y) => y.json()).catch((e) => ({ error: e.message }));
+      if (x.error) await alerta(`Cadastro salvo, mas os pedidos não foram atualizados: ${x.error}`);
+    }
     onSaved();
+  };
+  // v1328 — busca na Receita pelo CNPJ e preenche o que está vazio na tela (o usuário confere e salva)
+  const [buscando, setBuscando] = useState(false);
+  const buscarCnpj = async () => {
+    const doc = String(f.cnpj || "").replace(/\D/g, "");
+    if (doc.length < 12) return setErro("Informe o CNPJ.");
+    const uid = (() => { try { return JSON.parse(localStorage.getItem("ce_user") || "null")?.id; } catch { return null; } })();
+    setErro(""); setBuscando(true);
+    const r = await fetch(`/api/tributario?u=${uid}&acao=consultaCnpj&cnpj=${doc}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setBuscando(false);
+    if (r.error) return setErro(r.error);
+    const x = r.dados || {};
+    const mapa = { razaoSocial: x.nome, nomeFantasia: x.fantasia, inscricaoEstadual: x.ie, logradouro: x.logradouro, numero: x.numero, complemento: x.complemento, bairro: x.bairro, municipio: x.municipio, uf: x.uf, cep: x.cep, emailNf: x.email };
+    const vaz = (v) => v == null || String(v).trim() === "";
+    const novos = Object.fromEntries(Object.entries(mapa).filter(([k, v]) => !vaz(v) && vaz(f[k])));
+    setF((s) => ({ ...s, ...Object.fromEntries(Object.entries(novos).map(([k, v]) => [k, String(v)])) }));
+    alerta(Object.keys(novos).length ? `Preenchido pela ${x.fonte || "Receita"}: ${Object.keys(novos).length} campo(s). Confira e clique em Salvar ou Atualizar cadastro.` : `A ${x.fonte || "Receita"} não trouxe nada novo: os campos já estão preenchidos.`);
   };
 
   return (
@@ -4394,6 +4417,13 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
             <In label="Inscrição estadual" value={f.inscricaoEstadual} onChange={(e) => set("inscricaoEstadual", e.target.value)} />
             <In label="Inscrição municipal (opcional)" value={f.inscricaoMunicipal} onChange={(e) => set("inscricaoMunicipal", e.target.value)} />
             <SituacaoIcms cliente={cliente} cnpj={f.cnpj} uf={f.uf} onIe={(ie) => set("inscricaoEstadual", ie)} />
+          </div>
+          {/* v1328 — os mesmos botões da tela da NF: buscar pelo CNPJ (Receita) e atualizar o cadastro (também nos pedidos em aberto) */}
+          <div className="flex gap-2">
+            <button type="button" onClick={buscarCnpj} disabled={buscando} title="Busca na Receita pelo CNPJ e preenche os campos vazios"
+              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.accent, background: "#fff", border: `1px solid ${C.accent}`, opacity: buscando ? 0.6 : 1 }}>{buscando ? "Buscando…" : "Buscar pelo CNPJ"}</button>
+            {!novo && <button type="button" onClick={() => { f.__propagar = true; salvar().finally(() => { delete f.__propagar; }); }} disabled={salvando} title="Salva o cadastro e leva nome, IE e endereço aos pedidos em aberto deste cliente"
+              className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.navy, background: "#fff", border: `1px solid ${C.navy}`, opacity: salvando ? 0.6 : 1 }}>Atualizar cadastro</button>}
           </div>
 
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>ENDEREÇO COMPLETO</div>

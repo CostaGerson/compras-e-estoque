@@ -17,6 +17,11 @@ export async function GET(req) {
     return Response.json(await levantamentoFiscal({ meses: Number(sp.get("meses")) || 12, empresa: sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN" }));
   }
   // v1267 — contribuinte do ICMS (SEFAZ da UF / SINTEGRA) pelo CNPJ e UF do cliente
+  if (sp.get("acao") === "consultaCnpj") {   // v1328 — cadastro do cliente: dados da Receita sem gravar (a tela preenche e o usuário salva)
+    if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const r = await (await import("@/lib/cnpjConsulta")).consultarReceita(sp.get("cnpj")); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
+  }
   if (sp.get("acao") === "completarCadastro") {   // v1273
     if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try { const { completarCadastro } = await import("@/lib/contribuinte"); const r = await completarCadastro(sp.get("cnpj"), { clienteId: Number(sp.get("clienteId")) || null, nomePedido: sp.get("nome") }); return Response.json(r, { status: r.error ? 400 : 200 }); }
