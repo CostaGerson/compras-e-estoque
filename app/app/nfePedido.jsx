@@ -122,11 +122,14 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
         </div>
         {d.avisos?.length > 0 && <div className="rounded-lg px-3 py-2 space-y-0.5" style={{ background: "#FEF0C7", color: C.amber }}>{d.avisos.map((a, i) => <div key={i} className="flex gap-1"><AlertTriangle size={13} /> {a}</div>)}</div>}
 
-        <Sec t="Destinatário" acao={<button type="button" onClick={atualizarCad} disabled={atualizando} title="Grava estes dados no cadastro do cliente e nos pedidos dele em andamento"
-          className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: "#fff", background: C.navy, opacity: atualizando ? 0.6 : 1 }}>{atualizando ? <Loader2 size={12} className="animate-spin" /> : null} Atualizar cadastro</button>}>
+        <Sec t="Destinatário" acao={<span className="flex items-center gap-2">   {/* v1305 — os dois botões lado a lado, fundo claro */}
+          <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e completa o que falta no cadastro do cliente"
+            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.accent, background: "#fff", border: `1px solid ${C.accent}`, opacity: completando ? 0.6 : 1 }}>{completando && <Loader2 size={12} className="animate-spin" />} Completar cadastro</button>
+          <button type="button" onClick={atualizarCad} disabled={atualizando} title="Grava estes dados no cadastro do cliente e nos pedidos dele em andamento"
+            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.navy, background: "#fff", border: `1px solid ${C.navy}`, opacity: atualizando ? 0.6 : 1 }}>{atualizando && <Loader2 size={12} className="animate-spin" />} Atualizar cadastro</button>
+        </span>}>
           <div className="grid grid-cols-6 gap-2">
-            <div className="col-span-3"><Campo rot={<span className="flex items-center w-full">Razão social
-              <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e atualiza o cadastro geral do cliente" className="ml-auto text-[10px] font-semibold px-1.5 leading-4 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>{completando ? "buscando…" : "Completar cadastro"}</button></span>}>{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
+            <div className="col-span-3"><Campo rot="Razão social">{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
             <Campo rot="CNPJ / CPF">{I(n.dest.cnpj || n.dest.cpf, (v) => { const dg = v.replace(/\D/g, ""); setN((o) => ({ ...o, dest: { ...o.dest, cnpj: dg.length > 11 ? dg : "", cpf: dg.length <= 11 ? dg : "" } })); })}</Campo>
             <Campo rot={`IE${n.contribuinte ? ` · ${n.contribuinte.contribuinte ? "contribuinte" : "NÃO contribuinte"}${n.contribuinte.fonte ? ` (${n.contribuinte.fonte})` : ""}` : " (inscrição estadual)"}`}>{I(n.dest.ie, (v) => setDest("ie", v))}</Campo>
             <Campo rot="E-mail NF">{I(n.dest.email, (v) => setDest("email", v))}</Campo>
