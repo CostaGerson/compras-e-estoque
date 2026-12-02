@@ -361,7 +361,7 @@ export default function MovimentoFiscal({ user }) {
                     </td>
                     {/* v1293 — Obs.: nota cancelada com o motivo do cancelamento */}
                     <td className="px-3 py-2 text-[11px]" style={{ maxWidth: 260 }}>{(n.cancelada || n.erp?.status === "CANCELADA")
-                      ? <span title={n.obsCancel || ""}><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>{n.obsCancel && n.obsCancel !== "motivo não registrado" ? <span className="ml-1" style={{ color: C.red }}>{n.obsCancel}</span> : null}</span>
+                      ? <span title={n.obsCancel || ""}><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>{n.obsCancel && n.obsCancel !== "motivo não registrado" ? <span className="ml-1" style={{ color: C.sub }}>{n.obsCancel}</span> : null}</span>
                       : <span className="block text-center" style={{ color: C.sub }}>—</span>}</td>
                     <td className="px-3 py-2">{!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title={n.erp?.status === "AUTORIZADA" ? "Nota autorizada: cancele antes de excluir" : "Excluir registro"} style={{ opacity: n.erp?.status === "AUTORIZADA" ? 0.3 : 1, color: C.sub }}><Trash2 size={14} /></button>}</td>
                   </tr>
