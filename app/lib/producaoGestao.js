@@ -67,7 +67,7 @@ function resumoPedido(p, hoje) {
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
   const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
-  const faturar = fatTudo ? "FATURADO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v794 — interno não fatura
+  const faturar = fatTudo ? "FATURADO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? (p.cronoConcluido && semNf > 0 ? "A_FATURAR" : "PARCIAL") : (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
   return {
     // v1271 — números das NFs do pedido (chip "Faturado · NF …")
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
@@ -75,7 +75,7 @@ function resumoPedido(p, hoje) {
       return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
-    prontos: semNf > 0 && fase !== "CONCLUIDO" ? ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 })) : null,
+    prontos: semNf > 0 ? ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 })) : null,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
