@@ -1493,6 +1493,7 @@ export function PicCompras({ user, fases, ir }) {
                       {inf.embalagem ? ` · grosa de ${inf.embalagem}` : ""}
                     </div>
                     <DocsOrigem l={inf.pedidos} user={user} />
+                    <AlertaFpp alertas={inf.alertasFpp} picItemIds={[i.id]} user={user} onFeito={carregar} />
                     {(i.cotacoes || []).length > 0 && !trav && (   // v484 — como está a cotação deste item
                       <div className="text-[11px] mt-0.5 flex flex-wrap gap-1">
                         {i.semCotacao && <span className="font-semibold px-1.5 rounded" style={{ background: C.redSoft, color: C.red }}>nenhum fornecedor tem · escolha outro e cote de novo</span>}
@@ -1544,6 +1545,24 @@ export function PicCompras({ user, fases, ir }) {
 
 // ---------- v469 — ordens de compra (uma por fornecedor) ----------
 const ST_OC = { ABERTA: ["aberta", C.accent, C.accentSoft], ENVIADA: ["enviada ao fornecedor", C.blue, C.blueSoft], NF_EMITIDA: ["NF emitida", C.yellow, C.yellowSoft], RECEBIDA: ["recebida", C.green, C.greenSoft], CANCELADA: ["cancelada", C.sub, C.panel2] };
+// v1304 — crítica: a FPP de referência do item foi atualizada depois que o item entrou no PIC / cotação / OC
+function AlertaFpp({ alertas, picItemIds, user, onFeito }) {
+  const l = (alertas || []).filter(Boolean);
+  if (!l.length) return null;
+  const fpps = [...new Set(l.map((a) => a.fppNumero).filter(Boolean))];
+  const peds = [...new Set(l.map((a) => a.pedido).filter(Boolean))];
+  const em = l.map((a) => a.em).sort().pop();
+  return (
+    <div className="text-[11px] mt-0.5 px-2 py-1 rounded flex items-center gap-2 flex-wrap" style={{ background: "#FDECEA", color: "#D92D20" }} onClick={(e) => e.stopPropagation()}>
+      <span className="font-semibold">⚠ FPP referência {fpps.map((n) => `nº ${n}`).join(", ")} foi atualizada{em ? ` em ${new Date(em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""} — verificar</span>
+      {peds.length > 0 && <span style={{ color: "#667085" }}>pedido {peds.join(", ")}</span>}
+      {(picItemIds || []).length > 0 && <button onClick={async () => {
+        await fetch("/api/compras/alerta-fpp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picItemIds, quem: nomeUser(user) }) }).catch(() => null);
+        onFeito?.();
+      }} className="underline font-semibold">verificado</button>}
+    </div>
+  );
+}
 function imprimirOc(o) {
   const linhas = o.itens.map((i) => `<tr><td>${i.nome}${i.cor ? ` · ${i.cor}` : ""}${i.codigo ? ` · ${i.codigo}` : ""}</td><td class="n">${qtdU(i.quantidade, i.unidade)}</td><td class="n">${brlU(i.valorUnitario)}</td><td class="n">${brl(i.quantidade * i.valorUnitario)}</td></tr>`).join("");
   const dt = (d) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "—");
@@ -1687,6 +1706,7 @@ export function OrdensCompra({ user, fases, ir }) {
                       <div key={i.id} className="flex gap-2 py-1.5 text-sm items-center" style={{ borderTop: `1px solid ${C.line}` }}>
                         <div className="flex-1">{i.nome} <span className="text-xs" style={{ color: C.sub }}>{[i.cor, i.codigo].filter(Boolean).join(" · ")}</span>
                           {i.nfNome && norm(i.nfNome) !== norm(i.nome) && <div className="text-xs" style={{ color: C.blue }}>na NF: {i.nfNome}</div>}
+                          <AlertaFpp alertas={i.alertasFpp} picItemIds={i.picItemId ? [i.picItemId] : []} user={user} onFeito={carregar} />
                           {pode && <button onClick={async () => {   /* v1087 — cancelar só este item: volta ao PIC */
                             if ((o.nfs || []).length && !(await confirmar("A OC já tem NF. Se o item veio, use Devolver itens. Cancelar mesmo assim?"))) return;
                             const m = await perguntar(`Cancelar ${i.nome} desta OC? Ele volta ao PIC para outra compra.${o.itens.length === 1 ? "\nÉ o último item: a OC será cancelada." : ""}\n\nMotivo:`, "");
@@ -2236,6 +2256,7 @@ export function Cotacoes({ user, fases, ir }) {
                           {i.det && <div className="text-[11px] truncate" style={{ color: C.sub }}>{i.det}</div>}
                           {(i.origens || []).length > 0 && <div className="text-[11px] flex items-center gap-1.5 flex-wrap" style={{ color: C.sub }}>{(i.origens || []).map((o) => (o.avulsa ? "Avulsa" : rotOrigem(o))).filter((x, j, a) => a.indexOf(x) === j).join(" · ")}{!comOc && <BotaoDispensar origens={i.origens} user={user} onFeito={carregar} artigo={i.artigoId ? { id: i.artigoId, nome: i.nome } : undefined} />}</div>}   {/* v913 */}
                           <DocsOrigem l={i.origens} user={user} />
+                          <AlertaFpp alertas={i.alertasFpp} picItemIds={i.picItemIds || []} user={user} onFeito={carregar} />
                           {comOc && i.valorNegociado != null && !di.naoTem && <div className="text-[11px] font-semibold" style={{ color: C.green }}>negociado na {c.ocNumero}: {brl(i.valorNegociado)}</div>}
                           {m && m.n !== c.numero && <div className="text-[11px]" style={{ color: C.sub }}>menor preço: <b style={{ color: C.green }}>{brl(m.v * fatorC(i))}</b>{porEmb(i) ? ` ${porEmb(i)}` : ""} · {m.f}</div>}
                           {i.previstoFpp != null && !di.naoTem && (() => {   // v528 — valor previsto na FPP: confirmar com um clique

@@ -408,6 +408,39 @@ export async function refazerDemandasDaFpp(fppId, db = prisma) {
   }
   return its.length;
 }
+// v1304 — FPP alterada com o item já em PIC / cotação / OC: o documento não muda; o item do PIC ganha a crítica
+//   "FPP referência atualizada — verificar" (info.alertasFpp), que aparece no PIC, na cotação e na OC até alguém dar visto.
+export async function alertarFppAlterada(fppId, quem = null, db = prisma) {
+  const fpp = await db.fpp.findUnique({ where: { id: Number(fppId) } });
+  if (!fpp) return 0;
+  const its = await db.compraItem.findMany({ where: { fppId: fpp.id, status: { in: ["PIC", "OC"] }, picId: { not: null } } });
+  if (!its.length) return 0;
+  const params = await db.fppParam.findMany({ where: { ativo: true }, select: { tipo: true, grupo: true, chave: true, valor: true, extra: true } });
+  const chave = (l) => JSON.stringify((l || []).map((d) => [d.papel, d.artigoId, d.fornecedorId, d.cor, d.codigo, d.quantidade, d.valorUnitario, d.unidade, d.nome]));
+  let n = 0;
+  for (const v of its) {
+    const nova = (await demandaDoItem(fpp, Number(v.quantidade), db, params, v.corFpp || null, { pedidoNumero: v.pedidoNumero, chave: v.chave })).map((d) => ({ ...d, ...herdaDem(d, v.demanda) }));
+    if (chave(nova) === chave(v.demanda)) continue;
+    const pis = await db.picItem.findMany({ where: { picId: v.picId } });
+    for (const pi of pis) {
+      const inf = pi.info || {};
+      if (!(Array.isArray(inf.pedidos) ? inf.pedidos : []).some((o) => o.pedido === v.pedidoNumero && o.chave === v.chave)) continue;
+      const al = (Array.isArray(inf.alertasFpp) ? inf.alertasFpp : []).filter((a) => !(a.pedido === v.pedidoNumero && a.chave === v.chave));
+      al.push({ pedido: v.pedidoNumero, chave: v.chave, fppId: fpp.id, fppNumero: fpp.numero, em: new Date().toISOString(), por: quem || null });
+      await db.picItem.update({ where: { id: pi.id }, data: { info: { ...inf, alertasFpp: al } } });
+      n++;
+    }
+  }
+  return n;
+}
+export async function vistoAlertaFpp(picItemIds, quem = null, db = prisma) {
+  const ids = (Array.isArray(picItemIds) ? picItemIds : [picItemIds]).map(Number).filter(Boolean);
+  for (const pi of await db.picItem.findMany({ where: { id: { in: ids } } })) {
+    const inf = pi.info || {};
+    await db.picItem.update({ where: { id: pi.id }, data: { info: { ...inf, alertasFpp: [], alertasFppVistos: [...(Array.isArray(inf.alertasFppVistos) ? inf.alertasFppVistos : []), ...(inf.alertasFpp || []).map((a) => ({ ...a, vistoPor: quem, vistoEm: new Date().toISOString() }))].slice(-20) } } });
+  }
+  return { ok: true };
+}
 // v1067 — grade: lista [{tam, qtd}] ou { pedidoNumero, chave } (busca a grade do item no pedido; só para revenda)
 async function gradeDoItem(db, ref) {
   if (Array.isArray(ref) || !ref?.pedidoNumero) return Array.isArray(ref) ? ref : null;

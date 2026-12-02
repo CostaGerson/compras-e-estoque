@@ -46,6 +46,7 @@ export async function PATCH(req, { params }) {
   let mudouArt = false;
   try { mudouArt = await sincronizarArtigosFpp(f); } catch (e) { console.error("artigos da FPP", e); }
   try { await refazerDemandasDaFpp(f.id); } catch (e) { console.error("demandas da FPP", e); }   // v525 — itens no levantamento acompanham a FPP
+  try { const { alertarFppAlterada } = await import("@/lib/compras"); await alertarFppAlterada(f.id, b.atualizadoPorNome || b.quem || null); } catch (e) { console.error("alerta FPP", e); }   // v1304 — já em PIC/cotação/OC: só a crítica
   if (mudouArt) return NextResponse.json(await prisma.fpp.findUnique({ where: { id: f.id } }));
   return NextResponse.json(f);
 }
