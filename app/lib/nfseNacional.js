@@ -148,7 +148,6 @@ export async function emitirNfse({ empresa = "MERIDIAN", ambiente, toma, serv, v
     const numero = tagXml(nfse, "nNFSe");
     const alertas = Array.isArray(j.alertas) && j.alertas.length ? txtErros({ erros: j.alertas }) : null;
     const n = await prisma.nfseEmissao.update({ where: { id: reg.id }, data: { status: "AUTORIZADA", chaveAcesso: String(j.chaveAcesso), numero, xmlNfse: nfse, mensagem: alertas } });
-    if (n.ambiente === "PRODUCAO") import("@/lib/nfEnvioCliente").then((m) => m.enviarNfseAoCliente(n.id)).catch((e) => console.log("nfse/email:", e.message));   // v1283
     return { ok: true, nota: saida(n) };
   }
   const msg = txtErros(j) || `HTTP ${r.http}: ${r.buf.toString("utf8").slice(0, 400)}`;

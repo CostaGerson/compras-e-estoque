@@ -1,7 +1,7 @@
 // v1283 — NF emitida → e-mail do cliente (campo "E-mail p/ NFs e Boletos" = Cliente.emailNf, vários separados por "; ").
 //   Sem e-mail de NF no cadastro: usa o e-mail que estiver em outro lugar do cadastro (obs., telefones, contato) ou no
 //   lançamento do pedido, e grava esse e-mail no campo de NF (fica cadastrado para as próximas).
-//   NF-e: DANFE em PDF + XML. NFS-e: DANFSe em PDF + XML. Só produção e autorizada. Uma vez por nota (dados.envioEmail).
+//   NF-e: DANFE em PDF + XML. NFS-e: DANFSe em PDF + XML. v1284: + PDF dos boletos gerados para a nota. Só produção e autorizada. Uma vez por nota (dados.envioEmail).
 import { promises as dns } from "dns";
 import { prisma } from "@/lib/prisma";
 
@@ -66,10 +66,31 @@ async function extrasDoPedido(numero) {
   return [pp?.clienteContato, pp?.obs];
 }
 
-function corpo({ tipo, numero, emitente, cliente, valor, pedido }) {
+// v1284 — PDF de cada boleto gerado para a nota (um arquivo por boleto, com vencimento e valor no nome)
+async function anexosBoletos(ids, pedidoNumero, chave) {
+  let l = [...new Set((ids || []).map(Number).filter(Boolean))];
+  if (!l.length && chave) {   // sem a lista: contas da nota no movimento fiscal que já têm boleto
+    const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave }, { chaveRegistro: chave }] }, select: { parcelas: true } }).catch(() => null);
+    l = [...new Set((Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean))];
+  }
+  if (!l.length) return [];
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: l }, tipo: "RECEBER", nossoNumero: { not: null } }, select: { id: true, numeroDoc: true, vencimento: true, valor: true }, orderBy: { vencimento: "asc" } });
+  const { boletosPdf } = await import("@/lib/boletos");
+  const out = [];
+  for (const t of ts) {
+    try {
+      const pdf = await boletosPdf([t.id]);
+      const venc = t.vencimento ? new Date(t.vencimento).toISOString().slice(0, 10).split("-").reverse().join("-") : "";
+      if (pdf) out.push({ filename: `Boleto ${t.numeroDoc || t.id}${venc ? ` venc ${venc}` : ""}.pdf`, content: Buffer.from(pdf).toString("base64") });
+    } catch (e) { console.log("email/boleto:", e.message); }
+  }
+  return out;
+}
+
+function corpo({ tipo, numero, emitente, cliente, valor, pedido, boletos = 0 }) {
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a37">
 <p>Olá${cliente ? `, ${esc(cliente)}` : ""}.</p>
-<p>Segue em anexo a <b>${tipo} nº ${esc(numero)}</b> emitida por <b>${esc(emitente)}</b>${valor ? `, no valor de <b>${brl(valor)}</b>` : ""}${pedido ? ` (pedido ${esc(pedido)})` : ""}, com o PDF e o XML.</p>
+<p>Segue em anexo a <b>${tipo} nº ${esc(numero)}</b> emitida por <b>${esc(emitente)}</b>${valor ? `, no valor de <b>${brl(valor)}</b>` : ""}${pedido ? ` (pedido ${esc(pedido)})` : ""}, com o PDF e o XML${boletos ? ` e ${boletos === 1 ? "o boleto" : `os ${boletos} boletos`} para pagamento` : ""}.</p>
 <p>Em caso de dúvida, basta responder este e-mail.</p>
 <p style="color:#6b7280;font-size:12px">Mensagem automática do ERP ${esc(emitente)}.</p></div>`;
 }
@@ -79,7 +100,7 @@ async function registrar(tabela, x, info) {
 }
 
 // NF-e autorizada em produção → DANFE + XML para o cliente
-export async function enviarNfeAoCliente(id, { forcar = false } = {}) {
+export async function enviarNfeAoCliente(id, { forcar = false, boletoIds = [] } = {}) {
   const x = await prisma.nfeEmissao.findUnique({ where: { id: Number(id) || 0 } });
   if (!x || x.status !== "AUTORIZADA" || x.ambiente !== "PRODUCAO") return { ok: false, erro: "Só NF-e autorizada em produção." };
   if (x.dados?.envioEmail?.em && !x.dados.envioEmail.erro && !forcar) return { ok: true, jaEnviado: true };
@@ -91,9 +112,10 @@ export async function enviarNfeAoCliente(id, { forcar = false } = {}) {
     const xml = x.xmlProc || x.xml;
     const emitente = String((xml.match(/<emit>[\s\S]*?<xNome>([^<]*)</) || [])[1] || x.empresa);
     const nome = `${x.numero} - ${limpo(x.destNome)}`;
-    await enviarEmail({ para: emails, assunto: `NF-e ${x.numero} - ${emitente}`, html: corpo({ tipo: "NF-e", numero: x.numero, emitente, cliente: x.destNome, valor: x.valor, pedido: x.pedidoNumero }),
-      anexos: [{ filename: `DANFE ${nome}.pdf`, content: Buffer.from(await pdfDanfe(xml)).toString("base64") }, { filename: `NFe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }] });
-    await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: emails, copiado });
+    const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chave);
+    await enviarEmail({ para: emails, assunto: `NF-e ${x.numero} - ${emitente}`, html: corpo({ tipo: "NF-e", numero: x.numero, emitente, cliente: x.destNome, valor: x.valor, pedido: x.pedidoNumero, boletos: bol.length }),
+      anexos: [{ filename: `DANFE ${nome}.pdf`, content: Buffer.from(await pdfDanfe(xml)).toString("base64") }, { filename: `NFe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }, ...bol] });
+    await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: emails, copiado, boletos: bol.map((b) => b.filename) });
     return { ok: true, para: emails };
   } catch (e) {
     await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: emails, erro: e.message });
@@ -102,7 +124,7 @@ export async function enviarNfeAoCliente(id, { forcar = false } = {}) {
 }
 
 // NFS-e autorizada em produção → DANFSe + XML para o tomador
-export async function enviarNfseAoCliente(id, { forcar = false } = {}) {
+export async function enviarNfseAoCliente(id, { forcar = false, boletoIds = [] } = {}) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });
   if (!x || x.status !== "AUTORIZADA" || x.ambiente !== "PRODUCAO") return { ok: false, erro: "Só NFS-e autorizada em produção." };
   if (x.dados?.envioEmail?.em && !x.dados.envioEmail.erro && !forcar) return { ok: true, jaEnviado: true };
@@ -118,8 +140,10 @@ export async function enviarNfseAoCliente(id, { forcar = false } = {}) {
     const nome = `${x.numero || x.nDps} - ${limpo(x.tomadorNome)}`;
     const anexos = [{ filename: `NFSe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }];
     if (d?.pdf) anexos.unshift({ filename: `DANFSe ${nome}.pdf`, content: Buffer.from(d.pdf).toString("base64") });
-    await enviarEmail({ para: emails, assunto: `NFS-e ${x.numero || x.nDps} - ${emitente}`, html: corpo({ tipo: "NFS-e", numero: x.numero || x.nDps, emitente, cliente: x.tomadorNome, valor, pedido: x.pedidoNumero }), anexos });
-    await registrar("nfseEmissao", x, { em: new Date().toISOString(), para: emails, copiado });
+    const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chaveAcesso);
+    anexos.push(...bol);
+    await enviarEmail({ para: emails, assunto: `NFS-e ${x.numero || x.nDps} - ${emitente}`, html: corpo({ tipo: "NFS-e", numero: x.numero || x.nDps, emitente, cliente: x.tomadorNome, valor, pedido: x.pedidoNumero, boletos: bol.length }), anexos });
+    await registrar("nfseEmissao", x, { em: new Date().toISOString(), para: emails, copiado, boletos: bol.map((b) => b.filename) });
     return { ok: true, para: emails };
   } catch (e) {
     await registrar("nfseEmissao", x, { em: new Date().toISOString(), para: emails, erro: e.message });

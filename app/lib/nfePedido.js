@@ -233,6 +233,8 @@ export async function emitirNfePedido(numero, nota, u) {
       }
     }
     catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no faturamento: ${e.message}. Suba o XML em "Incluir faturamento".` }; }
+    // v1283 · v1284 — DANFE + XML + PDF dos boletos para o e-mail de NF do cliente (depois do faturamento, para os boletos irem junto)
+    r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, { boletoIds: r.boletos?.contas || [] }).catch((e) => ({ ok: false, erro: e.message }));
   }
   return r;
 }

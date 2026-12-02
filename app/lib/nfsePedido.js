@@ -103,6 +103,8 @@ export async function emitirNfsePedido(numero, nota, u) {
       if (forma === "BOLETO_BRADESCO" && r.faturamento?.fiscalNotaId) r.boletos = await (await import("@/lib/boletos")).emitirBoletosDaNota(r.faturamento.fiscalNotaId, quem).catch((e) => ({ erros: [e.message] }));
     }
     catch (e) { r.faturamento = { erro: `NFS-e autorizada, mas não entrou no faturamento: ${e.message}. Suba o XML em "Incluir faturamento".` }; }
+    // v1283 · v1284 — DANFSe + XML + PDF dos boletos para o e-mail de NF do cliente
+    r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfseAoCliente(r.nota.id, { boletoIds: r.boletos?.contas || [] }).catch((e) => ({ ok: false, erro: e.message }));
   }
   return r;
 }
