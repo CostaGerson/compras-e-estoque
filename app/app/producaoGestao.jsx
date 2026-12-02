@@ -128,15 +128,33 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 })}</span>);
 // v1289 — coluna Documentos: só o chip de cada NF/NFS-e; clique abre o PDF em outra guia. Cancelada → fosca e riscada.
 //   XML, cancelamento e CC-e ficam no Movimento fiscal.
-const DocsChips = ({ docs, u }) => (!docs?.length ? <span className="text-xs" style={{ color: C.sub }}>—</span> : <div className="flex flex-wrap justify-center gap-1">{docs.map((d, i) => {
+const DocChip = ({ d, u, cheio }) => {
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : "NF"} ${d.numero}`;
   const tit = `${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
-  const est = { border: `1px solid ${d.cancelada ? C.line : C.green}`, color: d.cancelada ? C.sub : C.green, background: d.cancelada ? C.panel2 : "#fff", opacity: d.cancelada ? 0.55 : 1, textDecoration: d.cancelada ? "line-through" : "none" };
-  const cls = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap";
-  return href ? <a key={i} href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={tit} className={cls} style={est}><FileText size={11} />{rot}</a>
-    : <span key={i} title={tit} className={cls} style={est}>{rot}</span>;
-})}</div>);
+  const est = { background: C.panel2, color: d.cancelada ? C.sub : C.green, opacity: d.cancelada ? 0.5 : 1, textDecoration: d.cancelada ? "line-through" : "none" };
+  const cls = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap${cheio ? " w-full justify-between" : ""}`;
+  const corpo = <>{rot}{cheio && <span className="font-normal" style={{ color: C.sub }}>{d.cancelada ? "cancelada" : d.valor ? brlK(d.valor) : ""}</span>}</>;
+  return href ? <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={tit} className={cls} style={est}>{corpo}</a>
+    : <span title={tit} className={cls} style={est}>{corpo}</span>;
+};
+// v1289 · v1297 — coluna Documentos: uma NF → chip cinza com o nº em verde (abre o PDF); várias → chip "NFS" que abre um cartão com todas.
+//   Cancelada → fosca e riscada. XML, cancelamento e CC-e ficam no Movimento fiscal.
+const DocsChips = ({ docs, u, aberto, setAberto }) => {
+  if (!docs?.length) return <span className="text-xs" style={{ color: C.sub }}>—</span>;
+  if (docs.length === 1) return <DocChip d={docs[0]} u={u} />;
+  const validas = docs.filter((d) => !d.cancelada).length;
+  return (
+    <span className="relative inline-block">
+      <button onClick={(e) => { e.stopPropagation(); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: C.green }}>
+        NFS <span className="px-1 rounded-full text-[10px]" style={{ background: C.green, color: "#fff" }}>{docs.length}</span></button>
+      {aberto && <div onClick={(e) => e.stopPropagation()} className="absolute z-30 right-0 mt-1 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200 }}>
+        <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>Notas do pedido</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
+        <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio />)}</div>
+      </div>}
+    </span>
+  );
+};
 // v1268 — pedido com NF ativa (emitida pelo ERP, casada ou faturado) não pode ser excluído
 const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d.cancelada));
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
@@ -162,6 +180,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [fFase, setFFase] = useState([]);   // v641 — filtro por fase (clique no título da coluna)
   const [fStatus, setFStatus] = useState([]);   // v641 — filtro por status
   const [fEnt, setFEnt] = useState([]);   // v1279 — filtro da coluna Entrega
+  const [docsAb, setDocsAb] = useState(null);   // v1297 — cartão com as NFs do pedido
+  useEffect(() => { if (!docsAb) return; const f = () => setDocsAb(null); const t = setTimeout(() => window.addEventListener("click", f), 0); return () => { clearTimeout(t); window.removeEventListener("click", f); }; }, [docsAb]);
   const [menu, setMenu] = useState(null);   // "fase" | "status"
   // v553 — excluir só pela lista de pedidos da Produção, com justificativa obrigatória
   const excluir = async (p) => {
@@ -361,7 +381,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <table className="w-full text-sm" style={{ tableLayout: "fixed" }}>
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2" style={{ width: 36 }}><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 170 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 170 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 290 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 120 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -377,8 +397,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
                     <td className="px-3 py-2 text-center"><ChipFase f={p.fase} />{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
-                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} /></td>
+                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
                   </tr>
@@ -444,7 +464,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
   const [salv, setSalv] = useState(false);
   const [semContas, setSemContas] = useState(false);   // v1291 — faturar sem NF sem lançar contas a receber
   const post = (b) => fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ numero, autorNome: nomeU(user), ...b }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
-  useEffect(() => { post({ acao: "semNotaPrevia" }).then((r) => { if (r.error) return setErro(r.error); setD(r); setLinhas(r.parcelas.length ? r.parcelas.map((x) => ({ valor: String(x.valor.toFixed(2)).replace(".", ","), venc: x.venc, obs: "" })) : [{ valor: "", venc: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), obs: "" }]); }); }, [numero]);
+  useEffect(() => { post({ acao: "semNotaPrevia" }).then((r) => { if (r.error) return setErro(r.error); setD(r); if (r.interno) setSemContas(true); setLinhas(r.parcelas.length ? r.parcelas.map((x) => ({ valor: String(x.valor.toFixed(2)).replace(".", ","), venc: x.venc, obs: "" })) : [{ valor: "", venc: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), obs: "" }]); }); }, [numero]);
   const nv = (s) => Number(String(s || "").replace(/\./g, "").replace(",", ".")) || 0;
   const soma = Math.round(linhas.reduce((a, l) => a + nv(l.valor), 0) * 100) / 100;
   const set = (i, k, v) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));

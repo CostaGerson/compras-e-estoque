@@ -478,15 +478,14 @@ function sugestaoSemNota(ped, dBase) {
 export async function previaSemNota(numero) {
   const ped = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!ped) return { error: "Pedido não encontrado." };
-  if (ped.interno) return { error: "Pedido interno não gera contas a receber." };
+  // v1297 — pedido interno também fatura sem NF (a tela já vem com "não lançar contas" marcado)
   const { jaLanc, pend } = sugestaoSemNota(ped, hojeISO());
-  return { ok: true, numero: ped.numero, cliente: ped.cliente, total: r2(ped.total), aFaturar: ped.vlEntregar != null ? r2(ped.vlEntregar) : r2(ped.total), jaLanc,
+  return { ok: true, interno: !!ped.interno, numero: ped.numero, cliente: ped.cliente, total: r2(ped.total), aFaturar: ped.vlEntregar != null ? r2(ped.vlEntregar) : r2(ped.total), jaLanc,
     parcelas: pend.map((x) => ({ valor: x.valor, venc: x.venc, rotulo: x.rotulo })) };
 }
 export async function lancarSemNotaManual(numero, quem, linhas) {
   const ped = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!ped) return { error: "Pedido não encontrado." };
-  if (ped.interno) return { error: "Pedido interno não gera contas a receber." };
   const ls = (Array.isArray(linhas) ? linhas : []).map((l) => ({ valor: r2(num(l.valor)), venc: String(l.venc || "").slice(0, 10), obs: String(l.obs || "").trim().slice(0, 300) }));
   if (!ls.length) return { error: "Informe ao menos uma parcela." };
   for (const [i, l] of ls.entries()) {
