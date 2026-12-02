@@ -75,7 +75,7 @@ function resumoPedido(p, hoje) {
       return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
-    prontos: semNf > 0 && fase !== "CONCLUIDO" && !p.cronoConcluido ? ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 })) : null,
+    prontos: semNf > 0 && fase !== "CONCLUIDO" && !p.cronoConcluido && !p.semNota && p.status !== "FATURADO" ? ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 })) : null,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
