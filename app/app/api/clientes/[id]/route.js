@@ -22,12 +22,13 @@ export async function PATCH(req, { params }) {
   for (const c of CAMPOS) {
     if (b[c] === undefined) continue;
     if (c === "cep") data[c] = soDig(b[c]) || null;
-    else if (c === "emailNf") data[c] = b[c] ? String(b[c]).trim().toLowerCase() : null;
+    else if (c === "emailNf") data[c] = (await import("@/lib/nfEnvioCliente")).juntarEmails([String(b[c] || "")]);   // v1283 — vários e-mails ("; ")
     else if (c === "telefones" || c === "preposto" || c === "obs") data[c] = b[c] ? String(b[c]).trim() : null;
     else data[c] = up(b[c]);
   }
   if (b.aceitaAntecipacao !== undefined) data.aceitaAntecipacao = b.aceitaAntecipacao === null || b.aceitaAntecipacao === "" ? null : !!b.aceitaAntecipacao;   // v1147 · v1149
   if (b.vendedor !== undefined) data.vendedor = String(b.vendedor || "").trim().toUpperCase() || null;   // v1148
+  if (data.emailNf) { const er = await (await import("@/lib/nfEnvioCliente")).validarEmails(data.emailNf); if (er.length) return NextResponse.json({ error: `E-mail inválido: ${er.join(" · ")}` }, { status: 400 }); }   // v1283
   const cli = await prisma.cliente.update({ where: { id }, data });
   if (b.vendedor !== undefined) await (await import("@/lib/clientePendencias")).avisarPendenciasCliente(cli, b.usuarioId);   // v1148
   return NextResponse.json(cli);

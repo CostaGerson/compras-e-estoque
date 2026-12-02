@@ -4268,6 +4268,38 @@ function SituacaoIcms({ cliente, cnpj, uf, onIe }) {
     </div>
   );
 }
+// v1283 — e-mails para NF e cobrança: vários (+), cada um conferido na hora (formato e domínio que recebe e-mail)
+function EmailsNfCampo({ valor, onChange, onValido }) {
+  const [l, setL] = useState(() => { const x = String(valor || "").split(/[;,\s]+/).map((e) => e.trim()).filter(Boolean); return x.length ? x : [""]; });
+  const [st, setSt] = useState({});   // e-mail → "ok" | "checando" | mensagem de erro
+  const publicar = (nl) => { setL(nl); onChange(nl.map((e) => e.trim().toLowerCase()).filter(Boolean).join("; ")); };
+  useEffect(() => { onValido?.(!l.some((e) => e.trim() && st[e.trim().toLowerCase()] && !["ok", "checando"].includes(st[e.trim().toLowerCase()]))); }, [l, st]);
+  const checar = async (e) => {
+    const k = e.trim().toLowerCase(); if (!k) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(k)) return setSt((s) => ({ ...s, [k]: "formato inválido" }));
+    setSt((s) => ({ ...s, [k]: "checando" }));
+    const r = await fetch("/api/clientes/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emails: [k] }) }).then((x) => x.json()).catch(() => null);
+    setSt((s) => ({ ...s, [k]: !r ? "ok" : r.ok ? "ok" : (r.erros?.[0] || "inválido").replace(/^[^:]+:\s*/, "") }));
+  };
+  useEffect(() => { l.forEach((e) => { if (e.trim()) checar(e); }); }, []);   // confere os que já estavam no cadastro
+  return (
+    <div>
+      <div className="text-xs mb-1" style={{ color: C.sub }}>E-mails p/ NFs e cobrança <span className="font-normal">· recebem a NF (PDF e XML) assim que é emitida</span></div>
+      <div className="space-y-1.5">
+        {l.map((e, i) => { const k = e.trim().toLowerCase(), s = st[k], ruim = k && s && !["ok", "checando"].includes(s);
+          return (<div key={i}>
+            <div className="flex items-center gap-1.5">
+              <input type="email" value={e} placeholder="nome@empresa.com.br" onChange={(ev) => publicar(l.map((x, j) => (j === i ? ev.target.value : x)))} onBlur={() => checar(e)}
+                className="flex-1 px-3 py-2 rounded-lg text-sm outline-none" style={{ background: "#fff", border: `1px solid ${ruim ? "#D92D20" : s === "ok" ? C.green : C.line}`, color: C.text }} />
+              {i === l.length - 1 && <button type="button" onClick={() => publicar([...l, ""])} title="Adicionar outro e-mail" className="w-8 h-8 rounded-lg flex items-center justify-center font-bold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={15} /></button>}
+              {l.length > 1 && <button type="button" onClick={() => publicar(l.filter((_, j) => j !== i))} title="Remover" className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ color: C.sub }}><X size={15} /></button>}
+            </div>
+            {k && s && s !== "ok" && <div className="text-[11px] mt-0.5" style={{ color: s === "checando" ? C.sub : "#D92D20" }}>{s === "checando" ? "conferindo…" : `E-mail inválido: ${s}`}</div>}
+          </div>); })}
+      </div>
+    </div>
+  );
+}
 function ClienteEditModal({ cliente, onClose, onSaved }) {
   const novo = !cliente.id;
   const v = (x) => (x == null ? "" : String(x));
@@ -4284,9 +4316,11 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
+  const [emailsOk, setEmailsOk] = useState(true);   // v1283
   const salvar = async () => {
     setErro("");
     if (!f.cnpj.replace(/\D/g, "")) return setErro("Informe o CNPJ.");
+    if (!emailsOk) return setErro("Corrija o e-mail marcado em vermelho antes de salvar.");
     setSalvando(true);
     const url = novo ? "/api/clientes" : `/api/clientes/${cliente.id}`;
     const r = await fetch(url, { method: novo ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(f) });
@@ -4328,7 +4362,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
           <div className="grid grid-cols-2 gap-3">
             <In label="Preposto (contato)" value={f.preposto} onChange={(e) => set("preposto", e.target.value)} />
             <In label="Telefone(s)" value={f.telefones} onChange={(e) => set("telefones", e.target.value)} placeholder="Separe vários por ;" />
-            <div className="col-span-2"><In label="E-mail p/ NFs e Boletos" value={f.emailNf} onChange={(e) => set("emailNf", e.target.value)} /></div>
+            <div className="col-span-2"><EmailsNfCampo valor={f.emailNf} onChange={(x) => set("emailNf", x)} onValido={setEmailsOk} /></div>
           </div>
           {/* v1148 — vendedor que atende o cliente */}
           <div>

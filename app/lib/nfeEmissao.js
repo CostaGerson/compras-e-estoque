@@ -40,6 +40,8 @@ export async function emitir(nota, { empresa, ambiente, quem, origem = "AVULSA",
   const status = r.ok ? "AUTORIZADA" : r.denegada ? "DENEGADA" : r.pendente ? "PENDENTE" : "REJEITADA";
   const fim = await prisma.nfeEmissao.update({ where: { id: reg.id }, data: { status, cStat: r.cStat || null, xMotivo: r.xMotivo || r.erro || null,
     protocolo: r.protocolo || null, dhRecbto: r.dhRecbto || null, xmlProc: r.nfeProc && (r.ok || r.denegada) ? r.nfeProc : null } });
+  // v1283 — autorizada em produção: DANFE + XML vão para o e-mail de NF do cliente (sem segurar a resposta da emissão)
+  if (status === "AUTORIZADA" && a === "PRODUCAO") import("@/lib/nfEnvioCliente").then((m) => m.enviarNfeAoCliente(fim.id)).catch((e) => console.log("nfe/email:", e.message));
   return { ok: !!r.ok, nota: resumo(fim) };
 }
 

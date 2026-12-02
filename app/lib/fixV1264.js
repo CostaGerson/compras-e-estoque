@@ -108,3 +108,19 @@ export async function acertosV1277() {
   console.log("[v1277] NF-e MERIDIAN: série 1, próxima 2121");
   return true;
 }
+
+// v1283 — cliente sem e-mail de NF: copia o e-mail que estiver em outro campo do cadastro (obs., telefones, contato)
+export async function acertosV1283() {
+  const K = "FIX|v1283|EMAIL_NF_COPIA";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const re = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  const cs = await prisma.cliente.findMany({ where: { OR: [{ emailNf: null }, { emailNf: "" }] }, select: { id: true, obs: true, telefones: true, preposto: true } });
+  let n = 0;
+  for (const c of cs) {
+    const l = [...new Set([c.obs, c.telefones, c.preposto].flatMap((t) => String(t || "").match(re) || []).map((e) => e.toLowerCase()))];
+    if (l.length) { await prisma.cliente.update({ where: { id: c.id }, data: { emailNf: l.join("; ") } }); n++; }
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), semEmail: cs.length, copiados: n }) } });
+  console.log(`[v1283] e-mail de NF copiado em ${n} de ${cs.length} cliente(s) sem e-mail de NF`);
+  return n;
+}
