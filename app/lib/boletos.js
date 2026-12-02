@@ -290,7 +290,7 @@ export async function nomeBoleto(ids) {
 
 
 // v1321 — diagnóstico: remessas do ERP × remessas do KM × retornos, e situação dos boletos em aberto
-export async function diagBoletos({ de = "2026-11-01", ate = "2027-04-30" } = {}) {
+export async function diagBoletos({ de = "2026-11-01", ate = "2027-04-30", nfs = null } = {}) {
   const cfg = await configCobranca();
   const erp = await prisma.boletoRemessa.findMany({ orderBy: { id: "desc" }, take: 25 });
   const km = await prisma.finRemessa.findMany({ orderBy: { id: "desc" }, take: 30 });
@@ -298,8 +298,8 @@ export async function diagBoletos({ de = "2026-11-01", ate = "2027-04-30" } = {}
   const kmTxt = km.map((r) => ({ r, t: Buffer.from(r.conteudo || "", "base64").toString("latin1") }));
   const retTxt = await prisma.finRetorno.findMany({ orderBy: { id: "desc" }, take: 40, select: { id: true, nome: true, conteudo: true } });
   const retT = retTxt.map((r) => ({ r, t: Buffer.from(r.conteudo || "", "base64").toString("latin1") }));
-  const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: "ABERTO", vencimento: { gte: new Date(`${de}T00:00:00Z`), lte: new Date(`${ate}T23:59:59Z`) } }, orderBy: { vencimento: "asc" },
-    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, nossoNumero: true, numeroDoc: true, remessa: true, remessaEm: true, cobranca: true, critica: true } });
+  const ts = await prisma.finTitulo.findMany({ where: nfs ? { tipo: "RECEBER", OR: nfs.map((n) => ({ titulo: { contains: n } })) } : { tipo: "RECEBER", status: "ABERTO", vencimento: { gte: new Date(`${de}T00:00:00Z`), lte: new Date(`${ate}T23:59:59Z`) } }, orderBy: { vencimento: "asc" },
+    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, nossoNumero: true, numeroDoc: true, remessa: true, remessaEm: true, cobranca: true, critica: true, status: true, chaveImport: true, forma: true, createdAt: true } });
   const ins = await prisma.boletoInstrucao.findMany({ where: { tituloId: { in: ts.map((t) => t.id) } }, orderBy: { id: "asc" } });
   const hdr = (t) => { const l = t.split(/\r?\n/)[0] || ""; return { seqHeader: l.slice(110, 117), data: l.slice(94, 100), empresa: l.slice(26, 46), linhas: t.split(/\r?\n/).filter(Boolean).length }; };
   return {
@@ -308,7 +308,7 @@ export async function diagBoletos({ de = "2026-11-01", ate = "2027-04-30" } = {}
     remessasKm: kmTxt.map(({ r, t }) => ({ id: r.id, sequencia: r.sequencia, nome: r.nome, data: r.dataArquivo, em: r.createdAt, ...hdr(t) })),
     retornos: ret.map((r) => ({ id: r.id, sequencia: r.sequencia, nome: r.nome, data: r.dataArquivo, em: r.createdAt, resumo: r.resumo ? { registros: r.resumo.registros ?? r.resumo.total ?? null } : null })),
     titulos: ts.map((t) => { const nn = nossoBase(t);
-      return { id: t.id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), venc: t.vencimento, nosso: t.nossoNumero, remessa: t.remessa, remessaEm: t.remessaEm, cobranca: t.cobranca, critica: t.critica,
+      return { id: t.id, st: t.status, ck: t.chaveImport, forma: t.forma, criado: t.createdAt, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), venc: t.vencimento, nosso: t.nossoNumero, remessa: t.remessa, remessaEm: t.remessaEm, cobranca: t.cobranca, critica: t.critica,
         instrucoes: ins.filter((i) => i.tituloId === t.id).map((i) => ({ id: i.id, tipo: i.tipo, oc: i.ocorrencia, status: i.status, remessaId: i.remessaId, ret: i.retornoTxt, em: i.createdAt })),
         emRemessaKm: nn && nn !== "00000000000" ? kmTxt.filter(({ t: x }) => x.includes(nn)).map(({ r }) => r.nome) : [],
         emRemessaErp: nn && nn !== "00000000000" ? erp.filter((r) => r.conteudo.includes(nn)).map((r) => r.arquivo) : [],

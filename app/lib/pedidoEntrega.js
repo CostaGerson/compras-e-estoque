@@ -20,10 +20,10 @@ const nfsDo = (p) => [...new Set([...(Array.isArray(p.nfsFaturadas) ? p.nfsFatur
 // estado atual (sem gravar); a rota concluída e a demanda ADM concluída são lidas aqui
 export async function estadoEntrega(p, cache = {}) {
   const g = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {};
-  const temNf = p.status === "FATURADO" || nfsDo(p).length > 0;
+  const temNf = p.status === "FATURADO" || !!p.semNota || nfsDo(p).length > 0;   // v1322 — faturado sem nota também entra no fluxo de entrega
   if (!temNf && !g.modo) return null;
   // v1274 — só pedidos faturados a partir da virada do ERP (01/12/2026); os antigos já foram entregues fora do sistema
-  const ultFat = [p.faturadoEm, ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
+  const ultFat = [p.faturadoEm, p.semNota ? p.semNotaEm : null, ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
   if (!g.modo && !g.entregueEm && !(ultFat && ultFat >= (process.env.ENTREGA_DESDE || "2026-12-01"))) return null;
   if (g.entregueEm) return { etapa: "ENTREGUE", modo: g.modo || null, entregueEm: g.entregueEm, texto: `entregue em ${String(g.entregueEm).slice(0, 10).split("-").reverse().join("/")}${g.modo === "ROTA" ? " (rota)" : g.modo === "COLETA" ? " (coleta)" : g.modo === "RETIRADA" ? " (retirada)" : ""}`, temComprovante: !!g.comprovanteId };
   if (g.modo === "ROTA" && g.rotaDemandaId) {
@@ -161,7 +161,7 @@ export async function sincronizarTarefasEntrega(lista) {
       const nfs = (p.docs || []).filter((d) => !d.cancelada).map((d) => d.numero);
       await prisma.tarefa.create({ data: {
         titulo: `PROVIDENCIAR ENTREGA · PEDIDO ${p.numero} · ${up(p.cliente)}`.slice(0, 200),
-        descricao: [`Pedido ${p.numero} faturado${nfs.length ? ` (NF ${nfs.join(", ")})` : ""}: definir a entrega em Operação › coluna Entrega › "Providenciar entrega".`,
+        descricao: [`Pedido ${p.numero} faturado${nfs.length ? ` (NF ${nfs.join(", ")})` : p.semNota ? " sem nota" : ""}: definir a entrega em Operação › coluna Entrega › "Providenciar entrega".`,
           "Rota (entrega própria), coleta (transportadora) ou retirada pelo cliente.", "Esta tarefa conclui sozinha quando o pedido sai de \"Providenciar entrega\"."].join("\n"),
         setor: "GESTAO", responsavelId: brenda.id, responsavelNome: nomeU(brenda), criadoPorId: igor?.id || brenda.id, criadoPorNome: igor ? nomeU(igor) : "SISTEMA",
         prazo: dUTC(hojeSP()), tipo: "PADRAO", publica: true, pcpChave: chaveTarefaEntrega(p.numero) } }).then(() => abertas++).catch((e) => console.log("entrega/tarefa:", e.message));

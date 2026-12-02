@@ -20,7 +20,7 @@ export async function GET(req) {
       select: { id: true, titulo: true, numeroDoc: true, documento: true, valor: true, status: true, vencimento: true, chaveImport: true, observacao: true } });
     return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor) })));
   }
-  if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined }));   // v1321
+  if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");
   if (n) {
