@@ -396,6 +396,16 @@ export async function efetivarPedido(id, quem) {
       compras.push(ch);
     } catch (e) { avisos.push(`Item ${i + 1}: não foi para Compras (${e.message}).`); }
   }
+  // v1309 — item que mudou de chave (ex.: ganhou código, ITEM1 → CT.001.0028) deixava a demanda antiga no levantamento e a malha saía em dobro:
+  //   tira do levantamento os itens deste pedido cuja chave não existe mais (só LEVANTAMENTO; PIC/OC ficam como estão)
+  if (dados.tipoPedido !== "SERVIÇO") {
+    try {
+      const vivas = new Set(chaves.map((c) => c.chave));
+      const velhos = await prisma.compraItem.findMany({ where: { pedidoNumero: numero, status: "LEVANTAMENTO" }, select: { id: true, chave: true } });
+      const sobra = velhos.filter((v) => !vivas.has(v.chave)).map((v) => v.id);
+      if (sobra.length) await prisma.compraItem.deleteMany({ where: { id: { in: sobra } } });
+    } catch (e) { console.log("compras/chaves antigas:", e.message); }
+  }
   // v754 — os produtos do pedido entram no cadastro de itens (ou atualizam o item que já existe)
   try { const { registrarItensDoPedido } = await import("@/lib/itensPadrao"); const ri = await registrarItensDoPedido(pp.id, quem); if (ri.novos) avisos.push(`${ri.novos} produto(s) novo(s) entraram no cadastro de itens.`); } catch (e) { console.log("itens/cadastro:", e.message); }
   // v747 — comissão do vendedor no contas a pagar (proporcional a cada conta a receber lançada)

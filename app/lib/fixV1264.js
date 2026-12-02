@@ -191,3 +191,20 @@ export async function acertosV1308() {
   console.log(`[v1308] NF-e MERIDIAN: números bloqueados ${l}`);
   return true;
 }
+
+// v1309 — demandas duplicadas no levantamento: item do pedido que mudou de chave (ITEM1 → código) deixou a demanda antiga.
+//   Só pedidos lançados no sistema, só itens ainda no LEVANTAMENTO.
+export async function acertosV1309() {
+  const K = "FIX|v1309|LEVANTAMENTO_CHAVES_ANTIGAS";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { itensDoPedido } = await import("@/lib/compras");
+  const its = await prisma.compraItem.findMany({ where: { status: "LEVANTAMENTO" }, select: { id: true, pedidoNumero: true, chave: true } });
+  const nums = [...new Set(its.map((i) => i.pedidoNumero))];
+  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums }, fonte: "SISTEMA" }, select: { numero: true, itens: true } });
+  const vivas = Object.fromEntries(pvs.map((p) => [p.numero, new Set(itensDoPedido(p).map((x) => x.chave))]));
+  const sobra = its.filter((i) => vivas[i.pedidoNumero] && !vivas[i.pedidoNumero].has(i.chave));
+  if (sobra.length) await prisma.compraItem.deleteMany({ where: { id: { in: sobra.map((i) => i.id) } } });
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), apagados: sobra.map((i) => `${i.pedidoNumero}|${i.chave}`) }) } });
+  console.log(`[v1309] ${sobra.length} demanda(s) duplicada(s) tirada(s) do levantamento`);
+  return sobra.length;
+}
