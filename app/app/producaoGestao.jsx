@@ -232,7 +232,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     const aberto = menu === k;
     const tog = (v) => setSel((a) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v]));
     return (
-      <th className="text-left px-3 py-2 font-semibold select-none whitespace-nowrap relative" style={{ width: w }}>
+      <th className="text-left pl-6 pr-3 py-2 font-semibold select-none whitespace-nowrap relative" style={{ width: w }}>
         <button onClick={(e) => { e.stopPropagation(); setMenu(aberto ? null : k); }} className="inline-flex items-center gap-1" style={{ color: sel.length ? C.accent : C.sub }}>
           {children}{sel.length ? <span className="px-1 rounded text-[10px] font-bold" style={{ background: C.accent, color: "#fff" }}>{sel.length}</span> : null}
           <Filter size={11} />{ord.k === k && (ord.dir > 0 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
@@ -347,10 +347,10 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
           </div>
           <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}`, overflowX: "clip" }}>   {/* v641 — sem overflow vertical para o filtro da coluna aparecer */}
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" style={{ tableLayout: "fixed" }}>
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
-                <tr><th className="pl-3 pr-1 py-2 w-6"><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={92}>Pedido</Th><Th k="lancamento" w={104}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={70}>Peças</Th><Th k="total" w={120}>Valor</Th><Th k="prazo" w={100}>Prazo</Th><Th k="previsto" w={112}>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 170 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 200 })}{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 160 })}<th style={{ width: 110 }} /></tr>
+                <tr><th className="pl-3 pr-1 py-2" style={{ width: 36 }}><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={68}>Peças</Th><Th k="total" w={120}>Valor</Th><Th k="prazo" w={104}>Prazo</Th><Th k="previsto" w={116}>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 210 })}{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 110 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -359,15 +359,15 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       onChange={() => setMarcados((m) => (m.includes(p.numero) ? m.filter((x) => x !== p.numero) : [...m, p.numero]))} /></td>
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
-                    <td className="px-3 py-2" style={{ color: C.text, minWidth: 260 }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub, maxWidth: 520 }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                    <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
                     <td className="px-3 py-2 tabular-nums">{p.pecas}</td>
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap">{brl(p.total)}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
-                    <td className="px-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
-                    <td className="px-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-3 py-2"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
+                    <td className="pl-6 pr-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
+                    <td className="pl-6 pr-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="pl-6 pr-3 py-2"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><DocsNf docs={p.docs} u={user.id} onCce={cceDoc} onCancelar={cancelarDocs} /><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
