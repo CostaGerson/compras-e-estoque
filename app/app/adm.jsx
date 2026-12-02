@@ -304,8 +304,8 @@ export default function MovimentoFiscal({ user }) {
               <tr style={{ color: C.sub }}>
                 <th className="pl-3 py-2 w-6"><input type="checkbox" title="Selecionar todas" checked={!!visiveis.length && visiveis.every((n) => selNf.includes(n.id))}
                   onChange={(e) => setSelNf(e.target.checked ? [...new Set([...selNf, ...visiveis.filter((n) => !n.km).map((n) => n.id)])] : selNf.filter((id) => !visiveis.some((n) => n.id === id)))} style={{ accentColor: C.accent }} /></th>
-                {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos", "Obs.", ""].map((h, i) => (
-                  <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : ["Contas", "Arquivos", "Obs."].includes(h) ? "text-center" : "text-left"}`}>{h}</th>   /* v1293 — título centralizado nas colunas Contas/Arquivos/Obs. */
+                {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos / operações", "Obs.", ""].map((h, i) => (
+                  <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : ["Contas", "Arquivos / operações", "Obs."].includes(h) ? "text-center" : "text-left"}`}>{h}</th>   /* v1293 — título centralizado nas colunas Contas/Arquivos/Obs. */
                 ))}
               </tr>
             </thead>
