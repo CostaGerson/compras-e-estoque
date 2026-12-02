@@ -37,6 +37,14 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
   const [completando, setCompletando] = useState(false);   // v1273
+  const [atualizando, setAtualizando] = useState(false);   // v1302
+  const atualizarCad = async () => {
+    setAtualizando(true);
+    const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "atualizarCadastro", dest: n.dest }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setAtualizando(false);
+    if (r.error) return alerta(r.error);
+    alerta(`Cadastro do cliente atualizado${r.lancamentos || r.pedidos ? ` · ${r.pedidos} pedido(s) em andamento e ${r.lancamentos} lançamento(s) atualizados` : ""}.`);
+  };
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState("MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
@@ -114,7 +122,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
         </div>
         {d.avisos?.length > 0 && <div className="rounded-lg px-3 py-2 space-y-0.5" style={{ background: "#FEF0C7", color: C.amber }}>{d.avisos.map((a, i) => <div key={i} className="flex gap-1"><AlertTriangle size={13} /> {a}</div>)}</div>}
 
-        <Sec t="Destinatário">
+        <Sec t="Destinatário" acao={<button type="button" onClick={atualizarCad} disabled={atualizando} title="Grava estes dados no cadastro do cliente e nos pedidos dele em andamento"
+          className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: "#fff", background: C.navy, opacity: atualizando ? 0.6 : 1 }}>{atualizando ? <Loader2 size={12} className="animate-spin" /> : null} Atualizar cadastro</button>}>
           <div className="grid grid-cols-6 gap-2">
             <div className="col-span-3"><Campo rot={<span className="flex items-center w-full">Razão social
               <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e atualiza o cadastro geral do cliente" className="ml-auto text-[10px] font-semibold px-1.5 leading-4 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>{completando ? "buscando…" : "Completar cadastro"}</button></span>}>{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
@@ -224,8 +233,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
 
 // v1276 — rótulo numa linha só (altura fixa): campos da mesma linha ficam alinhados mesmo com rótulo longo (ex.: IE · SEFAZ)
 function Campo({ rot, children, w }) { return <label className="text-[10px] uppercase block min-w-0" style={{ color: C.sub, width: w }}><div className="h-5 flex items-end whitespace-nowrap overflow-hidden text-ellipsis" title={typeof rot === "string" ? rot : undefined}>{rot}</div><div className="mt-0.5 normal-case">{children}</div></label>; }
-function Sec({ t, children }) {
-  return <div className="rounded-lg p-3" style={{ border: `1px solid ${C.line}` }}><div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>{t}</div>{children}</div>;
+function Sec({ t, children, acao }) {
+  return <div className="rounded-lg p-3" style={{ border: `1px solid ${C.line}` }}><div className="flex items-center mb-2"><div className="text-[11px] font-bold uppercase tracking-wide flex-1" style={{ color: C.navy }}>{t}</div>{acao}</div>{children}</div>;
 }
 function Moldura({ titulo, onClose, children }) {
   return (

@@ -88,6 +88,11 @@ export async function GET(req) {
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = await usuario(b.usuarioId);
+  if (b.acao === "atualizarCadastro") {   // v1302 — destinatário da tela da NF-e → cadastro do cliente e pedidos dele
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const r = await (await import("@/lib/contribuinte")).atualizarCadastroDoDest(b.dest || {}, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase());
+    return Response.json(r, { status: r.error ? 400 : 200 });
+  }
   if (b.acao === "emitirNfsePedido") {   // v1242 — NFS-e do pedido de serviço (uma por pedido)
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try { const { emitirNfsePedido } = await import("@/lib/nfsePedido"); const r = await emitirNfsePedido(b.numero, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }

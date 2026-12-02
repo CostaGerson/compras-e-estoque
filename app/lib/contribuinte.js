@@ -101,3 +101,27 @@ export async function completarCadastro(cnpj, { clienteId = null, nomePedido = n
     dest: { nome: c.razaoSocial, cnpj: d, ie: sit && !sit.error && !sit.contribuinte ? "" : c.inscricaoEstadual || "", email: c.emailNf || "", logradouro: c.logradouro || "", numero: c.numero || "",
       complemento: c.complemento || "", bairro: c.bairro || "", municipio: c.municipio || "", uf: (c.uf || "").toUpperCase(), cep: c.cep || "", telefone: dig(c.telefones).slice(0, 11) } };
 }
+
+// v1302 — "Atualizar cadastro" na tela da NF-e: o destinatário editado na tela vira o cadastro do cliente
+//   e atualiza os pedidos dele (lançamentos ainda não faturados: nome, IE, endereço; pedidos de venda em andamento: nome)
+export async function atualizarCadastroDoDest(dest, quem) {
+  let d = dig(dest?.cnpj); if (d.length > 11 && d.length < 14) d = d.padStart(14, "0");
+  if (![11, 14].includes(d.length)) return { error: "Informe o CNPJ/CPF do destinatário." };
+  const t = (v) => (v == null ? null : String(v).trim() || null), U = (v) => (t(v) ? t(v).toUpperCase() : null);
+  const data = { razaoSocial: U(dest.nome), inscricaoEstadual: t(dest.ie) ? dig(dest.ie) || U(dest.ie) : null, logradouro: U(dest.logradouro), numero: U(dest.numero), complemento: U(dest.complemento),
+    bairro: U(dest.bairro), municipio: U(dest.municipio), uf: U(dest.uf), cep: dig(dest.cep) || null };
+  if (t(dest.email)) {
+    const { validarEmails, juntarEmails } = await import("@/lib/nfEnvioCliente");
+    const er = await validarEmails(dest.email); if (er.length) return { error: `E-mail inválido: ${er.join(" · ")}` };
+    data.emailNf = juntarEmails([dest.email]);
+  }
+  if (!data.razaoSocial) return { error: "Informe a razão social." };
+  let c = await prisma.cliente.findFirst({ where: { cnpj: { in: [...new Set([d, d.replace(/^0+/, "")])] } } });
+  c = c ? await prisma.cliente.update({ where: { id: c.id }, data: { ...data, cnpj: d } }) : await prisma.cliente.create({ data: { ...data, cnpj: d, ativo: true } });
+  const end = [[data.logradouro, data.numero].filter(Boolean).join(", "), data.complemento, data.bairro, [data.municipio, data.uf].filter(Boolean).join("/"), data.cep].filter(Boolean).join(" - ");
+  const docs = [...new Set([d, d.replace(/^0+/, "")])];
+  const pps = await prisma.pp.updateMany({ where: { clienteCnpj: { in: docs }, status: { notIn: ["FATURADO", "CANCELADO"] } },
+    data: { clienteNome: data.razaoSocial, ...(data.inscricaoEstadual ? { clienteIe: data.inscricaoEstadual } : {}), ...(end ? { clienteEndereco: end } : {}) } }).catch(() => ({ count: 0 }));
+  const pvs = await prisma.pedidoVenda.updateMany({ where: { cnpj: { in: docs }, status: "ANDAMENTO" }, data: { cliente: data.razaoSocial, ...(quem ? { atualizadoPorNome: quem } : {}) } }).catch(() => ({ count: 0 }));
+  return { ok: true, clienteId: c.id, lancamentos: pps.count, pedidos: pvs.count };
+}
