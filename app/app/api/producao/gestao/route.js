@@ -35,6 +35,7 @@ export async function GET(req) {
     const tot = await prisma.kmNotaPedido.count().catch(() => null);
     return Response.json({ registros: tot, nfs: Array.isArray(l) ? l.map((x) => ({ ...x, valor: Number(x.valor), valorNf: x.valorNf != null ? Number(x.valorNf) : null })) : l });
   }
+  if (sp.get("contasPedido")) { const r = await (await import("@/lib/pedidoContas")).contasParaVincular(sp.get("contasPedido")); return Response.json(r, { status: r?.error ? 400 : 200 }); }   // v1336
   if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");
@@ -57,6 +58,9 @@ export async function POST(req) {
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: v, semNotaPor: v ? b.autorNome || null : null, semNotaEm: v ? new Date() : null } });
     let lanc = { lancadas: [] };
     if (v && b.semContas) {   // v1291 — faturado sem NF e sem contas a receber (registro na observação do pedido)
+      // v1336 — só pedido interno fatura sem contas; pedido vendido precisa de contas (lançadas ou vinculadas)
+      const pi = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { interno: true } });
+      if (!pi?.interno) { await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: false, semNotaPor: null, semNotaEm: null } }); return Response.json({ error: "Pedido vendido precisa de contas a receber: lance as parcelas ou vincule as contas existentes (card do pedido › Contas a receber)." }, { status: 400 }); }
       const pv = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { obs: true } });
       await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [pv?.obs, `FATURADO SEM NF E SEM CONTAS A RECEBER · ${b.autorNome || "SISTEMA"} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join("\n").slice(0, 1000) } }).catch(() => null);
     } else if (v && Array.isArray(b.parcelas)) {   // v1073 — contas a receber lançadas à mão
@@ -67,6 +71,11 @@ export async function POST(req) {
     if (v) await prisma.admDemanda.updateMany({ where: { pedidoNumero: p.numero, tipo: "FATURAR", status: { not: "CONCLUIDA" } },
       data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: b.autorNome || "SISTEMA", retorno: "PEDIDO MARCADO SEM NOTA" } }).catch(() => null);
     return Response.json({ ok: true, lancadas: lanc.lancadas });
+  }
+  // v1336 — contas a receber do pedido: vincular contas existentes
+  if (b.acao === "vincularContas") {
+    const r = await (await import("@/lib/pedidoContas")).vincularContas(p.numero, b.ids, b.autorNome || null);
+    return Response.json(r, { status: r.error ? 400 : 200 });
   }
   // v1073 — prévia das contas a receber do pedido sem NF (sugestão pelo prazo de pagamento, editável na tela)
   if (b.acao === "semNotaPrevia") {

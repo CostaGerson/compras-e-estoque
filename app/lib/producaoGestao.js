@@ -100,7 +100,7 @@ const comFinal = (cliente, rot) => {
 const comIdent = (p) => { if (p?.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`; return p; };
 const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, semNotaEm: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
-  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
+  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true, cnpj: true, contasVinculadas: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
 
 // v738 — pedidos com tarefa de layout em aberto (criação ou aprovação) → { numero: { etapa, com, desde, texto } }
 export async function layoutsPendentes() {
@@ -159,6 +159,14 @@ export async function gestaoProducao() {
       { emissao: { gte: new Date(`${process.env.KM_ENTRADA_DESDE || "2026-10-22"}T00:00:00Z`) }, OR: [{ cronoConcluido: false }, { cronoFimProgramado: { gte: desde30 } }] }] },
       select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 400 });
     for (const p of fs) { comIdent(p); const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
+    // v1336 — todo pedido vendido faturado precisa de contas a receber que cubram o total
+    try {
+      const alvo = lista.filter((p) => ["FATURADO", "SEM_NOTA", "NF_SEM_CONTAS"].includes(p.faturar) && !p.semFaturar && !p.interno).map((p) => p.numero);
+      const brutos = [...ps, ...fs].filter((p) => alvo.includes(p.numero) && !p.interno);
+      const { contasDosPedidos } = await import("@/lib/pedidoContas");
+      const cc = await contasDosPedidos(brutos);
+      for (const p of lista) { const c = cc[p.numero]; if (c && !c.cobre && p.faturar !== "NF_SEM_CONTAS") { p.semContasReceber = true; p.contasSoma = c.soma; p.critica = p.critica || `Faturado sem contas a receber que cubram o total (contas: R$ ${c.soma.toFixed(2).replace(".", ",")} de R$ ${c.total.toFixed(2).replace(".", ",")})`; } }
+    } catch (e) { console.log("producao/contas:", e.message); }
     const { docsDosPedidos } = await import("@/lib/pedidoDocs");
     const docs = await docsDosPedidos(lista.map((p) => p.numero));
     for (const p of lista) if (docs[p.numero]) p.docs = docs[p.numero];

@@ -97,7 +97,8 @@ function NotasOperacao({ user }) {
 // v1261 — todos os chips do PCP no mesmo formato: fundo cinza, letra colorida, mesmo tamanho e fonte
 const Chip = ({ cor, children, titulo }) => <span title={titulo} className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: cor, background: C.panel2 }}>{children}</span>;
 // v450 — a faturar / NF aguardando contas · v1261 — parcial (já tem NF, com saldo) separado de a faturar (concluído, sem NF)
-const ChipFaturar = ({ f, saldo, nfs }) => (f === "FATURADO" ? <Chip cor={C.green} titulo={nfs || undefined}>Faturado</Chip>   // v1289 — a NF fica na coluna Documentos
+const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.red} titulo="Faturado sem contas a receber que cubram o total: lance ou vincule as contas (card do pedido)">Sem contas</Chip>   // v1336
+  : f === "FATURADO" ? <Chip cor={C.green} titulo={nfs || undefined}>Faturado</Chip>   // v1289 — a NF fica na coluna Documentos
   : f === "PARCIAL" ? <Chip cor={C.navy} titulo={`Já recebeu NF e ainda tem saldo a faturar${saldo > 0 ? `: ${brlK(saldo)}` : ""}`}>Faturado parcial</Chip>
   : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
   : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
@@ -414,7 +415,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap justify-center"><ChipFase f={p.fase} />{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.prontos }); setAberto(p.numero); }}
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
-                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
@@ -533,9 +534,10 @@ function SemNfModal({ numero, user, onClose, onFim }) {
           {!d && !erro && <Loader2 className="animate-spin" size={18} style={{ color: C.sub }} />}
           {d && <>
             <div className="text-xs mb-3" style={{ color: C.sub }}>O pedido sai do "a faturar" e a demanda de faturamento é concluída. Confira e ajuste as contas a receber abaixo (sugestão pelo prazo de pagamento do pedido).</div>
-            <label className="flex items-center gap-2 text-sm font-semibold mb-3 cursor-pointer select-none" style={{ color: C.navy }}>
+            {d.interno && <label className="flex items-center gap-2 text-sm font-semibold mb-3 cursor-pointer select-none" style={{ color: C.navy }}>
               <input type="checkbox" checked={semContas} onChange={(e) => setSemContas(e.target.checked)} style={{ accentColor: C.accent }} /> Não lançar contas a receber
-              <span className="text-xs font-normal" style={{ color: C.sub }}>(ex.: já recebido, cortesia, cobrado em outro pedido)</span></label>
+              <span className="text-xs font-normal" style={{ color: C.sub }}>(pedido interno)</span></label>}
+            {!d.interno && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Pedido vendido precisa de contas a receber. Se as contas já existem (ex.: cobradas na NF de outro pedido), use <b>Contas a receber › Vincular</b> no card do pedido.</div>}
             {!semContas && <>
             {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (na emissão do pedido): {d.jaLanc.map((x) => `PARC ${x.n}/${x.de} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")}</div>}
             <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub }}><th className="text-left py-1 w-10">#</th><th className="text-left py-1">Valor (R$)</th><th className="text-left py-1">Vencimento</th><th className="text-left py-1">Obs.</th><th /></tr></thead>
@@ -639,6 +641,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   const [itensLanc, setItensLanc] = useState(false);   // v1301 — itens: status PCP (padrão) ou grade/FPP do lançamento
   const [nfe, setNfe] = useState(!!nfAuto);   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
+  const [contasAb, setContasAb] = useState(false);   // v1336
   const [semNf, setSemNf] = useState(false);   // v1073 — pedido sem NF: contas a receber lançadas à mão
   const [entregaAb, setEntregaAb] = useState(false);   // v1272
   const [abertoMarco, setAbertoMarco] = useState(null);   // v1272 — detalhe de compras / produção na linha do tempo
@@ -733,6 +736,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
                 if (r.error) return alerta(r.error);
                 carregar();
               }} title={p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Faturar sem NF: lança as contas a receber à mão e tira o pedido do a faturar"} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileX size={14} /> {p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF"}</button>}
+          {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}>Contas a receber</button>}   {/* v1336 */}
           {p && <button onClick={() => setFatura(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: p.faturar === "A_FATURAR" ? C.accent : C.panel, color: p.faturar === "A_FATURAR" ? "#fff" : C.accent, border: `1px solid ${C.accent}` }}><FileText size={14} /> Incluir faturamento</button>}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
         </div>
@@ -939,6 +943,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
         {nfe && (p?.tipoPedido === "SERVIÇO" ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
           : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); carregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
+        {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
         {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); carregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
       </div>
     </div>
@@ -1115,6 +1120,61 @@ function Comentarios({ numero, user, lista, onNovo }) {
           <span className="text-[11px]" style={{ color: C.sub }}>Quem for marcado recebe uma mensagem.</span>
           <button onClick={enviar} disabled={env || !txt.trim()} className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: txt.trim() ? 1 : 0.5 }}><Send size={12} /> Comentar</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// v1336 — contas a receber do pedido: as que já são dele (pedido, NFs, vinculadas) e as do cliente para vincular
+function ContasPedidoModal({ numero, user, onClose }) {
+  const [d, setD] = useState(null);
+  const [sel, setSel] = useState([]);
+  const [salv, setSalv] = useState(false);
+  const [mudou, setMudou] = useState(false);
+  const carregar = () => fetch(`/api/producao/gestao?contasPedido=${encodeURIComponent(numero)}`).then((r) => r.json()).then((x) => { setD(x); setSel((x.vinculadas?.fin || []).map(Number)); }).catch((e) => setD({ error: e.message }));
+  useEffect(() => { carregar(); }, [numero]);
+  const nomeU = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase();
+  const daPedido = new Set((d?.atual?.titulos || []).filter((t) => t.base === "FIN" && t.origem !== "VINCULADA").map((t) => t.id));
+  const somaSel = (d?.contas || []).filter((c) => sel.includes(c.id) && !daPedido.has(c.id)).reduce((a, c) => a + c.valor, 0);
+  const gravar = async () => {
+    setSalv(true);
+    const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "vincularContas", numero, ids: sel, autorNome: nomeU(user) }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setSalv(false);
+    if (r.error) return alerta(r.error);
+    setMudou(true); carregar();
+  };
+  const at = d?.atual;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={() => onClose(mudou)}>
+      <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-3xl flex flex-col overflow-hidden shadow-2xl" style={{ background: C.panel, maxHeight: "85vh" }}>
+        <div className="flex items-center px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="flex-1"><div className="font-bold" style={{ color: C.navy }}>Contas a receber · pedido {numero}</div>
+            {d && !d.error && <div className="text-xs" style={{ color: C.sub }}>{d.cliente} · total {brl(d.total)} · contas do pedido {brl(at?.soma)} {at?.cobre ? "· cobre o total ✓" : "· NÃO cobre o total"}</div>}</div>
+          <button onClick={() => onClose(mudou)}><X size={18} style={{ color: C.sub }} /></button>
+        </div>
+        <div className="p-5 overflow-auto text-sm space-y-4">
+          {!d && <Loader2 className="animate-spin" size={18} style={{ color: C.sub }} />}
+          {d?.error && <div style={{ color: C.red }}>{d.error}</div>}
+          {d && !d.error && <>
+            <div>
+              <div className="font-semibold mb-1" style={{ color: C.navy }}>Contas deste pedido</div>
+              {!(at?.titulos || []).length ? <div className="text-xs" style={{ color: C.red }}>Nenhuma conta ligada ao pedido.</div> :
+                <table className="w-full text-xs"><tbody>{at.titulos.map((t) => <tr key={t.base + t.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <td className="py-1">{t.titulo}</td><td className="text-right">{brl(t.valor)}</td><td className="pl-3" style={{ color: t.status === "PAGO" ? C.green : C.sub }}>{t.status}</td>
+                  <td className="pl-3" style={{ color: C.sub }}>{t.origem === "NF" ? "pela NF" : t.origem === "VINCULADA" ? "vinculada" : t.base === "PORTAL" ? "financeiro NORT/LOJA" : "do pedido"}</td></tr>)}</tbody></table>}
+            </div>
+            <div>
+              <div className="font-semibold mb-1" style={{ color: C.navy }}>Vincular contas do cliente <span className="text-xs font-normal" style={{ color: C.sub }}>(ex.: venda cobrada na NF de outro pedido do KM)</span></div>
+              <table className="w-full text-xs"><tbody>{(d.contas || []).filter((c) => !daPedido.has(c.id)).map((c) => <tr key={c.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                <td className="py-1 w-6"><input type="checkbox" checked={sel.includes(c.id)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id)))} /></td>
+                <td>{c.titulo}</td><td style={{ color: C.sub }}>{dBR(c.vencimento)}</td><td className="text-right">{brl(c.valor)}</td><td className="pl-3" style={{ color: c.status === "PAGO" ? C.green : C.sub }}>{c.status}</td></tr>)}</tbody></table>
+            </div>
+          </>}
+        </div>
+        {d && !d.error && <div className="flex items-center gap-3 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
+          <span className="text-xs flex-1" style={{ color: C.sub }}>Selecionadas para vincular: {brl(somaSel)}</span>
+          <button onClick={gravar} disabled={salv} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Gravando…" : "Gravar vínculo"}</button>
+        </div>}
       </div>
     </div>
   );

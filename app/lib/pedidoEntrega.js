@@ -113,6 +113,9 @@ export async function confirmarEntrega(numero, b, u) {
   if (!p) return { error: "Pedido não encontrado." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data || ""))) return { error: "Informe a data da entrega." };
   if (b.data > hojeSP()) return { error: "A data da entrega não pode ser futura." };
+  // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
+  if (!p.interno) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
+    if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${x.total.toFixed(2).replace(".", ",")}). Lance as contas ou vincule as existentes (card do pedido › Contas a receber) antes de concluir.` }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
   let comprovanteId = null;
   if (b.comprovante?.base64) {
