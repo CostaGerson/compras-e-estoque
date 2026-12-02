@@ -15,7 +15,7 @@ export const NATUREZAS_INICIAIS = [
 // v1188 — duas emitentes: MERIDIAN (Lucro Presumido, CRT 3) e NORT (Simples Nacional, CRT 1); NF-e direto na SEFAZ-MG
 export const EMPRESA_PADRAO = { razaoSocial: "MERIDIAN LTDA", fantasia: "MERIDIAN", cnpj: "48.011.287/0001-81", ie: "0044450590058", im: "", crt: "3", cnae: "1413403", serie: "2", ambiente: "HOMOLOGACAO",
   logradouro: "RUA DR. NATALINO TRIGINELLI", numero: "281", complemento: "", bairro: "JARDIM ATLÂNTICO", municipio: "BELO HORIZONTE", uf: "MG", cep: "31710-420", codigoMunicipio: "3106200",
-  telefone: "", email: "", infoComplementar: "", numeroInicial: "" };   // v1277 — numeroInicial: a próxima NF-e de produção não fica abaixo dele (continuação da numeração do KM)
+  telefone: "", email: "", infoComplementar: "", numeroInicial: "", numerosBloqueados: "" };   // v1277 · v1308 numerosBloqueados: "2125, 2130" — o ERP pula esses números — numeroInicial: a próxima NF-e de produção não fica abaixo dele (continuação da numeração do KM)
 export const EMPRESA_NORT = { ...EMPRESA_PADRAO, razaoSocial: "NORT SPORTS LTDA", fantasia: "NORT SPORTS", cnpj: "55.116.246/0001-15", ie: "0048920590036", crt: "1", cnae: "4781400",
   logradouro: "RUA RIO GRANDE DO NORTE", numero: "1435", complemento: "7º ANDAR", bairro: "SAVASSI", cep: "30130-138", telefone: "(31) 3656-4398", email: "contato@nortsports.com.br" };
 const K_EMP_DE = (emp) => (emp === "NORT" ? "TRIB|EMPRESA|NORT" : K_EMP);

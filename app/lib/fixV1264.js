@@ -177,3 +177,17 @@ export async function acertosV1307() {
   console.log(`[v1307] PDF da NF anexado em ${n} conta(s) a receber`);
   return n;
 }
+
+// v1308 — NF-e da MERIDIAN: o número 2125 (série 1) não pode ser usado pelo ERP
+export async function acertosV1308() {
+  const K = "FIX|v1308|NFE_BLOQ_2125";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { dadosTributarios, salvarEmpresa } = await import("@/lib/tributario");
+  const T = await dadosTributarios();
+  const e = T.empresas?.MERIDIAN || T.empresa;
+  const l = [...new Set([...String(e?.numerosBloqueados || "").split(/[^\d]+/).filter(Boolean), "2125"])].join(", ");
+  await salvarEmpresa({ ...e, numerosBloqueados: l }, prisma, "MERIDIAN");
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), numerosBloqueados: l }) } });
+  console.log(`[v1308] NF-e MERIDIAN: números bloqueados ${l}`);
+  return true;
+}
