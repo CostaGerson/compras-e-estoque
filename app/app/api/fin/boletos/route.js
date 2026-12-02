@@ -43,6 +43,7 @@ export async function POST(req) {
     }
     if (b.acao === "cancelar") return Response.json(await cancelarInstrucao(b.id));
     if (b.acao === "remessa") { const r = await gerarRemessaPendentes(quem, b.ids); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    if (b.acao === "refazerRemessa") { const r = await (await import("@/lib/boletos")).refazerRemessa(b.id, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1324
     if (b.acao === "config") { const r = await salvarConfig(b.dados || {}); return Response.json(r, { status: r.error ? 400 : 200 }); }
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message }, { status: 500 }); }

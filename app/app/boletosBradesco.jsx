@@ -146,7 +146,7 @@ export function RemessaBradesco({ user }) {
   };
   const gerar = async () => {
     if (!escolhidas.length) return alerta("Selecione as cobranças que vão nesta remessa.");
-    if (!(await confirmar(`Gerar a remessa nº ${d?.config?.proxRemessa} com ${escolhidas.length} instrução(ões)${total ? ` · ${brl(total)} em boletos novos` : ""}?\n\nO arquivo vai para os downloads: suba no Bradesco (Net Empresa › Cobrança › Transmissão de arquivos).`))) return;
+    if (!(await confirmar(`Gerar a remessa nº ${d?.config?.proxRemessa} com ${escolhidas.length} instrução(ões)${total ? ` · ${brl(total)} em boletos novos` : ""}?\n\nO KM usa a mesma numeração: a última remessa do KM importada no ERP é a nº ${d?.config?.ultimaKm?.n || "—"}${d?.config?.ultimaKm?.nome ? ` (${d.config.ultimaKm.nome})` : ""}. Se o KM gerou remessa depois dela, importe-a antes (Contas a receber › Remessas) ou o banco recusa como "já processada".\n\nO arquivo vai para os downloads: suba no Bradesco (Net Empresa › Cobrança › Transmissão de arquivos).`))) return;
     setSt("Gerando a remessa…");
     const r = await post({ acao: "remessa", ids: escolhidas.map((i) => i.id) });
     setSt("");
@@ -167,7 +167,7 @@ export function RemessaBradesco({ user }) {
       <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="flex items-center gap-3 mb-3 flex-wrap">
           <div className="font-semibold" style={{ color: C.navy }}>Esperando remessa · {pend.length}</div>
-          <div className="text-xs" style={{ color: C.sub }}>próxima remessa nº {d.config?.proxRemessa} · boletos emitidos nas NFs e alterações de contas com boleto entram aqui</div>
+          <div className="text-xs" style={{ color: C.sub }}>próxima remessa nº {d.config?.proxRemessa}{d.config?.ultimaKm ? ` (última do KM importada: nº ${d.config.ultimaKm.n})` : ""} · boletos emitidos nas NFs e alterações de contas com boleto entram aqui</div>
           <div className="ml-auto flex items-center gap-2">
             {sel.length > 0 && <span className="text-sm"><b>{sel.length}</b> selecionada(s){total ? ` · ${brl(total)}` : ""}</span>}
             <button onClick={gerar} disabled={!sel.length || !!st} className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold text-white" style={{ background: sel.length ? C.accent : "#F7B58F" }}>{st ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {st || "Gerar remessa"}</button>
@@ -200,7 +200,12 @@ export function RemessaBradesco({ user }) {
         {!(d.remessas || []).length ? <div className="text-xs" style={{ color: C.sub }}>Nenhuma remessa gerada pelo ERP ainda.</div> :
         <div className="space-y-1 text-xs">{d.remessas.map((r) => <div key={r.id} className="flex items-center gap-3"><b className="w-20">nº {r.sequencial}</b><span className="w-32">{r.arquivo}</span><span className="w-24">{r.qtd} instrução(ões)</span>
           <span className="flex-1" style={{ color: C.sub }}>{new Date(r.createdAt).toLocaleString("pt-BR")} · {r.criadoPorNome || "—"}</span>
-          <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> baixar de novo</button></div>)}</div>}
+          {/^RECUSADA /.test(r.arquivo) ? <span className="font-semibold" style={{ color: C.red }}>recusada · instruções voltaram para a fila</span> : <>
+          <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> baixar de novo</button>
+          <button onClick={async () => {   // v1324
+            if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;
+            const x = await post({ acao: "refazerRemessa", id: r.id }); if (x.error) return alerta(x.error); carregar();
+          }} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.red }}>recusada pelo banco</button></>}</div>)}</div>}
       </div>
     </div>
   );

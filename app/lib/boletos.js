@@ -27,7 +27,15 @@ export async function configCobranca() {
   const c = await prisma.finConfig.findUnique({ where: { chave: K_CFG } }).catch(() => null);
   let v = {}; try { v = JSON.parse(c?.valor || "{}"); } catch {}
   // nosso número do ERP numa faixa própria (o KM está em ~15.6 mil) · remessa continua a numeração do KM (MX0000163 em 27/11/2026)
-  return { proxNossoNumero: 100000, proxRemessa: 164, ...v };
+  const base = { proxNossoNumero: 100000, proxRemessa: 164, ...v };
+  // v1324 — KM e ERP usam a MESMA numeração de remessa no Bradesco (cabeçalho MX0000nnn): número repetido = "remessa já processada".
+  //   A próxima é sempre maior que a última do ERP e a última do KM importada (Contas a receber › Remessas).
+  const km = await prisma.finRemessa.findMany({ select: { sequencia: true, nome: true, dataArquivo: true } }).catch(() => []);
+  const ultKm = km.map((r) => ({ ...r, n: Number(String(r.sequencia || "").replace(/\D/g, "")) || 0 })).sort((a, b) => b.n - a.n)[0] || null;
+  const ultErp = await prisma.boletoRemessa.findFirst({ orderBy: { sequencial: "desc" }, select: { sequencial: true } }).catch(() => null);
+  base.proxRemessa = Math.max(Number(base.proxRemessa) || 0, (ultKm?.n || 0) + 1, (ultErp?.sequencial || 0) + 1);
+  base.ultimaKm = ultKm ? { n: ultKm.n, nome: ultKm.nome, data: ultKm.dataArquivo } : null;
+  return base;
 }
 export async function salvarConfig(p) {
   const atual = await configCobranca();
@@ -162,6 +170,18 @@ export async function gerarRemessaPendentes(quem, ids = null) {
     if (i.tipo === "REGISTRO") await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { remessa: String(cfg.proxRemessa), remessaEm: dataUTC(data) } });
   }
   return { ok: true, remessa: { id: rem.id, arquivo, sequencial: rem.sequencial, qtd: titulos.length }, erros };
+}
+// v1324 — remessa recusada pelo banco (ex.: "já processada"): as instruções voltam para a fila e saem na próxima remessa, com número novo
+export async function refazerRemessa(id, quem) {
+  const rem = await prisma.boletoRemessa.findUnique({ where: { id: Number(id) || 0 } });
+  if (!rem) return { error: "Remessa não encontrada." };
+  const ins = await prisma.boletoInstrucao.findMany({ where: { remessaId: rem.id, status: { in: ["ENVIADA", "REJEITADA"] } } });
+  for (const i of ins) {
+    await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: "PENDENTE", remessaId: null, retornoTxt: `REMESSA ${rem.sequencial} RECUSADA PELO BANCO · REFEITA POR ${quem || "ERP"}`.slice(0, 500) } });
+    if (i.tipo === "REGISTRO") await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { remessa: null, remessaEm: null } }).catch(() => null);
+  }
+  if (!/^RECUSADA /.test(rem.arquivo)) await prisma.boletoRemessa.update({ where: { id: rem.id }, data: { arquivo: `RECUSADA ${rem.arquivo}`.slice(0, 190) } });
+  return { ok: true, voltaram: ins.length };
 }
 export async function arquivoRemessa(id) {
   return prisma.boletoRemessa.findUnique({ where: { id: Number(id) || 0 } });
