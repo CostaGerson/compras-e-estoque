@@ -31,7 +31,9 @@ export async function resendApi(caminho, { method = "GET", body, chave } = {}) {
 
 export const LIMITE_ANEXO = 38 * 1024 * 1024; // o Resend recusa acima de ~40 MB
 
-export async function enviarEmail({ para, assunto, html, texto, anexos = [], responderPara }) {
+// v1285 — e-mail do emissor em cópia em todo envio de NF/boleto/cobrança ao cliente
+export const EMAIL_EMPRESA = { MERIDIAN: "contato@meridianpro.com.br", NORT: "contato@nortsports.com.br" };
+export async function enviarEmail({ para, assunto, html, texto, anexos = [], responderPara, cc }) {
   const cfg = await configEmail();
   if (!cfg.chave) throw new Error("Envio de e-mail não configurado: falta a chave do Resend (Usuários › E-mail).");
   if (!cfg.from) throw new Error("Envio de e-mail não configurado: falta o remetente (Usuários › E-mail).");
@@ -50,6 +52,7 @@ export async function enviarEmail({ para, assunto, html, texto, anexos = [], res
     attachments: anexos.map((a) => ({ filename: a.filename, content: a.content })),
   };
   if (responderPara) body.reply_to = responderPara;
+  { const to = new Set(body.to.map((e) => String(e).toLowerCase())); const l = [...new Set((Array.isArray(cc) ? cc : cc ? [cc] : []).map((e) => String(e).trim().toLowerCase()).filter((e) => e && !to.has(e)))]; if (l.length) body.cc = l; }
 
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",

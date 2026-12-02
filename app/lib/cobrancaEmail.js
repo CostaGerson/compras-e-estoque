@@ -69,7 +69,9 @@ export async function enviarCobranca({ para, assunto, corpo, tituloIds, cc }, u)
     }
   }
   const responder = (await prisma.usuario.findUnique({ where: { id: u?.id || 0 }, select: { email: true } }).catch(() => null))?.email || undefined;
-  const r = await enviarEmail({ para: dest, assunto: String(assunto).trim(), html: html(corpo, nomes), texto: String(corpo), anexos, responderPara: responder });
+  const { EMAIL_EMPRESA } = await import("@/lib/email");
+  const copia = [EMAIL_EMPRESA.MERIDIAN, ...String(cc || "").split(/[;,\s]+/).filter((e) => /@/.test(e))];   // v1285 — emissor em cópia
+  const r = await enviarEmail({ para: dest, cc: copia, assunto: String(assunto).trim(), html: html(corpo, nomes), texto: String(corpo), anexos, responderPara: responder || EMAIL_EMPRESA.MERIDIAN });
   // registro na observação de cada conta
   const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
   for (const id of tituloIds || []) {

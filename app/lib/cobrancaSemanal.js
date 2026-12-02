@@ -73,7 +73,7 @@ export async function cobrancaSemanal({ dataIso, previa = false, forcar = false 
     let soma = 0; const anexos = [];
     for (const a of anx) { const b = Buffer.byteLength(a.conteudo, "base64"); if (soma + b > LIMITE_ANEXO) break; soma += b; anexos.push({ filename: a.nome, content: a.conteudo }); }
     try {
-      await enviarEmail({ para: g.emails, assunto: `Meridian — boletos da semana (${br(de)} a ${br(ate)})`, html: htmlEmail(g, de, ate), anexos });
+      await enviarEmail({ cc: (await import("@/lib/email")).EMAIL_EMPRESA.MERIDIAN, responderPara: (await import("@/lib/email")).EMAIL_EMPRESA.MERIDIAN, para: g.emails, assunto: `Meridian — boletos da semana (${br(de)} a ${br(ate)})`, html: htmlEmail(g, de, ate), anexos });
       res.enviados++;
     } catch (e) { res.erros.push(`${g.cliente}: ${e.message}`); }
   }
