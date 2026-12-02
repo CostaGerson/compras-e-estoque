@@ -617,7 +617,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-lg font-bold" style={{ color: C.navy }}>Pedido {numero}</span>
-              {p && p.faturar !== "FATURADO" && <ChipStatus s={p.status} />}{p && <ChipFase f={p.fase} />}{p?.layout && <span className="text-xs font-semibold" style={{ color: "#7E3AF2" }}>{p.layout.texto}</span>}{p && <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />}{p && <ChipEntrega e={p.entrega} onClick={() => setEntregaAb(true)} />}
+              {/* v1290 — sem chips de status no card (ficam na lista da Operação) */}
 {/* v819 — a faturar → "sem nota" (sai do a faturar e da demanda FATURAR); desfazer volta
                   v1073 — marcar abre o lançamento manual das contas a receber; vale também para pedido ainda em produção */}
 
@@ -657,7 +657,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false }) 
           {p && p.tipoPedido === "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && <button onClick={() => setNfe(true)} title="Emitir a NFS-e do pedido pelo Emissor Nacional" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NFS-e</button>}
           {p && p.tipoPedido !== "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) ? <button onClick={() => setNfe(true)} title="Emitir a NF-e do pedido direto na SEFAZ-MG" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NF-e</button> : null}
           {/* v1282 — Faturar sem NF: botão ao lado de Emitir NF-e */}
-          {p && !p.interno && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || !p.faturar) && <button onClick={async () => {
+          {p && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || (!p.faturar && !p.interno)) && <button onClick={async () => {   // v1290 — pedido interno a faturar também
                 if (p.faturar !== "SEM_NOTA") return setSemNf(true);
                 if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
                 const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
