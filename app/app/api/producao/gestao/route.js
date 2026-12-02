@@ -20,6 +20,13 @@ export async function GET(req) {
       select: { id: true, titulo: true, numeroDoc: true, documento: true, valor: true, status: true, vencimento: true, chaveImport: true, observacao: true } });
     return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor) })));
   }
+  // v1327 — diagnóstico: contas marcadas como pagas num dia (baixa manual em lote por engano)
+  if (sp.get("diagPagos")) {
+    const d = sp.get("diagPagos"), ini = new Date(`${d}T03:00:00Z`), fim = new Date(ini.getTime() + 864e5);
+    const ts = await prisma.finTitulo.findMany({ where: { status: "PAGO", OR: [{ updatedAt: { gte: ini, lt: fim } }, { dataPagamento: new Date(`${d}T00:00:00Z`) }] }, orderBy: [{ tipo: "asc" }, { vencimento: "asc" }],
+      select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, valorPago: true, vencimento: true, dataPagamento: true, lancamentoId: true, atualizadoPorNome: true, updatedAt: true, nossoNumero: true, cobranca: true } });
+    return Response.json(ts.map((t) => ({ ...t, valor: Number(t.valor), valorPago: t.valorPago != null ? Number(t.valorPago) : null })));
+  }
   if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
   const n = sp.get("numero");
