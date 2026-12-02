@@ -104,6 +104,14 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
+    // v1306 — boletos da nota, um em cada guia; depois pergunta pela documentação de envio (2 vias da NF + 1 de cada boleto)
+    if (r.nota?.status === "AUTORIZADA" && r.nota.ambiente === "PRODUCAO") {
+      const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
+      bol.forEach((id, k) => window.open(`/api/tributario?u=${user.id}&acao=boletoPdf&ids=${id}&nome=${encodeURIComponent(`Boleto ${k + 1} de ${bol.length} - NF ${r.nota.numero}`)}`, "_blank"));
+      const mail = r.email?.ok ? `\n\nA NF${bol.length ? " e os boletos" : ""} já foram enviados por e-mail para ${(r.email.para || []).join(", ")}.` : r.email?.erro ? `\n\nAtenção: o e-mail ao cliente não foi enviado (${r.email.erro}).` : "";
+      if (await confirmar(`Deseja imprimir a documentação de envio?\n\n2 vias da NF ${r.nota.numero}${bol.length ? ` + 1 via de cada boleto (${bol.length})` : ""}.${mail}`))
+        window.open(`/api/tributario?u=${user.id}&acao=docEnvioImprimir&id=${r.nota.id}&boletos=${bol.join(",")}`, "_blank");
+    }
     // v1267 — venda a não contribuinte de outra UF: pagar o DIFAL antes de despachar
     if (r.nota?.status === "AUTORIZADA" && r.difal) {
       await alerta(`NF-e com DIFAL (${r.difal.uf}): ICMS DIFAL ${brl(r.difal.vICMSUFDest)}${r.difal.vFCPUFDest ? ` + FCP ${brl(r.difal.vFCPUFDest)}` : ""}.\n\nEmita e pague a ${r.difal.tipoGuia} (código ${r.difal.guia}) com a chave da nota. A guia paga segue junto com a mercadoria e a NF.\n\nO portal da guia vai abrir em outra aba.`);

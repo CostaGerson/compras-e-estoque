@@ -68,6 +68,30 @@ export async function GET(req) {
     const { htmlDanfe } = await import("@/lib/danfe");
     return new Response(htmlDanfe(x.xml, { autoPrint: sp.get("imprimir") !== "0" }), { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  // v1306 — boletos da NF emitida (um PDF por conta) e documentação de envio: 2 vias do DANFE + 1 de cada boleto
+  if (sp.get("acao") === "boletoPdf") {
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const pdf = await (await import("@/lib/boletos")).boletosPdf(String(sp.get("ids") || "").split(","));
+    if (!pdf) return new Response("Esta conta não tem boleto (nosso número).", { status: 404 });
+    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(`${sp.get("nome") || "Boleto"}.pdf`)}` } });
+  }
+  if (sp.get("acao") === "docEnvioImprimir") {   // abre já na tela de impressão (o PDF num iframe e print() quando carrega)
+    const src = `/api/tributario?u=${encodeURIComponent(sp.get("u") || "")}&acao=docEnvio&id=${encodeURIComponent(sp.get("id") || "")}&boletos=${encodeURIComponent(sp.get("boletos") || "")}`;
+    return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>Documentação de envio</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style></head><body><iframe id="f" src="${src}"></iframe><script>document.getElementById("f").addEventListener("load",function(){setTimeout(function(){try{document.getElementById("f").contentWindow.focus();document.getElementById("f").contentWindow.print();}catch(e){window.location.href="${src}";}},600);});</script></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  if (sp.get("acao") === "docEnvio") {
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
+    if (!x) return Response.json({ error: "NF-e não encontrada." }, { status: 404 });
+    const { PDFDocument } = await import("pdf-lib");
+    const out = await PDFDocument.create();
+    const juntar = async (buf, vezes = 1) => { if (!buf) return; const src = await PDFDocument.load(buf); for (let k = 0; k < vezes; k++) for (const pg of await out.copyPages(src, src.getPageIndices())) out.addPage(pg); };
+    await juntar(await (await import("@/lib/danfePdf")).pdfDanfe(x.xml), 2);
+    const ids = String(sp.get("boletos") || "").split(",").map(Number).filter(Boolean);
+    for (const id of ids) await juntar(await (await import("@/lib/boletos")).boletosPdf([id]).catch(() => null), 1);
+    const st = await prisma.nfeEmissao.findUnique({ where: { id: Number(sp.get("id")) || 0 }, select: { numero: true, destNome: true } }).catch(() => null);
+    return new Response(Buffer.from(await out.save()), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(`Envio NF ${st?.numero || ""} - ${String(st?.destNome || "").slice(0, 60)}.pdf`)}` } });
+  }
   if (sp.get("acao") === "danfePdf") {   // v1247 — DANFE em PDF gerado no servidor
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
