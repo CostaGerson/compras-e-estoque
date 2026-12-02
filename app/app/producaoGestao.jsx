@@ -128,7 +128,7 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 })}</span>);
 // v1289 — coluna Documentos: só o chip de cada NF/NFS-e; clique abre o PDF em outra guia. Cancelada → fosca e riscada.
 //   XML, cancelamento e CC-e ficam no Movimento fiscal.
-const DocsChips = ({ docs, u }) => (!docs?.length ? <span className="text-xs" style={{ color: C.sub }}>—</span> : <div className="flex flex-wrap gap-1">{docs.map((d, i) => {
+const DocsChips = ({ docs, u }) => (!docs?.length ? <span className="text-xs" style={{ color: C.sub }}>—</span> : <div className="flex flex-wrap justify-center gap-1">{docs.map((d, i) => {
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : "NF"} ${d.numero}`;
   const tit = `${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
@@ -233,8 +233,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     return [...l].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return (c || String(a.prazo || "9").localeCompare(String(b.prazo || "9"))) * ord.dir; });
   }, [d, filtro, q, ord, fFase, fStatus, fEnt]);
 
-  const Th = ({ k, children, w }) => (
-    <th onClick={() => setOrd((o) => ({ k, dir: o.k === k ? -o.dir : 1 }))} className="text-left px-3 py-2 font-semibold cursor-pointer select-none whitespace-nowrap" style={{ width: w }}>
+  const Th = ({ k, children, w, centro }) => (
+    <th onClick={() => setOrd((o) => ({ k, dir: o.k === k ? -o.dir : 1 }))} className={`${centro ? "text-center" : "text-left"} px-3 py-2 font-semibold cursor-pointer select-none whitespace-nowrap`} style={{ width: w }}>
       <span className="inline-flex items-center gap-1">{children}{ord.k === k && (ord.dir > 0 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}</span>
     </th>
   );
@@ -243,7 +243,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     const aberto = menu === k;
     const tog = (v) => setSel((a) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v]));
     return (
-      <th className="text-left pl-6 pr-3 py-2 font-semibold select-none whitespace-nowrap relative" style={{ width: w }}>
+      <th className="text-center px-3 py-2 font-semibold select-none whitespace-nowrap relative" style={{ width: w }}>
         <button onClick={(e) => { e.stopPropagation(); setMenu(aberto ? null : k); }} className="inline-flex items-center gap-1" style={{ color: sel.length ? C.accent : C.sub }}>
           {children}{sel.length ? <span className="px-1 rounded text-[10px] font-bold" style={{ background: C.accent, color: "#fff" }}>{sel.length}</span> : null}
           <Filter size={11} />{ord.k === k && (ord.dir > 0 ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
@@ -361,7 +361,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <table className="w-full text-sm" style={{ tableLayout: "fixed" }}>
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2" style={{ width: 36 }}><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={68}>Peças</Th><Th k="total" w={120}>Valor</Th><Th k="prazo" w={104}>Prazo</Th><Th k="previsto" w={116}>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 170 })}<th className="text-left pl-6 pr-3 py-2 font-semibold whitespace-nowrap" style={{ width: 170 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente">Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 170 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 170 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -371,15 +371,15 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
                     <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
-                    <td className="px-3 py-2 tabular-nums">{p.pecas}</td>
-                    <td className="px-3 py-2 tabular-nums whitespace-nowrap">{brl(p.total)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{dBR(p.prazo)}</td>
-                    <td className="px-3 py-2 whitespace-nowrap" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
+                    <td className="px-3 py-2 tabular-nums text-center">{p.pecas}</td>
+                    <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center">{brl(p.total)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
-                    <td className="pl-6 pr-3 py-2"><ChipFase f={p.fase} />{p.layout && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>{p.layout.texto}</div>}</td>
-                    <td className="pl-6 pr-3 py-2"><div className="flex items-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="pl-6 pr-3 py-2"><DocsChips docs={p.docs} u={user.id} /></td>
-                    <td className="pl-6 pr-3 py-2"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
+                    <td className="px-3 py-2 text-center"><ChipFase f={p.fase} />{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
+                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 flex-wrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} />{p.faturar !== "PARCIAL" && <ChipNfKm n={p.nfKm} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} /></td>
+                    <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap"><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
                   </tr>
                 ))}
