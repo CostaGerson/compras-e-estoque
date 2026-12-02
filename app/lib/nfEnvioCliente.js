@@ -115,7 +115,7 @@ export async function enviarNfeAoCliente(id, { forcar = false, boletoIds = [] } 
     const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chave);
     const cc = (await import("@/lib/email")).EMAIL_EMPRESA[x.empresa] || null;   // v1285 — emissor em cópia
     await enviarEmail({ cc, responderPara: cc || undefined, para: emails, assunto: `NF-e ${x.numero} - ${emitente}`, html: corpo({ tipo: "NF-e", numero: x.numero, emitente, cliente: x.destNome, valor: x.valor, pedido: x.pedidoNumero, boletos: bol.length }),
-      anexos: [{ filename: `DANFE ${nome}.pdf`, content: Buffer.from(await pdfDanfe(xml)).toString("base64") }, { filename: `NFe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }, ...bol] });
+      anexos: [{ filename: `NF ${nome}.pdf`, content: Buffer.from(await pdfDanfe(xml)).toString("base64") }, { filename: `NFe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }, ...bol] });
     await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: emails, copiado, boletos: bol.map((b) => b.filename) });
     return { ok: true, para: emails };
   } catch (e) {
@@ -140,7 +140,7 @@ export async function enviarNfseAoCliente(id, { forcar = false, boletoIds = [] }
     const valor = Number((xml.match(/<vServ>([^<]*)</) || [])[1]) || null;
     const nome = `${x.numero || x.nDps} - ${limpo(x.tomadorNome)}`;
     const anexos = [{ filename: `NFSe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }];
-    if (d?.pdf) anexos.unshift({ filename: `DANFSe ${nome}.pdf`, content: Buffer.from(d.pdf).toString("base64") });
+    if (d?.pdf) anexos.unshift({ filename: `NFS-e ${nome}.pdf`, content: Buffer.from(d.pdf).toString("base64") });
     const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chaveAcesso);
     anexos.push(...bol);
     const cc = (await import("@/lib/email")).EMAIL_EMPRESA[x.empresa] || null;   // v1285 — emissor em cópia

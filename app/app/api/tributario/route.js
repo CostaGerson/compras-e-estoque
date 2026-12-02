@@ -38,7 +38,7 @@ export async function GET(req) {
       if (sp.get("acao") === "nfseDanfse") {
         const r = await X.danfse(sp.get("id"), { oficial: !!sp.get("oficial") });
         if (r.error) return r.consulta ? Response.redirect(r.consulta, 302) : new Response(r.error, { status: 404 });
-        return new Response(r.pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${r.nome}"` } });
+        return new Response(r.pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${String(r.nome).normalize("NFD").replace(/[^\x20-\x7E]/g, "")}"; filename*=UTF-8''${encodeURIComponent(r.nome)}` } });
       }
       if (sp.get("acao") === "nfseXml") { const x = await X.xmlNfse(sp.get("id")); return x ? new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } }) : new Response("Não encontrada.", { status: 404 }); }
     } catch (e) { console.log("nfse:", e.message); return Response.json({ error: e.message }, { status: 500 }); }
@@ -100,7 +100,7 @@ export async function GET(req) {
     const { pdfDanfe } = await import("@/lib/danfePdf");
     const st = await prisma.nfeEmissao.findUnique({ where: { id: Number(sp.get("id")) || 0 }, select: { status: true, numero: true, destNome: true } }).catch(() => null);   // v1269 · v1278 nº e cliente no nome do arquivo
     let pdfB = await pdfDanfe(x.xml); if (st?.status === "CANCELADA") pdfB = await (await import("@/lib/pdfCancelada")).marcaCancelada(pdfB);
-    return new Response(pdfB, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; ${(() => { const nm = `DANFE ${st?.numero || ""} - ${String(st?.destNome || "").replace(/["\\/:*?<>|\r\n]+/g, " ").trim().slice(0, 80)}`.trim(); return `filename="${nm.normalize("NFD").replace(/[^\x20-\x7E]/g, "")}.pdf"; filename*=UTF-8''${encodeURIComponent(nm)}.pdf`; })()}` } });   // v1278 — DANFE 2121 - CLIENTE.pdf
+    return new Response(pdfB, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; ${(() => { const nm = `NF ${st?.numero || ""} - ${String(st?.destNome || "").replace(/["\\/:*?<>|\r\n]+/g, " ").trim().slice(0, 80)}`.trim(); return `filename="${nm.normalize("NFD").replace(/[^\x20-\x7E]/g, "")}.pdf"; filename*=UTF-8''${encodeURIComponent(nm)}.pdf`; })()}` } });   // v1278 — DANFE 2121 - CLIENTE.pdf
   }
   if (sp.get("acao") === "nfeXml") {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });

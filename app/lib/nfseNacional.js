@@ -170,7 +170,7 @@ export async function listarNfse({ pedido, empresa } = {}) {
 export async function danfse(id, { oficial = false } = {}) {
   const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(id) || 0 } });
   if (!x?.chaveAcesso) return { error: "NFS-e não autorizada." };
-  const nome = `NFSe-${x.numero || x.nDps}-${x.chaveAcesso}.pdf`;
+  const nome = `NFS-e ${x.numero || x.nDps} - ${String(x.tomadorNome || "").replace(/["\\/:*?<>|\r\n]+/g, " ").trim().slice(0, 70)}.pdf`;   // v1315 — NFS-e XXX - CLIENTE
   if (oficial) {
     try {
       const tls = await tlsDe(x.empresa);

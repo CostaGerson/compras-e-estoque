@@ -28,7 +28,7 @@ export async function pdfNfeNasContas(emissaoId, quem) {
   const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: x.chave }, { chaveRegistro: x.chave }, { chaveRegistro: `NFE|${x.chave}` }] }, select: { id: true } });
   if (!fn) return 0;
   const { pdfDanfe } = await import("@/lib/danfePdf");
-  return anexarPdfNasContas(fn.id, await pdfDanfe(x.xmlProc), `DANFE ${x.numero} - ${limpo(x.destNome)}.pdf`, quem);
+  return anexarPdfNasContas(fn.id, await pdfDanfe(x.xmlProc), `NF ${x.numero} - ${limpo(x.destNome)}.pdf`, quem);
 }
 // NFS-e emitida pelo ERP → DANFSe nas contas
 export async function pdfNfseNasContas(emissaoId, fiscalNotaId, quem) {
@@ -37,5 +37,5 @@ export async function pdfNfseNasContas(emissaoId, fiscalNotaId, quem) {
   const { danfse } = await import("@/lib/nfseNacional");
   const d = await danfse(x.id);
   if (!d?.pdf) return 0;
-  return anexarPdfNasContas(fiscalNotaId, d.pdf, `DANFSe ${x.numero || x.nDps} - ${limpo(x.tomadorNome)}.pdf`, quem);
+  return anexarPdfNasContas(fiscalNotaId, d.pdf, `NFS-e ${x.numero || x.nDps} - ${limpo(x.tomadorNome)}.pdf`, quem);
 }

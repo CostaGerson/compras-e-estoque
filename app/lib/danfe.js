@@ -74,7 +74,7 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}td.c{border:1px sol
 .marca{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:54px;font-weight:bold;color:rgba(200,0,0,.18);transform:rotate(-24deg);pointer-events:none;line-height:1.1}.marca small{font-size:20px}
 .pg{display:flex;flex-direction:column;min-height:281mm}.prod{flex:1;display:flex;flex-direction:column}.prod table{flex:1}.it tr.fill td{height:auto}.it tbody tr{height:1px}.it tbody tr.fill{height:auto}
 @media screen{body{background:#888}.pg{background:#fff;width:210mm;min-height:297mm;margin:10px auto;padding:7mm;box-shadow:0 2px 10px #0006}}`;
-  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>DANFE ${v(ide, "nNF")} - ${esc(v(dest, "xNome") || v(emit, "xNome"))}</title><style>${css}</style></head><body><div class="pg">
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>NF ${v(ide, "nNF")} - ${esc(v(dest, "xNome") || v(emit, "xNome"))}</title><style>${css}</style></head><body><div class="pg">
 ${marca ? `<div class="marca">${marca}</div>` : ""}
 <table><tr><td class="c" style="width:80%;height:30px"><div class="r">Recebemos de ${esc(v(emit, "xNome"))} os produtos e/ou serviços constantes da nota fiscal eletrônica indicada ao lado. Emissão: ${dBR(v(ide, "dhEmi"))} · Valor total: R$ ${n2(v(tot, "vNF"))} · Destinatário: ${esc(v(dest, "xNome"))}</div></td>
 <td class="c" rowspan="2" style="text-align:center;vertical-align:middle"><b style="font-size:11px">NF-e</b><br><b>Nº ${nNF}</b><br><b>Série ${serie}</b></td></tr>

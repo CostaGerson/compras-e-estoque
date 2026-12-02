@@ -20,7 +20,7 @@ export async function GET(req, { params }) {
     const buf = Buffer.from(a.conteudo, "base64");
     return new Response(buf, { headers: {
       "Content-Type": a.mime || "application/octet-stream",
-      "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.nome)}`,
+      "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${String(a.nome).normalize("NFD").replace(/[^\x20-\x7E]/g, "").replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(a.nome)}`,
     } });
   }
   const l = await prisma.finTituloAnexo.findMany({ where: { tituloId }, orderBy: { createdAt: "asc" },

@@ -221,3 +221,13 @@ export async function acertosV1314() {
   console.log(`[v1314] ${n} anexo(s) de boleto renomeado(s)`);
   return n;
 }
+
+// v1315 — anexos "DANFE 2122 - X.pdf" / "DANFSe 11 - X.pdf" passam para "NF 2122 - X.pdf" / "NFS-e 11 - X.pdf"
+export async function acertosV1315() {
+  const K = "FIX|v1315|NOME_NF";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const as = await prisma.finTituloAnexo.findMany({ where: { OR: [{ nome: { startsWith: "DANFE " } }, { nome: { startsWith: "DANFSe " } }] }, select: { id: true, nome: true } });
+  for (const a of as) await prisma.finTituloAnexo.update({ where: { id: a.id }, data: { nome: a.nome.replace(/^DANFSe /, "NFS-e ").replace(/^DANFE /, "NF ") } });
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), renomeados: as.length }) } });
+  return as.length;
+}
