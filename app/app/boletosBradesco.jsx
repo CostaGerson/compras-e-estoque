@@ -122,7 +122,28 @@ export function RemessaBradesco({ user }) {
   const pend = d?.pendentes || [];
   const escolhidas = pend.filter((i) => sel.includes(i.id));
   const total = escolhidas.reduce((a, i) => a + (i.tipo === "REGISTRO" ? Number(i.conta?.valor || 0) : 0), 0);
-  const baixar = (id) => { const a = document.createElement("a"); a.href = `/api/fin/boletos?u=${user.id}&remessa=${id}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); };
+  // v1320 — a remessa sai SEMPRE com o nome original (CBDDMMNN.REM): o navegador poria " (1)" ao baixar de novo e o Bradesco recusa.
+  //   Com o "Salvar como" do Chrome/Edge, o arquivo é gravado com o nome exato (substituindo o anterior, se existir).
+  const baixar = async (id) => {
+    const url = `/api/fin/boletos?u=${user.id}&remessa=${id}`;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Remessa não encontrada.");
+      const nome = (/filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "") || [])[1] || "remessa.REM";
+      const blob = await r.blob();
+      if (window.showSaveFilePicker) {
+        try {
+          const h = await window.showSaveFilePicker({ suggestedName: nome, types: [{ description: "Remessa Bradesco", accept: { "text/plain": [".REM"] } }] });
+          if (h.name !== nome) await alerta(`Atenção: o arquivo foi salvo como "${h.name}". O Bradesco só aceita o nome ${nome}.`);
+          const w = await h.createWritable(); await w.write(blob); await w.close();
+          return;
+        } catch (e) { if (e?.name === "AbortError") return; }   // cancelou: não baixa
+      }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      await alerta(`Remessa ${nome} baixada. Se o navegador salvou como "${nome.replace(/\.REM$/, "")} (1).REM", apague o arquivo antigo da pasta Downloads e renomeie para ${nome} antes de enviar ao Bradesco.`);
+    } catch (e) { alerta(e.message); }
+  };
   const gerar = async () => {
     if (!escolhidas.length) return alerta("Selecione as cobranças que vão nesta remessa.");
     if (!(await confirmar(`Gerar a remessa nº ${d?.config?.proxRemessa} com ${escolhidas.length} instrução(ões)${total ? ` · ${brl(total)} em boletos novos` : ""}?\n\nO arquivo vai para os downloads: suba no Bradesco (Net Empresa › Cobrança › Transmissão de arquivos).`))) return;
