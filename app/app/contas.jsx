@@ -2157,7 +2157,7 @@ function Anexos({ user, tituloId, pendentes, setPendentes }) {
     if (!(await confirmar(`Remover o anexo "${a.nome}"?`))) return;
     try { await api(`/api/fin/titulos/${tituloId}/anexos`, "DELETE", { usuarioId: user.id, anexoId: a.id }); setL((x) => x.filter((y) => y.id !== a.id)); } catch (e) { setErro(e.message); }
   };
-  const url = (a, baixar) => `/api/fin/titulos/${tituloId}/anexos?u=${user.id}&anexo=${a.id}${baixar ? "&baixar=1" : ""}`;
+  const url = (a, baixar) => `/api/fin/titulos/${tituloId}/anexos/${a.id}/${encodeURIComponent(a.nome)}?u=${user.id}${baixar ? "&baixar=1" : ""}`;   // v1314 — nome do arquivo na URL (Salvar/Imprimir usam o nome certo)
   return (
     <Soltar onArquivos={escolher} className="mt-4 p-3 rounded-lg" style={{ background: C.panel2 }} dica="Solte para anexar">
       <div className="flex items-center justify-between mb-2">

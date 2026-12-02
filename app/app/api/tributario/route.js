@@ -73,7 +73,8 @@ export async function GET(req) {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const pdf = await (await import("@/lib/boletos")).boletosPdf(String(sp.get("ids") || "").split(","));
     if (!pdf) return new Response("Esta conta não tem boleto (nosso número).", { status: 404 });
-    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(`${sp.get("nome") || "Boleto"}.pdf`)}` } });
+    const nomeB = await (await import("@/lib/boletos")).nomeBoleto(String(sp.get("ids") || "").split(","));   // v1314
+    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(`${nomeB}.pdf`)}` } });
   }
   if (sp.get("acao") === "docEnvioImprimir") {   // abre já na tela de impressão (o PDF num iframe e print() quando carrega)
     const src = `/api/tributario?u=${encodeURIComponent(sp.get("u") || "")}&acao=docEnvio&id=${encodeURIComponent(sp.get("id") || "")}&boletos=${encodeURIComponent(sp.get("boletos") || "")}`;

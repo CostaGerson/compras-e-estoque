@@ -16,7 +16,9 @@ export async function GET(req) {
   if (sp.get("boletosPdf")) {   // v1275 — boletos em PDF (download)
     const pdf = await boletosPdf(sp.get("boletosPdf").split(","));
     if (!pdf) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
-    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${sp.get("nome") || "boletos"}.pdf"` } });
+    const nome = await (await import("@/lib/boletos")).nomeBoleto(sp.get("boletosPdf").split(","));   // v1314 — BOLETO REF NF … - CLIENTE
+    const ascii = nome.normalize("NFD").replace(/[^\x20-\x7E]/g, "");
+    return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${ascii}.pdf"; filename*=UTF-8''${encodeURIComponent(nome)}.pdf` } });
   }
   if (sp.get("lista") === "remessa") return Response.json(await listaRemessa());   // v1275 — guia Remessa
   if (sp.get("boletos")) {

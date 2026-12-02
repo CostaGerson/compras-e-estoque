@@ -208,3 +208,16 @@ export async function acertosV1309() {
   console.log(`[v1309] ${sobra.length} demanda(s) duplicada(s) tirada(s) do levantamento`);
   return sobra.length;
 }
+
+// v1314 — anexos de boleto já gravados ("Boleto 2122-1/1.pdf") passam para "BOLETO REF NF 2122 - CLIENTE.pdf"
+export async function acertosV1314() {
+  const K = "FIX|v1314|NOME_BOLETOS";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { nomeBoleto } = await import("@/lib/boletos");
+  const as = await prisma.finTituloAnexo.findMany({ where: { nome: { startsWith: "Boleto " }, mime: "application/pdf" }, select: { id: true, tituloId: true } });
+  let n = 0;
+  for (const a of as) { const nm = await nomeBoleto([a.tituloId]).catch(() => null); if (nm && nm.startsWith("BOLETO REF NF")) { await prisma.finTituloAnexo.update({ where: { id: a.id }, data: { nome: `${nm}.pdf` } }); n++; } }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), renomeados: n }) } });
+  console.log(`[v1314] ${n} anexo(s) de boleto renomeado(s)`);
+  return n;
+}

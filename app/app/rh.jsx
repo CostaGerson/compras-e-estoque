@@ -159,7 +159,7 @@ function Calendario({ user, cal, onAnexar }) {
       </div>
       {ver && <Modal titulo={`${ver.empresa} · ${ver.descricao}`} onClose={() => setVer(null)}>
         <div className="flex flex-col gap-1.5">
-          {ver.anexos.map((a) => { const url = `/api/fin/titulos/${a.tituloId}/anexos?u=${user?.id}&anexo=${a.id}`;
+          {ver.anexos.map((a) => { const url = `/api/fin/titulos/${a.tituloId}/anexos/${a.id}/${encodeURIComponent(a.nome)}?u=${user?.id}`;
             return <div key={a.id} className="flex items-center gap-2 text-sm rounded-lg px-3 py-2" style={{ background: C.panel2 || "#F1F3F5" }}>
               <FileText size={15} style={{ color: C.accent }} />
               <a href={url} target="_blank" rel="noreferrer" className="flex-1 truncate" style={{ color: C.blue }} title="Abrir">{a.nome}</a>

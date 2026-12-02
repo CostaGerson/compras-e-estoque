@@ -224,8 +224,8 @@ export async function emitirBoletosDaNota(fiscalNotaId, quem) {
   for (const id of feitos) {
     try {
       const pdf = await boletosPdf([id]);
-      if (pdf) { const t = await prisma.finTitulo.findUnique({ where: { id }, select: { numeroDoc: true } });
-        await prisma.finTituloAnexo.create({ data: { tituloId: id, nome: `Boleto ${t?.numeroDoc || id}.pdf`, mime: "application/pdf", tamanho: pdf.length, conteudo: pdf.toString("base64"), criadoPorNome: quem || "SISTEMA" } }); }
+      if (pdf) {
+        await prisma.finTituloAnexo.create({ data: { tituloId: id, nome: `${await nomeBoleto([id])}.pdf`, mime: "application/pdf", tamanho: pdf.length, conteudo: pdf.toString("base64"), criadoPorNome: quem || "SISTEMA" } }); }
     } catch (e) { erros.push(`PDF da conta ${id}: ${e.message}`); }
   }
   return { ok: true, boletos: feitos.length, contas: feitos, erros };
@@ -271,3 +271,20 @@ export async function listaRemessa() {
     conta: t ? { id: t.id, titulo: t.titulo, parceiro: t.parceiro, documento: t.documento || null, valor: Number(t.valorBruto || t.valor), vencimento: t.vencimento ? dISO(t.vencimento) : null, nossoNumero: t.nossoNumero || null, numeroDoc: t.numeroDoc || null } : null });
   return { config: await configCobranca(), pendentes: pend.map((i) => out(i, T[i.tituloId])), enviadas: enviadas.map((i) => out(i, T2[i.tituloId])), remessas };
 }
+
+// v1314 — nome padrão do arquivo do boleto: "BOLETO REF NF 2122 - CLIENTE" (com a parcela quando a NF tem mais de uma)
+export async function nomeBoleto(ids) {
+  const l = (Array.isArray(ids) ? ids : [ids]).map(Number).filter(Boolean);
+  if (!l.length) return "BOLETO";
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: l } }, select: { id: true, titulo: true, numeroDoc: true, parceiro: true } });
+  const nf = (t) => (String(t.numeroDoc || "").match(/NF(?:-?e|S-?e)?\s*0*(\d+)/i) || String(t.titulo || "").match(/NF(?:S-?E)?\s*0*(\d+)/i) || String(t.numeroDoc || "").match(/^0*(\d{3,})-\d+\/\d+$/) || [])[1] || null;
+  const parc = (t) => { const m = String(t.titulo || "").match(/\((\d+)\/(\d+)\)/) || String(t.numeroDoc || "").match(/-(\d+)\/(\d+)$/) || String(t.numeroDoc || "").match(/PARC\s*(\d+)/i); return m ? (m[2] && Number(m[2]) > 1 ? `${m[1]} DE ${m[2]}` : m[2] ? null : m[1]) : null; };
+  const limpo = (s) => String(s || "").replace(/\//g, "-").replace(/["\\:*?<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 70);
+  const t0 = ts[0];
+  if (!t0) return "BOLETO";
+  const n = nf(t0), cli = limpo(t0.parceiro);
+  if (!n) return `BOLETO ${limpo(t0.numeroDoc || t0.titulo || t0.id)}${cli ? ` - ${cli}` : ""}`;
+  const p = ts.length === 1 ? parc(t0) : null;
+  return `BOLETO REF NF ${n} - ${cli || "CLIENTE"}${p ? ` (PARC ${p})` : ""}`;
+}
+

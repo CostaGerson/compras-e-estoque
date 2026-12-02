@@ -81,7 +81,7 @@ async function anexosBoletos(ids, pedidoNumero, chave) {
     try {
       const pdf = await boletosPdf([t.id]);
       const venc = t.vencimento ? new Date(t.vencimento).toISOString().slice(0, 10).split("-").reverse().join("-") : "";
-      if (pdf) out.push({ filename: `Boleto ${t.numeroDoc || t.id}${venc ? ` venc ${venc}` : ""}.pdf`, content: Buffer.from(pdf).toString("base64") });
+      if (pdf) out.push({ filename: `${await (await import("@/lib/boletos")).nomeBoleto([t.id])}${venc ? ` VENC ${venc}` : ""}.pdf`, content: Buffer.from(pdf).toString("base64") });   // v1314
     } catch (e) { console.log("email/boleto:", e.message); }
   }
   return out;
