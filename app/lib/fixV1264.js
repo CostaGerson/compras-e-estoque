@@ -161,3 +161,19 @@ export async function acertosV1292() {
   console.log(`[v1292] ${feitos.length} pedido(s) faturado(s) marcados como entregues`);
   return feitos.length;
 }
+
+// v1307 — notas já emitidas pelo ERP (produção): DANFE / DANFSe nos anexos das contas a receber que faltam
+export async function acertosV1307() {
+  const K = "FIX|v1307|PDF_NF_CONTAS";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return null;
+  const { pdfNfeNasContas, pdfNfseNasContas } = await import("@/lib/nfPdfContas");
+  let n = 0;
+  for (const x of await prisma.nfeEmissao.findMany({ where: { ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true } })) n += await pdfNfeNasContas(x.id, "SISTEMA (v1307)").catch(() => 0);
+  for (const x of await prisma.nfseEmissao.findMany({ where: { ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true, numero: true, chaveAcesso: true } })) {
+    const fn = await prisma.fiscalNota.findFirst({ where: { tipo: "SAIDA", modelo: "NFS-e", OR: [{ chave: x.chaveAcesso }, { chaveRegistro: { contains: String(x.chaveAcesso || "-").slice(9, 23) }, numero: String(x.numero || "").replace(/^0+(?=\d)/, "") }] }, select: { id: true } }).catch(() => null);
+    if (fn) n += await pdfNfseNasContas(x.id, fn.id, "SISTEMA (v1307)").catch(() => 0);
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), anexos: n }) } });
+  console.log(`[v1307] PDF da NF anexado em ${n} conta(s) a receber`);
+  return n;
+}
