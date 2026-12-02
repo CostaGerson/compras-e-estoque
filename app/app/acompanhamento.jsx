@@ -24,6 +24,7 @@ export default function Acompanhamento({ user }) {
   const [fSit, setFSit] = useState("");
   const [fVend, setFVend] = useState("");   // v384 — filtros com autocompletar
   const [fCli, setFCli] = useState("");
+  const [de, setDe] = useState(""), [ate, setAte] = useState("");   // v1301 — período de emissão
   const [aberto, setAberto] = useState(null);
 
   const carregar = async () => {
@@ -43,8 +44,9 @@ export default function Acompanhamento({ user }) {
     return (d?.pedidos || []).filter((p) => (!fSit || p.situacao === fSit)
       && (!v || String(p.vendedor || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(v))
       && (!c || String(p.cliente || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(c))
-      && (!b || `${p.numero} ${p.cliente} ${p.vendedor || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(b)));
-  }, [d, busca, fSit, fVend, fCli]);
+      && (!de || String(p.emissao || "").slice(0, 10) >= de) && (!ate || String(p.emissao || "").slice(0, 10) <= ate)
+      && (!b || b.split(/\s+/).every((t) => `${p.numero} ${p.cliente} ${p.vendedor || ""} ${p.situacao || ""} ${p.etapa || ""} ${dBR(p.emissao)} ${dBR(p.entrega)} ${brl(p.total)} ${p.oc || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t))));
+  }, [d, busca, fSit, fVend, fCli, de, ate]);
   const vendedores = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.vendedor).filter(Boolean))].sort(), [d]);
   const clientes = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.cliente).filter(Boolean))].sort(), [d]);
   const cont = useMemo(() => { const m = {}; for (const p of d?.pedidos || []) m[p.situacao] = (m[p.situacao] || 0) + 1; return m; }, [d]);
@@ -61,29 +63,39 @@ export default function Acompanhamento({ user }) {
         <button onClick={carregar} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel2, color: C.navy }}><RefreshCw size={13} /> Atualizar</button>
       </div>
 
-      {d && (
-        <div className="flex flex-wrap gap-2 mb-3">
-          {Object.entries(cont).map(([k, n]) => { const [c, bg] = SIT[k] || SIT["SEM PCP"]; return (
-            <button key={k} onClick={() => setFSit(fSit === k ? "" : k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-              style={{ color: fSit === k ? "#fff" : c, background: fSit === k ? c : bg }}>{k} · {n}</button>); })}
+      {d && (<>
+        {/* v1301 — busca no canto superior esquerdo e, ao lado, vendedor, cliente e período de emissão */}
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 rounded-lg px-3 py-1.5" style={{ background: C.panel, border: `1px solid ${busca ? C.accent : C.line}`, width: 320 }}>
+            <Search size={14} style={{ color: C.sub }} />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar: pedido, cliente, vendedor, valor, OC…" className="flex-1 text-sm outline-none" />
+            {busca && <button onClick={() => setBusca("")} style={{ color: C.sub }}>×</button>}
+          </div>
           {d.todos && (
-            <div className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ background: C.panel, border: `1px solid ${fVend ? C.accent : C.line}`, minWidth: 180 }}>
+            <div className="flex items-center gap-1 rounded-lg px-2 py-1.5" style={{ background: C.panel, border: `1px solid ${fVend ? C.accent : C.line}`, minWidth: 180 }}>
               <input list="acomp-vendedores" value={fVend} onChange={(e) => setFVend(e.target.value)} placeholder="Vendedor" className="flex-1 text-sm outline-none uppercase" />
               {fVend && <button onClick={() => setFVend("")} style={{ color: C.sub }}>×</button>}
               <datalist id="acomp-vendedores">{vendedores.map((v) => <option key={v} value={v} />)}</datalist>
             </div>
           )}
-          <div className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ background: C.panel, border: `1px solid ${fCli ? C.accent : C.line}`, minWidth: 260 }}>
+          <div className="flex items-center gap-1 rounded-lg px-2 py-1.5" style={{ background: C.panel, border: `1px solid ${fCli ? C.accent : C.line}`, minWidth: 240 }}>
             <input list="acomp-clientes" value={fCli} onChange={(e) => setFCli(e.target.value)} placeholder="Cliente" className="flex-1 text-sm outline-none uppercase" />
             {fCli && <button onClick={() => setFCli("")} style={{ color: C.sub }}>×</button>}
             <datalist id="acomp-clientes">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
           </div>
-          <div className="flex items-center gap-2 rounded-lg px-3 py-1" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200 }}>
-            <Search size={13} style={{ color: C.sub }} />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nº do pedido…" className="flex-1 text-sm outline-none" />
+          <div className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}>Emissão de
+            <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${de ? C.accent : C.line}`, color: C.text }} />
+            até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${ate ? C.accent : C.line}`, color: C.text }} />
+            {(de || ate) && <button onClick={() => { setDe(""); setAte(""); }} style={{ color: C.accent }}>limpar</button>}
           </div>
+          <span className="text-xs" style={{ color: C.sub }}>{lista.length} pedido(s)</span>
         </div>
-      )}
+        <div className="flex flex-wrap gap-2 mb-3">
+          {Object.entries(cont).map(([k, n]) => { const [c, bg] = SIT[k] || SIT["SEM PCP"]; return (
+            <button key={k} onClick={() => setFSit(fSit === k ? "" : k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
+              style={{ color: fSit === k ? "#fff" : c, background: fSit === k ? c : bg }}>{k} · {n}</button>); })}
+        </div>
+      </>)}
 
       {erro && <div className="p-3 rounded mb-4" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       {!d && !erro && <div style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /> Carregando…</div>}
@@ -95,7 +107,7 @@ export default function Acompanhamento({ user }) {
                 <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor total" ? "text-right" : "text-left"}`}>{h}</th>))}
             </tr></thead>
             <tbody>
-              {!lista.length && <tr><td colSpan={9} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido{busca || fSit || fVend || fCli ? " com estes filtros" : ""}.</td></tr>}
+              {!lista.length && <tr><td colSpan={9} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido{busca || fSit || fVend || fCli || de || ate ? " com estes filtros" : ""}.</td></tr>}
               {lista.map((p) => { const [c, bg] = SIT[p.situacao] || SIT["SEM PCP"]; const ab = aberto === p.numero; return (
                 <React.Fragment key={p.numero}>
                   <tr onClick={() => setAberto(ab ? null : p.numero)} className="cursor-pointer" style={{ height: 44, borderTop: `1px solid ${C.line}`, background: ab ? C.panel2 : undefined }}>
@@ -123,20 +135,21 @@ export default function Acompanhamento({ user }) {
   );
 }
 
-function DetalhePcp({ user, numero }) {
+// v1301 — também usado no card do pedido na Operação (op: acesso pela Operação; vazio: mostra o fallback)
+export function DetalhePcp({ user, numero, op = false, vazio = null }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
   const [abertoItem, setAbertoItem] = useState(null);
   useEffect(() => {
     let vivo = true;
-    fetch(`/api/comercial/acompanhamento?u=${user.id}&numero=${encodeURIComponent(numero)}`, { cache: "no-store" })
+    fetch(`/api/comercial/acompanhamento?u=${user.id}&numero=${encodeURIComponent(numero)}${op ? "&op=1" : ""}`, { cache: "no-store" })
       .then(async (r) => { const j = await r.json(); if (!vivo) return; if (!r.ok) setErro(j.error || "Erro"); else setD(j); })
       .catch(() => vivo && setErro("Falha de conexão."));
     return () => { vivo = false; };
   }, [numero]);
   if (erro) return <div className="p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>;
   if (!d) return <div className="text-xs py-2" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin inline" /> Lendo o PCP…</div>;
-  if (!d.itens.length) return <div className="text-xs py-2" style={{ color: C.sub }}>Este pedido não está no PCP.</div>;
+  if (!d.itens.length) return vazio || <div className="text-xs py-2" style={{ color: C.sub }}>Este pedido não está no PCP.</div>;
   return (
     <div className="rounded-lg overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
       {d.agrupado && <div className="px-3 py-1.5 text-[11px]" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>Produzido junto com outros pedidos na OP {d.ops.join(", ")} (agrupamento).</div>}

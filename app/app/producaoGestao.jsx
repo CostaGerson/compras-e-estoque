@@ -7,6 +7,7 @@ import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
 import { imprimirPedido, dadosImpressaoPp, dadosImpressaoPedido } from "./impressaoPedido";   // v638 — Imprimir PV / OP no card
+import { DetalhePcp } from "./acompanhamento";   // v1301
 import { CasarPedidoModal, descasar } from "./casamentoNf";   // v555   // v450 — Incluir faturamento (XML e PDF, como no movimento fiscal)
 import { lancaPP, gerencial } from "@/lib/acesso";
 import { abrirEtiqueta, destinatarioDe, faltasDestinatario } from "@/lib/etiquetaEnvio";   // v1076
@@ -621,6 +622,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   const [guia, setGuia] = useState("geral");   // v423 — visão geral | financeiro · v638 — OP (ordem de produção, item a item)
   const [imprimindo, setImprimindo] = useState("");
   const [fatura, setFatura] = useState(false);   // v450 — Incluir faturamento
+  const [itensLanc, setItensLanc] = useState(false);   // v1301 — itens: status PCP (padrão) ou grade/FPP do lançamento
   const [nfe, setNfe] = useState(!!nfAuto);   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
   const [semNf, setSemNf] = useState(false);   // v1073 — pedido sem NF: contas a receber lançadas à mão
@@ -845,8 +847,11 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
               <AnexosCard p={p} user={user} veVal={veVal} />
 
               <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-                <div className="text-sm font-bold mb-2" style={{ color: C.navy }}>Itens</div>
-                {p.itens.map((i) => (
+                <div className="flex items-center mb-2"><div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Itens</div>
+                  <button onClick={() => setItensLanc((v) => !v)} className="text-xs underline" style={{ color: C.sub }}>{itensLanc ? "ver status no PCP" : "ver grade e FPP"}</button></div>
+                {/* v1301 — itens como no Acompanhamento do comercial: status PCP de cada item; clique abre a linha do tempo (etapas) */}
+                {!itensLanc && <DetalhePcp user={user} numero={numero} op vazio={<div className="text-xs py-2" style={{ color: C.sub }}>Este pedido ainda não está no PCP. <button onClick={() => setItensLanc(true)} className="underline" style={{ color: C.accent }}>ver itens do lançamento</button></div>} />}
+                {itensLanc && p.itens.map((i) => (
                   <div key={i.chave} className="flex items-center gap-3 py-2" style={{ borderTop: `1px solid ${C.line}` }}>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold" style={{ color: C.text }}>{i.codigo ? `${i.codigo} · ` : ""}{i.descricao}</div>

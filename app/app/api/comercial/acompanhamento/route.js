@@ -34,7 +34,7 @@ export async function GET(req) {
   if (q.get("numero")) {
     const p = await prisma.pedidoVenda.findFirst({ where: { numero: q.get("numero") }, select: { numero: true, vendedor: true, cliente: true, entregaPrevista: true, despacho: true, status: true, fonte: true, tipoPedido: true, itens: true, cronoSituacao: true } });
     if (!p) return Response.json({ error: "Pedido não encontrado." }, { status: 404 });
-    if (!a.todos && !doVendedor(a.u, p.vendedor)) return Response.json({ error: "Este pedido é de outro vendedor." }, { status: 403 });
+    if (!a.todos && !q.get("op") && !doVendedor(a.u, p.vendedor)) return Response.json({ error: "Este pedido é de outro vendedor." }, { status: 403 });
     let pcp;
     try { pcp = await pcpDoPedido(p.numero); } catch (e) { return Response.json({ error: `PCP: ${e.message}` }, { status: 502 }); }
     const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
