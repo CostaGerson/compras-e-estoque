@@ -52,6 +52,14 @@ export async function PATCH(req, { params }) {
     const n = await prisma.finTitulo.update({ where: { id }, data: { notas, ...quem } });
     return Response.json(tituloOut(n));
   }
+  // v1364 — conta a receber da NORT → acerto Meridian × NORT: sai do contas a receber e passa a constar na guia NORT
+  if (b.acao === "acertoNort") {
+    if (t.tipo !== "RECEBER" || t.status !== "ABERTO") return Response.json({ error: "Só conta a receber em aberto." }, { status: 400 });
+    const { tituloNort } = await import("@/lib/finNort");
+    const n3 = await prisma.finTitulo.update({ where: { id }, data: { titulo: tituloNort(t.titulo), parceiro: t.parceiro || "NORT SPORTS",
+      observacao: [t.observacao, `ENVIADA AO ACERTO MERIDIAN × NORT POR ${nomeU(u)} EM ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join("\n").slice(0, 4000), ...quem } });
+    return Response.json(tituloOut(n3));
+  }
   // v830 — conta da NORT já paga: corrigir quem pagou (Meridian = empréstimo à NORT · NORT = só baixa)
   if (b.acao === "pagoPor") {
     if (!["MERIDIAN", "NORT"].includes(b.pagoPor)) return Response.json({ error: "Escolha Meridian ou NORT." }, { status: 400 });

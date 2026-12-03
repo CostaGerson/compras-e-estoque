@@ -144,6 +144,8 @@ export async function conferirSaldos(lista) {
     res.conferidos++;
     const divergencia = { ...(item.divergencia || {}), em: new Date().toISOString(), [dep]: { erp, nort } };
     if (!dif) { await prisma.nortItem.update({ where: { id: item.id }, data: { temEstoque: item.temEstoque || nort !== 0, divergencia } }); continue; }
+    // v1364 — o ERP é o dono do estoque (entrada pelo faturamento, transferência pela FME): a conferência só aponta a diferença
+    if (process.env.NORT_CONFERENCIA_AJUSTA !== "1") { await prisma.nortItem.update({ where: { id: item.id }, data: { divergencia } }); res.ajustados.push({ nome: item.nome, deposito: dep, erp, nort, diferenca: dif, soAponta: true }); continue; }
     const chave = `CONF|${dia}|${item.id}|${dep}`;
     const ja = await prisma.nortMov.findUnique({ where: { chave } });
     const ops = [prisma.nortItem.update({ where: { id: item.id }, data: { [campo]: { increment: dif }, temEstoque: true, divergencia, ultimoMovEm: new Date() } })];
@@ -300,4 +302,26 @@ export async function situacaoPedidoNort(ref) {
   const pv = await prisma.pedidoVenda.findUnique({ where: { numero: pp.numero }, select: { status: true, despacho: true, entregaPrevista: true, cronoSituacao: true, cronoEtapa: true, cronoConcluido: true } });
   return { ...out, status: pv?.cronoConcluido ? "CONCLUIDO" : pv?.status === "CANCELADO" ? "CANCELADO" : "EM_ANDAMENTO",
     situacaoPcp: pv?.cronoSituacao || null, etapa: pv?.cronoEtapa || null, entrega: iso(pv?.despacho), entregaPrevista: iso(pv?.entregaPrevista), concluido: !!pv?.cronoConcluido };
+}
+
+// v1364 — FME de peças prontas (ficha de movimentação de estoque): tira do depósito de origem e põe no de destino.
+//   b: { origem: "SEDE", destino: "LOJA", itens: [{ itemId, quantidade }], obs }
+export async function fmePecas(b, quem) {
+  const origem = DEPOSITOS.includes(String(b?.origem || "SEDE").toUpperCase()) ? String(b.origem || "SEDE").toUpperCase() : "SEDE";
+  const destino = DEPOSITOS.includes(String(b?.destino || "LOJA").toUpperCase()) ? String(b.destino || "LOJA").toUpperCase() : "LOJA";
+  if (origem === destino) return { error: "Origem e destino iguais." };
+  const its = (Array.isArray(b?.itens) ? b.itens : []).map((x) => ({ itemId: Number(x.itemId), q: Math.round(num(x.quantidade)) })).filter((x) => x.itemId && x.q > 0);
+  if (!its.length) return { error: "Informe os itens e as quantidades." };
+  const rows = await prisma.nortItem.findMany({ where: { id: { in: its.map((x) => x.itemId) } } });
+  const R = Object.fromEntries(rows.map((x) => [x.id, x]));
+  for (const x of its) { const it = R[x.itemId]; if (!it) return { error: "Item não encontrado." }; const s = num(it[CAMPO[origem]]); if (x.q > s) return { error: `${it.nome}: só há ${s} na ${origem}.` }; }
+  const seq = Number((await prisma.finConfig.findUnique({ where: { chave: "NORT|FME_SEQ" } }).catch(() => null))?.valor || 0) + 1;
+  await prisma.finConfig.upsert({ where: { chave: "NORT|FME_SEQ" }, create: { chave: "NORT|FME_SEQ", valor: String(seq) }, update: { valor: String(seq) } });
+  const numero = `FME-PP-${String(seq).padStart(4, "0")}`;
+  const movs = its.flatMap((x, k) => [
+    { id: `${numero}-${k}-S`, nome: R[x.itemId].nome, deposito: origem, tipo: "SAIDA", quantidade: x.q, ref: `${numero} → ${destino}`, obs: [quem && `por ${quem}`, b.obs].filter(Boolean).join(" · ") },
+    { id: `${numero}-${k}-E`, nome: R[x.itemId].nome, deposito: destino, tipo: "ENTRADA", quantidade: x.q, ref: `${numero} ← ${origem}`, obs: [quem && `por ${quem}`, b.obs].filter(Boolean).join(" · ") },
+  ]);
+  const r = await registrarMovimentos(movs);
+  return { ok: !r.erros.length, numero, pecas: its.reduce((s, x) => s + x.q, 0), erros: r.erros };
 }

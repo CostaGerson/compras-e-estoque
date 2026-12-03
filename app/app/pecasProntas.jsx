@@ -20,6 +20,7 @@ export default function PecasProntas({ user }) {
   const [filtro, setFiltro] = useState("");
   const [movs, setMovs] = useState(null);   // { item, l }
   const [ocup, setOcup] = useState(0);
+  const [fme, setFme] = useState(false);   // v1364 — FME SEDE → LOJA
   const ler = () => fetch(`/api/nort?u=${user.id}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch((e) => setD({ error: e.message }));
   useEffect(() => { ler(); fetch(`/api/nort?u=${user.id}&itensPadrao=1`).then((r) => r.json()).then((j) => setIps(j.itens || [])).catch(() => {}); }, []);
   const post = async (body) => {
@@ -46,6 +47,7 @@ export default function PecasProntas({ user }) {
   const Chip = ({ k, t, n }) => <button onClick={() => setFiltro(filtro === k ? "" : k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={filtro === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{t}{n != null ? ` (${n})` : ""}</button>;
   return (
     <div>
+      {fme && <FmeModal itens={(d.itens || []).filter((i) => i.sede > 0)} user={user} onClose={() => setFme(false)} onFeito={() => { setFme(false); ler(); }} />}   {/* v1364 */}
       <div className="flex items-center gap-2 mb-1"><Package size={18} style={{ color: C.accent }} /><div className="text-lg font-bold" style={{ color: C.navy }}>Peças prontas</div></div>
       <div className="text-xs mb-4" style={{ color: C.sub }}>Estoque lançado no sistema da loja NORT e lido aqui por depósito. O custo vem da FPP do Item Padrão ligado ao nome do item; sem FPP, o item fica sem custo. O estoque mínimo avisa Compras quando o total (SEDE + LOJA + Mercado Livre) fica abaixo dele.</div>
       <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
@@ -60,6 +62,7 @@ export default function PecasProntas({ user }) {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {[["ESTOQUE", "Peças prontas"], ["TODOS", "Todos os nomes (equivalência)"]].map(([k, t]) => <button key={k} onClick={() => setAba(k)} className="px-3 py-1.5 text-sm font-semibold rounded-md" style={{ background: aba === k ? "#EAF2FC" : "transparent", color: aba === k ? "#2E7CD6" : C.text }}>{t}</button>)}
         <div className="flex-1" />
+        <button onClick={() => setFme(true)} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.navy, border: `1px solid ${C.line}` }} title="Ficha de movimentação de estoque: tira da SEDE e põe na LOJA">FME · Sede → Loja</button>
         <Chip k="SEMCUSTO" t="Sem custo" n={base.filter((i) => i.custoUnit == null).length} /><Chip k="MINIMO" t="Abaixo do mínimo" n={base.filter((i) => i.abaixoMinimo).length} /><Chip k="DIVERG" t="Divergência" />
         <div className="flex items-center gap-1 px-2 rounded-lg" style={{ border: `1px solid ${C.line}`, background: C.panel, order: -1 }}><Search size={13} style={{ color: C.sub }} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar item…" className="py-1.5 text-sm outline-none" /></div>
       </div>
@@ -177,6 +180,48 @@ export function IntegracaoNort({ user }) {
         {(d.endpoints || []).map((e) => <div key={e.metodo + e.caminho} className="flex items-start gap-3 px-4 py-2.5 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
           <span className="text-[11px] font-bold px-1.5 py-0.5 rounded mt-0.5" style={{ background: e.metodo === "GET" ? "#EAF2FC" : "#FFF0E6", color: e.metodo === "GET" ? "#2E7CD6" : C.accent }}>{e.metodo}</span>
           <div className="flex-1 min-w-0"><code style={{ color: C.navy }}>{e.caminho}</code><div className="text-xs" style={{ color: C.sub }}>{e.desc}</div></div></div>)}
+      </div>
+    </div>
+  );
+}
+
+// v1364 — FME de peças prontas: itens que saem do estoque da SEDE e vão para a LOJA
+function FmeModal({ itens, user, onClose, onFeito }) {
+  const [q, setQ] = useState(""), [qs, setQs] = useState({}), [obs, setObs] = useState(""), [busy, setBusy] = useState(false);
+  const lista = itens.filter((i) => !q || semAc(i.nome).includes(semAc(q)));
+  const sel = Object.entries(qs).filter(([, v]) => Number(v) > 0);
+  const total = sel.reduce((s, [, v]) => s + Number(v), 0);
+  async function registrar() {
+    const ruim = sel.find(([id, v]) => Number(v) > (itens.find((i) => String(i.id) === id)?.sede || 0));
+    if (ruim) return alerta("Quantidade maior que o saldo da SEDE.");
+    setBusy(true);
+    const r = await fetch("/api/nort", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "fme", origem: "SEDE", destino: "LOJA", obs, itens: sel.map(([itemId, quantidade]) => ({ itemId: Number(itemId), quantidade: Number(quantidade) })) }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setBusy(false);
+    if (r.error) return alerta(r.error);
+    await alerta(`${r.numero} registrada: ${r.pecas} peça(s) da SEDE para a LOJA.${r.erros?.length ? `\n\nAtenção: ${r.erros.join("; ")}` : ""}`);
+    onFeito();
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-3xl flex flex-col overflow-hidden shadow-2xl" style={{ background: C.panel, maxHeight: "88vh" }}>
+        <div className="flex items-center gap-2 px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="flex-1 font-bold" style={{ color: C.navy }}>FME · Sede → Loja</div>
+          <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
+        </div>
+        <div className="px-5 py-3 flex gap-2" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="flex items-center gap-2 px-2 rounded flex-1" style={{ border: `1px solid ${C.line}` }}><Search size={14} style={{ color: C.sub }} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar item…" className="py-1.5 text-sm outline-none flex-1" /></div>
+          <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" className="px-2 py-1.5 rounded text-sm outline-none" style={{ border: `1px solid ${C.line}`, width: 240 }} />
+        </div>
+        <div className="overflow-auto flex-1">
+          <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub, background: C.panel2 }}><th className="text-left px-4 py-2">Item</th><th className="text-right px-3">Na SEDE</th><th className="text-right px-4">Levar para a loja</th></tr></thead>
+            <tbody>{lista.map((i) => <tr key={i.id} style={{ borderTop: `1px solid ${C.line}` }}><td className="px-4 py-1.5">{i.nome}</td><td className="px-3 text-right">{qtd(i.sede)}</td>
+              <td className="px-4 text-right"><input value={qs[i.id] || ""} onChange={(e) => setQs((o) => ({ ...o, [i.id]: e.target.value.replace(/\D/g, "") }))} className="w-20 px-2 py-1 rounded text-right text-sm outline-none" style={{ border: `1px solid ${Number(qs[i.id]) > i.sede ? C.red : C.line}` }} /></td></tr>)}
+              {!lista.length && <tr><td colSpan={3} className="px-4 py-6 text-center text-xs" style={{ color: C.sub }}>Nenhum item com saldo na SEDE.</td></tr>}</tbody></table>
+        </div>
+        <div className="flex items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
+          <span className="text-sm" style={{ color: C.sub }}>{sel.length} item(ns) · {total} peça(s)</span>
+          <button onClick={registrar} disabled={busy || !total} className="ml-auto px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy || !total ? 0.6 : 1 }}>{busy ? "Registrando…" : "Registrar FME"}</button>
+        </div>
       </div>
     </div>
   );

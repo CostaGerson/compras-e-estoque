@@ -46,6 +46,8 @@ export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioAtivoFin(b.usuarioId);
   if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
+  // v1364 — FME de peças prontas: transferência entre depósitos (SEDE → LOJA, por padrão)
+  if (b.acao === "fme") { const r = await (await import("@/lib/nortInteg")).fmePecas(b, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase()); return Response.json(r, { status: r.error ? 400 : 200 }); }
   if (b.acao === "leituraCfg" || b.acao === "lerAgora") {   // v910 — leitura do sistema da NORT
     if (!u.isMaster) return Response.json({ error: "Só o master configura a leitura." }, { status: 403 });
     const L = await import("@/lib/nortLeitura");

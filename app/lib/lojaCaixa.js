@@ -278,7 +278,9 @@ async function lancarProducao(v, tab, u) {
 async function baixarEstoqueEAcerto(v, tab, u) {
   if (v.estoqueBaixado) return { ok: true };
   const doEstoque = (v.itens || []).filter((it) => !ehEncomenda(tab, it));
-  const its = (v.itens || []).filter((it) => !vaiProducao(tab, it));   // acerto aqui só da peça lisa; a personalizada vai no pedido
+  // v1364 — peça do ESTOQUE já foi cobrada da NORT no faturamento do pedido de estoque: a venda só baixa o saldo;
+  //   o acerto aqui fica só para a peça lisa de encomenda (não veio do estoque); a personalizada vai no pedido
+  const its = (v.itens || []).filter((it) => !vaiProducao(tab, it) && ehEncomenda(tab, it));
   if (!doEstoque.length) { await prisma.lojaVenda.update({ where: { id: v.id }, data: { estoqueBaixado: true } }); return { ok: true }; }
   const sal = await saldosPorModelo([...new Set(doEstoque.map((i) => i.modelo))]);
   const movs = [], avisos = [];

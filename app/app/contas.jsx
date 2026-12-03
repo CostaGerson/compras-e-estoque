@@ -964,6 +964,9 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                     {t.pagoParcial > 0 && <div className="font-normal text-[10px]" style={{ color: C.green }}>saldo · pago {brl(t.pagoParcial)} de {brl(t.valorTotal)}</div>}
                     {conferir ? <div className="font-semibold text-[10px]" style={{ color: C.yellow }}>conferir valor</div>
                       : null}
+                      {/* v1364 — recebível da NORT (cliente NORT SPORTS) → acerto Meridian × NORT */}
+                      {!P && t.status === "ABERTO" && !/^NORT - /.test(t.titulo || "") && /NORT SPORTS/i.test(`${t.parceiro || ""} ${t.titulo || ""}`) && <button onClick={async () => { if (!(await confirmar(`Enviar "${t.titulo}" (${brl(t.valor)}) ao acerto Meridian × NORT?\n\nSai do contas a receber e passa a constar na guia NORT.`))) return; await onAcao(t, "acertoNort", {}); }}
+                        className="block mt-0.5 text-[10px] font-semibold px-1.5 rounded" style={{ background: C.navySoft || "#EEF3FB", color: C.navy }} title="Baixa daqui e passa a constar no acerto da guia NORT">→ acerto NORT</button>}
                       {/* v830 — conta da NORT paga: quem pagou (clique troca) */}
                       {P && t.status === "PAGO" && /^NORT - /.test(t.titulo || "") && <button onClick={async () => { const novo = t.pagoPor === "NORT" ? "MERIDIAN" : "NORT"; if (!(await confirmar(novo === "NORT" ? "Marcar como paga pela NORT? Sai da guia NORT (não é empréstimo)." : "Marcar como paga pela Meridian? Vira empréstimo à NORT na guia NORT."))) return; await onAcao(t, "pagoPor", { pagoPor: novo }); }}
                         className="block mt-0.5 text-[10px] font-semibold px-1.5 rounded" style={{ background: t.pagoPor === "NORT" ? C.panel2 : C.navySoft || "#EEF3FB", color: C.navy }} title="Clique para trocar quem pagou">
