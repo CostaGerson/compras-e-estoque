@@ -2197,6 +2197,7 @@ model PedidoVenda {
   fonte         String?                     // v325 — PV | RELATORIO | PV+RELATORIO
   nfNumero      String?
   faturadoEm    DateTime? @db.Date
+  kmNumeros     String?                     // v1349 — nº do mesmo pedido no KM (redigitado lá para emitir a NF), separados por vírgula
   kmNfs         Json?                       // v387 — NFs de saída do pedido no KM (livsaida): [{ numero, emissao, valor }]
   contasVinculadas Json?                      // v1336 — contas a receber de outro lugar que pertencem a este pedido: { fin: [ids], portal: [ids] }
   faturamentoPendente Json?                   // v391 — NF emitida, contas ainda não lançadas: { nfNumero, faturadoEm, nfs, origem, obs, vlEntregar, qtEntregar, nfsFaturadas }

@@ -821,14 +821,14 @@ export async function corrigirNfsPeloKm({ executar = false, pedidos = null } = {
   const km = await prisma.kmNotaPedido.findMany({ select: { numero: true, pedido: true } });
   const dono = new Map(); for (const x of km) (dono.get(x.numero) || dono.set(x.numero, []).get(x.numero)).push(x.pedido);
   const ps = await prisma.pedidoVenda.findMany({ where: { ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}), status: { in: ["ANDAMENTO", "FATURADO"] } },
-    select: { id: true, numero: true, cliente: true, total: true, status: true, nfNumero: true, nfsFaturadas: true, faturamentoPendente: true, obs: true, qtd: true, kmNfs: true } });
+    select: { id: true, numero: true, cliente: true, total: true, status: true, nfNumero: true, nfsFaturadas: true, faturamentoPendente: true, obs: true, qtd: true, kmNfs: true, kmNumeros: true } });
   const out = [];
   for (const p of ps) {
     const fp = p.faturamentoPendente && typeof p.faturamentoPendente === "object" ? p.faturamentoPendente : null;
     const lista = Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length ? p.nfsFaturadas : Array.isArray(fp?.nfsFaturadas) ? fp.nfsFaturadas : [];
     const numsTxt = [...new Set([...lista.map((x) => String(x?.numero || "")), ...String(p.nfNumero || "").split(/[,\s]+/), ...String(fp?.nfNumero || "").split(/[,\s]+/)]
       .map((x) => x.replace(/^NF\s*/i, "").replace(/^0+(?=\d)/, "")).filter((x) => /^\d+$/.test(x)))];
-    const erradas = numsTxt.filter((n) => dono.has(n) && !dono.get(n).includes(p.numero)).map((n) => ({ nf: n, pedidoKm: dono.get(n).join(", "), valor: Number(lista.find((x) => String(x?.numero).replace(/^0+(?=\d)/, "") === n)?.valor) || null }));
+    const erradas = numsTxt.filter((n) => dono.has(n) && !dono.get(n).some((x) => [p.numero, ...String(p.kmNumeros || "").split(/[,\s]+/)].includes(x))).map((n) => ({ nf: n, pedidoKm: dono.get(n).join(", "), valor: Number(lista.find((x) => String(x?.numero).replace(/^0+(?=\d)/, "") === n)?.valor) || null }));
     if (!erradas.length) continue;
     const fora = new Set(erradas.map((e) => e.nf));
     const resto = lista.filter((x) => !fora.has(String(x?.numero || "").replace(/^0+(?=\d)/, "")));

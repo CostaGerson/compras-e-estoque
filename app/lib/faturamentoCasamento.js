@@ -58,7 +58,7 @@ function avaliar(p, info, nf) {
 const linhaPedido = (p, info, a) => ({ numero: p.numero, cliente: p.cliente, oc: p.oc || null, total: r2(p.total), saldo: r2(p.vlEntregar != null ? p.vlEntregar : Number(p.total) - info.valorFaturado),
   pecas: info.total, concluidas: info.emPcp ? info.concluidas : null, faturadas: info.faturadas, livres: info.livres, emPcp: info.emPcp, situacaoPcp: p.cronoSituacao || null, ...a });
 
-const SEL = { id: true, numero: true, cliente: true, cnpj: true, oc: true, total: true, vlEntregar: true, qtEntregar: true, qtd: true, emissao: true, cronoItens: true, cronoSituacao: true, nfsFaturadas: true, status: true, interno: true, obs: true, itens: true };
+const SEL = { kmNumeros: true, id: true, numero: true, cliente: true, cnpj: true, oc: true, total: true, vlEntregar: true, qtEntregar: true, qtd: true, emissao: true, cronoItens: true, cronoSituacao: true, nfsFaturadas: true, status: true, interno: true, obs: true, itens: true };
 
 // pedidos em andamento que a NF pode atender (melhores primeiro)
 export async function candidatosParaNf(nf0) {
@@ -118,7 +118,8 @@ export async function casarNf({ pedidoNumero, fiscalNotaId, quem }) {
   if (ja) return ja.numero === p.numero ? { ok: true, pedido: p.numero, jaCasada: true } : { error: `A NF ${nf.numero} já está casada com o pedido ${ja.numero}.` };
   // v1334 — a NF foi gerada no KM para outro pedido: não casa
   { const { pedidosKmDaNf } = await import("@/lib/pedidos"); const ds = await pedidosKmDaNf(nf.numero);
-    if (ds.length && !ds.includes(String(p.numero))) return { error: `A NF ${nf.numero} foi gerada no KM para o pedido ${ds.join(", ")}, não para o ${p.numero}.` }; }
+    const kmP = [String(p.numero), ...String(p.kmNumeros || "").split(/[,\s]+/).filter(Boolean)];
+    if (ds.length && !ds.some((x) => kmP.includes(x))) return { error: `A NF ${nf.numero} foi gerada no KM para o pedido ${ds.join(", ")}, não para o ${p.numero}.` }; }
   const info = await pecasDoPedidoInfo(p);
   const a = avaliar(p, info, nf);
   if (!a.cabe) return { error: `Não dá para casar a NF ${nf.numero} com o pedido ${p.numero}: ${a.motivo}. Peça em andamento não pode ser faturada.` };
@@ -221,9 +222,12 @@ export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {
   if (!forcar && Date.now() - _ultAuto < 3 * 60 * 1000) return null;
   _ultAuto = Date.now();
   const { faturarOuPendurar, pecasDoPedido, lerNfItens } = await import("@/lib/pedidos");
-  const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}) }, select: { ...SEL, semNota: true, faturamentoPendente: true } });
+  // v1349 — pedidos do ERP redigitados no KM (outro número) para emitir a NF: ligação indicada pelo Gerson em 03/12/2026
+  for (const [n, k] of [["26115010", "26110006"], ["26115024", "26110010"]]) await prisma.pedidoVenda.updateMany({ where: { numero: n, kmNumeros: null }, data: { kmNumeros: k } }).catch(() => null);
+  const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}) }, select: { ...SEL, semNota: true, faturamentoPendente: true, kmNumeros: true } });
   if (!ps.length) return [];
-  const nums = ps.map((p) => p.numero);
+  const kmDe = (p) => [p.numero, ...String(p.kmNumeros || "").split(/[,\s]+/).filter(Boolean)];
+  const nums = ps.flatMap(kmDe);
   const [km, nfe, fns, canc] = await Promise.all([
     prisma.kmNotaPedido.findMany({ where: { pedido: { in: nums } } }).catch(() => []),
     prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: nums }, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { numero: true, chave: true, valor: true, pedidoNumero: true, createdAt: true } }).catch(() => []),
@@ -242,7 +246,7 @@ export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {
     const doc8 = so(p.cnpj).padStart(14, "0").slice(0, 8);
     const fnDe = (n) => fnsNum.find((f) => semZ(f.numero) === n && (!so(f.documento) || so(f.documento).padStart(14, "0").slice(0, 8) === doc8 || f.pedidoNumero === p.numero)) || fns.find((f) => semZ(f.numero) === n && f.pedidoNumero === p.numero) || null;
     const novas = new Map();
-    for (const k of km.filter((x) => x.pedido === p.numero)) {
+    for (const k of km.filter((x) => kmDe(p).includes(x.pedido))) {
       const n = semZ(k.numero); if (ja.has(n) || cancKm.has(n)) continue;
       const fn = fnDe(n); if (fn && !venda(fn)) continue;
       novas.set(n, { numero: n, chave: fn?.chave || fn?.chaveRegistro || null, emissao: k.emissao ? new Date(k.emissao).toISOString().slice(0, 10) : fn?.emissao ? new Date(fn.emissao).toISOString().slice(0, 10) : null,
@@ -265,7 +269,7 @@ export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {
     for (const nf of novas.values()) {
       const dono = await pedidoComNf(nf.numero, nf.chave);
       const kmDaNf = (await prisma.kmNotaPedido.findMany({ where: { numero: nf.numero }, select: { pedido: true } }).catch(() => [])).map((x) => x.pedido);
-      if (!dono || dono.numero === p.numero || (kmDaNf.includes(p.numero) && kmDaNf.includes(dono.numero))) livres.push(nf);   // NF de vários pedidos no Monta notas: cada um com a sua parte
+      if (!dono || dono.numero === p.numero || (kmDaNf.some((x) => kmDe(p).includes(x)) && kmDaNf.includes(dono.numero))) livres.push(nf);   // NF de vários pedidos no Monta notas: cada um com a sua parte
     }
     if (!livres.length) continue;
     const agora = new Date().toISOString();
