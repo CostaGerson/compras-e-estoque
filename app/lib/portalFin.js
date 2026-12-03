@@ -342,8 +342,19 @@ export async function contasVendaFinal(pp, numero, quem = null, { restante = fal
   if (!cli) return { n: 0, aviso: "Cliente NORT SPORTS não cadastrado: as contas do Portal NORT não foram geradas." };
   await garantirPlano(cli.id);
   const conta = await prisma.portalFinConta.findFirst({ where: { clienteId: cli.id, codigo: "1.01" }, select: { id: true } });
-  const vf = limparVendaFinal(pp.vendaFinal) || { parcelas: [] };
+  let vf = limparVendaFinal(pp.vendaFinal) || { parcelas: [] };
+  // v1384 — venda ao cliente sem valor na tela (ex.: pedido 26125007): usa o total do pedido; entrada/restante no PIX, como o padrão NORT
+  if (!(vf.valorTotal > 0) && !vf.parcelas.length && !pp.nortEstoque) {
+    const pv = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) }, select: { total: true } }).catch(() => null);
+    const tot = r2(Number(pv?.total) || Number(pp.total) || 0);
+    if (tot > 0) vf = { ...vf, valorTotal: tot, entrada: vf.entrada || { valor: 0, forma: "PIX" }, restante: vf.restante?.forma ? vf.restante : { forma: "PIX" }, parcelas: [] };
+  }
   const pre = `PED|${numero}|VF|`;
+  // v1384 — conta lançada à mão para a venda deste pedido (sem chave): passa a ser a do pedido (não duplica)
+  if (!(await prisma.portalFinTitulo.findFirst({ where: { clienteId: cli.id, chave: { startsWith: pre } }, select: { id: true } }))) {
+    const mao = await prisma.portalFinTitulo.findFirst({ where: { clienteId: cli.id, tipo: "RECEBER", chave: null, numeroDoc: String(numero), descricao: { contains: `PEDIDO ${numero}` } }, select: { id: true } });
+    if (mao) await prisma.portalFinTitulo.update({ where: { id: mao.id }, data: { chave: `${pre}R`, ppId: pp.id } }).catch(() => null);
+  }
   const ja = await prisma.portalFinTitulo.findMany({ where: { clienteId: cli.id, chave: { startsWith: pre } } });
   const porChave = Object.fromEntries(ja.map((t) => [t.chave, t]));
   const canal = CANAIS_NORT[pp.canalVenda] || "VENDA NORT", parceiro = nomeCf(pp.clienteFinal) || null, empresa = empresaDoPp(pp);
