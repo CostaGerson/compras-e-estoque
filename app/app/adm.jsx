@@ -205,6 +205,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
     catch (e) { setErro(e.message); setLista([]); }
   };
   useEffect(() => { const t = setTimeout(carregar, 250); return () => clearTimeout(t); }, [de, ate, busca]);
+  useSyncFaturamento(carregar, 60000);   // v1376 — gravou algo (aqui, na Operação, no Financeiro ou em outra aba): relê as notas
 
   const tot = useMemo(() => {
     const l = (lista || []).filter((n) => !n.km);   // v408 — NF do KM sem arquivo não entra nos totais

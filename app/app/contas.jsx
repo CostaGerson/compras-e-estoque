@@ -1,4 +1,5 @@
 "use client";
+import { useAtualizaSozinho } from "./atualizacao";   // v1376
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { PrestadorModal } from "./prestadores";
 import { podeImportar } from "@/lib/acesso";
@@ -504,6 +505,7 @@ function ContasMeridian({ user, inicial = null }) {
     if (j.autoMatriz?.criadas) setAviso(`${j.autoMatriz.criadas} contas recorrentes da Matriz de custos foram lançadas (previsões até 12 meses à frente). Confira dia, fornecedor e conta-caixa em Recorrências.`);
   }).catch((e) => setErro(e.message));
   useEffect(() => { if (!ABAS_FORA.includes(tipo) || !d || d.tipo !== "RECEBER") { setD(null); carregar(); } }, [tipo, mes]);
+  useAtualizaSozinho(() => { if (!ABAS_FORA.includes(tipo)) carregar(); });   // v1376 — gravou algo (aqui ou em outra tela/aba): relê
   useEffect(() => { if (d && !ABAS_FORA.includes(tipo)) carregar(); }, [dIni, dFim]);
   useEffect(() => { setSel(new Set()); }, [tipo]);
   // trocar o mês dos cards leva a lista para o mês inteiro; "hoje" volta para o dia

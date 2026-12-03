@@ -1,6 +1,7 @@
 "use client";
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { avisarMudanca, useAtualizaSozinho } from "./atualizacao";   // v1376
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
 import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy } from "lucide-react";
 import { FppResumo } from "./compras";
@@ -165,22 +166,8 @@ const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
 // v1371 — faturamento sincronizado entre a Operação e o Movimento fiscal (mesma aba e outras abas abertas)
-export const avisarFaturamento = () => {
-  try { window.dispatchEvent(new CustomEvent("ce:faturamento")); } catch {}
-  try { const bc = new BroadcastChannel("ce-faturamento"); bc.postMessage(Date.now()); bc.close(); } catch {}
-};
-export function useSyncFaturamento(fn, intervalo = 30000) {
-  const ref = useRef(fn); ref.current = fn;
-  useEffect(() => {
-    let t = null; const vai = () => { clearTimeout(t); t = setTimeout(() => ref.current?.(), 400); };
-    window.addEventListener("ce:faturamento", vai);
-    let bc = null; try { bc = new BroadcastChannel("ce-faturamento"); bc.onmessage = vai; } catch {}
-    const vis = () => { if (document.visibilityState === "visible") vai(); };
-    document.addEventListener("visibilitychange", vis);
-    const iv = setInterval(() => { if (document.visibilityState === "visible") ref.current?.(); }, intervalo);
-    return () => { clearTimeout(t); clearInterval(iv); window.removeEventListener("ce:faturamento", vai); document.removeEventListener("visibilitychange", vis); try { bc?.close(); } catch {} };
-  }, [intervalo]);
-}
+export const avisarFaturamento = () => avisarMudanca("faturamento");
+export const useSyncFaturamento = (fn, intervalo = 30000) => useAtualizaSozinho(fn, intervalo);
 
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
   const [d, setD] = useState(null);
