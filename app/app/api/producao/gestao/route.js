@@ -50,6 +50,27 @@ export async function GET(req) {
     return Response.json({ ultimaSyncKm: ult?.updatedAt || null, totKm, pedidos: pv.map((p) => ({ ...p, total: N(p.total) })),
       notaPedido: np.map((x) => ({ ...x, valor: N(x.valor), valorNf: N(x.valorNf) })), nfsKm: ns.map((x) => ({ numero: x.numero, emissao: x.emissao, valor: N(x.valor), pedido: x.pedido, cliente: x.cliente, cnpj: x.cnpj, cancelada: !!x.canceladaEm })) });
   }
+  // v1348 — NFs do Monta notas do KM de pedidos que não existem no ERP (pedido refeito no KM só para gerar a NF) e o pedido do ERP que bate
+  if (sp.get("diagKmOrfaos")) {
+    const so = (x) => String(x || "").replace(/\D/g, ""), z = (x) => String(x || "").replace(/^0+(?=\d)/, "");
+    const km = await prisma.kmNotaPedido.findMany({ orderBy: { emissao: "desc" } });
+    const ped = new Set((await prisma.pedidoVenda.findMany({ where: { numero: { in: [...new Set(km.map((x) => x.pedido))] } }, select: { numero: true } })).map((x) => x.numero));
+    const excl = await (await import("@/lib/pedidoLixeira")).numerosExcluidos();
+    const orf = km.filter((x) => !ped.has(x.pedido));
+    const fns = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", numero: { in: [...new Set(orf.map((x) => z(x.numero)))] } }, select: { id: true, numero: true, documento: true, parceiro: true, valor: true, pedidoNumero: true, motivo: true, natureza: true } });
+    const and = await prisma.pedidoVenda.findMany({ where: { status: { in: ["ANDAMENTO", "FATURADO"] } }, select: { numero: true, cliente: true, cnpj: true, total: true, vlEntregar: true, status: true, fonte: true, emissao: true, nfsFaturadas: true, nfNumero: true } });
+    const out = orf.map((k) => {
+      const fn = fns.find((f) => z(f.numero) === z(k.numero));
+      const doc8 = so(fn?.documento).padStart(14, "0").slice(0, 8);
+      const cands = fn ? and.filter((p) => so(p.cnpj) && so(p.cnpj).padStart(14, "0").slice(0, 8) === doc8).map((p) => {
+        const saldo = p.vlEntregar != null ? Number(p.vlEntregar) : Number(p.total);
+        const casada = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).some((n) => z(n.numero) === z(k.numero)) || String(p.nfNumero || "").split(/[,\s]+/).map(z).includes(z(k.numero));
+        return { numero: p.numero, status: p.status, fonte: p.fonte, total: Number(p.total), saldo, casada, bateTotal: Math.abs(Number(p.total) - Number(k.valor)) <= Math.max(1, Number(k.valor) * 0.01), bateSaldo: Math.abs(saldo - Number(k.valor)) <= Math.max(1, Number(k.valor) * 0.01) };
+      }).filter((c) => c.casada || c.bateTotal || c.bateSaldo) : [];
+      return { nf: k.numero, pedidoKm: k.pedido, naLixeira: excl.has(k.pedido), emissao: k.emissao, valor: Number(k.valor), pecas: k.pecas, cliente: fn?.parceiro || null, nfNoMovimento: !!fn, nfLigadaA: fn?.pedidoNumero || null, candidatos: cands };
+    });
+    return Response.json({ totalMontaNotas: km.length, orfas: out.length, lista: out });
+  }
   if (sp.get("contasPedido")) { const r = await (await import("@/lib/pedidoContas")).contasParaVincular(sp.get("contasPedido")); return Response.json(r, { status: r?.error ? 400 : 200 }); }   // v1336
   if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
