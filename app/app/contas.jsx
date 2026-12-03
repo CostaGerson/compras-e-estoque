@@ -406,11 +406,11 @@ export default function ContasPagarReceber({ user, inicial = null }) {
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-xs font-semibold" style={{ color: C.sub }}>Empresa</span>
-        <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
+        <span className="text-[11px]" style={{ color: C.sub }}>Empresa</span>
+        <div className="inline-flex rounded-md p-0.5" style={{ background: "#F1F3F6", border: `1px solid ${C.line}` }}>
           {EMPRESAS_FIN.map(([k, t]) => (
-            <button key={k} onClick={() => setEmpresa(k)} className="px-4 py-1.5 text-sm font-semibold"
-              style={empresa === k ? { background: k === "MERIDIAN" ? C.accent : "#001E41", color: "#fff" } : { background: C.panel, color: C.sub }}>{t}</button>
+            <button key={k} onClick={() => setEmpresa(k)} className="px-2.5 py-0.5 text-xs rounded"
+              style={empresa === k ? { background: "#fff", color: "#001E41", fontWeight: 600, boxShadow: "0 1px 2px rgba(0,30,65,.12)" } : { background: "transparent", color: C.sub }}>{t}</button>
           ))}
         </div>
       </div>
