@@ -38,9 +38,18 @@ const itensDoPp = (pp) => (pp.itens || []).map((it, idx) => ({ idx, it })).filte
 
 // chamada ao efetivar/salvar o pedido: cria a CRIAÇÃO DE LAYOUT se houver item sem layout e ainda não houver uma em aberto
 export async function gerarCriacaoLayout(ppId, quem) {
-  const pp = await prisma.pp.findUnique({ where: { id: Number(ppId) }, include: { itens: { orderBy: { id: "asc" }, select: { id: true, tipoPecaNome: true, descricao: true, codigo: true, fotoBase64: true, dispensaDesign: true } } } });
+  const pp = await prisma.pp.findUnique({ where: { id: Number(ppId) }, include: { itens: { orderBy: { id: "asc" }, select: { id: true, tipoPecaNome: true, descricao: true, codigo: true, fotoBase64: true, dispensaDesign: true, itemPadraoId: true } } } });
   if (!pp || !pp.numero || pp.tipoPedido === "SERVIÇO") return null;
-  const falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
+  let falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
+  // v1387 — item do cadastro (item padrão) que já teve layout aprovado em outro pedido: reaproveita o layout, sem nova criação
+  if (falta.length) {
+    const reus = await reaproveitarLayouts(falta.map(({ it }) => it)).catch((e) => { console.log("layout/reaproveitar:", e.message); return new Set(); });
+    if (reus.size) {
+      falta = falta.filter(({ it }) => !reus.has(it.id));
+      if (!falta.length) await prisma.tarefa.updateMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, tempoTotal: 0, titulo: { startsWith: "CRIAÇÃO DE LAYOUT" }, layout: { path: ["ppId"], equals: pp.id } },
+        data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: os itens já têm layout aprovado (do cadastro do item / pedido anterior)." } }).catch(() => null);
+    }
+  }
   if (!falta.length) return null;
   const abertas = await prisma.tarefa.findMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, OR: [{ titulo: { startsWith: "CRIAÇÃO DE LAYOUT" } }, { titulo: { startsWith: "APROVAÇÃO DE LAYOUT" } }] }, select: { id: true, layout: true, descricao: true } });
   const doPp = abertas.filter((t) => Number(t.layout?.ppId) === pp.id);
@@ -245,6 +254,8 @@ export async function gravarLayoutAprovado(tarefaId) {
           } catch (e) { console.log("layout/prévia da foto:", e.message); }
         }
         await prisma.ppItem.update({ where: { id: it.id }, data: { ...(fotoUrl ? { fotoBase64: fotoUrl } : {}), ...(novos.length ? { anexosJson: [...l, ...novos] } : {}) } });
+        // v1387 — o layout aprovado fica também no cadastro do item (próximos pedidos com o mesmo item já saem com layout)
+        if (fotoUrl) { const ipi = (await prisma.ppItem.findUnique({ where: { id: it.id }, select: { itemPadraoId: true } }))?.itemPadraoId; if (ipi) await prisma.itemPadrao.update({ where: { id: ipi }, data: { fotoBase64: fotoUrl } }).catch(() => null); }
       }
       try { await (await import("@/lib/arquivos")).enxugarItensPp(L.ppId); } catch (e) { console.log("enxugar anexos:", e.message); }   // v868
       await prisma.tarefa.update({ where: { id: t.id }, data: { retorno: "Layout aprovado — gravado no cadastro dos itens do pedido.", layout: { ...L, gravacao: "OK", gravacaoEm: new Date().toISOString() } } });
@@ -324,4 +335,23 @@ export async function varrerItensSemLayout() {
       await prisma.tarefa.update({ where: { id: t.id }, data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: o pedido já está em produção, concluído ou faturado (criada por engano na varredura de layouts)." } }).catch(() => null);
   }
   return n;
+}
+
+// v1387 — layout do item padrão: a foto do cadastro ou a do último pedido em que esse item teve layout aprovado (foto + arquivos "Layout aprovado")
+async function reaproveitarLayouts(itens) {
+  const ok = new Set();
+  for (const it of itens) {
+    if (!it.itemPadraoId) continue;
+    const ip = await prisma.itemPadrao.findUnique({ where: { id: it.itemPadraoId }, select: { fotoBase64: true } }).catch(() => null);
+    const ant = await prisma.ppItem.findFirst({ where: { itemPadraoId: it.itemPadraoId, id: { not: it.id }, fotoBase64: { not: null }, pp: { efetivadoEm: { not: null } } }, orderBy: { id: "desc" }, select: { id: true, fotoBase64: true, anexosJson: true } }).catch(() => null);
+    const foto = ant?.fotoBase64 || ip?.fotoBase64 || null;
+    if (!foto) continue;
+    const doLayout = (Array.isArray(ant?.anexosJson) ? ant.anexosJson : []).filter((a) => /^Layout aprovado/i.test(String(a?.nome || "")));
+    const atual = await prisma.ppItem.findUnique({ where: { id: it.id }, select: { anexosJson: true } });
+    const l = Array.isArray(atual?.anexosJson) ? atual.anexosJson : [];
+    const ja = new Set(l.map((a) => a?.nome));
+    await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: foto, ...(doLayout.some((a) => !ja.has(a.nome)) ? { anexosJson: [...l, ...doLayout.filter((a) => !ja.has(a.nome))] } : {}) } });
+    ok.add(it.id);
+  }
+  return ok;
 }
