@@ -11,6 +11,7 @@ export async function GET(req) {
   const u = await usuario(new URL(req.url).searchParams.get("u"));
   if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
   const sp = new URL(req.url).searchParams;
+  if (sp.get("acao") === "entregasPedido") return Response.json(await (await import("@/lib/nfeTerceiros")).entregasDoPedido(sp.get("numero")));   // v1357
   if (sp.get("acao") === "levantamento") {   // v936 — o que o KM emitiu (XMLs de saída), para a troca de emissor
     if (!pode(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { levantamentoFiscal } = await import("@/lib/levantamentoFiscal");
@@ -140,6 +141,13 @@ export async function POST(req) {
   if (b.acao === "configNfse") {
     if (!pode(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { salvarConfigNfse } = await import("@/lib/nfseNacional"); return Response.json({ ok: true, config: await salvarConfigNfse(b.config || {}) });
+  }
+  // v1357 — notas de entrega (terceiros envolvidos): emitir a de um local e a CC-e da venda
+  if (b.acao === "entregaTerceiro" || b.acao === "cceEntregas") {
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const T = await import("@/lib/nfeTerceiros");
+    const r = b.acao === "entregaTerceiro" ? await T.emitirEntrega(b.vendaId, b.local, u) : await T.cceSeCompleta(b.vendaId, [u.nome, u.sobrenome].filter(Boolean).join(" "), !!b.forcar);
+    return Response.json(r, { status: r.error ? 400 : 200 });
   }
   if (b.acao === "emitirPedido") {   // v1192
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });

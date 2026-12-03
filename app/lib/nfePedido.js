@@ -55,7 +55,7 @@ async function jaFaturado(p, ambiente) {
     const ids = nfs.map((x) => Number(x.fiscalNotaId)).filter(Boolean), chaves = nfs.map((x) => x.chave).filter((c) => /^\d{44}$/.test(String(c || "")));
     if (ids.length || chaves.length) xmls.push(...(await prisma.fiscalNota.findMany({ where: { OR: [{ id: { in: ids } }, { chave: { in: chaves } }] }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: x.numero })));
   } else {
-    xmls.push(...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "HOMOLOGACAO", status: "AUTORIZADA" }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: `${x.numero} (homologação)` })));
+    xmls.push(...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "HOMOLOGACAO", status: "AUTORIZADA", NOT: { origem: "PEDIDO_ENTREGA" } }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: `${x.numero} (homologação)` })));
   }
   const m = {}, nfs = [];
   for (const x of xmls) {
@@ -121,10 +121,24 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
       // v1263 — código especial do cliente (por tamanho) vai no cProd no lugar do nosso código
       const codNf = l.cod || it.codigo || "";
       for (const k of [...new Set([`${codNf}|${tam}`, `${it.codigo || ""}|${tam}`, `${codNf}|`, `${it.codigo || ""}|`])]) { const u = Math.min(resto[k] || 0, l.qtd - faturada); if (u > 0) { faturada += u; resto[k] -= u; } }
-      itens.push({ codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, gtin: gtins[`${it.codigo || ""}|${tam}`] || gtins[`${codNf}|${tam}`] || "", ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
+      itens.push({ idx: itensP.indexOf(it), codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, gtin: gtins[`${it.codigo || ""}|${tam}`] || gtins[`${codNf}|${tam}`] || "", ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
         pedida: l.qtd, faturada, qtd: Math.max(0, l.qtd - faturada), valorUnit: preco });
     }
   }
+  // v1357 — terceiros envolvidos com nota de entrega: venda à ordem (CFOP 5118/6118 quando é por conta e ordem) e as notas de entrega depois
+  let terceiros = null;
+  try {
+    const { pedidoTemEntregaFiscal, locaisFiscais, cfopVendaOrdem } = await import("@/lib/nfeTerceiros");
+    if (pedidoTemEntregaFiscal(p)) {
+      const ls = locaisFiscais(p);
+      const ordem = ls.some((e) => e.documento === "CONTA_ORDEM");
+      if (ordem) for (const i of itens) i.cfop = cfopVendaOrdem(i.cfop);
+      terceiros = { locais: ls.map((e) => ({ k: e.k, nome: e.local || e.destinatario?.nome, documento: e.documento, doc: e.destinatario?.doc || null })), ordem,
+        texto: `MERCADORIA ENTREGUE ${ordem ? "POR CONTA E ORDEM DO ADQUIRENTE " : ""}EM: ${ls.map((e) => `${String(e.destinatario?.nome || e.local || "").toUpperCase()}${e.destinatario?.doc ? ` (CNPJ/CPF ${e.destinatario.doc})` : ""}`).join("; ")}. AS NOTAS DE ENTREGA SERAO INFORMADAS POR CARTA DE CORRECAO.` };
+      avisos.push(`Entrega com terceiros por nota fiscal: esta é a NF de VENDA para o cliente${ordem ? " (CFOP de venda à ordem)" : ""}. Depois de autorizada, o ERP emite as notas de entrega de cada local (${ls.length}) e registra a carta de correção com os números delas.`);
+      if (ls.some((e) => !e.destinatario?.doc)) avisos.push("Há local de entrega sem CNPJ/CPF do destinatário: complete no pedido antes das notas de entrega.");
+    }
+  } catch (e) { console.log("nfe/terceiros:", e.message); }
   if (fat.nfs.length) avisos.push(`Já faturado neste pedido: NF ${fat.nfs.join(", ")}. As quantidades abaixo são o saldo; ajuste o que vai nesta nota.`);
   if (fat.semXml) avisos.push("Há NF casada com o pedido sem XML: o saldo por tamanho pode não descontá-la. Confira.");
   // peças concluídas na expedição (PCP) e ainda não faturadas: o casamento não deixa faturar além disso
@@ -171,7 +185,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
-      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: TPAG_DA_FORMA[p.pagamento?.forma] || "15", formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: obs },
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: TPAG_DA_FORMA[p.pagamento?.forma] || "15", formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
   };
 }
@@ -219,6 +233,10 @@ export async function emitirNfePedido(numero, nota, u) {
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero });
+  // v1357 — itens com o índice do item do pedido e o tamanho: base das notas de entrega (terceiros)
+  if (r.nota?.id) { try { const e0 = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } });
+    await prisma.nfeEmissao.update({ where: { id: r.nota.id }, data: { dados: { ...(e0?.dados || {}), itensPedido: (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ idx: i.idx ?? null, tam: i.tam || "", codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), gtin: i.gtin || "", qtd: num(i.qtd), valorUnit: num(i.valorUnit) })) } } }); } catch (e) { console.log("nfe/itensPedido:", e.message); } }
+  if (r.ok) { try { const { pedidoTemEntregaFiscal } = await import("@/lib/nfeTerceiros"); if (pedidoTemEntregaFiscal(p)) r.terceiros = true; } catch {} }
   // v1267 — DIFAL da nota autorizada: valores e o caminho da guia (a guia paga acompanha a mercadoria)
   if (r.ok && difalUf) {
     try { const e = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } }); const t = e?.dados?.totais?.difal; const pd = parametrosDifal(difalUf);

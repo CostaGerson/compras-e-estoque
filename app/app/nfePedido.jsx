@@ -1,4 +1,5 @@
 "use client";
+import { EntregasTerceiros } from "./nfeEntregas";   // v1357
 // v1192 — Emitir NF-e do pedido direto na SEFAZ-MG: rascunho montado do pedido (cliente, itens pela grade, NCM, CFOP,
 //   duplicatas, frete e observações) para conferir/ajustar e emitir. Mostra as NF-e já emitidas para o pedido (DANFE e XML).
 import React, { useEffect, useState } from "react";
@@ -45,6 +46,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
     if (r.error) return alerta(r.error);
     alerta(`Cadastro do cliente atualizado${r.lancamentos || r.pedidos ? ` · ${r.pedidos} pedido(s) em andamento e ${r.lancamentos} lançamento(s) atualizados` : ""}.`);
   };
+  const [entregas, setEntregas] = useState(false);   // v1357
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState("MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
@@ -99,7 +101,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
       .then((x) => x.json()).catch((e) => ({ error: e.message }));
     setSt("");
     if (r.error) return alerta(r.error);
-    setRes({ ...r.nota, faturamento: r.faturamento });
+    setRes({ ...r.nota, faturamento: r.faturamento, terceiros: !!r.terceiros });
     if (r.nota?.status === "AUTORIZADA") { await carregar(emp); }
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
@@ -222,7 +224,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
           <div className="rounded-lg px-3 py-2 text-sm" style={{ background: res.status === "AUTORIZADA" ? "#E7F6EE" : "#FDECEA", color: res.status === "AUTORIZADA" ? C.green : C.red }}>
             {res.status === "AUTORIZADA" ? <>✓ NF-e <b>{res.numero}</b> série {res.serie} autorizada · protocolo {res.protocolo}
               {res.ambiente === "PRODUCAO" ? (res.faturamento?.erro ? <div style={{ color: C.red }}>{res.faturamento.erro}</div> : <div>Entrou no faturamento do pedido (contas a receber e saldo do pedido atualizados).</div>)
-                : <div style={{ color: C.sub }}>Homologação: não mexe no faturamento do pedido nem nas contas.</div>}</> : <>NF-e não autorizada: <b>{res.cStat} · {res.xMotivo}</b></>}
+                : <div style={{ color: C.sub }}>Homologação: não mexe no faturamento do pedido nem nas contas.</div>}
+              {res.terceiros && <div className="mt-1"><button onClick={() => setEntregas(true)} className="px-3 py-1 rounded font-semibold text-xs" style={{ background: C.accent, color: "#fff" }}>Emitir as notas de entrega (terceiros)</button></div>}</> : <>NF-e não autorizada: <b>{res.cStat} · {res.xMotivo}</b></>}
           </div>
         )}
         {d.emitidas?.length > 0 && (
@@ -237,7 +240,9 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
         )}
         <div className="flex items-center gap-2 pt-1">
           {st && <span className="flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> {st}</span>}
+          {n?.terceiros && <button onClick={() => setEntregas(true)} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Notas de entrega</button>}
           <button onClick={onClose} className="ml-auto px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Fechar</button>
+          {entregas && <EntregasTerceiros numero={numero} user={user} onClose={() => setEntregas(false)} />}
           <button onClick={emitir} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e</button>
         </div>
       </div>

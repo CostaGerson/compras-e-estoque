@@ -42,11 +42,23 @@ export function impostosItem(crt, it, aliq = {}) {
   const vProd = r2(it.qtd * it.valorUnit), vDesc = r2(it.desconto || 0), base = r2(vProd - vDesc + (it.frete || 0) + (it.outros || 0));
   const orig = Number(it.origem) || 0;
   if (String(crt) === "1" || String(crt) === "2") {
-    const csosn = it.csosn || "102";
+    const csosn = it.tributacao === "SEM_DESTAQUE" ? "400" : it.csosn || "102";   // v1357 — nota de entrega: CSOSN 400 (grupo ICMSSN102)
+    const gSN = ["102", "103", "300", "400"].includes(csosn) ? "102" : csosn;
     return { vProd, vDesc, base, vBC: 0, vICMS: 0, vPIS: 0, vCOFINS: 0, vIBS: 0, vCBS: 0, vIPI: 0, ibs: null,
-      xml: `<ICMS><ICMSSN${csosn}><orig>${orig}</orig><CSOSN>${csosn}</CSOSN></ICMSSN${csosn}></ICMS>`
+      xml: `<ICMS><ICMSSN${gSN}><orig>${orig}</orig><CSOSN>${csosn}</CSOSN></ICMSSN${gSN}></ICMS>`
         + `<PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>`
         + `<COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` };
+  }
+  // v1357 — nota de entrega (remessa por conta e ordem / remessa): sem destaque de ICMS (CST 41), PIS/COFINS não tributados (CST 08)
+  if (it.tributacao === "SEM_DESTAQUE") {
+    const pIBS0 = aliq.ibsUf ?? 0.1, pIBSm0 = aliq.ibsMun ?? 0, pCBS0 = aliq.cbs ?? 0.9;
+    const bI = base, vU = r2(bI * pIBS0 / 100), vM = r2(bI * pIBSm0 / 100), vC = r2(bI * pCBS0 / 100);
+    return { vProd, vDesc, base, vBC: 0, vICMS: 0, vPIS: 0, vCOFINS: 0, vIBSUF: vU, vIBSMun: vM, vIBS: r2(vU + vM), vCBS: vC, bIBS: bI, vIPI: 0,
+      xml: `<ICMS><ICMS40><orig>${orig}</orig><CST>41</CST></ICMS40></ICMS><IPI><cEnq>999</cEnq><IPINT><CST>53</CST></IPINT></IPI>`
+        + `<PIS><PISNT><CST>08</CST></PISNT></PIS><COFINS><COFINSNT><CST>08</CST></COFINSNT></COFINS>`
+        + `<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>${f2(bI)}</vBC>`
+        + `<gIBSUF><pIBSUF>${f2(pIBS0)}</pIBSUF><vIBSUF>${f2(vU)}</vIBSUF></gIBSUF><gIBSMun><pIBSMun>${f2(pIBSm0)}</pIBSMun><vIBSMun>${f2(vM)}</vIBSMun></gIBSMun>`
+        + `<vIBS>${f2(vU + vM)}</vIBS><gCBS><pCBS>${f2(pCBS0)}</pCBS><vCBS>${f2(vC)}</vCBS></gCBS></gIBSCBS></IBSCBS>` };
   }
   const pICMS = it.pICMS ?? aliq.icms ?? 12, pPIS = aliq.pis ?? 0.65, pCOF = aliq.cofins ?? 3, pIBS = aliq.ibsUf ?? 0.1, pIBSm = aliq.ibsMun ?? 0, pCBS = aliq.cbs ?? 0.9;
   const vICMS = r2(base * pICMS / 100), vPIS = r2(base * pPIS / 100), vCOFINS = r2(base * pCOF / 100);

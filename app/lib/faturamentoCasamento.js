@@ -230,7 +230,7 @@ export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {
   const nums = ps.flatMap(kmDe);
   const [km, nfe, fns, canc] = await Promise.all([
     prisma.kmNotaPedido.findMany({ where: { pedido: { in: nums } } }).catch(() => []),
-    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: nums }, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { numero: true, chave: true, valor: true, pedidoNumero: true, createdAt: true } }).catch(() => []),
+    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: nums }, ambiente: "PRODUCAO", status: "AUTORIZADA", NOT: { origem: "PEDIDO_ENTREGA" } }, select: { numero: true, chave: true, valor: true, pedidoNumero: true, createdAt: true } }).catch(() => []),
     prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", pedidoNumero: { in: nums } }, select: { id: true, numero: true, chave: true, chaveRegistro: true, valor: true, emissao: true, pedidoNumero: true, motivo: true, natureza: true, xml: true, documento: true } }).catch(() => []),
     prisma.kmNfSaida.findMany({ where: { NOT: { canceladaEm: null } }, select: { numero: true } }).catch(() => []),
   ]);

@@ -271,7 +271,7 @@ export async function detalhePedido(numero) {
   const pecasTotal = itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0);
   return {
     ...r, emissao: iso(p.emissao), obs: p.obs || "", condicao: p.condicao || null, criadoPorNome: p.criadoPorNome || null,
-    itens: itensOut, ocorrencias: marcos || oc, ciclo, entrega, erroPcp, fonte: p.fonte || null, tipoPedido: p.tipoPedido || null, nfObs: p.nfObs || null,
+    itens: itensOut, ocorrencias: marcos || oc, ciclo, entrega, erroPcp, fonte: p.fonte || null, tipoPedido: p.tipoPedido || null, nfObs: p.nfObs || null, entregaModo: p.entregaModo || null,
     pp: pp ? { id: pp.id, origem: pp.origem || null, temPv: !!pp.arquivoPedidoPdf, temOp: !!pp.arquivoOpPdf } : null,
     // v1074 — pedido do portal (Loja Way): rastreio do envio e entrega marcada pelo cliente
     portal: pp?.portalClienteId ? { numero: pp.portalNumero ? String(pp.portalNumero).padStart(4, "0") : null, clienteFinal: pp.clienteFinal || null, custosExtras: Array.isArray(pp.custosExtras) ? pp.custosExtras : [], rastreio: pp.rastreio || null, despachadoEm: pp.despachadoEm || null, despachadoPor: pp.despachadoPor || null, entregueEm: pp.entregueEm || null, entreguePor: pp.entreguePor || null } : null,

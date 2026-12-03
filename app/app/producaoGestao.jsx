@@ -10,6 +10,7 @@ import { imprimirPedido, dadosImpressaoPp, dadosImpressaoPedido } from "./impres
 import { DetalhePcp } from "./acompanhamento";   // v1301
 import { CasarPedidoModal, descasar } from "./casamentoNf";   // v555   // v450 — Incluir faturamento (XML e PDF, como no movimento fiscal)
 import { lancaPP, gerencial } from "@/lib/acesso";
+import { EntregasTerceiros } from "./nfeEntregas";   // v1357
 import { abrirEtiqueta, destinatarioDe, faltasDestinatario } from "@/lib/etiquetaEnvio";   // v1076
 import NfePedidoModal from "./nfePedido";   // v1192 — emitir NF-e do pedido direto na SEFAZ
 import NfseLoteModal from "./nfseLote";   // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
@@ -736,6 +737,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   const [imprimindo, setImprimindo] = useState("");
   const [fatura, setFatura] = useState(false);   // v450 — Incluir faturamento
   const [itensLanc, setItensLanc] = useState(false);   // v1301 — itens: status PCP (padrão) ou grade/FPP do lançamento
+  const [entregasT, setEntregasT] = useState(false);   // v1357
   const [nfe, setNfe] = useState(!!nfAuto);   // true (automático, pelo tipo do pedido) · "NFE" · "NFS" (v1341)   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
   const [contasAb, setContasAb] = useState(false);   // v1336
@@ -840,6 +842,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
             temServico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional (serviços do pedido)", () => setNfe("NFS")],
             podeSemNf && [p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF", p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Lança as contas a receber à mão (ou não) e tira do a faturar", semNfClick],
             ["Incluir NF emitida", "XML e PDF de uma NF já emitida", () => setFatura(true)],
+            p.entregaModo === "TERCEIROS" && podeEmitir && ["Notas de entrega (terceiros)", "Uma por local, referentes à NF de venda + carta de correção", () => setEntregasT(true)],   // v1357
           ].filter(Boolean)} destaque={p.faturar === "A_FATURAR"} />}
           {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Contas a receber</button>}   {/* v1336 */}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
@@ -1044,6 +1047,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
         {entregaAb && <EntregaModal numero={numero} user={user} onClose={() => setEntregaAb(false)} onFeito={carregar} />}
         {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
         {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={carregar} />}
+        {entregasT && <EntregasTerceiros numero={numero} user={user} onClose={() => { setEntregasT(false); carregar(); }} />}
         {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
           : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); carregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
