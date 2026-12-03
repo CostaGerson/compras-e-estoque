@@ -15,6 +15,7 @@ import { ThO, BuscaLista, SEL_BRANCO } from "./listaPadrao";   // v994
 import CatalogoCard from "./catalogoCard";   // v1165
 import ArtesLayouts from "./artesLayouts";   // v1003
 import { Image as ImageIco } from "lucide-react";
+import { RotateCw } from "lucide-react";   // v1340
 import Comercial from "./comercial";
 import Financeiro, { DadosFinanceiros } from "./financeiro";
 import Gestao from "./gestao";
@@ -905,7 +906,7 @@ function SeloVersao() {
       style={{ color: C.sidebarSub, cursor: velha ? "pointer" : "default", background: "transparent" }}>
       <span className={construindo ? "animate-pulse" : ""} style={{ width: 8, height: 8, borderRadius: 9, background: cor, display: "inline-block", boxShadow: `0 0 6px ${cor}` }} />
       {String((construindo ? d.versao : r?.versao || d?.versao) || "").split("+")[0]}
-      {velha && <span className="px-1.5 rounded" style={{ background: "#FDB022", color: "#1D2939" }}>atualizar</span>}
+      {velha && <RotateCw size={12} strokeWidth={2.5} style={{ color: "#FDB022" }} aria-label="atualizar" />}   {/* v1340 — setinha redonda discreta */}
     </button>
   );
 }
