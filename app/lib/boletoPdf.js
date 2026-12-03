@@ -79,6 +79,7 @@ export async function pdfBoletos(boletos, { conta = CONTA_PADRAO, beneficiarioEn
     caixa(M, y, L * 0.75, H * 4, "Instruções de responsabilidade do BENEFICIÁRIO. Qualquer dúvida sobre este boleto, contate o BENEFICIÁRIO.", "");
     txt(`Cobrar juros de R$ ${brl(juros)} por dia de atraso para pagamento a partir de ${dBR(mais1(b.vencimento))}.`, M + 4, yI - 22, 8.5);
     txt(`Cobrar multa de ${brl(c.multaPct)}% para pagamento a partir de ${dBR(mais1(b.vencimento))}.`, M + 4, yI - 34, 8.5);
+    if (b.referencia) txt(b.referencia, M + 4, yI - 46, 8.5);   // v1379
     ["( - ) Desconto / abatimento", "( + ) Mora / multa / juros", "( + ) Outros acréscimos", "( = ) Valor cobrado"].forEach((r) => { caixa(M + L * 0.75, y, L * 0.25, H, r, ""); y -= H; });
     caixa(M, y, L, 28, "Pagador", ""); txt(pag, M + 2, y - 16, 9); txt(endP, M + 2, y - 25, 7); y -= 28;
     barras(pg, cod, M, y - 50, 103 * MM, 13 * MM);

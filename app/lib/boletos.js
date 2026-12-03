@@ -130,8 +130,15 @@ async function pagadorDe(t) {
   if (!c && doc) { const h = (await prisma.cliente.findMany({ where: { cnpj: { not: null } }, select: { id: true, cnpj: true } })).find((x) => so(x.cnpj) === doc); if (h) c = await prisma.cliente.findUnique({ where: { id: h.id } }); }
   return { doc, nome: c?.razaoSocial || t.parceiro, logradouro: c?.logradouro || "", numero: c?.numero || "", bairro: c?.bairro || "", cep: so(c?.cep), municipio: c?.municipio || "", uf: c?.uf || "" };
 }
+// v1379 — todo boleto diz a que se refere: a NF (com a parcela) ou, sem NF, o pedido
+export function referenciaBoleto(t) {
+  const nf = nfDaConta(t);
+  if (nf) return `Referente à NF ${nf.nf}${nf.parc ? ` - parcela ${nf.parc}${nf.total ? `/${nf.total}` : ""}` : ""}.`;
+  const ped = (String(t.chaveImport || "").match(/^(?:PED|NORTPED)\|([^|]+)/) || [])[1] || (String(`${t.titulo || ""} ${t.numeroDoc || ""}`).match(/PEDIDO\s*(?:N[ºO°]?\s*)?(\d{5,})/i) || [])[1];
+  return ped ? `Referente ao pedido ${ped}.` : null;
+}
 const boletoDe = async (t) => ({ controle: String(t.id), nossoNumero: nossoBase(t), documento: seuNumero(t), vencimento: dISO(t.vencimento), valor: Number(t.valorBruto || t.valor),
-  emissao: dISO(t.emissao) || hoje(), pagador: await pagadorDe(t) });
+  emissao: dISO(t.emissao) || hoje(), pagador: await pagadorDe(t), referencia: referenciaBoleto(t) });
 
 export async function painelCobranca() {
   const pend = await prisma.boletoInstrucao.findMany({ where: { status: { in: ["PENDENTE", "ENVIADA", "REJEITADA"] } }, orderBy: { id: "desc" }, take: 300 });

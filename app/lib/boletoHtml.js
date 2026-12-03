@@ -35,7 +35,7 @@ export function htmlBoletos(boletos, { conta = CONTA_PADRAO, beneficiarioEnderec
     const nn = `${c.carteira}/${String(b.nossoNumero).padStart(11, "0")}-${dvNossoNumero(c.carteira, b.nossoNumero)}`;
     const p = b.pagador || {};
     const juros = Math.round(Number(b.valor) * (c.jurosDiaPct / 100) * 100) / 100;
-    const instr = `Cobrar juros de R$ ${brl(juros)} por dia de atraso para pagamento a partir de ${dBR(mais1(b.vencimento))}.<br>Cobrar multa de ${brl(c.multaPct)}% para pagamento a partir de ${dBR(mais1(b.vencimento))}.`;
+    const instr = `Cobrar juros de R$ ${brl(juros)} por dia de atraso para pagamento a partir de ${dBR(mais1(b.vencimento))}.<br>Cobrar multa de ${brl(c.multaPct)}% para pagamento a partir de ${dBR(mais1(b.vencimento))}.${b.referencia ? `<br>${esc(b.referencia)}` : ""}`;   // v1379
     const endP = `${esc(p.logradouro)}${p.numero ? `, ${esc(p.numero)}` : ""} - ${esc(p.bairro || "")} - ${esc(p.cep || "")} - ${esc(p.municipio || "")} / ${esc(p.uf || "")}`;
     const cel = (r, v, est = "") => `<td style="${est}"><div class="r">${r}</div><div class="v">${v || "&nbsp;"}</div></td>`;
     const cab = (titulo) => `<div class="cab"><span class="bco">${logoBradesco() ? `<img src="${logoBradesco()}" style="height:30px;display:block">` : "<b>Bradesco</b>"}</span><b class="cod">237-2</b><span class="ld">${titulo}</span></div>`;
