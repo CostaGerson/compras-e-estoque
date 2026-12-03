@@ -42,8 +42,21 @@ export async function gerarCriacaoLayout(ppId, quem) {
   if (!pp || !pp.numero || pp.tipoPedido === "SERVIÇO") return null;
   const falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
   if (!falta.length) return null;
-  const abertas = await prisma.tarefa.findMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, OR: [{ titulo: { startsWith: "CRIAÇÃO DE LAYOUT" } }, { titulo: { startsWith: "APROVAÇÃO DE LAYOUT" } }] }, select: { id: true, layout: true } });
-  if (abertas.some((t) => Number(t.layout?.ppId) === pp.id)) return null;   // já tem criação ou aprovação em curso
+  const abertas = await prisma.tarefa.findMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, OR: [{ titulo: { startsWith: "CRIAÇÃO DE LAYOUT" } }, { titulo: { startsWith: "APROVAÇÃO DE LAYOUT" } }] }, select: { id: true, layout: true, descricao: true } });
+  const doPp = abertas.filter((t) => Number(t.layout?.ppId) === pp.id);
+  if (doPp.length) {
+    // v1358 — item que ficou sem layout depois da tarefa aberta (incluído/alterado no pedido): entra na criação em aberto;
+    //   se só houver aprovação em curso, a nova criação sai quando ela for aprovada (gravarLayoutAprovado chama de novo)
+    const naTarefa = new Set(doPp.flatMap((t) => (t.layout?.itens || []).map((x) => Number(x.idx))));
+    const novos = falta.filter(({ idx }) => !naTarefa.has(idx));
+    const cri = doPp.find((t) => t.layout?.etapa === "CRIACAO");
+    if (novos.length && cri) {
+      const L = cri.layout || {};
+      await prisma.tarefa.update({ where: { id: cri.id }, data: { layout: { ...L, itens: [...(L.itens || []), ...novos.map(({ idx, it }) => ({ idx, descricao: it.descricao || "", codigo: it.codigo || "" }))].sort((a, b) => a.idx - b.idx) },
+        descricao: `${String(cri.descricao || "")}\nIncluído(s) depois: ${novos.map(({ idx, it }) => `${idx + 1}. ${it.descricao || it.codigo || "item"}`).join(" · ")}`.slice(0, 5000) } });
+    }
+    return null;   // já tem criação ou aprovação em curso
+  }
   const arte = await arteFinalista();
   if (!arte) return null;
   const criador = (quem?.id && await prisma.usuario.findUnique({ where: { id: quem.id } })) || arte;
@@ -235,6 +248,7 @@ export async function gravarLayoutAprovado(tarefaId) {
       }
       try { await (await import("@/lib/arquivos")).enxugarItensPp(L.ppId); } catch (e) { console.log("enxugar anexos:", e.message); }   // v868
       await prisma.tarefa.update({ where: { id: t.id }, data: { retorno: "Layout aprovado — gravado no cadastro dos itens do pedido.", layout: { ...L, gravacao: "OK", gravacaoEm: new Date().toISOString() } } });
+      try { await gerarCriacaoLayout(L.ppId, null); } catch (e) { console.log("layout/restantes:", e.message); }   // v1358 — item que ficou sem layout: nova criação
     } catch (e) {
       await prisma.tarefa.update({ where: { id: t.id }, data: { retorno: `Layout aprovado — falhou ao gravar nos itens (${String(e.message).slice(0, 120)}); o sistema tenta de novo.`, layout: { ...L, gravacao: "ERRO", gravacaoErro: String(e.message).slice(0, 300), gravacaoEm: new Date().toISOString() } } }).catch(() => {});
       throw e;
@@ -278,4 +292,17 @@ export async function ajustarClienteFinalLayout() {
     const titulo = velho && t.titulo.includes(` · ${velho}`) ? t.titulo.replace(` · ${velho}`, ` · ${novo}`) : t.titulo;
     await prisma.tarefa.update({ where: { id: t.id }, data: { titulo: titulo.slice(0, 200), layout: { ...t.layout, cliente: novo } } }).catch(() => {});
   }
+}
+
+// v1358 — varredura: pedido do sistema efetivado nos últimos 45 dias com item sem layout e sem tarefa de criação/aprovação em aberto
+//   ganha a CRIAÇÃO DE LAYOUT (antes só nascia ao salvar o pedido; item incluído com outra tarefa em curso ficava sem demanda)
+let _varridoEm = 0;
+export async function varrerItensSemLayout() {
+  if (Date.now() - _varridoEm < 10 * 60 * 1000) return 0;
+  _varridoEm = Date.now();
+  const desde = new Date(Date.now() - 45 * 864e5);
+  const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { gte: desde }, kmAssumidoEm: null }, select: { id: true } }).catch(() => []);
+  let n = 0;
+  for (const p of pps) { try { if (await gerarCriacaoLayout(p.id, null)) n++; } catch (e) { console.log("layout/varredura:", e.message); } }
+  return n;
 }
