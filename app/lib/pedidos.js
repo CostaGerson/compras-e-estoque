@@ -12,7 +12,7 @@ const hojeISO = () => { const d = new Date(Date.now() - 3 * 3600e3); return d.to
 const CAMPOS = Object.fromEntries(["id", "semNota", "numero", "cliente", "clienteCodigo", "cnpj", "emissao", "despacho", "condicao", "entradaValor", "vendedor", "tipoPedido", "oc",
   "freteTipo", "frete", "total", "qtd", "itens", "status", "nfNumero", "faturadoEm", "entregaPrevista", "cronoSituacao", "cronoEtapa", "cronoEm", "obs",
   "cronoPrazo", "cronoFimProgramado", "cronoConcluido", "cronoItens", "interno", "qtEntregar", "vlEntregar", "fonte", "nfsFaturadas", "kmNfs", "faturamentoPendente",
-  "criadoPorNome", "atualizadoPorNome", "createdAt", "updatedAt", "pagamento"].map((k) => [k, true]));
+  "criadoPorNome", "atualizadoPorNome", "createdAt", "updatedAt", "pagamento", "entradaAbatidaNfs"].map((k) => [k, true]));
 export const chaveEntrada = (numero) => `PED|${numero}|ENTRADA`;
 // v323 — pedidos da NORT SPORTS são internos: não geram contas a receber nem entram na previsão de receitas
 export const ehInterno = (cliente, cnpj) => String(cnpj || "").replace(/\D/g, "").startsWith("55116246") || /\bNORT\b/i.test(String(cliente || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
@@ -346,10 +346,16 @@ export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) 
     const entradaLancada = r2(lancadas.reduce((s, t) => s + Number(t.valor), 0));
     const parcelas = [];
     if (entrada > 0 && entradaLancada + Math.max(1, entrada * 0.005) < entrada) parcelas.push({ tipo: "ENTRADA", data: c.entrada.data && c.entrada.data > hoje ? c.entrada.data : hoje, valor: r2(entrada - entradaLancada), pendente: true });
-    for (const x of c.parcelas) if (x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)) parcelas.push({ tipo: "PARCELA", n: x.n, de: x.de, dias: x.dias, data: x.data, valor: x.valor });
+    // v1360 — parcelas da NF/entrega só existem quando sai a NF: até lá são previsão sobre o saldo do pedido
+    //   (sem NF: total − entrada; com NF parcial: o saldo a faturar − a entrada ainda não abatida)
+    const abatida = r2((Array.isArray(p.entradaAbatidaNfs) ? p.entradaAbatidaNfs : []).reduce((s, x) => s + (Number(x?.valor) || 0), 0));
+    const somaNf = c.parcelas.filter((x) => x.base !== "EMISSAO").reduce((s, x) => s + x.valor, 0);
+    const alvo = Math.max(0, r2((p.vlEntregar != null ? Number(p.vlEntregar) : Number(p.total)) - Math.max(0, entrada - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (p.vlEntregar != null && Number(p.vlEntregar) < Number(p.total) ? 0 : 1));
+    const fator = somaNf > 0 ? Math.min(1, alvo / somaNf) : 1;
+    for (const x of c.parcelas) if (x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)) parcelas.push({ tipo: "PARCELA", n: x.n, de: x.de, dias: x.dias, data: x.data, valor: r2(x.valor * fator) });
     return { condicaoOk: c.ok, entradaPct: p.total > 0 ? entrada / Number(p.total) : 0, prazos: c.parcelas.map((x) => x.dias), entrada, entradaCalc: entrada, entradaLancada,
       entradaTitulos: lancadas.map((t) => ({ id: t.id, valor: r2(t.valor), vencimento: iso(t.vencimento), status: t.status })),
-      restante: r2(c.parcelas.filter((x) => x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)).reduce((s, x) => s + x.valor, 0)), base, baseOrigem: p.entregaPrevista ? "CRONOGRAMA" : p.despacho ? "DESPACHO" : "HOJE",
+      restante: r2(c.parcelas.filter((x) => x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)).reduce((s, x) => s + x.valor * fator, 0)), base, baseOrigem: p.entregaPrevista ? "CRONOGRAMA" : p.despacho ? "DESPACHO" : "HOJE",
       atrasado, reprogramar: atrasado ? (p.entregaPrevista ? "PCP" : "DESPACHO") : null, pronto, desconsiderado: false, parcelas };
   }
   const entradaCalc = r2(r2(p.total) * cond.entradaPct);   // v403 — entrada é % do pedido (não do saldo a faturar)
@@ -631,6 +637,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   let crono = null; try { crono = await sincronizar(); } catch (e) { crono = { ok: false, erro: e.message }; }
   const hoje = hojeISO();
   const comp = competencia || hoje.slice(0, 7);
+  try { await cancelarParcelasPrevistas(); } catch (e) { console.log("pedidos/previstas:", e.message); }   // v1360
   // v347 — antes de listar: pedido em andamento que já tem NF de saída vira FATURADO sozinho
   let autoFaturados = [];
   try { autoFaturados = await faturarPelasNfs(); } catch (e) { console.log("pedidos/faturar:", e.message); }
@@ -849,4 +856,16 @@ export async function corrigirNfsPeloKm({ executar = false, pedidos = null } = {
     }
   }
   return { total: out.length, pedidos: out };
+}
+
+// v1360 — uma vez: as parcelas "previstas" (NF/entrega) lançadas no contas a receber ao efetivar deixam de existir.
+//   A parcela da NF nasce com a NF; até lá o pedido mostra o saldo em aberto (total − entrada) na previsão.
+export async function cancelarParcelasPrevistas() {
+  const K = "PEDIDOS|PARCELAS_PREVISTAS_V1360";
+  if (globalThis.__v1360) return; globalThis.__v1360 = true;
+  if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return;
+  const l = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: "ABERTO", chaveImport: { startsWith: "PED|" }, observacao: { contains: "VENCIMENTO PREVISTO" } }, select: { id: true, chaveImport: true, titulo: true, valor: true } });
+  const alvo = l.filter((t) => /^PED\|[^|]+\|PARC\|\d+$/.test(String(t.chaveImport || "")));
+  if (alvo.length) await prisma.finTitulo.updateMany({ where: { id: { in: alvo.map((t) => t.id) } }, data: { status: "CANCELADO", atualizadoPorNome: "SISTEMA (V1360 — PARCELA DA NF SÓ COM A NF)" } });
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), cancelados: alvo.length, titulos: alvo.map((t) => `${t.id} ${t.titulo} ${Number(t.valor)}`) }).slice(0, 60000) } });
 }

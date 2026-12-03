@@ -373,10 +373,10 @@ export async function efetivarPedido(id, quem) {
       lancadas.push({ tipo: `PARC ${i}/${x.de}`, valor: x.valor, data: x.data });
     } else if (x && atual?.status === "FATURADO") { /* já faturado: vale o que o faturamento lançou */ }
     else if (x) {
-      const xp = calcPrev.parcelas[i - 1];
-      await titulo({ ...base, chave: chaveParcela(numero, i), valor: xp.valor, venc: xp.data, nome: `PEDIDO ${numero} - PARC ${i}/${xp.de}`,
-        numeroDoc: `${numero} · PARC ${i}/${xp.de}`, obs: obsPrevista(numero, xp, despacho) });
-      lancadas.push({ tipo: `PARC ${i}/${xp.de} (prevista)`, valor: xp.valor, data: xp.data });
+      // v1360 — parcela contada da NF/entrega não existe até a NF: nada no contas a receber (a prevista antiga, se aberta, sai)
+      const ja = await prisma.finTitulo.findFirst({ where: { chaveImport: chaveParcela(numero, i), status: "ABERTO", observacao: { contains: "VENCIMENTO PREVISTO" } }, select: { id: true } });
+      if (ja) await prisma.finTitulo.update({ where: { id: ja.id }, data: { status: "CANCELADO", atualizadoPorNome: quem } });
+      void calcPrev;
     } else await cancelarTitulo(chaveParcela(numero, i), quem);   // parcela que saiu
   }
 
