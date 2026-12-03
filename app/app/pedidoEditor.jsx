@@ -1534,11 +1534,12 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       {resultado && (
         <Modal titulo={resultado.ok ? (resultado.rascunho ? "Rascunho salvo" : resultado.faturado ? "Pedido faturado" : `Pedido ${resultado.numero} efetivado`) : "Falta acertar antes de efetivar"} onFechar={() => setResultado(null)} largura={520}>
           {(resultado.erros || []).map((e, k) => <div key={k} className="text-sm mb-1" style={{ color: C.red }}>✗ {e}</div>)}
+          {resultado.contasMantidas && <div className="text-sm mb-2">✓ Contas a receber mantidas como estavam (valor e condição não mudaram).</div>}   {/* v1359 */}
           {(resultado.lancadas || []).length > 0 && <div className="mb-2"><div className="text-xs mb-1" style={{ color: C.sub }}>Lançado no contas a receber</div>
             {resultado.lancadas.map((l, k) => <div key={k} className="text-sm">✓ {l.tipo} · {money(l.valor)} · vence {dataBR(l.data)}</div>)}</div>}
           {f.servico ? <div className="text-sm mb-2">✓ Pedido de serviço lançado (não passa por Compras).</div>
             : <div className="text-sm mb-2">{(resultado.compras || []).length > 0 && <>✓ {resultado.compras.length} item(ns) com FPP enviados direto ao <b>levantamento</b> de Compras. </>}
-                {itens.length - (resultado.compras || []).length > 0 && <>⚠ {itens.length - (resultado.compras || []).length} item(ns) sem FPP ficam na <b>Sincronização de pedidos</b> para indexar a FPP.</>}</div>}
+                {(() => { const n = resultado.pendentesSinc != null ? resultado.pendentesSinc : itens.length - (resultado.compras || []).length; return n > 0 ? <>⚠ {n} item(ns) sem FPP ficam na <b>Sincronização de pedidos</b> para indexar a FPP.</> : resultado.pendentesSinc === 0 && !(resultado.compras || []).length ? <>✓ Compras seguem como estavam.</> : null; })()}</div>}
           {resultado.nfObs && <div className="text-sm mb-2"><span className="text-xs" style={{ color: C.sub }}>Obs. da NF: </span><b>{resultado.nfObs}</b></div>}
           {(resultado.avisos || []).map((e, k) => <div key={k} className="text-xs mb-1" style={{ color: C.yellow }}>⚠ {e}</div>)}
           <div className="flex justify-end mt-3"><button type="button" onClick={() => setResultado(null)} className="px-4 py-2 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>OK</button></div>

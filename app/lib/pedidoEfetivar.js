@@ -316,7 +316,7 @@ export async function efetivarPedido(id, quem) {
   const pag = pp.interno || kmSemPag ? null : pp.pagamento;
   const calc = pag ? parcelasCalc(pag, total, { emissao: pp.emissao }) : null;
   const nfObs = textoObsNf({ numero, oc: pp.oc, nfObs: pp.nfObs });
-  const atual = await prisma.pedidoVenda.findUnique({ where: { numero }, select: { id: true, status: true, fonte: true, itens: true, condicao: true, entradaValor: true } });
+  const atual = await prisma.pedidoVenda.findUnique({ where: { numero }, select: { id: true, status: true, fonte: true, itens: true, condicao: true, entradaValor: true, total: true, pagamento: true, emissao: true, despacho: true, interno: true } });
   if (atual && atual.fonte !== "SISTEMA" && !pp.kmAssumidoEm) return { ok: false, erros: [`O pedido ${numero} veio do KM: as contas e o faturamento seguem pelo KM. Lance pedidos novos pelo botão "Novo pedido".`], avisos };
   const dados = {
     cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 identificador
@@ -327,6 +327,11 @@ export async function efetivarPedido(id, quem) {
     obs: pp.obs || null, pagamento: pag || null, entregaModo: pp.entregaModo || "UNICA", entregas: pp.entregas || [], nfObs, fonte: "SISTEMA", atualizadoPorNome: quem,
   };
   if (kmSemPag && atual) { dados.condicao = pp.condicaoPagamento || atual.condicao || null; dados.entradaValor = atual.entradaValor ?? null; }
+  // v1359 — pedido já em andamento editado sem mudar valor, condição, emissão nem despacho (ex.: só a entrega/terceiros):
+  //   as contas a receber e a comissão ficam como estão (antes eram relançadas)
+  const isoD = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+  const mesmoFin = !!atual && Math.abs(Number(atual.total || 0) - Number(total || 0)) < 0.005 && JSON.stringify(atual.pagamento || null) === JSON.stringify(dados.pagamento || null)
+    && (atual.condicao || null) === (dados.condicao || null) && isoD(atual.emissao) === isoD(dados.emissao) && isoD(atual.despacho) === isoD(dados.despacho) && !!atual.interno === !!dados.interno;
   if (pp.kmAssumidoEm && atual && Array.isArray(atual.itens)) {   // v730 — itens do KM: mantém OP/setores/entregue
     const velhos = atual.itens.slice();
     dados.itens = dados.itens.map((it, i) => { const k = velhos.findIndex((v) => v && (v.codigo || null) === (it.codigo || null)); const v = k >= 0 ? velhos.splice(k, 1)[0] : velhos[i] || {}; return { ...v, ...it }; });
@@ -351,7 +356,7 @@ export async function efetivarPedido(id, quem) {
   // contas a receber: entrada (na data informada) e parcelas contadas da emissão do pedido. NF/entrega: no faturamento
   const lancadas = [];
   const base = { numero, cliente: dados.cliente, cnpj: dados.cnpj, emissao: pp.emissao, quem };
-  if (kmSemPag) { /* v730 — assumido do KM sem condição montada: as contas a receber do KM ficam como estão */ }
+  if (kmSemPag || mesmoFin) { /* v730 — assumido do KM sem condição montada · v1359 — edição sem mudança financeira: as contas ficam como estão */ }
   else if (calc?.entrada) {
     await titulo({ ...base, chave: chaveEntrada(numero), valor: calc.entrada.valor, venc: calc.entrada.data, nome: `PEDIDO ${numero} - ENTRADA`,
       obs: `ENTRADA DO PEDIDO ${numero} · CONDIÇÃO ${dados.condicao || "—"}` });
@@ -360,7 +365,7 @@ export async function efetivarPedido(id, quem) {
   // v797 — todo pedido gera as contas a receber na hora: as parcelas da NF / da entrega entram com vencimento previsto
   //   (contado do despacho) e o Faturar só acerta a data. Pedido já faturado: as parcelas da NF/entrega ficam como estão.
   const calcPrev = pag ? parcelasCalc(pag, total, { emissao: pp.emissao, nf: despacho || pp.emissao || hojeISO(), entrega: despacho || pp.emissao || hojeISO() }) : null;
-  for (let i = 1; i <= (kmSemPag ? 0 : 24); i++) {
+  for (let i = 1; i <= (kmSemPag || mesmoFin ? 0 : 24); i++) {
     const x = calc?.parcelas?.[i - 1];
     if (x && x.base === "EMISSAO") {
       await titulo({ ...base, chave: chaveParcela(numero, i), valor: x.valor, venc: x.data, nome: `PEDIDO ${numero} - PARC ${i}/${x.de}`,
@@ -410,8 +415,17 @@ export async function efetivarPedido(id, quem) {
   // v754 — os produtos do pedido entram no cadastro de itens (ou atualizam o item que já existe)
   try { const { registrarItensDoPedido } = await import("@/lib/itensPadrao"); const ri = await registrarItensDoPedido(pp.id, quem); if (ri.novos) avisos.push(`${ri.novos} produto(s) novo(s) entraram no cadastro de itens.`); } catch (e) { console.log("itens/cadastro:", e.message); }
   // v747 — comissão do vendedor no contas a pagar (proporcional a cada conta a receber lançada)
-  try { const { sincronizarComissoes } = await import("@/lib/comissoes"); await sincronizarComissoes(numero, quem); } catch (e) { avisos.push(`Comissão não lançada (${e.message}).`); }
-  return { ok: true, numero, pedidoId: ped.id, lancadas, compras, avisos, nfObs };
+  if (!mesmoFin) { try { const { sincronizarComissoes } = await import("@/lib/comissoes"); await sincronizarComissoes(numero, quem); } catch (e) { avisos.push(`Comissão não lançada (${e.message}).`); } }
+  // v1359 — itens sem FPP no lançamento mas que já estão em Compras (FPP vinculada na Sincronização): não é pendência
+  let avisosF = avisos, pendentesSinc = null;
+  if (atual) {
+    try {
+      const ci = await prisma.compraItem.findMany({ where: { pedidoNumero: numero, fppId: { not: null } }, select: { chave: true } });
+      if (ci.length) { const tem = new Set(ci.map((x) => x.chave)); const semFpp = chaves.map((c, i) => (!itens[i]?.fppId && !tem.has(c.chave) ? i + 1 : null)).filter(Boolean);
+        avisosF = avisos.filter((a) => !/sem FPP indexada/.test(a) || semFpp.some((n) => a.startsWith(`Item ${n}:`))); pendentesSinc = semFpp.length; }
+    } catch {}
+  }
+  return { ok: true, numero, pedidoId: ped.id, lancadas, compras, avisos: avisosF, nfObs, contasMantidas: mesmoFin, pendentesSinc };
 }
 
 // ---------- faturar ----------
