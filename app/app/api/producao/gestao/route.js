@@ -42,10 +42,12 @@ export async function GET(req) {
     const cnpjs = [...new Set(pv.map((p) => String(p.cnpj || "").replace(/\D/g, "")).filter(Boolean))];
     const desde = new Date(Date.now() - 120 * 864e5);
     const np = await prisma.kmNotaPedido.findMany({ where: { pedido: { in: nums } } });
-    const ns = await prisma.kmNfSaida.findMany({ where: { OR: [{ pedido: { in: nums } }, { cnpj: { in: cnpjs }, emissao: { gte: desde } }] }, orderBy: { emissao: "desc" } });
+    const nomes = [...new Set(pv.map((p) => String(p.cliente || "").trim().split(/\s+/)[0]).filter((x) => x.length >= 4))];   // v1344 — também pelo nome do cliente
+    const ns = await prisma.kmNfSaida.findMany({ where: { OR: [{ pedido: { in: nums } }, { cnpj: { in: cnpjs }, emissao: { gte: desde } }, ...nomes.map((n) => ({ cliente: { contains: n, mode: "insensitive" }, emissao: { gte: desde } }))] }, orderBy: { emissao: "desc" } });
+    const totKm = await prisma.kmNfSaida.count({ where: { emissao: { gte: desde } } });
     const ult = await prisma.kmNfSaida.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
     const N = (x) => (x == null ? null : Number(x));
-    return Response.json({ ultimaSyncKm: ult?.updatedAt || null, pedidos: pv.map((p) => ({ ...p, total: N(p.total) })),
+    return Response.json({ ultimaSyncKm: ult?.updatedAt || null, totKm, pedidos: pv.map((p) => ({ ...p, total: N(p.total) })),
       notaPedido: np.map((x) => ({ ...x, valor: N(x.valor), valorNf: N(x.valorNf) })), nfsKm: ns.map((x) => ({ numero: x.numero, emissao: x.emissao, valor: N(x.valor), pedido: x.pedido, cliente: x.cliente, cnpj: x.cnpj, cancelada: !!x.canceladaEm })) });
   }
   if (sp.get("contasPedido")) { const r = await (await import("@/lib/pedidoContas")).contasParaVincular(sp.get("contasPedido")); return Response.json(r, { status: r?.error ? 400 : 200 }); }   // v1336
