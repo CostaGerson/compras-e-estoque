@@ -1,4 +1,5 @@
 "use client";
+import GtinTamanhos from "./gtinTamanhos";   // v1353
 // v647 — Dados › Itens padrão: itens de alto giro ou padronizados para acelerar o lançamento do pedido.
 //   Nome interno (como chamamos) · nome NF (sai na NF ao faturar) · clientes · FPP de origem (crítica se o valor de venda da FPP
 //   for diferente do preço praticado) · dados do item do pedido (tipo de peça, código, parâmetros, foto) · preço · NCM · GTIN/EAN ·
@@ -409,6 +410,7 @@ export function ItemPadraoModal({ id, user, componentes, clientes: clientes0, on
         })()}</Campo>
         <Campo l="GTIN/EAN (opcional)"><input value={f.gtin || ""} onChange={(e) => set("gtin", e.target.value)} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={inpS} /></Campo>
       </div>
+      <GtinTamanhos codigo={f.codigo} descricao={f.nomeNf || f.nomeInterno} user={user} />   {/* v1353 */}
 
       <div className="flex gap-4 mb-3">
         <div className="shrink-0">
