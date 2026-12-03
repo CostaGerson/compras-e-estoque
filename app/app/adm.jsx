@@ -168,10 +168,21 @@ export default function MovimentoFiscal({ user }) {
     alerta(res.join("\n"));
   };
   const cceNota = async (n) => {
-    const t = await perguntar(`Carta de correção da NF-e ${n.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, "");
+    // v1368 — já tem CC-e: escolher entre ver/imprimir uma delas ou registrar uma nova (a nova parte do texto da última)
+    const ex = await fetch(`/api/tributario?u=${user.id}&acao=ccesDaNota&id=${n.erp.id}`).then((r) => r.json()).catch(() => ({ cces: [] }));
+    const l = ex.cces || [];
+    if (l.length) {
+      const op = await escolher(`NF-e ${n.numero}: ${l.length} carta(s) de correção registrada(s).`, [{ valor: "NOVA", texto: "Registrar nova carta de correção (substitui as anteriores)" },
+        ...l.map((c) => ({ valor: String(c.id), texto: `Ver / imprimir a CC-e nº ${c.nSeq} · ${new Date(c.createdAt).toLocaleDateString("pt-BR")}${c.criadoPorNome ? ` · ${c.criadoPorNome}` : ""}` }))]);
+      if (op == null) return;
+      if (op !== "NOVA") return window.open(`/api/tributario?u=${user.id}&acao=cceImprimir&id=${op}`, "_blank");
+    }
+    const t = await perguntar(`Carta de correção da NF-e ${n.numero}.\n\nNão pode corrigir valores, impostos, quantidades, remetente/destinatário nem data. A nova CC-e substitui as anteriores, então escreva a correção completa (mínimo 15 caracteres):`, l[0]?.texto || "", { multilinha: true, titulo: "Carta de correção" });
     if (t == null || t === false) return;
     setEventoSt(`Enviando a carta de correção da NF-e ${n.numero}…`);
-    fimEv(await postTrib({ acao: "cceNfe", id: n.erp.id, correcao: t }), "Carta de correção");
+    const r = await postTrib({ acao: "cceNfe", id: n.erp.id, correcao: t });
+    if (r.ok && r.evento?.id) { setEventoSt(""); carregar(); if (await confirmar(`Carta de correção registrada${r.evento.protocolo ? ` (protocolo ${r.evento.protocolo})` : ""}.\n\nDeseja imprimir a carta de correção?`)) window.open(`/api/tributario?u=${user.id}&acao=cceImprimir&id=${r.evento.id}`, "_blank"); return; }   // v1368
+    fimEv(r, "Carta de correção");
   };
   const [msg, setMsg] = useState("");
 

@@ -7,6 +7,7 @@ import { analisar, gravar, listar, lancarCritica, vistarCritica } from "@/lib/fi
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioMaster(sp.get("u")))) return negado();
+  try { await (await import("@/lib/nfeTerceiros")).garantirEntregasNoFiscal(); } catch (e) { console.log("fiscal/notas de envio:", e.message); }   // v1368
   return Response.json(await listar({ de: sp.get("de"), ate: sp.get("ate"), tipo: sp.get("tipo"), busca: sp.get("busca"), km: true }));
 }
 

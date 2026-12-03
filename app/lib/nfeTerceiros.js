@@ -112,6 +112,7 @@ export async function emitirEntrega(vendaId, local, u, transporte = null) {
     vendaId: pl.venda.id, vendaNumero: pl.venda.numero, local: pe.local, documento: pe.documento, itensPedido: pe.itens.map((i) => ({ idx: i.idx, tam: i.tam, qtd: num(i.qtd), codigo: i.codigo })) } } }).catch(() => null);
   // v1363 — a CC-e da venda não sai sozinha: o usuário confirma (e pode editar) o texto depois de imprimir o documento de envio
   if (r.ok) { const p2 = await planoEntregas(pl.venda.id).catch(() => null); r.entregasCompletas = !!p2 && !p2.pendentes.length; }
+  if (r.ok && r.nota?.ambiente === "PRODUCAO") r.fiscal = await registrarEntregaNoFiscal(r.nota.id, u).catch((e) => ({ erro: e.message }));   // v1368
   // v1366 — produção: DANFE + XML da nota de envio para o destinatário e para o cliente que comprou
   if (r.ok && r.nota?.ambiente === "PRODUCAO") r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id).catch((e) => ({ ok: false, erro: e.message }));
   return r;
@@ -154,4 +155,26 @@ async function transporteDaVenda(id) {
   const tr = (x.match(/<transporta>[\s\S]*?<\/transporta>/) || [])[0] || "";
   const vols = (x.match(/<vol>[\s\S]*?<\/vol>/g) || []).map((v) => ({ qVol: g(v, "qVol"), esp: g(v, "esp"), marca: g(v, "marca"), pesoL: g(v, "pesoL"), pesoB: g(v, "pesoB") }));
   return { modFrete: g(x, "modFrete") || 9, volumes: vols, transportadora: tr ? { nome: g(tr, "xNome"), cnpj: g(tr, "CNPJ"), cpf: g(tr, "CPF"), ie: g(tr, "IE"), endereco: g(tr, "xEnder"), municipio: g(tr, "xMun"), uf: g(tr, "UF") } : null };
+}
+
+// v1368 — nota de envio autorizada (produção) entra no movimento fiscal (sem contas: não tem duplicatas, nem casa com o pedido)
+export async function registrarEntregaNoFiscal(emissaoId, u = null) {
+  const x = await prisma.nfeEmissao.findUnique({ where: { id: Number(emissaoId) } });
+  if (!x?.xmlProc || x.ambiente !== "PRODUCAO" || x.status !== "AUTORIZADA") return { erro: "Nota sem protocolo de produção." };
+  if (await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: x.chave }, { chaveRegistro: x.chave }, { chaveRegistro: `NFE|${x.chave}` }] }, select: { id: true } })) return { ok: true, ja: true };
+  const { analisar, gravar } = await import("@/lib/fiscal");
+  const a = await analisar([{ nome: `${x.chave}-procNFe.xml`, xml: x.xmlProc }]);
+  const n = a.notas?.[0];
+  if (!n) return { erro: a.erros?.join(" · ") || "XML não lido pelo movimento fiscal." };
+  await gravar([{ ...n, parcelas: [], pedidoCasar: undefined }], u || { nome: "SISTEMA" });
+  return { ok: true };
+}
+let _garEm = 0;
+export async function garantirEntregasNoFiscal() {
+  if (Date.now() - _garEm < 10 * 60 * 1000) return 0;
+  _garEm = Date.now();
+  const l = await prisma.nfeEmissao.findMany({ where: { origem: ORIGEM_ENTREGA, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true, chave: true }, take: 200, orderBy: { id: "desc" } });
+  let n = 0;
+  for (const x of l) { const r = await registrarEntregaNoFiscal(x.id).catch((e) => ({ erro: e.message })); if (r.ok && !r.ja) n++; }
+  return n;
 }

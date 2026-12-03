@@ -62,6 +62,11 @@ export async function GET(req) {
   // v1244 — eventos (cancelamento, CC-e, inutilização)
   if (sp.get("acao") === "nfeEventos") { if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 }); const { listarEventos } = await import("@/lib/nfeEventos"); return Response.json({ eventos: await listarEventos(sp.get("empresa") || null) }); }
   // v1367 — carta de correção para imprimir (DACCe)
+  if (sp.get("acao") === "ccesDaNota") {   // v1368 — cartas de correção já registradas de uma NF-e emitida pelo ERP
+    const { prisma } = await import("@/lib/prisma");
+    const l = await prisma.nfeEvento.findMany({ where: { emissaoId: Number(sp.get("id")) || 0, tipo: "CCE", status: "REGISTRADO" }, orderBy: { nSeq: "desc" }, select: { id: true, nSeq: true, texto: true, protocolo: true, createdAt: true, criadoPorNome: true } });
+    return Response.json({ cces: l });
+  }
   if (sp.get("acao") === "cceImprimir") {
     const { htmlCce } = await import("@/lib/nfeEventos"); const h = await htmlCce(sp.get("id"));
     if (!h) return Response.json({ error: "Carta de correção não encontrada." }, { status: 404 });
