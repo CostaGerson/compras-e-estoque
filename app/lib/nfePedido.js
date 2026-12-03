@@ -234,7 +234,8 @@ export async function emitirNfePedido(numero, nota, u) {
       if (r && num(i.qtd) > r.qtd + 0.0001) return { error: `${i.descricao}: ${num(i.qtd)} na nota, mas o saldo a faturar é ${r.qtd} (pedido ${r.pedida}, já faturado ${r.faturada}).` };
     }
   }
-  const d = { ...(nota.dest || {}) };
+  const cupom = Number(nota.modelo) === 65;   // v1382 — NFC-e (cupom): sem dados do cliente (CPF opcional), só dentro de MG
+  const d = cupom ? (() => { const doc = dig(nota.dest?.cpf || nota.dest?.cnpj); return doc.length === 11 || doc.length === 14 ? { [doc.length === 11 ? "cpf" : "cnpj"]: doc, nome: nota.dest?.nome || "", uf: "MG", indIEDest: 9 } : { uf: "MG" }; })() : { ...(nota.dest || {}) };
   d.uf = String(d.uf || "MG").toUpperCase();
   d.codigoMunicipio = ibgeMunicipio(d.municipio, d.uf) || d.codigoMunicipio;
   // v1267 — fora de MG sem IE (não contribuinte): DIFAL na própria nota (grupo ICMSUFDest) e texto em infCpl
@@ -242,7 +243,7 @@ export async function emitirNfePedido(numero, nota, u) {
   const difalUf = foraUf && !comIe ? d.uf : null;
   if (difalUf && !parametrosDifal(difalUf)) return { error: `Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade.` };
   if (difalUf) { d.indIEDest = 9; d.ie = ""; }
-  for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
+  if (!cupom) for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
   const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, gtin: (() => { const g = String(i.gtin || "").replace(/\D/g, ""); return g.length === 11 ? `0${g}` : g; })(), descricao: i.descricao, ncm: dig(i.ncm), cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN",
     qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: foraUf ? aliquotaIcms("MG", d.uf) : num(nota.pICMS) || 12, xPed: p.oc ? String(p.oc).slice(0, 15) : undefined }));
   const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0) + num(nota.vFrete));
@@ -250,14 +251,16 @@ export async function emitirNfePedido(numero, nota, u) {
   const somaDup = r2(dup.reduce((s, x) => s + x.valor, 0));
   if (somaDup > total + 0.01) return { error: `As duplicatas (R$ ${somaDup.toFixed(2)}) passam do total da nota (R$ ${total.toFixed(2)}).` };
   const aprazo = dup.some((x) => x.venc > hojeBR());
+  if (cupom) { for (const i of itens) i.cfop = String(i.cfop || "5102").replace(/^6/, "5"); }
   const n = {
-    natOp: nota.natOp, indPres: Number(nota.indPres ?? 9), indFinal: difalUf ? 1 : Number(nota.indFinal ?? 1), dest: d, itens, difalUf,
+    natOp: nota.natOp, indPres: cupom ? 1 : Number(nota.indPres ?? 9), indFinal: difalUf ? 1 : Number(nota.indFinal ?? 1), dest: d, itens, difalUf,
     modFrete: Number(nota.modFrete ?? 9), volumes: (Array.isArray(nota.volumes) ? nota.volumes : nota.volumes ? [nota.volumes] : []).filter((v) => num(v.qVol) > 0),
     transportadora: nota.transportadora?.nome ? nota.transportadora : null, vFrete: num(nota.vFrete), infCpl: nota.infCpl,
-    dup, pag: [{ indPag: aprazo ? 1 : 0, tPag: nota.tPag || "15" }],   // v1245 — vPag = total da nota (com frete)
+    dup: cupom ? [] : dup, pag: [{ indPag: cupom ? 0 : aprazo ? 1 : 0, tPag: cupom && ["90", ""].includes(String(nota.tPag || "")) ? "99" : nota.tPag || "15" }],   // v1245 — vPag = total da nota (com frete)
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
-  const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero });
+  if (cupom) { n.modFrete = 9; n.volumes = []; n.transportadora = null; n.vFrete = 0; }
+  const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero, modelo: cupom ? 65 : 55 });
   // v1357 — itens com o índice do item do pedido e o tamanho: base das notas de entrega (terceiros)
   if (r.nota?.id) { try { const e0 = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } });
     await prisma.nfeEmissao.update({ where: { id: r.nota.id }, data: { dados: { ...(e0?.dados || {}), itensPedido: (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ idx: i.idx ?? null, tam: i.tam || "", codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), gtin: i.gtin || "", qtd: num(i.qtd), valorUnit: num(i.valorUnit) })) } } }); } catch (e) { console.log("nfe/itensPedido:", e.message); } }
@@ -273,8 +276,8 @@ export async function emitirNfePedido(numero, nota, u) {
     const nf0 = await pedidoNortInfo(p);
     if (nf0 && nota.empresa === "NORT") {   // v1381 — NF da NORT para o cliente final: movimento fiscal da NORT (sem contas, sem casar com o pedido) e e-mail ao cliente
       try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u, { semContas: true, semCasar: true }); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
-      r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, {}).catch((e) => ({ ok: false, erro: e.message }));
-      r.nortCliente = true;
+      if (!cupom) r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, {}).catch((e) => ({ ok: false, erro: e.message }));
+      r.nortCliente = true; r.cupom = cupom || undefined;
       return r;
     }
     if (nf0) {

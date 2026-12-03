@@ -97,7 +97,8 @@ export function montarNFe(n) {
   const aamm = dhEmi.slice(2, 4) + dhEmi.slice(5, 7);
   let cNF = n.cNF || String(crypto.randomInt(10000000, 99999999));
   if (Number(cNF) === numero) cNF = String((Number(cNF) + 1) % 1e8).padStart(8, "0");
-  const c43 = `31${aamm}${cnpj}55${String(serie).padStart(3, "0")}${String(numero).padStart(9, "0")}1${cNF}`;
+  const mod = Number(n.modelo) === 65 ? 65 : 55;   // v1382 — NFC-e
+  const c43 = `31${aamm}${cnpj}${mod}${String(serie).padStart(3, "0")}${String(numero).padStart(9, "0")}1${cNF}`;
   const cDV = dvChave(c43), chave = c43 + cDV, id = `NFe${chave}`;
   const d = n.dest || {}, ufDest = d.uf || "MG";
   const idDest = ufDest === "EX" ? 3 : ufDest === "MG" ? 1 : 2;
@@ -105,8 +106,9 @@ export function montarNFe(n) {
   const docDest = ((x) => (x.length > 11 && x.length < 14 ? x.padStart(14, "0") : x))(dig(d.cnpj || d.cpf));
   const ieDest = d.ie && !/isento/i.test(d.ie) ? dig(d.ie) : "";
   const indIEDest = d.indIEDest || (ieDest ? 1 : (docDest.length === 14 && /isento/i.test(d.ie || "") ? 2 : 9));
-  const indFinal = n.indFinal != null ? Number(n.indFinal) : (indIEDest === 9 ? 1 : 0);
-  const indPres = Number(n.indPres ?? 9);
+  const indFinal = mod === 65 ? 1 : n.indFinal != null ? Number(n.indFinal) : (indIEDest === 9 ? 1 : 0);
+  const indPres = mod === 65 ? ([1, 4].includes(Number(n.indPres)) ? Number(n.indPres) : 1) : Number(n.indPres ?? 9);
+  if (mod === 65 && idDest !== 1) throw new Error("NFC-e só para venda dentro de MG.");
   if (!n.itens?.length) throw new Error("NF-e sem itens.");
 
   let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0 };
@@ -143,9 +145,9 @@ export function montarNFe(n) {
       + `<imposto>${im.xml}</imposto></det>`;
   });
   const vNF = r2(T.vProd - T.vDesc + T.vFrete);
-  const ide = `<ide><cUF>31</cUF><cNF>${cNF}</cNF>${el("natOp", n.natOp, 60)}<mod>55</mod><serie>${serie}</serie><nNF>${numero}</nNF>`
-    + `<dhEmi>${dhEmi}</dhEmi><dhSaiEnt>${dhEmi}</dhSaiEnt><tpNF>${n.tpNF ?? 1}</tpNF><idDest>${idDest}</idDest><cMunFG>${dig(e.codigoMunicipio) || "3106200"}</cMunFG>`
-    + `<tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${hom ? 2 : 1}</tpAmb><finNFe>${n.finNFe || 1}</finNFe><indFinal>${indFinal}</indFinal>`
+  const ide = `<ide><cUF>31</cUF><cNF>${cNF}</cNF>${el("natOp", n.natOp, 60)}<mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF>`
+    + `<dhEmi>${dhEmi}</dhEmi>${mod === 65 ? "" : `<dhSaiEnt>${dhEmi}</dhSaiEnt>`}<tpNF>${n.tpNF ?? 1}</tpNF><idDest>${idDest}</idDest><cMunFG>${dig(e.codigoMunicipio) || "3106200"}</cMunFG>`
+    + `<tpImp>${mod === 65 ? 4 : 1}</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${hom ? 2 : 1}</tpAmb><finNFe>${n.finNFe || 1}</finNFe><indFinal>${indFinal}</indFinal>`
     + `<indPres>${indPres}</indPres>${[2, 3, 4, 9].includes(indPres) ? `<indIntermed>${n.indIntermed || 0}</indIntermed>` : ""}<procEmi>0</procEmi><verProc>ERP Meridian 1.0</verProc>`
     + (n.refNFe || []).map((k) => `<NFref><refNFe>${dig(k)}</refNFe></NFref>`).join("") + `</ide>`;
   const emit = `<emit><CNPJ>${cnpj}</CNPJ>${el("xNome", e.razaoSocial, 60)}${el("xFant", e.fantasia, 60)}${ender("enderEmit", e, e.telefone)}`
@@ -165,11 +167,11 @@ export function montarNFe(n) {
   const tr = n.transportadora, trDoc = dig(tr?.cnpj || tr?.cpf);
   const transporta = tr && (trDoc || tr.nome) ? `<transporta>${trDoc.length === 14 ? `<CNPJ>${trDoc}</CNPJ>` : trDoc.length === 11 ? `<CPF>${trDoc}</CPF>` : ""}${el("xNome", tr.nome, 60)}`
     + `${tr.ie && !/isent/i.test(tr.ie) ? raw("IE", dig(tr.ie)) : ""}${el("xEnder", tr.endereco, 60)}${el("xMun", tr.municipio, 60)}${raw("UF", tr.uf)}</transporta>` : "";
-  const transp = `<transp><modFrete>${n.modFrete ?? 9}</modFrete>${Number(n.modFrete) === 9 ? "" : transporta}`
+  const transp = mod === 65 ? "<transp><modFrete>9</modFrete></transp>" : `<transp><modFrete>${n.modFrete ?? 9}</modFrete>${Number(n.modFrete) === 9 ? "" : transporta}`
     + vols.map((v) => `<vol><qVol>${Number(v.qVol)}</qVol>${el("esp", v.esp, 60)}${el("marca", v.marca, 60)}<pesoL>${kg(v.pesoL || v.pesoB)}</pesoL><pesoB>${kg(v.pesoB || v.pesoL)}</pesoB></vol>`).join("") + `</transp>`;
   // v1277 — rejeição 851: a soma das duplicatas tem de ser igual ao vLiq. Com entrada já recebida abatida, ela entra como vDesc da fatura.
   const somaDup = r2((n.dup || []).reduce((s, x) => s + r2(Number(x.valor) || 0), 0));
-  const cobr = n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>${f2(Math.max(0, r2(vNF - somaDup)))}</vDesc><vLiq>${f2(somaDup)}</vLiq></fat>`
+  const cobr = mod !== 65 && n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>${f2(Math.max(0, r2(vNF - somaDup)))}</vDesc><vLiq>${f2(somaDup)}</vLiq></fat>`
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
   const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
@@ -178,12 +180,21 @@ export function montarNFe(n) {
   const rt = n.respTec || {};
   const respTec = `<infRespTec><CNPJ>${dig(rt.cnpj || cnpj)}</CNPJ>${el("xContato", rt.contato || e.razaoSocial, 60)}${el("email", rt.email || e.email || "contato@nortsports.com.br", 60)}${raw("fone", dig(rt.fone || e.telefone || "3136564398"))}</infRespTec>`;
   const infNFe = `<infNFe Id="${id}" versao="4.00">${ide}${emit}${dest}${det}${tot}${transp}${cobr}${pag}${infAdic}${respTec}</infNFe>`;
-  return { chave, id, cNF, dhEmi, serie, numero, infNFe, totais: { ...T, vNF, ...(ufDifal ? { difal: { uf: ufDifal, vICMSUFDest: vDifalTot, vFCPUFDest: vFcpTot } } : {}) } };
+  // v1382 — NFC-e: QR Code versão 2 (on-line) com o CSC da empresa
+  let supl = "";
+  if (mod === 65) {
+    const csc = String(e.csc || "").trim(), idT = String(Number(dig(e.cscId)) || "");
+    if (!csc || !idT) throw new Error("Cadastre o CSC e o ID do CSC da NFC-e da empresa (Dados › Tributário › Emitente).");
+    const base = `${chave}|2|${hom ? 2 : 1}|${idT}`;
+    const hash = crypto.createHash("sha1").update(base + csc, "utf8").digest("hex").toUpperCase();
+    supl = `<infNFeSupl><qrCode><![CDATA[https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml?p=${base}|${hash}]]></qrCode><urlChave>${hom ? "http://hnfce.fazenda.mg.gov.br/portalnfce" : "https://portalsped.fazenda.mg.gov.br/portalnfce"}</urlChave></infNFeSupl>`;
+  }
+  return { chave, id, cNF, dhEmi, serie, numero, infNFe, supl, modelo: mod, totais: { ...T, vNF, ...(ufDifal ? { difal: { uf: ufDifal, vICMSUFDest: vDifalTot, vFCPUFDest: vFcpTot } } : {}) } };
 }
 
 // ── assinatura (enveloped, C14N inclusiva, RSA-SHA1 + SHA-1 — padrão da NF-e 4.00) ──
-export function assinar(infNFe, id, c) {
-  return `<NFe xmlns="${NS}">${infNFe}${assinatura(infNFe, "infNFe", id, c)}</NFe>`;
+export function assinar(infNFe, id, c, supl = "") {   // v1382 — NFC-e: infNFeSupl entre o infNFe e a assinatura
+  return `<NFe xmlns="${NS}">${infNFe}${supl}${assinatura(infNFe, "infNFe", id, c)}</NFe>`;
 }
 // v1244 — assinatura de qualquer grupo (infNFe, infEvento, infInut): o elemento já vem canônico e herda o xmlns do pai
 export function assinatura(inf, tag, id, { keyPem, certPem }) {

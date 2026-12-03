@@ -9,6 +9,10 @@ const UF_MG = "31";
 const ws = (h) => ({ status: `https://${h}/nfe2/services/NFeStatusServico4`, autorizacao: `https://${h}/nfe2/services/NFeAutorizacao4`,
   retAutorizacao: `https://${h}/nfe2/services/NFeRetAutorizacao4`, consulta: `https://${h}/nfe2/services/NFeConsultaProtocolo4`, evento: `https://${h}/nfe2/services/NFeRecepcaoEvento4`, inutilizacao: `https://${h}/nfe2/services/NFeInutilizacao4` });
 export const WS_MG = { HOMOLOGACAO: ws("hnfe.fazenda.mg.gov.br"), PRODUCAO: ws("nfe.fazenda.mg.gov.br") };
+// v1382 — NFC-e (modelo 65): webservices próprios da SEFAZ-MG
+const wsC = (h) => Object.fromEntries(Object.entries(ws(h)).map(([k, v]) => [k, v.replace("/nfe2/services/", "/nfce/services/")]));
+export const WS_MG_NFCE = { HOMOLOGACAO: wsC("hnfce.fazenda.mg.gov.br"), PRODUCAO: wsC("nfce.fazenda.mg.gov.br") };
+const wsDe = (amb, modelo) => (Number(modelo) === 65 ? WS_MG_NFCE : WS_MG)[amb];
 const tag = (xml, t) => (String(xml).match(new RegExp(`<(?:\\w+:)?${t}>([^<]*)</(?:\\w+:)?${t}>`)) || [])[1] || null;
 
 export async function soap(url, servico, corpo, { key, cert, ca }) {
@@ -44,21 +48,21 @@ export async function statusServico(emp, ambiente = "HOMOLOGACAO") {
 
 // v1189 — autorização síncrona (indSinc=1). Se a SEFAZ devolver 103 (lote recebido), consulta o recibo até 5 vezes.
 const bloco = (xml, t) => (String(xml).match(new RegExp(`<(?:\\w+:)?${t}[\\s>][\\s\\S]*?</(?:\\w+:)?${t}>`)) || [])[0] || null;
-export async function autorizar(emp, ambiente, nfeAssinada) {
+export async function autorizar(emp, ambiente, nfeAssinada, modelo = 55) {
   const amb = ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
   const c = await certificado(emp);
   const tls = { key: c.keyPem, cert: c.certPem, ca: c.cadeia };
   const lote = String(Date.now()).slice(-15);
   const corpo = `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><idLote>${lote}</idLote><indSinc>1</indSinc>${nfeAssinada}</enviNFe>`;
   let r;
-  try { r = await soap(WS_MG[amb].autorizacao, "NFeAutorizacao4", corpo, tls); }
+  try { r = await soap(wsDe(amb, modelo).autorizacao, "NFeAutorizacao4", corpo, tls); }
   catch (e) { return { ok: false, pendente: true, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
   let cStat = tag(r.xml, "cStat"), xMotivo = tag(r.xml, "xMotivo"), prot = bloco(r.xml, "protNFe");
   if (!prot && cStat === "103") {
     const nRec = tag(r.xml, "nRec");
     for (let i = 0; i < 5 && !prot; i++) {
       await new Promise((ok) => setTimeout(ok, 2000 + i * 1500));
-      const q = await soap(WS_MG[amb].retAutorizacao, "NFeRetAutorizacao4",
+      const q = await soap(wsDe(amb, modelo).retAutorizacao, "NFeRetAutorizacao4",
         `<consReciNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><tpAmb>${amb === "PRODUCAO" ? 1 : 2}</tpAmb><nRec>${nRec}</nRec></consReciNFe>`, tls).catch(() => null);
       if (q) { prot = bloco(q.xml, "protNFe"); if (!prot && tag(q.xml, "cStat") !== "105") { cStat = tag(q.xml, "cStat"); xMotivo = tag(q.xml, "xMotivo"); break; } }
     }
@@ -72,12 +76,12 @@ export async function autorizar(emp, ambiente, nfeAssinada) {
 }
 
 // v1244 — eventos (cancelamento 110111, CC-e 110110) e inutilização de numeração
-export async function enviarEvento(emp, ambiente, eventoAssinado) {
+export async function enviarEvento(emp, ambiente, eventoAssinado, modelo = 55) {
   const amb = ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
   const c = await certificado(emp);
   const corpo = `<envEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><idLote>${String(Date.now()).slice(-15)}</idLote>${eventoAssinado}</envEvento>`;
   let r;
-  try { r = await soap(WS_MG[amb].evento, "NFeRecepcaoEvento4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
+  try { r = await soap(wsDe(amb, modelo).evento, "NFeRecepcaoEvento4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
   catch (e) { return { ok: false, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
   const ret = bloco(r.xml, "retEvento");
   if (!ret) return { ok: false, cStat: tag(r.xml, "cStat"), xMotivo: tag(r.xml, "xMotivo") || `Resposta inesperada da SEFAZ (HTTP ${r.http}).` };

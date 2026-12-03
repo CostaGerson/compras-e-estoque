@@ -3121,6 +3121,7 @@ model PortalMatriz {
 // v1189 — NF-e emitida pelo ERP direto na SEFAZ-MG (Meridian e NORT, série própria do ERP)
 model NfeEmissao {
   id            Int       @id @default(autoincrement())
+  modelo        Int       @default(55)              // v1382 — 55 NF-e | 65 NFC-e (cupom, sem dados do cliente)
   empresa       String                          // MERIDIAN | NORT
   ambiente      String                          // HOMOLOGACAO | PRODUCAO
   serie         Int

@@ -89,12 +89,27 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   const hom = n.ambiente !== "PRODUCAO";
   const trocaEmp = (e) => { setEmp(e); carregar(e); };
 
-  const emitir = async () => {
+  const emitir = async (cupom = false) => {   // v1382 — cupom: NFC-e (modelo 65) sem dados do cliente
+    if (cupom === true && n.dest?.uf && n.dest.uf !== "MG" && (n.dest.logradouro || n.dest.municipio)) { if (!(await confirmar("O cliente está fora de MG: a NFC-e só vale para venda dentro de MG. Emitir o cupom mesmo assim (sem destinatário)?"))) return; }
     if (n.itens.some((i) => num(i.qtd) > 0 && String(i.ncm || "").replace(/\D/g, "").length !== 8)) return alerta("Há item sem NCM (8 dígitos).");
     if (somaDup - total > 0.01) return alerta("A soma das duplicatas passa do total da nota.");
     if (!pecasNota) return alerta("Nenhuma peça nesta nota: informe as quantidades.");
     const passa = n.itens.find((i) => num(i.qtd) > Math.max(0, (i.pedida || 0) - (i.faturada || 0)));
     if (passa) return alerta(`${passa.descricao}: a quantidade passa do saldo a faturar.`);
+    if (cupom === true) {
+      const cpf = await perguntar(`Emitir CUPOM FISCAL (NFC-e) do pedido ${numero} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.\n\nCPF/CNPJ do consumidor (opcional — deixe em branco para não identificar):`, String(n.dest?.cpf || n.dest?.cnpj || ""));
+      if (cpf == null || cpf === false) return;
+      const doc = String(cpf).replace(/\D/g, "");
+      if (doc && doc.length !== 11 && doc.length !== 14) return alerta("CPF/CNPJ inválido.");
+      setSt("Montando, assinando e enviando a NFC-e à SEFAZ-MG…");
+      const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "emitirPedido", numero, nota: { ...n, empresa: emp, modelo: 65, dest: doc ? { [doc.length === 11 ? "cpf" : "cnpj"]: doc, nome: n.dest?.nome || "" } : {} } }) })
+        .then((x) => x.json()).catch((e) => ({ error: e.message }));
+      setSt("");
+      if (r.error) return alerta(r.error);
+      setRes({ ...r.nota, faturamento: r.faturamento });
+      if (r.nota?.status === "AUTORIZADA") { await carregar(emp); window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank"); }
+      return;
+    }
     if (!(await confirmar(`Emitir a NF-e do pedido ${numero} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.${n.itens.some((i) => num(i.qtd) < Math.max(0, (i.pedida || 0) - (i.faturada || 0))) ? " Faturamento PARCIAL: o restante continua no pedido." : ""}`))) return;
     setSt("Montando, assinando e enviando à SEFAZ-MG…");
     const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "emitirPedido", numero, nota: { ...n, empresa: emp } }) })
@@ -301,7 +316,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
           {n?.terceiros && <button onClick={() => setEntregas(true)} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Notas de entrega</button>}
           <button onClick={onClose} className="ml-auto px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Fechar</button>
           {entregas && <EntregasTerceiros numero={numero} user={user} onClose={() => setEntregas(false)} />}
-          <button onClick={emitir} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e</button>
+          {emp === "NORT" && n.nortCliente && <button onClick={() => emitir(true)} disabled={!!st || !n.itens.length} title="NFC-e (modelo 65): não precisa dos dados do cliente · só venda dentro de MG" className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={15} /> Emitir cupom (NFC-e)</button>}
+          <button onClick={() => emitir()} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e</button>
         </div>
       </div>
     </Moldura>

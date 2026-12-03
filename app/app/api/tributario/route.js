@@ -89,6 +89,7 @@ export async function GET(req) {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { xmlEmissao } = await import("@/lib/nfeEmissao"); const x = await xmlEmissao(sp.get("id"));
     if (!x) return Response.json({ error: "NF-e não encontrada." }, { status: 404 });
+    if (/<mod>65<\/mod>/.test(x.xml)) { const { htmlDanfce } = await import("@/lib/danfce"); return new Response(await htmlDanfce(x.xml, { autoPrint: sp.get("imprimir") !== "0" }), { headers: { "Content-Type": "text/html; charset=utf-8" } }); }   // v1382 — NFC-e
     const { htmlDanfe } = await import("@/lib/danfe");
     return new Response(htmlDanfe(x.xml, { autoPrint: sp.get("imprimir") !== "0" }), { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }

@@ -219,6 +219,11 @@ function Empresa({ d, post, user }) {
           <Campo rot="Série da NF-e" dica="use uma série só do ERP">{I("serie")}</Campo>
           <Campo rot="Nº mínimo da próxima NF-e" dica="produção: continua a numeração (ex.: KM foi até 2120 → 2121)">{I("numeroInicial")}</Campo>
           <Campo rot="Números bloqueados" dica="produção: o ERP nunca usa estes números (separe por vírgula)">{I("numerosBloqueados")}</Campo>
+          {/* v1382 — NFC-e (cupom fiscal sem dados do cliente) */}
+          <Campo rot="Série da NFC-e (cupom)" dica="série só do ERP, diferente da usada no Bling/PDV">{I("serieNfce")}</Campo>
+          <Campo rot="Nº mínimo da próxima NFC-e" dica="produção: opcional">{I("numeroInicialNfce")}</Campo>
+          <Campo rot="ID do CSC (NFC-e)" dica="gerado no SIARE da SEFAZ-MG (ex.: 000001)">{I("cscId")}</Campo>
+          <Campo rot="CSC (NFC-e)" dica="código de segurança do contribuinte · SIARE da SEFAZ-MG">{I("csc")}</Campo>
         </Sec>
         <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>Informações complementares padrão (todas as NFs)</div>
         <textarea value={f.infoComplementar || ""} onChange={(e) => set("infoComplementar", e.target.value)} rows={3} className={inp} style={{ ...iS, resize: "vertical" }} />

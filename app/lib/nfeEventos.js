@@ -47,7 +47,7 @@ export async function cancelar(id, justificativa, quem) {
   let cert; try { cert = await certificado(x.empresa); } catch (e) { return { error: e.message }; }
   const det = `<descEvento>Cancelamento</descEvento><nProt>${x.protocolo}</nProt><xJust>${txt(justificativa, 255)}</xJust>`;
   const xml = montarEvento({ chave: x.chave, cnpj: emit.cnpj, ambiente: x.ambiente, tpEvento: "110111", nSeq: 1, det }, cert);
-  const r = await enviarEvento(x.empresa, x.ambiente, xml).catch((e) => ({ ok: false, erro: e.message }));
+  const r = await enviarEvento(x.empresa, x.ambiente, xml, x.modelo || 55).catch((e) => ({ ok: false, erro: e.message }));
   const ev = await prisma.nfeEvento.create({ data: { empresa: x.empresa, ambiente: x.ambiente, tipo: "CANCELAMENTO", emissaoId: x.id, chave: x.chave, nSeq: 1,
     texto: limpa(justificativa, 255), status: r.ok ? "REGISTRADO" : r.erro ? "ERRO" : "REJEITADO", cStat: r.cStat || null, xMotivo: r.xMotivo || r.erro || null,
     protocolo: r.protocolo || null, dhRegistro: r.dhRegistro || null, xml, xmlProc: r.procEvento || null, criadoPorNome: quem || null } });
@@ -81,6 +81,7 @@ export async function cartaCorrecao(id, correcao, quem) {
   const { x, emit, error } = await emissaoComEmitente(id);
   if (error) return { error };
   if (x.status !== "AUTORIZADA") return { error: `CC-e só para NF-e autorizada (situação: ${x.status}).` };
+  if (x.modelo === 65) return { error: "NFC-e (cupom) não aceita carta de correção." };   // v1382
   if (!justOk(correcao)) return { error: "A correção precisa ter pelo menos 15 caracteres." };
   const ult = await prisma.nfeEvento.findFirst({ where: { emissaoId: x.id, tipo: "CCE", status: "REGISTRADO" }, orderBy: { nSeq: "desc" } });
   const nSeq = (ult?.nSeq || 0) + 1;
