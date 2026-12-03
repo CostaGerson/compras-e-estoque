@@ -115,7 +115,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   const itens = [];
   for (const it of itensP) {
     const preco = nortF ? r2((custoFpp[Number(it.fppId)] || 0) / 2) : num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
-    const n = (it.codigo && ncms[it.codigo]) || ncmPeloNome(it.descricao);
+    const n = (it.codigo && ncms[it.codigo]) || ncmPeloNome(it.descricao) || { ncm: "61091000", fonte: "padrão camiseta (produto não identificado)" };   // v1369
     const grade = (it.grade || []).filter((g) => num(g.qtd) > 0);
     const linhas = grade.length ? grade.map((g) => ({ tam: g.tam, qtd: num(g.qtd), cod: String(g.cod || "").trim() })) : [{ tam: null, qtd: num(it.qtd), cod: "" }];
     for (const l of linhas) {
@@ -150,6 +150,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   if (!itens.length) avisos.push("O pedido não tem itens com quantidade.");
   if (itens.length && !itens.some((i) => i.qtd > 0)) avisos.push("Tudo o que foi pedido já foi faturado.");
   if (itens.some((i) => !i.ncm)) avisos.push("Há itens sem NCM: preencha antes de emitir.");
+  if (itens.some((i) => /^padrão camiseta/.test(i.ncmFonte))) avisos.push(`Produto não identificado com NCM de camiseta (6109.10.00): ${[...new Set(itens.filter((i) => /^padrão camiseta/.test(i.ncmFonte)).map((i) => i.descricao.replace(/\s+-\s+[^-]+$/, "")))].join(", ")}. Confira.`);   // v1369
   if (itens.some((i) => !i.valorUnit)) avisos.push("Há itens sem preço.");
   const total = r2(itens.reduce((s, i) => s + i.qtd * i.valorUnit, 0));
   const totalPedido = r2(itens.reduce((s, i) => s + i.pedida * i.valorUnit, 0)) || Number(p.total) || total;
