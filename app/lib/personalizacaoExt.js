@@ -39,6 +39,10 @@ function canalDe(pp) {
 function metodosDoItem(it, fpp) {
   const ap = Array.isArray(it.aplicacoes) ? it.aplicacoes : [];
   const m = new Map();
+  // v1385 — item de SERVIÇO (impressão / prensagem DTF ou sublimação): o tipo do serviço define o método
+  const ts = norm(js(it.parametrosJson, {}).TIPO_SERVICO);
+  if (/DTF/.test(ts)) { m.set("DTF", []); return m; }
+  if (/SUBLIMA/.test(ts)) { m.set("SUBLIMACAO", []); return m; }
   for (const a of ap) { const k = metodoDe(a.metodo); if (k) (m.get(k) || m.set(k, []).get(k)).push(a); }
   if (!m.size) {
     const par = js(it.parametrosJson, {});
@@ -77,7 +81,11 @@ export async function sincronizarPedido(ppId) {
         item: { seq: k + 1, descricao: it.descricao, codigo: it.codigo || null, tipoPeca: it.tipoPecaNome || null, fppNumero: it.fppNumero || null, quantidade: Number(it.quantidade) || 0,
           grade: js(it.gradeJson, []).filter((g) => Number(g.qtd) > 0).map((g) => ({ tam: g.tam, qtd: Number(g.qtd) })), parametros: par },
         aplicacoes: aps.map((a) => ({ local: a.local || null, larguraCm: a.largura ?? null, alturaCm: a.altura ?? null, cores: a.cores ?? null, obs: a.obs || null })),
-        personalizacaoTexto: par["PERSONALIZAÇÃO"] || par.PERSONALIZACAO || null,
+        personalizacaoTexto: par["PERSONALIZAÇÃO"] || par.PERSONALIZACAO || (par.TIPO_SERVICO ? it.descricao : null),
+        // v1385 — pedido de serviço (só impressão): tipo, descrição, quantidade e valor do serviço, identificador e peças vinculadas
+        servico: par.TIPO_SERVICO ? { tipo: par.TIPO_SERVICO, descricao: it.descricao, quantidade: Number(it.quantidade) || js(it.gradeJson, []).reduce((a, g) => a + (Number(g.qtd) || 0), 0),
+          valorUnitario: it.valorUnitario != null ? Number(it.valorUnitario) : null, identificador: pp.identificador || null, pecaGrupo: Number(par.PECA_GRUPO) || null, pecaOrdem: Number(par.PECA_ORDEM) || null } : null,
+        tipoPedido: pp.tipoPedido || null,
         dadosUnitarios: it.dadosUnitarios && Array.isArray(it.dadosUnitarios.linhas) ? { campos: it.dadosUnitarios.campos || [], linhas: it.dadosUnitarios.linhas } : null,
         artes: [
           ...(Array.isArray(it.anexosJson) ? it.anexosJson : []).map((a, i) => ({ id: `I${it.id}.${i}`, nome: a.nome || `arquivo ${i + 1}`, mime: a.mime || null })),

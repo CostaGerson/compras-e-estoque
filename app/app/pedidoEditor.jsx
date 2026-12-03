@@ -10,7 +10,7 @@ import { vazioDU, gradeDaLista, conferirComGrade } from "@/lib/dadosUnitarios"; 
 import ClienteFinalForm, { ClienteFinalResumo } from "./clienteFinal";
 import { vazioClienteFinal } from "@/lib/clienteFinal";   // v1083   // v709 — cliente final e envio (pedido do portal)   // v699 — dados por peça (nome, tipo sanguíneo…) e link para o cliente preencher
 import PersonalizacaoItem, { juntarAplicacoesFpp } from "./personalizacaoItem";
-import { SERVICOS, servicoDe } from "@/lib/servicosLista";   // v826 — tipo de serviço → receita   // v806 — estampas com medidas e arquivos
+import { SERVICOS, servicoDe, SERVICOS_NORT } from "@/lib/servicosLista";   // v826 — tipo de serviço → receita   // v806 — estampas com medidas e arquivos
 import { subirArquivo, tokenDe, urlDoArquivo, LIMITE_MB } from "@/lib/arquivosCliente";   // v865 — arquivos grandes (RAR, ZIP…) em partes
 import { imprimirPedido } from "./impressaoPedido";   // v615 — PP (sem valores) e PV (com valores)
 import { pecaParaItem, condicaoParaPagamento, prazoParaDias, corNaFpp } from "@/lib/lancamentoSkill";   // v696
@@ -542,6 +542,14 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   };
   const cnpjSemCadastro = (() => { const d = dig(f.clienteCnpj); return (d.length === 14 || d.length === 11) && clientes.length > 0 && !clientes.some((x) => dig(x.cnpj) === d); })();
 
+  // v1385 — pedido NORT: produto ↔ serviço (a NORT só presta impressão DTF e impressão de sublimação); continua interno (pedido NORT)
+  const trocarServicoNort = (serv) => {
+    setF((s) => ({ ...s, servico: serv, interno: true, ...(serv ? { entregaModo: "UNICA", entregas: [] } : {}) }));
+    if (serv) setNortEstoque(false);
+    if (serv !== f.servico) setItens((arr) => arr.map((it) => serv
+      ? { ...novoServico(), descricao: it.descricao, valorUnitario: it.valorUnitario, quantidade: qtdGrade(it.grade) ? String(qtdGrade(it.grade)) : "" }
+      : { ...novoItem(), descricao: it.descricao, valorUnitario: it.valorUnitario }));
+  };
   // v614 — troca o tipo do pedido; produto ↔ serviço converte os itens (descrição, quantidade e valor ficam)
   const trocarTipo = (v) => {
     const serv = v === "SERVICO";
@@ -1065,8 +1073,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         <div className="grid grid-cols-4 gap-3">
           <Campo label={nortCanal ? "Tipo de pedido" : "Tipo de pedido"}>
             {nortCanal ? (   /* v1083 · v1091 — pedido NORT é sempre NORT (a loja física lança pela frente de caixa) */
-              <div className="flex items-center gap-2"><div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{nortCanal === "LOJA" ? "Loja física (frente de caixa)" : nortEstoque ? "Pedido NORT · ESTOQUE da loja" : "Pedido NORT · cliente da NORT"}</div>
-                {nortCanal === "NORT" && !efetivado && <button type="button" onClick={() => setNortEstoque((x) => !x)} className="text-xs underline" style={{ color: C.accent }} title="Estoque da loja: só itens de Peças prontas; entram no estoque da SEDE ao faturar">{nortEstoque ? "é para cliente" : "é estoque da loja"}</button>}</div>
+              <div className="flex items-center gap-2"><div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{nortCanal === "LOJA" ? "Loja física (frente de caixa)" : f.servico ? "Serviço NORT · DTF / sublimação" : nortEstoque ? "Pedido NORT · ESTOQUE da loja" : "Pedido NORT · cliente da NORT"}</div>
+                {nortCanal === "NORT" && (!efetivado || f.servico) && <button type="button" disabled={efetivado} onClick={() => trocarServicoNort(!f.servico)} className="text-xs underline" style={{ color: C.accent }} title="Serviço da NORT: impressão DTF ou impressão de sublimação (vai para o sistema de produção NORT)">{f.servico ? "é produto" : "é serviço"}</button>}
+                {nortCanal === "NORT" && !efetivado && !f.servico && <button type="button" onClick={() => setNortEstoque((x) => !x)} className="text-xs underline" style={{ color: C.accent }} title="Estoque da loja: só itens de Peças prontas; entram no estoque da SEDE ao faturar">{nortEstoque ? "é para cliente" : "é estoque da loja"}</button>}</div>
             ) : <div className="flex rounded overflow-hidden text-sm" style={{ border: `1px solid ${C.line}` }}>
               {[["VENDA", "Venda normal"], ["INTERNO", "Interno"], ["SERVICO", "Serviço"]].filter(([v]) => !somenteServico || v === "SERVICO").map(([v, t]) => { const atual = f.servico ? "SERVICO" : f.interno ? "INTERNO" : "VENDA"; return (
                 <button key={t} type="button" disabled={efetivado && (v === "SERVICO") !== f.servico} title={efetivado && (v === "SERVICO") !== f.servico ? "Pedido já efetivado: não muda entre produto e serviço" : ""}
@@ -1131,7 +1140,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             <input type="checkbox" disabled={!podeLancar} checked={selPeca.includes(i)} onChange={(e) => setSelPeca((l) => (e.target.checked ? [...l, i] : l.filter((x) => x !== i)))} title="Marcar para vincular à mesma peça" />
             {(() => { const tp = it.tipoServico ?? it.parametros?.TIPO_SERVICO ?? servicoDe(null, it.descricao)?.k ?? ""; return (
               <select value={tp} onChange={(e) => upItem(i, { tipoServico: e.target.value })} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, borderColor: tp ? undefined : C.accent }} title="Define a conta de receita do serviço no financeiro">
-                <option value="">Escolha…</option>{SERVICOS.map((s) => <option key={s.k} value={s.k}>{s.nome}</option>)}
+                <option value="">Escolha…</option>{SERVICOS.filter((s) => !nortCanal || SERVICOS_NORT.includes(s.k)).map((s) => <option key={s.k} value={s.k}>{s.nome}</option>)}
               </select>); })()}
             <input value={it.descricao} onChange={(e) => upItem(i, { descricao: e.target.value })} placeholder="ex.: bordado de logo no peito, silk 2 cores, costura de faixa…" className="w-full px-2 py-1.5 rounded outline-none text-sm" style={inp} />
             <input value={it.quantidade} onChange={(e) => upItem(i, { quantidade: e.target.value })} placeholder="0" className="w-full px-2 py-1.5 rounded outline-none text-sm text-right" style={inp} />

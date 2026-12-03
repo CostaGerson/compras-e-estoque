@@ -8,6 +8,7 @@ export const SERVICOS = [
   { k: "IMPRESSAO_SUBLIMACAO", nome: "Impressão sublimação", conta: "1116400", contaNome: "SERVIÇO DE IMPRESSÃO SUBLIMAÇÃO", rx: /SUBLIM/ },
   { k: "FACCAO", nome: "Facção", conta: "1116000", contaNome: "SERVIÇO DE FACÇÃO", rx: /FAC[CÇ][AÃ]O|COSTUR/ },
 ];
+export const SERVICOS_NORT = ["IMPRESSAO_DTF", "IMPRESSAO_SUBLIMACAO"];   // v1385 — serviços que a NORT presta
 const up = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 export function servicoDe(tipo, descricao) {
   const t = SERVICOS.find((s) => s.k === tipo);
