@@ -164,7 +164,9 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
               return (
               <tr key={i} style={{ opacity: saldo === 0 && !num(it.qtd) ? 0.45 : 1 }}>
                 <td style={{ width: 110 }}>{I(it.codigo, (v) => setIt(i, "codigo", v))}</td>
-                <td>{I(it.descricao, (v) => setIt(i, "descricao", v))}</td>
+                <td>{/* v1351 — descrição inteira (quebra linha), para ver o tamanho do item no parcial */}
+                  <textarea value={it.descricao ?? ""} onChange={(e) => setIt(i, "descricao", e.target.value)} rows={Math.max(1, Math.ceil(String(it.descricao || "").length / 55))}
+                    className={inp} style={{ ...iS, resize: "none", whiteSpace: "pre-wrap", lineHeight: "1.3", display: "block", width: "100%", minWidth: 260 }} title={it.descricao || ""} /></td>
                 <td style={{ width: 86 }} title={it.ncmFonte ? `NCM: ${it.ncmFonte}` : ""}>{I(it.ncm, (v) => setIt(i, "ncm", v), String(it.ncm || "").replace(/\D/g, "").length !== 8 && num(it.qtd) > 0 ? { borderColor: C.red } : {})}</td>
                 <td style={{ width: 56 }}>{I(it.cfop, (v) => setIt(i, "cfop", v))}</td>
                 <td className="text-center whitespace-nowrap" style={{ width: 70, color: C.sub }}>{it.pedida ?? "—"} / {it.faturada || 0}</td>
