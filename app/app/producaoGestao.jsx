@@ -642,17 +642,25 @@ let _usuarios = null;
 // v1341 — botões sóbrios e menu único de faturamento no card do pedido
 const BTN_SOB = { background: "#fff", color: "#344054", border: "1px solid #D0D5DD" };
 function MenuFaturar({ opcoes, destaque }) {
-  const [ab, setAb] = useState(false);
+  const [ab, setAb] = useState(null);   // v1378 — posição do menu (fixed): não fica preso/cortado dentro de tabela com rolagem
   const ref = useRef(null);
-  useEffect(() => { if (!ab) return; const f = (e) => { if (ref.current && !ref.current.contains(e.target)) setAb(false); }; document.addEventListener("mousedown", f); return () => document.removeEventListener("mousedown", f); }, [ab]);
+  useEffect(() => { if (!ab) return; const f = (e) => { if (ref.current && !ref.current.contains(e.target)) setAb(null); }; const r = () => setAb(null);
+    document.addEventListener("mousedown", f); window.addEventListener("scroll", r, true); window.addEventListener("resize", r);
+    return () => { document.removeEventListener("mousedown", f); window.removeEventListener("scroll", r, true); window.removeEventListener("resize", r); }; }, [ab]);
   if (!opcoes.length) return null;
+  const abrir = (e) => {
+    if (ab) return setAb(null);
+    const r = e.currentTarget.getBoundingClientRect(), alt = opcoes.length * 44 + 10;
+    const cima = r.bottom + 4 + alt > window.innerHeight && r.top - alt > 0;
+    setAb({ right: Math.max(8, window.innerWidth - r.right), ...(cima ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+  };
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setAb((x) => !x)} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold"
+      <button onClick={abrir} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold"
         style={destaque ? { background: "#fff", color: C.accent, border: `1px solid ${C.accent}` } : BTN_SOB}><FileText size={13} /> Faturar <ChevronDown size={13} /></button>
-      {ab && <div className="absolute right-0 mt-1 z-20 rounded-md py-1 shadow-lg" style={{ background: "#fff", border: "1px solid #D0D5DD", minWidth: 230 }}>
+      {ab && <div className="fixed z-[70] rounded-md py-1 shadow-lg" style={{ ...ab, background: "#fff", border: "1px solid #D0D5DD", minWidth: 230 }}>
         {opcoes.map(([t, d, fn]) => (
-          <button key={t} onClick={() => { setAb(false); fn(); }} className="block w-full text-left px-3 py-1.5 hover:bg-gray-50">
+          <button key={t} onClick={() => { setAb(null); fn(); }} className="block w-full text-left px-3 py-1.5 hover:bg-gray-50">
             <div className="text-xs font-semibold" style={{ color: "#344054" }}>{t}</div>
             <div className="text-[11px]" style={{ color: C.sub }}>{d}</div>
           </button>
