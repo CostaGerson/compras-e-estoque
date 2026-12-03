@@ -35,6 +35,19 @@ export async function GET(req) {
     const tot = await prisma.kmNotaPedido.count().catch(() => null);
     return Response.json({ registros: tot, nfs: Array.isArray(l) ? l.map((x) => ({ ...x, valor: Number(x.valor), valorNf: x.valorNf != null ? Number(x.valorNf) : null })) : l });
   }
+  // v1342 — diagnóstico: NFs do KM dos pedidos (por pedido e por CNPJ do cliente, últimos 120 dias)
+  if (sp.get("diagKmPedidos")) {
+    const nums = sp.get("diagKmPedidos").split(",").map((x) => x.trim()).filter(Boolean);
+    const pv = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, cnpj: true, total: true } });
+    const cnpjs = [...new Set(pv.map((p) => String(p.cnpj || "").replace(/\D/g, "")).filter(Boolean))];
+    const desde = new Date(Date.now() - 120 * 864e5);
+    const np = await prisma.kmNotaPedido.findMany({ where: { pedido: { in: nums } } });
+    const ns = await prisma.kmNfSaida.findMany({ where: { OR: [{ pedido: { in: nums } }, { cnpj: { in: cnpjs }, emissao: { gte: desde } }] }, orderBy: { emissao: "desc" } });
+    const ult = await prisma.kmNfSaida.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+    const N = (x) => (x == null ? null : Number(x));
+    return Response.json({ ultimaSyncKm: ult?.updatedAt || null, pedidos: pv.map((p) => ({ ...p, total: N(p.total) })),
+      notaPedido: np.map((x) => ({ ...x, valor: N(x.valor), valorNf: N(x.valorNf) })), nfsKm: ns.map((x) => ({ numero: x.numero, emissao: x.emissao, valor: N(x.valor), pedido: x.pedido, cliente: x.cliente, cnpj: x.cnpj, cancelada: !!x.canceladaEm })) });
+  }
   if (sp.get("contasPedido")) { const r = await (await import("@/lib/pedidoContas")).contasParaVincular(sp.get("contasPedido")); return Response.json(r, { status: r?.error ? 400 : 200 }); }   // v1336
   if (sp.get("diagBoletos")) return Response.json(await (await import("@/lib/boletos")).diagBoletos({ de: sp.get("de") || undefined, ate: sp.get("ate") || undefined, nfs: sp.get("nfs") ? sp.get("nfs").split(",") : null }));   // v1321
   if (sp.get("diagContas")) return Response.json(await (await import("@/lib/pedidos")).diagContasDoPedido(sp.get("diagContas")));   // v1295
