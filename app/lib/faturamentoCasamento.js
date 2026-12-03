@@ -223,7 +223,7 @@ export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {
   _ultAuto = Date.now();
   const { faturarOuPendurar, pecasDoPedido, lerNfItens } = await import("@/lib/pedidos");
   // v1349 — pedidos do ERP redigitados no KM (outro número) para emitir a NF: ligação indicada pelo Gerson em 03/12/2026
-  for (const [n, k] of [["26115010", "26110006"], ["26115024", "26110010"]]) await prisma.pedidoVenda.updateMany({ where: { numero: n, kmNumeros: null }, data: { kmNumeros: k } }).catch(() => null);
+  for (const [n, k] of [["26115010", "26110006"], ["26115024", "26110010"], ["26070053", "26060035"]]) await prisma.pedidoVenda.updateMany({ where: { numero: n, kmNumeros: null }, data: { kmNumeros: k } }).catch(() => null);
   const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}) }, select: { ...SEL, semNota: true, faturamentoPendente: true, kmNumeros: true } });
   if (!ps.length) return [];
   const kmDe = (p) => [p.numero, ...String(p.kmNumeros || "").split(/[,\s]+/).filter(Boolean)];
