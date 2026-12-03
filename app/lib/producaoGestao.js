@@ -48,7 +48,23 @@ function resumoPedido(p, hoje) {
   const saldoPecas = p.qtEntregar != null ? Number(p.qtEntregar) : null;
   const saldoValor = p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total);
   // v555 — peças concluídas na expedição sem NF casada
-  const ciP = ci.filter((i) => Number(i.pecas ?? i.qtd) > 0);
+  const ciP0 = ci.filter((i) => Number(i.pecas ?? i.qtd) > 0);
+  // v1375 — OP agrupada no PCP (vários pedidos numa ordem só): cada pedido usa só os itens dele, até a quantidade pedida
+  const ciP = (() => {
+    if (!itens.length || !ciP0.length) return ciP0;
+    const usados = new Set(), out = [];
+    for (const it of itens) {
+      const d = nz(it.descricao); if (!d) continue;
+      const k = ciP0.findIndex((c, x) => !usados.has(x) && nz(c.produto) === d);
+      const k2 = k >= 0 ? k : ciP0.findIndex((c, x) => !usados.has(x) && nz(c.produto) && (nz(c.produto).startsWith(d) || d.startsWith(nz(c.produto))));
+      if (k2 < 0) continue;
+      usados.add(k2);
+      const c = ciP0[k2];
+      out.push({ ...c, pecas: Math.min(Number(c.pecas ?? c.qtd) || 0, Number(it.qtd) || Number(c.pecas ?? c.qtd) || 0) });
+    }
+    const proprio = ciP0.some((c) => String(c.itemCode || "").startsWith(`${p.numero}-`));
+    return out.length ? out : proprio ? ciP0 : [];
+  })();
   const concl = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0);
   // v1271 — NFS-e não traz peças: conta as peças pela fração do valor faturado
   const pecasTot = ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || Number(p.qtd) || 0;
@@ -74,7 +90,10 @@ function resumoPedido(p, hoje) {
       return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
-    prontos: semNf > 0 && fase !== "CONCLUIDO" && !p.cronoConcluido && !p.semNota && p.status !== "FATURADO" ? ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 })) : null,
+    // v1375 — também no faturado parcial de pedido já concluído: o saldo continua pronto no PCP (FPD)
+    prontos: semNf > 0 && !p.semNota && p.status !== "FATURADO" && ((fase !== "CONCLUIDO" && !p.cronoConcluido) || faturar === "PARCIAL")
+      ? (() => { const l = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 }));
+        return l.length ? l : [{ itemCode: null, produto: "Saldo do pedido", pecas: semNf, saldo: true }]; })() : null,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
