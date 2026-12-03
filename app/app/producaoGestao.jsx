@@ -1261,7 +1261,7 @@ function Comentarios({ numero, user, lista, onNovo }) {
   );
 }
 
-// v1336 — contas a receber do pedido: as que já são dele (pedido, NFs, vinculadas) e as do cliente para vincular
+// v1336 — contas a receber do pedido: as que já são dele (pedido, NFs, vinculadas) · v1374 — sem a vinculação de contas do cliente
 function ContasPedidoModal({ numero, user, onClose }) {
   const [d, setD] = useState(null);
   const [sel, setSel] = useState([]);
@@ -1299,18 +1299,8 @@ function ContasPedidoModal({ numero, user, onClose }) {
                   <td className="py-1">{t.titulo}</td><td className="text-right">{brl(t.valor)}</td><td className="pl-3" style={{ color: t.status === "PAGO" ? C.green : C.sub }}>{t.status}</td>
                   <td className="pl-3" style={{ color: C.sub }}>{t.origem === "NF" ? "pela NF" : t.origem === "VINCULADA" ? "vinculada" : t.base === "PORTAL" ? "financeiro NORT/LOJA" : "do pedido"}</td></tr>)}</tbody></table>}
             </div>
-            <div>
-              <div className="font-semibold mb-1" style={{ color: C.navy }}>Vincular contas do cliente <span className="text-xs font-normal" style={{ color: C.sub }}>(ex.: venda cobrada na NF de outro pedido do KM)</span></div>
-              <table className="w-full text-xs"><tbody>{(d.contas || []).filter((c) => !daPedido.has(c.id)).map((c) => <tr key={c.id} style={{ borderTop: `1px solid ${C.line}` }}>
-                <td className="py-1 w-6"><input type="checkbox" checked={sel.includes(c.id)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id)))} /></td>
-                <td>{c.titulo}</td><td style={{ color: C.sub }}>{dBR(c.vencimento)}</td><td className="text-right">{brl(c.valor)}</td><td className="pl-3" style={{ color: c.status === "PAGO" ? C.green : C.sub }}>{c.status}</td></tr>)}</tbody></table>
-            </div>
           </>}
         </div>
-        {d && !d.error && <div className="flex items-center gap-3 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span className="text-xs flex-1" style={{ color: C.sub }}>Selecionadas para vincular: {brl(somaSel)}</span>
-          <button onClick={gravar} disabled={salv} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Gravando…" : "Gravar vínculo"}</button>
-        </div>}
       </div>
     </div>
   );
