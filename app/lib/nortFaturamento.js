@@ -117,10 +117,13 @@ export async function nortFaturaveis() {
   const ambN = (await dadosTributarios()).empresas?.NORT?.ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
   const pecas = (x) => (Array.isArray(x.dados?.itensPedido) ? x.dados.itensPedido : []).reduce((a, i) => a + num(i.qtd), 0);
   const mer = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { numero: true, pedidoNumero: true, dados: true, valor: true } });
-  const nums = [...new Set(mer.map((x) => x.pedidoNumero))];
+  // v1389 — serviço NORT (impressão DTF / sublimação): a NORT fatura direto ao cliente, sem NF da Meridian antes
+  const serv = await prisma.pp.findMany({ where: { canalVenda: "NORT", tipoPedido: "SERVIÇO", numero: { not: null }, efetivadoEm: { not: null } }, select: { numero: true } }).catch(() => []);
+  const numsServ = new Set(serv.map((x) => x.numero));
+  const nums = [...new Set([...mer.map((x) => x.pedidoNumero), ...numsServ])];
   if (!nums.length) return { ambiente: ambN, pedidos: [] };
   const nor = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", ambiente: ambN, status: "AUTORIZADA", pedidoNumero: { in: nums } }, select: { numero: true, pedidoNumero: true, dados: true } });
-  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, total: true, qtd: true, itens: true } });
+  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, total: true, qtd: true, itens: true, status: true } });
   const pps = await prisma.pp.findMany({ where: { numero: { in: nums } }, select: { numero: true, nortEstoque: true, clienteFinal: true } });
   const out = [];
   for (const n of nums) {
@@ -128,11 +131,14 @@ export async function nortFaturaveis() {
     if (pp?.nortEstoque) continue;
     const pv = pvs.find((x) => x.numero === n);
     const ms = mer.filter((x) => x.pedidoNumero === n), ns = nor.filter((x) => x.pedidoNumero === n);
-    const pm = ms.reduce((a, x) => a + pecas(x), 0), pn = ns.reduce((a, x) => a + pecas(x), 0);
+    const ehServ = numsServ.has(n);
+    if (ehServ && !["ANDAMENTO", "FATURADO"].includes(pv?.status || "ANDAMENTO")) continue;
+    const totIt = Number(pv?.qtd) || (Array.isArray(pv?.itens) ? pv.itens.reduce((a, i) => a + num(i.qtd), 0) : 0);
+    const pm = ehServ ? totIt : ms.reduce((a, x) => a + pecas(x), 0), pn = ns.reduce((a, x) => a + pecas(x), 0);
     if (pm > 0 && pn >= pm) continue;
     const cf = pp?.clienteFinal && typeof pp.clienteFinal === "object" ? pp.clienteFinal : {};
     const totP = Number(pv?.qtd) || (Array.isArray(pv?.itens) ? pv.itens.reduce((a, i) => a + num(i.qtd), 0) : 0);
-    out.push({ numero: n, cliente: String((cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome) || pv?.cliente || "").toUpperCase(), pedidoCliente: pv?.cliente || null,
+    out.push({ servico: ehServ || undefined, numero: n, cliente: String((cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome) || pv?.cliente || "").toUpperCase(), pedidoCliente: pv?.cliente || null,
       doc: String(cf.tipo === "PJ" ? cf.cnpj || "" : cf.cpf || cf.cnpj || "").replace(/\D/g, "") || null,
       nfsMeridian: ms.map((x) => x.numero), nfsNort: ns.map((x) => x.numero), pecasMeridian: pm, pecasNort: pn, pecasPedido: totP,
       valor: totP > 0 ? r2((Number(pv?.total) || 0) / totP * Math.max(0, pm - pn)) : r2(Number(pv?.total) || 0) });

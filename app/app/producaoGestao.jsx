@@ -1376,6 +1376,6 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
   );
 }
 // pedidos com faturamento disponível: concluídos a faturar ou com peças concluídas sem NF (FPD)
-export const pedidosFaturaveis = (d) => (d?.pedidos || []).filter((p) => !p.faturado && p.faturar !== "SEM_NOTA" && (p.faturar === "A_FATURAR" || (p.prontos?.length > 0 && Number(p.pecasSemNf) > 0)));
+export const pedidosFaturaveis = (d) => (d?.pedidos || []).filter((p) => !p.faturado && !(p.tipoPedido === "SERVIÇO" && /^NORT\b/.test(String(p.cliente || ""))) /* v1389 — serviço NORT fatura pela NORT */ && p.faturar !== "SEM_NOTA" && (p.faturar === "A_FATURAR" || (p.prontos?.length > 0 && Number(p.pecasSemNf) > 0)));
 export const valorDisponivel = (p) => (p.faturar === "A_FATURAR" ? Number(p.aFaturar) || Number(p.total) || 0
   : Math.round((Number(p.total) || 0) / Math.max(1, Number(p.pecas) || 1) * (Number(p.pecasSemNf) || 0) * 100) / 100);

@@ -331,7 +331,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
             {(nortFat?.pedidos || []).map((p) => <tr key={p.numero} style={{ borderTop: `1px solid ${C.line}` }}>
               <td className="px-3 py-2 font-semibold" style={{ color: C.navy }}>{p.numero}</td>
               <td className="px-3 py-2">{p.cliente || "—"}<div className="text-[11px]" style={{ color: p.doc ? C.sub : C.red }}>{p.doc ? `CPF/CNPJ ${p.doc}` : "sem CPF/CNPJ no pedido"}</div></td>
-              <td className="px-3 py-2">{p.nfsMeridian.map((x) => `NF ${x}`).join(", ")}</td>
+              <td className="px-3 py-2">{p.servico ? <span style={{ color: C.sub }}>serviço NORT (sem NF Meridian)</span> : p.nfsMeridian.map((x) => `NF ${x}`).join(", ")}</td>
               <td className="px-3 py-2 text-right tabular-nums">{p.pecasMeridian - p.pecasNort}{p.pecasNort ? ` de ${p.pecasMeridian}` : ""}</td>
               <td className="px-3 py-2 text-right tabular-nums">{moeda(p.valor)}</td>
               <td className="px-3 py-2">{p.nfsNort.length ? p.nfsNort.map((x) => `NF ${x}`).join(", ") : "—"}</td>
