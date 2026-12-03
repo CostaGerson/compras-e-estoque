@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { nDiaUtil, mesAtual, somaMes } from "@/lib/finTitulos";
 import { ehDiaUtil } from "@/lib/recorrencia";
-import { veRHCompleto, tem, temAlguma } from "@/lib/acesso";
+import { veRHCompleto, tem, temAlguma, tipoDe } from "@/lib/acesso";
 
 export const nomeUsuario = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase();
 
@@ -17,7 +17,7 @@ async function ativo(id) {
 }
 export async function usuarioRH(id) {
   const u = await ativo(id);
-  return u && (veRHCompleto(u) || tem(u, "docsRH")) ? u : null;
+  return u && (veRHCompleto(u) || tem(u, "docsRH") || tipoDe(u) === "ADMINISTRATIVO") ? u : null;   // v1355
 }
 // dados de pessoal (salários, carômetro, painel, férias): master, diretoria e RH
 export async function usuarioRHCompleto(id) {
@@ -27,7 +27,7 @@ export async function usuarioRHCompleto(id) {
 // importar documento / anexos de contas: documentos de RH, contas ou documentos financeiros
 export async function usuarioDocs(id) {
   const u = await ativo(id);
-  return u && (veRHCompleto(u) || temAlguma(u, "docsRH", "contasPagar", "contasReceber", "docsFinanceiros")) ? u : null;
+  return u && (veRHCompleto(u) || tipoDe(u) === "ADMINISTRATIVO" || temAlguma(u, "docsRH", "contasPagar", "contasReceber", "docsFinanceiros")) ? u : null;   // v1355
 }
 export const negadoRH = () => Response.json({ error: "Sem permissão para esta área do RH." }, { status: 403 });
 

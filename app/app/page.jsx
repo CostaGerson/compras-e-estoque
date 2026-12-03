@@ -191,7 +191,7 @@ const PODE = {
   movfiscal: (u) => temAlguma(u, "nfEntrada", "faturamento", "contasReceber"),
   faccoesPcp: (u) => temAlguma(u, "contasPagar"),   // v501
   demandas: (u) => gerencial(u) || T(u, "ADMINISTRATIVO"),
-  rh: (u) => veRHCompleto(u) || tem(u, "docsRH"),
+  rh: (u) => veRHCompleto(u) || tem(u, "docsRH") || tipoDe(u) === "ADMINISTRATIVO",   // v1355 — administrativo: documentos e calendário de obrigações
   pp: (u) => vePP(u),
   pic: (u) => !comercialDir(u) && (tem(u, "pic")),
   comprasCotacoes: (u) => !comercialDir(u) && (tem(u, "pic")),   // v478

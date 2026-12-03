@@ -50,7 +50,17 @@ export async function POST(req, { params }) {
 // DELETE { usuarioId, anexoId }
 export async function DELETE(req, { params }) {
   const b = await req.json().catch(() => ({}));
-  if (!(await usuarioSoMaster(b.usuarioId, "contasPagar", "contasReceber"))) return soMaster();   // v170 — por permissão
+  if (!(await usuarioSoMaster(b.usuarioId, "contasPagar", "contasReceber")) && !(await anexoDoCalendarioRH(b.usuarioId, Number(params.id), Number(b.anexoId)))) return soMaster();   // v170 — por permissão · v1355 calendário do RH
   await prisma.finTituloAnexo.deleteMany({ where: { id: Number(b.anexoId), tituloId: Number(params.id) } });
   return Response.json({ ok: true });
+}
+
+// v1355 — anexo de uma obrigação do calendário do RH: master, diretoria, RH e administrativo (documentos de RH) também excluem
+async function anexoDoCalendarioRH(usuarioId, tituloId, anexoId) {
+  const { usuarioRH, calendario } = await import("@/lib/rh");
+  if (!(await usuarioRH(usuarioId))) return false;
+  const t = await prisma.finTitulo.findUnique({ where: { id: tituloId }, select: { tipo: true, competencia: true } });
+  if (!t || t.tipo !== "PAGAR" || !t.competencia) return false;
+  const cal = await calendario(t.competencia).catch(() => null);
+  return !!cal?.itens?.some((i) => (i.anexos || []).some((a) => a.id === anexoId && a.tituloId === tituloId));
 }
