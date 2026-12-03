@@ -158,7 +158,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
           </div>
           {d.pcp && <div className="mb-2" style={{ color: pecasNota > d.pcp.livres ? C.red : C.sub }}>PCP: {d.pcp.concluidas} de {d.pcp.total} peça(s) concluídas na expedição, {d.pcp.faturadas} já faturadas · <b>{d.pcp.livres} livres para faturar</b>{pecasNota > d.pcp.livres ? " — esta nota passa disso: peça em produção não pode ser faturada." : ""}</div>}
           <table className="w-full">
-            <thead><tr style={{ color: C.sub }} className="text-[10px] uppercase"><th className="text-left">Código</th><th className="text-left">Descrição</th><th>NCM</th><th>CFOP</th><th title="pedido / já faturado">Ped. / fat.</th><th>Nesta NF</th><th>Unit.</th><th className="text-right">Total</th><th></th></tr></thead>
+            <thead><tr style={{ color: C.sub }} className="text-[10px] uppercase"><th className="text-left">Código</th><th className="text-left">Descrição</th><th>GTIN</th><th>NCM</th><th>CFOP</th><th title="pedido / já faturado">Ped. / fat.</th><th>Nesta NF</th><th>Unit.</th><th className="text-right">Total</th><th></th></tr></thead>
             <tbody>{n.itens.map((it, i) => {
               const saldo = Math.max(0, (it.pedida || 0) - (it.faturada || 0)), passa = num(it.qtd) > saldo;
               return (
@@ -167,6 +167,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
                 <td>{/* v1351 — descrição inteira (quebra linha), para ver o tamanho do item no parcial */}
                   <textarea value={it.descricao ?? ""} onChange={(e) => setIt(i, "descricao", e.target.value)} rows={Math.max(1, Math.ceil(String(it.descricao || "").length / 55))}
                     className={inp} style={{ ...iS, resize: "none", whiteSpace: "pre-wrap", lineHeight: "1.3", display: "block", width: "100%", minWidth: 260 }} title={it.descricao || ""} /></td>
+                <td style={{ width: 112 }} title="GTIN/EAN do item (cadastro por produto e tamanho); vazio = SEM GTIN">{I(it.gtin, (v) => setIt(i, "gtin", v.replace(/\D/g, "").slice(0, 14)))}</td>
                 <td style={{ width: 86 }} title={it.ncmFonte ? `NCM: ${it.ncmFonte}` : ""}>{I(it.ncm, (v) => setIt(i, "ncm", v), String(it.ncm || "").replace(/\D/g, "").length !== 8 && num(it.qtd) > 0 ? { borderColor: C.red } : {})}</td>
                 <td style={{ width: 56 }}>{I(it.cfop, (v) => setIt(i, "cfop", v))}</td>
                 <td className="text-center whitespace-nowrap" style={{ width: 70, color: C.sub }}>{it.pedida ?? "—"} / {it.faturada || 0}</td>

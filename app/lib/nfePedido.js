@@ -104,6 +104,8 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   const itensP = Array.isArray(p.itens) ? p.itens : [];
   let pcp = null;
   const ncms = await mapaNcm([...new Set(itensP.map((i) => i.codigo).filter(Boolean))]);
+  const { mapaGtin, cargaInicialGtin } = await import("@/lib/gtin"); await cargaInicialGtin().catch(() => null);   // v1352
+  const gtins = await mapaGtin(itensP.map((i) => i.codigo));
   const fat = await jaFaturado(p, emit.ambiente);
   const resto = { ...fat.m };   // consome o já faturado: primeiro o mesmo tamanho, depois a linha sem tamanho do código
   const itens = [];
@@ -119,7 +121,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
       // v1263 — código especial do cliente (por tamanho) vai no cProd no lugar do nosso código
       const codNf = l.cod || it.codigo || "";
       for (const k of [...new Set([`${codNf}|${tam}`, `${it.codigo || ""}|${tam}`, `${codNf}|`, `${it.codigo || ""}|`])]) { const u = Math.min(resto[k] || 0, l.qtd - faturada); if (u > 0) { faturada += u; resto[k] -= u; } }
-      itens.push({ codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
+      itens.push({ codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, gtin: gtins[`${it.codigo || ""}|${tam}`] || gtins[`${codNf}|${tam}`] || "", ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
         pedida: l.qtd, faturada, qtd: Math.max(0, l.qtd - faturada), valorUnit: preco });
     }
   }
@@ -202,7 +204,7 @@ export async function emitirNfePedido(numero, nota, u) {
   if (difalUf && !parametrosDifal(difalUf)) return { error: `Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade.` };
   if (difalUf) { d.indIEDest = 9; d.ie = ""; }
   for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
-  const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN",
+  const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: i.tam, codigo: i.codigo, gtin: (() => { const g = String(i.gtin || "").replace(/\D/g, ""); return g.length === 11 ? `0${g}` : g; })(), descricao: i.descricao, ncm: dig(i.ncm), cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN",
     qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: foraUf ? aliquotaIcms("MG", d.uf) : num(nota.pICMS) || 12, xPed: p.oc ? String(p.oc).slice(0, 15) : undefined }));
   const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0) + num(nota.vFrete));
   const dup = (nota.dup || []).map((x) => ({ venc: x.venc, valor: num(x.valor) })).filter((x) => x.valor > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.venc));

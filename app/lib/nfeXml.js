@@ -121,9 +121,9 @@ export function montarNFe(n) {
     const cfop = String(it.cfop || "");
     if (!/^\d{4}$/.test(cfop)) throw new Error(`Item ${i + 1}: CFOP inválido.`);
     if (!/^\d{8}$/.test(dig(it.ncm))) throw new Error(`Item ${i + 1}: NCM inválido.`);
-    det += `<det nItem="${i + 1}"><prod>${el("cProd", it.codigo || String(i + 1), 60)}<cEAN>SEM GTIN</cEAN>${el("xProd", it.descricao, 120)}${raw("NCM", dig(it.ncm))}`
+    det += `<det nItem="${i + 1}"><prod>${el("cProd", it.codigo || String(i + 1), 60)}<cEAN>${/^\d{8}$|^\d{12,14}$/.test(String(it.gtin || "")) ? it.gtin : "SEM GTIN"}</cEAN>${el("xProd", it.descricao, 120)}${raw("NCM", dig(it.ncm))}`
       + `${raw("CFOP", cfop)}${el("uCom", it.unidade || "UN", 6)}<qCom>${f4(it.qtd)}</qCom><vUnCom>${f4(it.valorUnit)}</vUnCom><vProd>${f2(im.vProd)}</vProd>`
-      + `<cEANTrib>SEM GTIN</cEANTrib>${el("uTrib", it.unidade || "UN", 6)}<qTrib>${f4(it.qtd)}</qTrib><vUnTrib>${f4(it.valorUnit)}</vUnTrib>`
+      + `<cEANTrib>${/^\d{8}$|^\d{12,14}$/.test(String(it.gtin || "")) ? it.gtin : "SEM GTIN"}</cEANTrib>${el("uTrib", it.unidade || "UN", 6)}<qTrib>${f4(it.qtd)}</qTrib><vUnTrib>${f4(it.valorUnit)}</vUnTrib>`
       + `${it.frete ? `<vFrete>${f2(it.frete)}</vFrete>` : ""}${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
       + `<imposto>${im.xml}</imposto></det>`;
   });

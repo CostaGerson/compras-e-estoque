@@ -3317,3 +3317,17 @@ model KmNotaPedido {
   @@unique([numero, pedido])
   @@index([pedido])
 }
+
+// v1352 — GTIN/EAN por produto e tamanho (cEAN da NF-e)
+model ProdutoGtin {
+  id            Int      @id @default(autoincrement())
+  codigo        String                         // código do item (KM / pedido)
+  tamanho       String   @default("")          // PP, P, M… ("" = sem tamanho)
+  gtin          String
+  descricao     String?
+  atualizadoPor String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@unique([codigo, tamanho])
+  @@index([gtin])
+}
