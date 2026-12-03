@@ -37,7 +37,7 @@ export async function salvarPp(id, b, quem) {
   // v1083 — pedido NORT × Meridian lançado no ERP (card Pedido NORT / frente de caixa da loja): interno, cliente NORT,
   //   acerto pelo custo da FPP (contas a receber da Meridian) e venda ao cliente final no Portal NORT
   const canalNort = ["NORT", "LOJA"].includes(b?.nort?.canal) ? b.nort.canal : null;
-  const servico = !canalNort && !!b.servico;   // v614 — pedido de serviço: cliente, prazo, itens com tipo de serviço, quantidade e valor
+  const servico = !!b.servico && (!canalNort || canalNort === "NORT");   // v1388 — pedido NORT também pode ser de serviço (impressão DTF / sublimação)   // v614 — pedido de serviço: cliente, prazo, itens com tipo de serviço, quantidade e valor
   const interno = !!canalNort || (!servico && !!b.interno);
   const emissao = /^\d{4}-\d{2}-\d{2}$/.test(String(b.emissao || "")) ? b.emissao : hojeISO();
   // v869 — sem data única: cada item tem a sua data; o prazo do pedido vira a última delas (dias corridos)
