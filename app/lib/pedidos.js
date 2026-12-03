@@ -619,6 +619,13 @@ export async function faturarPelasNfsKm() {
 }
 
 // ---------- painel ----------
+let _opCache = null;
+async function operacaoCache() {
+  if (_opCache && Date.now() - _opCache.em < 60 * 1000) return _opCache.d;
+  const d = await (await import("@/lib/producaoGestao")).gestaoProducao();
+  _opCache = { em: Date.now(), d };
+  return d;
+}
 export async function listarPedidos({ competencia, todos = false, comOcultos = false } = {}) {
   // v317 — programação do Cronograma (no máximo a cada 10 min; erro não impede o painel)
   let crono = null; try { crono = await sincronizar(); } catch (e) { crono = { ok: false, erro: e.message }; }
@@ -628,6 +635,12 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   let autoFaturados = [];
   try { autoFaturados = await faturarPelasNfs(); } catch (e) { console.log("pedidos/faturar:", e.message); }
   const lista0 = await prisma.pedidoVenda.findMany({ where: todos ? {} : { status: "ANDAMENTO" }, orderBy: [{ despacho: "asc" }, { numero: "asc" }], select: CAMPOS });
+  // v1347 — o Financeiro parte da Operação: mesmos pedidos em andamento, mesmo saldo a faturar (valor e peças não faturadas)
+  const opMap = new Map();
+  if (!todos) { try { for (const o of (await operacaoCache()).pedidos || []) if (!o.faturado) opMap.set(o.numero, o); } catch (e) { console.log("pedidos/operacao:", e.message); } }
+  if (opMap.size) for (const p of lista0) { const o = opMap.get(p.numero); if (!o) { p.foraOperacao = true; continue; }
+    if (o.faturar === "SEM_NOTA") p.semNota = true;
+    p.vlEntregar = o.aFaturar; p.qtEntregar = o.pecasAberto ?? p.qtEntregar; p.faturarOp = o.faturar || null; }
   // v389 — o PCP do Maycon é a referência: pedido antigo (antes da integração com o KM) em andamento que não está no Cronograma não aparece
   const desdeKm = process.env.KM_ENTRADA_DESDE || "2026-10-22";
   // v397 — "antigo" = já estava no sistema antes da integração (ou veio na 1ª carga); pedido que o KM trouxe depois aparece mesmo com data antiga
@@ -679,7 +692,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
       previsao: prev, noMes, foraMes, antes,
       nfSugerida: nfSugerida ? { numero: nfSugerida.numero, emissao: iso(nfSugerida.emissao), valor: r2(nfSugerida.valor) } : null };
   });
-  const and = pedidos.filter((p) => p.status === "ANDAMENTO" && !p.interno && !p.oculto && !p.semNota);   // v1346 — faturado sem NF está encerrado   // v323 — internos (NORT) fora dos totais
+  const and = pedidos.filter((p) => p.status === "ANDAMENTO" && !p.interno && !p.oculto && !p.semNota && !p.foraOperacao);   // v1347 — só o que está em andamento na Operação   // v1346 — faturado sem NF está encerrado   // v323 — internos (NORT) fora dos totais
   const soma = (l, f) => r2(l.reduce((s, p) => s + f(p), 0));
   const resumo = {
     competencia: comp, hoje,
@@ -711,7 +724,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   resumo.qtdNfSemContas = and.filter((p) => p.faturamentoPendente).length;   // v391 — NF emitida, contas não lançadas
   resumo.qtdForaPcp = ocultos.length;   // v389 — antigos fora do PCP, ocultos
   resumo.foraPcp = ocultos.map((p) => p.numero);
-  resumo.qtdInternos = pedidos.filter((p) => p.status === "ANDAMENTO" && p.interno && !p.oculto).length;
+  resumo.qtdInternos = pedidos.filter((p) => p.status === "ANDAMENTO" && p.interno && !p.oculto && !p.semNota && !p.foraOperacao).length;
   return { resumo, pedidos, crono };
 }
 

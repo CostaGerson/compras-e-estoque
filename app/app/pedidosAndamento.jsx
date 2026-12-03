@@ -93,12 +93,12 @@ export default function PedidosAndamento({ user }) {
   const conferir = async () => { setConf({ carregando: true }); try { const r = await fetch(`/api/fin/pedidos?u=${user.id}&acao=confronto-pcp`); setConf(await r.json()); } catch (e) { setConf({ error: e.message }); } };
   const verDiag = async () => { setDiag({ carregando: true }); const r = await fetch(`/api/fin/pedidos?u=${user.id}&acao=crono-diag`); setDiag(await r.json()); };
   const R = d?.resumo;
-  const normal = (p) => !p.oculto && !p.interno;
+  const normal = (p) => !p.oculto && !p.interno && !p.semNota && !p.foraOperacao;   // v1347 — mesmo conjunto da Operação
   const CR = d?.crono;
   const f = filtro.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const VISTAS = {
     // v995 — mesmo conjunto da Operação (pedidos em andamento): inclui internos NORT e sem saldo a faturar; o valor do card segue sendo só o a faturar
-    andamento: ["Pedidos em andamento", (p) => !p.oculto && p.status === "ANDAMENTO"],
+    andamento: ["Pedidos em andamento", (p) => !p.oculto && !p.semNota && !p.foraOperacao && p.status === "ANDAMENTO"],
     comSaldo: ["Pedidos em andamento · a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && (p.vlEntregar != null ? p.vlEntregar : p.total) > 0.009],
     semSaldo: ["Em andamento sem saldo a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && !((p.vlEntregar != null ? p.vlEntregar : p.total) > 0.009)],
     noMes: [`Com pagamento em ${curto(comp)}`, (p) => normal(p) && p.noMes > 0.009],
