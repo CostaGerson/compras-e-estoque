@@ -165,7 +165,9 @@ export async function gestaoProducao() {
       const brutos = [...ps, ...fs].filter((p) => alvo.includes(p.numero) && !p.interno);
       const { contasDosPedidos } = await import("@/lib/pedidoContas");
       const cc = await contasDosPedidos(brutos);
-      for (const p of lista) { const c = cc[p.numero]; if (c && !c.cobre && p.faturar !== "NF_SEM_CONTAS") { p.semContasReceber = true; p.contasSoma = c.soma; p.critica = p.critica || `Faturado sem contas a receber que cubram o total (contas: R$ ${c.soma.toFixed(2).replace(".", ",")} de R$ ${c.total.toFixed(2).replace(".", ",")})`; } }
+      const semContasOk = new Set(brutos.filter((b) => /FATURADO SEM NF E SEM CONTAS A RECEBER/.test(b.obs || "")).map((b) => b.numero));   // v1339
+      for (const p of lista) { const c = cc[p.numero]; if (c && !c.cobre && p.faturar !== "NF_SEM_CONTAS" && !semContasOk.has(p.numero)) {   // v1339 — sem contas por escolha não vira crítica
+      p.semContasReceber = true; p.contasSoma = c.soma; p.critica = p.critica || `Faturado sem contas a receber que cubram o total (contas: R$ ${c.soma.toFixed(2).replace(".", ",")} de R$ ${c.total.toFixed(2).replace(".", ",")})`; } }
     } catch (e) { console.log("producao/contas:", e.message); }
     const { docsDosPedidos } = await import("@/lib/pedidoDocs");
     const docs = await docsDosPedidos(lista.map((p) => p.numero));

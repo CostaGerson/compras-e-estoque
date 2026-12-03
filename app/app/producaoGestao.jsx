@@ -534,10 +534,10 @@ function SemNfModal({ numero, user, onClose, onFim }) {
           {!d && !erro && <Loader2 className="animate-spin" size={18} style={{ color: C.sub }} />}
           {d && <>
             <div className="text-xs mb-3" style={{ color: C.sub }}>O pedido sai do "a faturar" e a demanda de faturamento é concluída. Confira e ajuste as contas a receber abaixo (sugestão pelo prazo de pagamento do pedido).</div>
-            {d.interno && <label className="flex items-center gap-2 text-sm font-semibold mb-3 cursor-pointer select-none" style={{ color: C.navy }}>
+            {<label className="flex items-center gap-2 text-sm font-semibold mb-3 cursor-pointer select-none" style={{ color: C.navy }}>
               <input type="checkbox" checked={semContas} onChange={(e) => setSemContas(e.target.checked)} style={{ accentColor: C.accent }} /> Não lançar contas a receber
-              <span className="text-xs font-normal" style={{ color: C.sub }}>(pedido interno)</span></label>}
-            {!d.interno && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Pedido vendido precisa de contas a receber. Se as contas já existem (ex.: cobradas na NF de outro pedido), use <b>Contas a receber › Vincular</b> no card do pedido.</div>}
+              {d.interno && <span className="text-xs font-normal" style={{ color: C.sub }}>(pedido interno)</span>}</label>}   {/* v1339 — disponível para todo pedido */}
+            {!d.interno && !semContas && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Pedido vendido precisa de contas a receber. Se as contas já existem (ex.: cobradas na NF de outro pedido), use <b>Contas a receber › Vincular</b> no card do pedido.</div>}
             {!semContas && <>
             {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (na emissão do pedido): {d.jaLanc.map((x) => `PARC ${x.n}/${x.de} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")}</div>}
             <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub }}><th className="text-left py-1 w-10">#</th><th className="text-left py-1">Valor (R$)</th><th className="text-left py-1">Vencimento</th><th className="text-left py-1">Obs.</th><th /></tr></thead>

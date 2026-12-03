@@ -58,9 +58,7 @@ export async function POST(req) {
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: v, semNotaPor: v ? b.autorNome || null : null, semNotaEm: v ? new Date() : null } });
     let lanc = { lancadas: [] };
     if (v && b.semContas) {   // v1291 — faturado sem NF e sem contas a receber (registro na observação do pedido)
-      // v1336 — só pedido interno fatura sem contas; pedido vendido precisa de contas (lançadas ou vinculadas)
-      const pi = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { interno: true } });
-      if (!pi?.interno) { await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: false, semNotaPor: null, semNotaEm: null } }); return Response.json({ error: "Pedido vendido precisa de contas a receber: lance as parcelas ou vincule as contas existentes (card do pedido › Contas a receber)." }, { status: 400 }); }
+      // v1339 — volta a valer para qualquer pedido (vendido ou interno)
       const pv = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { obs: true } });
       await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [pv?.obs, `FATURADO SEM NF E SEM CONTAS A RECEBER · ${b.autorNome || "SISTEMA"} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join("\n").slice(0, 1000) } }).catch(() => null);
     } else if (v && Array.isArray(b.parcelas)) {   // v1073 — contas a receber lançadas à mão
