@@ -2,7 +2,7 @@
 // v420 — Produção › Gestão: indicadores do PCP (a cada 1 min), lista por fase do processo e o pedido em tela grande
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck } from "lucide-react";
+import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -201,6 +201,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   };
   // v645 — excluir vários de uma vez (uma justificativa para todos)
   const [marcados, setMarcados] = useState([]);
+  const [cardCopia, setCardCopia] = useState(false);   // v1345
   const [nfseLote, setNfseLote] = useState(null);   // v1242 — números dos pedidos de serviço para emitir NFS-e
   const [entregaDe, setEntregaDe] = useState(null);   // v1272 — card de entrega
   const excluirVarios = async () => {
@@ -390,6 +391,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               {/* v1289 — cancelamento de NF só pelo Movimento fiscal */}
               {ps.some((p) => !comNf(p)) && <span className="text-xs" style={{ color: C.sub }}>a seleção tem pedido sem NF: exclusão só separada</span>}</> : null; })()}
             {marcados.length > 0 && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
+            {marcados.length > 0 && <button onClick={() => setCardCopia(true)} title="Card com os pedidos selecionados para copiar (imagem ou texto)" className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}><Copy size={13} /> Card para copiar</button>}   {/* v1345 */}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
             <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
           </div>
@@ -427,6 +429,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           </div>
         </>
       )}
+      {cardCopia && <CardCopiaPedidos titulo={`Pedidos${fStatus.length ? ` · ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}`} pedidos={lista.filter((p) => marcados.includes(p.numero)).concat((d?.pedidos || []).filter((p) => marcados.includes(p.numero) && !lista.some((x) => x.numero === p.numero)))} onClose={() => setCardCopia(false)} />}
       {entregaDe && <EntregaModal numero={entregaDe} user={user} onClose={() => setEntregaDe(null)} onFeito={carregar} />}
       {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} nfAuto={nfAuto?.numero === aberto ? nfAuto : null} onClose={() => { setAberto(null); setNfAuto(null); }} />}
       {/* v1300 — o que já está pronto para faturar e pergunta se cria o monta notas */}
@@ -648,6 +651,77 @@ function MenuFaturar({ opcoes, destaque }) {
           </button>
         ))}
       </div>}
+    </div>
+  );
+}
+
+// v1345 — card para copiar (imagem ou texto) com os pedidos selecionados na Operação, com as mesmas informações da tela
+const FAT_TXT = { FATURADO: ["Faturado", C.green], PARCIAL: ["Faturado parcial", C.navy], A_FATURAR: ["A faturar", C.accent], FECHAMENTO: ["Fechamento", C.navy], SEM_NOTA: ["Sem nota", C.sub], NF_SEM_CONTAS: ["NF sem contas", C.red] };
+function CardCopiaPedidos({ pedidos, titulo, onClose }) {
+  const ref = useRef(null);
+  const [st, setSt] = useState("");
+  const ch = (t, cor) => <span style={{ display: "inline-block", fontSize: 11, lineHeight: "16px", padding: "1px 8px", borderRadius: 999, fontWeight: 600, whiteSpace: "nowrap", color: cor, background: "#F2F4F7", marginRight: 4 }}>{t}</span>;
+  const fat = (p) => (p.semContasReceber ? ["Sem contas", C.red] : FAT_TXT[p.faturar] || null);
+  const ent = (p) => { const k = etapaEnt(p.entrega); const o = ENT_OPC.find((x) => x[0] === k); return p.entrega ? [o?.[1] || p.entrega.etapa, o?.[2] || C.sub] : null; };
+  const docs = (p) => (p.nfsTxt || "").trim();
+  const tot = pedidos.reduce((a, p) => a + (Number(p.total) || 0), 0), pcs = pedidos.reduce((a, p) => a + (Number(p.pecas) || 0), 0);
+  const aFat = pedidos.reduce((a, p) => a + (["A_FATURAR", "PARCIAL"].includes(p.faturar) ? Number(p.aFaturar) || 0 : 0), 0);
+  const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const th = { textAlign: "left", padding: "6px 8px", fontSize: 11, fontWeight: 600, color: "#667085", background: "#F9FAFB", borderBottom: "1px solid #EAECF0", whiteSpace: "nowrap" };
+  const td = { padding: "6px 8px", fontSize: 12, color: "#101828", borderBottom: "1px solid #EAECF0", verticalAlign: "top" };
+  const texto = () => [`*${titulo}* · ${hoje}`, ...pedidos.map((p) => { const f = fat(p), e = ent(p);
+      return `• *${p.numero}* · ${p.cliente}${p.oc ? ` · OC ${p.oc}` : ""}\n   ${p.pecas} pç · ${brl(p.total)} · prazo ${dBR(p.prazo)} · prev. ${dBR(p.previsto)}\n   ${FASE_TXT[p.fase] || p.fase || "—"} · ${p.status === "ATRASADO" ? "Atrasado" : "Em dia"}${f ? ` · ${f[0]}` : ""}${p.faturar === "PARCIAL" && p.aFaturar > 0 ? ` (saldo ${brl(p.aFaturar)})` : ""}${docs(p) ? ` · ${docs(p)}` : ""}${e ? ` · ${e[0]}` : ""}`; }),
+    `*Total:* ${pedidos.length} pedido(s) · ${pcs} pç · ${brl(tot)}${aFat > 0 ? ` · a faturar ${brl(aFat)}` : ""}`].join("\n");
+  async function copiarImagem() {
+    try {
+      const el = ref.current; const w = el.scrollWidth, h = el.scrollHeight, k = 2;
+      const html = new XMLSerializer().serializeToString(el);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Montserrat,Arial,sans-serif">${html}</div></foreignObject></svg>`;
+      const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      await img.decode();
+      const cv = document.createElement("canvas"); cv.width = w * k; cv.height = h * k; const cx = cv.getContext("2d"); cx.scale(k, k); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0);
+      const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      setSt("Imagem copiada: cole no WhatsApp ou no e-mail.");
+    } catch (e) { setSt(`Não deu para copiar a imagem (${e.message}). Use "Copiar texto".`); }
+  }
+  async function copiarTexto() { try { await navigator.clipboard.writeText(texto()); setSt("Texto copiado (formato WhatsApp)."); } catch (e) { setSt(`Falha ao copiar: ${e.message}`); } }
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-6xl flex flex-col overflow-hidden shadow-2xl" style={{ background: C.panel, maxHeight: "90vh" }}>
+        <div className="flex items-center gap-2 px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="flex-1 font-bold" style={{ color: C.navy }}>Card para copiar · {pedidos.length} pedido(s)</div>
+          {st && <span className="text-xs" style={{ color: C.sub }}>{st}</span>}
+          <button onClick={copiarImagem} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Copiar imagem</button>
+          <button onClick={copiarTexto} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Copiar texto</button>
+          <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
+        </div>
+        <div className="overflow-auto p-4" style={{ background: "#F2F4F7" }}>
+          <div ref={ref} style={{ background: "#fff", borderRadius: 10, padding: 14, display: "inline-block", minWidth: "100%", boxSizing: "border-box", fontFamily: "Montserrat, Arial, sans-serif" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#001E41" }}>{titulo}</span><span style={{ fontSize: 11, color: "#667085" }}>Meridian · {hoje}</span></div>
+            <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              <thead><tr>{["Pedido", "Lançamento", "Cliente", "Peças", "Valor", "Prazo", "Prev. término", "Status PCP", "Posição comercial", "Documentos", "Entrega"].map((t) => <th key={t} style={th}>{t}</th>)}</tr></thead>
+              <tbody>{pedidos.map((p) => { const f = fat(p), e = ent(p); return (
+                <tr key={p.numero}>
+                  <td style={{ ...td, fontWeight: 700, color: "#001E41", whiteSpace: "nowrap" }}>{p.numero}</td>
+                  <td style={{ ...td, color: "#667085", whiteSpace: "nowrap" }}>{dBR(p.lancamento)}</td>
+                  <td style={td}>{p.cliente}<div style={{ fontSize: 10, color: "#667085" }}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                  <td style={{ ...td, textAlign: "right" }}>{p.pecas}</td>
+                  <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{brl(p.total)}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{dBR(p.prazo)}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: p.criticaPrazo ? C.red : "#101828", fontWeight: p.criticaPrazo ? 700 : 400 }}>{dBR(p.previsto)}</td>
+                  <td style={td}>{ch(FASE_TXT[p.fase] || p.fase || "—", FASE_COR[p.fase] || C.sub)}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{!p.faturado && ch(p.status === "ATRASADO" ? "Atrasado" : "Em dia", p.status === "ATRASADO" ? C.yellow : C.blue)}{f && ch(f[0], f[1])}{p.faturar === "PARCIAL" && p.aFaturar > 0 && <div style={{ fontSize: 10, color: "#667085", marginTop: 2 }}>saldo {brl(p.aFaturar)}</div>}</td>
+                  <td style={td}>{docs(p) ? ch(docs(p), C.green) : "—"}</td>
+                  <td style={td}>{e ? ch(e[0], e[1]) : "—"}</td>
+                </tr>); })}</tbody>
+              <tfoot><tr><td style={{ ...td, fontWeight: 700 }} colSpan={3}>Total · {pedidos.length} pedido(s)</td><td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{pcs}</td><td style={{ ...td, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{brl(tot)}</td>
+                <td style={{ ...td, color: "#667085" }} colSpan={6}>{aFat > 0 ? `a faturar ${brl(aFat)}` : ""}</td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
