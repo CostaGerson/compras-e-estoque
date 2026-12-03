@@ -45,6 +45,43 @@ export async function POST(req) {
       await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor: String(r.tarefa.id) }, update: { valor: String(r.tarefa.id) } });
       return Response.json({ tarefaId: r.tarefa.id, ja: false });
     }
+    // v1372 — resposta nova numa conversa já enviada: texto vai para a tarefa (ou nova tarefa, se já concluída) e os anexos dela seguem com "anexar"
+    //   POST { acao: "complemento", tipo?, idEmail, msgId, de, assunto, data, dataIso, corpo, solicitante } → { tarefaId, pular? }
+    if (b.acao === "complemento") {
+      const id = String(b.idEmail || "").trim(), mid = String(b.msgId || "").trim();
+      if (!id || !mid) return Response.json({ error: "idEmail/msgId?" }, { status: 400 });
+      const fatura = b.tipo === "FATURA";
+      const chave = `gmail-solicitacao:${fatura ? "FATURA:" : ""}${id}`.slice(0, 190), chaveM = `gmail-msg:${mid}`.slice(0, 190);
+      const feito = await prisma.finConfig.findUnique({ where: { chave: chaveM } });
+      if (feito) return Response.json({ tarefaId: Number(feito.valor), ja: true });
+      const ref = await prisma.finConfig.findUnique({ where: { chave } });
+      const t = ref ? await prisma.tarefa.findUnique({ where: { id: Number(ref.valor) || 0 }, select: { id: true, descricao: true, status: true, createdAt: true, excluidaEm: true, responsavelId: true, setor: true, titulo: true } }) : null;
+      const quando = b.dataIso ? new Date(b.dataIso) : null;
+      // mensagem que já existia quando a tarefa nasceu: já foi junto (texto citado e anexos) — não repete
+      if (t && quando && !isNaN(quando) && quando <= t.createdAt) { await prisma.finConfig.create({ data: { chave: chaveM, valor: String(t.id) } }).catch(() => null); return Response.json({ tarefaId: t.id, pular: true }); }
+      const bloco = [`——— RESPOSTA NO E-MAIL · ${b.de || "—"}${b.data ? ` · ${b.data}` : ""} ———`, String(b.corpo || "").trim().slice(0, 6000)].join("\n");
+      let tarefaId;
+      if (t && !t.excluidaEm && t.status !== "CONCLUIDA" && t.status !== "CANCELADA") {
+        await prisma.tarefa.update({ where: { id: t.id }, data: { descricao: `${t.descricao || ""}\n\n${bloco}`.slice(0, 60000) } });
+        tarefaId = t.id;
+      } else {
+        // tarefa concluída/excluída (ou nunca criada): nova tarefa para o Leandro com a resposta
+        const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, email: true, setor: true, isMaster: true, diretoria: true } });
+        const resp = fatura ? us.find((u) => semAc(u.nome).startsWith("BRENDA")) : us.find((u) => semAc(u.nome).startsWith("LEANDRO") && u.setor === "PCP") || us.find((u) => semAc(u.nome).startsWith("LEANDRO"));
+        if (!resp) return Response.json({ error: "Responsável não encontrado." }, { status: 400 });
+        const em = String(b.solicitante || "").toLowerCase().trim();
+        const quem = (em && us.find((u) => String(u.email || "").toLowerCase().trim() === em)) || us.find((u) => u.isMaster) || resp;
+        const assunto = String(b.assunto || "(sem assunto)").replace(/^\s*((ENC|FWD?|RES|RE)\s*:\s*)+/i, "").trim();
+        const r = await criar({ titulo: `${fatura ? "LANÇAR FATURA/NOTA" : "LANÇAR PEDIDO"} · ${t ? "nova resposta" : `solicitado por ${nomeU(quem)}`} · e-mail: ${assunto}`.slice(0, 200),
+          descricao: [`E-MAIL de ${b.de || "—"}${b.data ? ` · ${b.data}` : ""}`, `Assunto: ${b.assunto || "—"}`, t ? `(continuação da demanda #${t.id})` : "", "", String(b.corpo || "").trim().slice(0, 6000)].filter((x, i) => x || i === 3).join("\n"),
+          setor: setorTarefaDe(resp), responsavelId: resp.id, prazo: hojeSP(), tipo: "PADRAO" }, quem);
+        if (r.error) return Response.json({ error: r.error }, { status: 400 });
+        tarefaId = r.tarefa.id;
+        await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor: String(tarefaId) }, update: { valor: String(tarefaId) } });
+      }
+      await prisma.finConfig.create({ data: { chave: chaveM, valor: String(tarefaId) } }).catch(() => null);
+      return Response.json({ tarefaId });
+    }
     if (b.acao === "nf") { const { nfDoEmail } = await import("@/lib/nfEmail"); const r = await nfDoEmail(b); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v969
     if (b.acao === "iniciar") return Response.json({ token: await iniciar({ nome: b.nome, mime: b.mime, tamanho: b.tamanho, quem: "GMAIL" }), parte: PARTE });
     if (b.acao === "parte") return Response.json(await parte(b.token, Number(b.off) || 0, Buffer.from(String(b.conteudo || ""), "base64")));

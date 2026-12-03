@@ -8,6 +8,8 @@
  *
  * A cada 5 minutos o script olha cada etiqueta, manda para o ERP o que ainda não foi enviado
  * (assunto, remetente, texto e TODOS os anexos) e põe a etiqueta "feito" na conversa.
+ * v1372 — RESPOSTA nova numa conversa já enviada (pedidos e faturas): o texto entra na mesma tarefa
+ *         (ou numa nova, se ela já foi concluída) e os anexos da resposta vão junto.
  * As suas etiquetas continuam como estão. O que já estava na etiqueta quando ela foi ligada fica de fora.
  */
 const ERP_URL = "https://erp.meridianpro.com.br/api/ext/solicitacao";
@@ -34,9 +36,12 @@ function enviarSolicitacoes() {
     if (!props.getProperty("instalado:" + f.tipo)) { ignorarExistentes(f, origem); continue; }   // etiqueta nova: só guarda o que já tem
     const feito = GmailApp.getUserLabelByName(f.feito) || GmailApp.createLabel(f.feito);
     for (const th of origem.getThreads(0, 50)) {
-      if (th.getLabels().some((l) => l.getName() === f.feito)) continue;
       if (props.getProperty("ign:" + th.getId())) continue;   // já estava na etiqueta quando ela foi ligada
-      try { enviarConversa(th, f.tipo); th.addLabel(feito); }
+      try {
+        if (th.getLabels().some((l) => l.getName() === f.feito)) { if (f.tipo !== "NF") enviarRespostas(th, f.tipo); continue; }   // v1372
+        enviarConversa(th, f.tipo); th.addLabel(feito);
+        if (f.tipo !== "NF") th.getMessages().forEach((m) => props.setProperty("msg:" + m.getId(), "1"));
+      }
       catch (e) { console.log("Falhou (" + f.tipo + "): " + th.getFirstMessageSubject() + " — " + e.message); }
     }
   }
@@ -89,6 +94,30 @@ function enviarConversa(th, tipo) {
       }
       chamar({ acao: "anexar", tarefaId: r.tarefaId, nome, mime, token: ini.token });
     }
+  }
+}
+
+// v1372 — mensagens novas de uma conversa já enviada: texto na tarefa + anexos (o ERP ignora as que já foram com a tarefa)
+function enviarRespostas(th, tipo) {
+  const props = PropertiesService.getScriptProperties();
+  for (const m of th.getMessages()) {
+    if (props.getProperty("msg:" + m.getId())) continue;
+    const r = chamar({ acao: "complemento", tipo, idEmail: th.getId(), msgId: m.getId(), de: m.getFrom(), assunto: m.getSubject(),
+      data: Utilities.formatDate(m.getDate(), "America/Sao_Paulo", "dd/MM/yyyy HH:mm"), dataIso: m.getDate().toISOString(),
+      corpo: m.getPlainBody(), solicitante: Session.getActiveUser().getEmail() });
+    if (!r.pular && !r.ja) enviarAnexos(m, r.tarefaId);
+    props.setProperty("msg:" + m.getId(), "1");
+    if (!r.pular && !r.ja) console.log(th.getFirstMessageSubject() + " → resposta de " + m.getFrom() + " na tarefa " + r.tarefaId);
+  }
+}
+function enviarAnexos(m, tarefaId) {
+  for (const a of m.getAttachments({ includeInlineImages: false })) {
+    const nome = a.getName(), bytes = a.getBytes(), mime = a.getContentType();
+    if (bytes.length <= PARTE) { chamar({ acao: "anexar", tarefaId, nome, mime, conteudo: Utilities.base64Encode(bytes) }); continue; }
+    const ini = chamar({ acao: "iniciar", nome, mime, tamanho: bytes.length });
+    let off = 0;
+    while (off < bytes.length) { const p = chamar({ acao: "parte", token: ini.token, off, conteudo: Utilities.base64Encode(bytes.slice(off, off + PARTE)) }); off = p.recebido; }
+    chamar({ acao: "anexar", tarefaId, nome, mime, token: ini.token });
   }
 }
 
