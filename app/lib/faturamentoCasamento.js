@@ -211,3 +211,81 @@ export async function removerCasamentosAutomaticos({ desde = "2026-10-01" } = {}
   await prisma.finConfig.create({ data: { chave: K_REMOVE, valor: JSON.stringify({ em: new Date().toISOString(), desde, revertidos: log.length, pedidos: log }).slice(0, 60000) } });
   return log;
 }
+
+// v1346 — toda NF nasce do Monta notas de um pedido (KM) ou do "Emitir NF-e" do pedido: a origem diz o pedido, então a NF casa sozinha
+//   (sem conferência de cliente/peças). Fontes: KmNotaPedido (Monta notas), NfeEmissao autorizada e FiscalNota de saída com o pedido.
+//   Pedido completo → FATURADO (ou "NF sem contas" até as contas existirem); senão → faturamento parcial com o saldo de valor e peças.
+const QUEM_ORIGEM = "AUTOMÁTICO (ORIGEM DA NF)";
+let _ultAuto = 0;
+export async function autoCasarPelaOrigem({ forcar = false, pedidos = null } = {}) {
+  if (!forcar && Date.now() - _ultAuto < 3 * 60 * 1000) return null;
+  _ultAuto = Date.now();
+  const { faturarOuPendurar, pecasDoPedido, lerNfItens } = await import("@/lib/pedidos");
+  const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", ...(pedidos ? { numero: { in: pedidos.map(String) } } : {}) }, select: { ...SEL, semNota: true, faturamentoPendente: true } });
+  if (!ps.length) return [];
+  const nums = ps.map((p) => p.numero);
+  const [km, nfe, fns, canc] = await Promise.all([
+    prisma.kmNotaPedido.findMany({ where: { pedido: { in: nums } } }).catch(() => []),
+    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: nums }, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { numero: true, chave: true, valor: true, pedidoNumero: true, createdAt: true } }).catch(() => []),
+    prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", pedidoNumero: { in: nums } }, select: { id: true, numero: true, chave: true, chaveRegistro: true, valor: true, emissao: true, pedidoNumero: true, motivo: true, natureza: true, xml: true, documento: true } }).catch(() => []),
+    prisma.kmNfSaida.findMany({ where: { NOT: { canceladaEm: null } }, select: { numero: true } }).catch(() => []),
+  ]);
+  const cancKm = new Set(canc.map((x) => semZ(x.numero)));
+  const venda = (fn) => !/CANCELAD/i.test(fn.motivo || "") && !(fn.natureza && !/VENDA|SERVI/i.test(fn.natureza));
+  // NF de saída do movimento fiscal pelo número/chave (XML: peças; valor da NF)
+  const nfNums = [...new Set([...km.map((x) => semZ(x.numero)), ...nfe.map((x) => semZ(x.numero))])];
+  const fnsNum = nfNums.length ? await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", numero: { in: nfNums } }, select: { id: true, numero: true, chave: true, chaveRegistro: true, valor: true, emissao: true, pedidoNumero: true, motivo: true, natureza: true, xml: true, documento: true } }).catch(() => []) : [];
+  const log = [];
+  for (const p of ps) {
+    if (p.semNota) continue;
+    const ja = new Set((Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => semZ(x.numero)));
+    const doc8 = so(p.cnpj).padStart(14, "0").slice(0, 8);
+    const fnDe = (n) => fnsNum.find((f) => semZ(f.numero) === n && (!so(f.documento) || so(f.documento).padStart(14, "0").slice(0, 8) === doc8 || f.pedidoNumero === p.numero)) || fns.find((f) => semZ(f.numero) === n && f.pedidoNumero === p.numero) || null;
+    const novas = new Map();
+    for (const k of km.filter((x) => x.pedido === p.numero)) {
+      const n = semZ(k.numero); if (ja.has(n) || cancKm.has(n)) continue;
+      const fn = fnDe(n); if (fn && !venda(fn)) continue;
+      novas.set(n, { numero: n, chave: fn?.chave || fn?.chaveRegistro || null, emissao: k.emissao ? new Date(k.emissao).toISOString().slice(0, 10) : fn?.emissao ? new Date(fn.emissao).toISOString().slice(0, 10) : null,
+        valor: r2(k.valor), pecas: Number(k.pecas) || 0, fiscalNotaId: fn?.id || null, origem: "KM MONTA NOTAS" });
+    }
+    for (const e of nfe.filter((x) => x.pedidoNumero === p.numero)) {
+      const n = semZ(e.numero); if (ja.has(n) || novas.has(n)) continue;
+      const fn = fnDe(n); if (fn && !venda(fn)) continue;
+      const x = fn?.xml ? lerNfItens(fn.xml) : null;
+      novas.set(n, { numero: n, chave: e.chave, emissao: new Date(fn?.emissao || e.createdAt).toISOString().slice(0, 10), valor: r2(e.valor), pecas: x ? x.itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0) : 0, fiscalNotaId: fn?.id || null, origem: "EMITIR NF-E DO PEDIDO" });
+    }
+    for (const fn of fns.filter((x) => x.pedidoNumero === p.numero)) {
+      const n = semZ(fn.numero); if (ja.has(n) || novas.has(n) || !venda(fn) || cancKm.has(n)) continue;
+      const x = fn.xml ? lerNfItens(fn.xml) : null;
+      novas.set(n, { numero: n, chave: fn.chave || fn.chaveRegistro, emissao: fn.emissao ? new Date(fn.emissao).toISOString().slice(0, 10) : null, valor: r2(fn.valor), pecas: x ? x.itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0) : 0, fiscalNotaId: fn.id, origem: "NF DO PEDIDO NO MOVIMENTO FISCAL" });
+    }
+    if (!novas.size) continue;
+    // NF já casada com outro pedido (casamento manual antigo) não entra de novo
+    const livres = [];
+    for (const nf of novas.values()) {
+      const dono = await pedidoComNf(nf.numero, nf.chave);
+      const kmDaNf = (await prisma.kmNotaPedido.findMany({ where: { numero: nf.numero }, select: { pedido: true } }).catch(() => [])).map((x) => x.pedido);
+      if (!dono || dono.numero === p.numero || (kmDaNf.includes(p.numero) && kmDaNf.includes(dono.numero))) livres.push(nf);   // NF de vários pedidos no Monta notas: cada um com a sua parte
+    }
+    if (!livres.length) continue;
+    const agora = new Date().toISOString();
+    const lista = [...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []), ...livres.map((nf) => ({ chave: nf.chave, numero: nf.numero, emissao: nf.emissao, valor: nf.valor, pecas: nf.pecas, modo: "ORIGEM", itens: {}, casadoPor: `${QUEM_ORIGEM} · ${nf.origem}`, casadoEm: agora, fiscalNotaId: nf.fiscalNotaId }))];
+    const total = pecasDoPedido(p);
+    const valorFat = r2(lista.reduce((s, x) => s + (Number(x.valor) || 0), 0));
+    const pecasFat = lista.reduce((s, x) => s + (Number(x.pecas) || 0), 0);
+    const completo = valorFat >= Number(p.total) * 0.98 || (total > 0 && pecasFat >= total);
+    const numsTxt = lista.map((x) => x.numero).join(", ");
+    if (completo) {
+      const ult = livres.map((x) => x.emissao).filter(Boolean).sort().pop() || agora.slice(0, 10);
+      await faturarOuPendurar(p.id, p.cnpj, { status: "FATURADO", nfNumero: numsTxt.slice(0, 190), faturadoEm: new Date(`${ult}T00:00:00Z`), nfsFaturadas: lista, vlEntregar: 0, qtEntregar: 0,
+        obs: [String(p.obs || "").replace(/ · PARCIALMENTE FATURADO[^·]*/g, ""), `FATURADO PELA(S) NF ${numsTxt} — LIGADA(S) PELA ORIGEM`].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: QUEM_ORIGEM }, "ORIGEM DA NF");
+    } else {
+      await prisma.pedidoVenda.update({ where: { id: p.id }, data: { nfsFaturadas: lista, nfNumero: numsTxt.slice(0, 190), vlEntregar: r2(Math.max(0, Number(p.total) - valorFat)), qtEntregar: total ? Math.max(0, total - pecasFat) : p.qtEntregar,
+        obs: [String(p.obs || "").replace(/ · PARCIALMENTE FATURADO[^·]*/g, ""), `PARCIALMENTE FATURADO: NF ${numsTxt} — ${pecasFat} de ${total || "?"} peças, ${brl(valorFat)}`].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: QUEM_ORIGEM } });
+    }
+    for (const nf of livres) if (nf.fiscalNotaId) await prisma.fiscalNota.update({ where: { id: nf.fiscalNotaId }, data: { pedidoNumero: p.numero } }).catch(() => null);
+    log.push({ pedido: p.numero, nfs: livres.map((x) => `${x.numero} (${x.origem})`), completo, valorFat, pecasFat });
+  }
+  if (log.length) { try { const { efetivarFaturamentos } = await import("@/lib/pedidos"); await efetivarFaturamentos(); } catch {} }
+  return log;
+}

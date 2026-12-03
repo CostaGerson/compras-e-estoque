@@ -81,6 +81,8 @@ function resumoPedido(p, hoje) {
     cliente: p.cliente, oc: p.oc || null, vendedor: p.vendedor || null, total: r2(p.total),
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
     pecas: itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0), nItens: itens.length,
+    // v1346 — em operação: só as peças ainda não faturadas (faturado na totalidade ou sem NF = 0; parcial = o saldo)
+    pecasAberto: fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas),
     itensTxt: itens.map((i) => `${i.codigo || ""} ${i.descricao || ""}`).join(" | "),
     // v651 — programado para terminar depois da entrega
     criticaPrazo: fase !== "CONCLUIDO" && prazo && previsto && previsto > prazo ? `Previsão de término (${previsto.split("-").reverse().join("/")}) depois da entrega (${prazo.split("-").reverse().join("/")}) · ${Math.round((new Date(previsto) - new Date(prazo)) / 864e5)} dia(s) de atraso previsto` : null,
@@ -126,6 +128,7 @@ export async function gestaoProducao() {
   // v554 — confere o faturamento com o movimento de saída e as NFs do KM (no máximo a cada 3 min)
   // v556 — casamento automático desligado: só remove (uma vez) os que foram feitos sozinhos
   try { await (await import("@/lib/faturamentoCasamento")).removerCasamentosAutomaticos(); } catch (e) { console.log("producao/remover-auto:", e.message); }
+  try { await (await import("@/lib/faturamentoCasamento")).autoCasarPelaOrigem(); } catch (e) { console.log("producao/origem nf:", e.message); }   // v1346
   const hoje = hojeBR();
   // v790 — pedido do portal (Loja Way) aparece mesmo marcado como interno: é produção para cliente
   const ppsPortal = await prisma.pp.findMany({ where: { portalClienteId: { not: null }, numero: { not: null } }, select: { numero: true, clienteNome: true, clienteFinal: true } }).catch(() => []);
@@ -178,7 +181,8 @@ export async function gestaoProducao() {
   } catch (e) { console.log("producao/faturados:", e.message); }
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,
-    kpis: { andamento: total, emDia: cont((p) => p.status === "EM DIA"), atrasados: cont((p) => p.status === "ATRASADO"), semana: cont((p) => p.semana),
+    kpis: { andamento: lista.filter((p) => !p.faturado && p.faturar !== "SEM_NOTA").length,   // v1346 — faturado (inclusive sem NF) não está em andamento
+      emDia: cont((p) => p.status === "EM DIA"), atrasados: cont((p) => p.status === "ATRASADO"), semana: cont((p) => p.semana),
       faturar: cont((p) => p.faturar === "A_FATURAR"), criticas: cont((p) => !!p.critica) },   // v450
     pedidos: lista,
   };

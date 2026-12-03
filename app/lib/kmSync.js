@@ -241,6 +241,7 @@ export async function guardarMontagem(montagem) {
       pecas: x.pecas != null ? Math.round(Number(x.pecas)) : null, pedidosNaNota: x.pedidosNaNota != null ? Number(x.pedidosNaNota) : null, vistoEm: agora };
     await prisma.kmNotaPedido.upsert({ where: { numero_pedido: { numero, pedido } }, create: { numero, pedido, ...d }, update: d });
   }
+  if (montagem.length) { try { await (await import("@/lib/faturamentoCasamento")).autoCasarPelaOrigem({ forcar: true }); } catch (e) { console.log("km/origem nf:", e.message); } }   // v1346
 }
 // pedidos do KM em que a NF foi gerada
 export async function pedidosKmDaNf(numero) {

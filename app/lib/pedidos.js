@@ -9,7 +9,7 @@ const dUTC = (s) => new Date(String(s).slice(0, 10) + "T00:00:00Z");
 const iso = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const somaDias = (s, n) => { const d = dUTC(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const hojeISO = () => { const d = new Date(Date.now() - 3 * 3600e3); return d.toISOString().slice(0, 10); };   // Brasília
-const CAMPOS = Object.fromEntries(["id", "numero", "cliente", "clienteCodigo", "cnpj", "emissao", "despacho", "condicao", "entradaValor", "vendedor", "tipoPedido", "oc",
+const CAMPOS = Object.fromEntries(["id", "semNota", "numero", "cliente", "clienteCodigo", "cnpj", "emissao", "despacho", "condicao", "entradaValor", "vendedor", "tipoPedido", "oc",
   "freteTipo", "frete", "total", "qtd", "itens", "status", "nfNumero", "faturadoEm", "entregaPrevista", "cronoSituacao", "cronoEtapa", "cronoEm", "obs",
   "cronoPrazo", "cronoFimProgramado", "cronoConcluido", "cronoItens", "interno", "qtEntregar", "vlEntregar", "fonte", "nfsFaturadas", "kmNfs", "faturamentoPendente",
   "criadoPorNome", "atualizadoPorNome", "createdAt", "updatedAt", "pagamento"].map((k) => [k, true]));
@@ -557,6 +557,7 @@ export async function faturarPelasNfsItens() {
 export const CASAMENTO_AUTOMATICO = process.env.CASAMENTO_AUTOMATICO === "1";
 export async function faturarPelasNfs() {
   // v1022 — casamento por valor segue manual; mas a NF que o próprio KM liga ao pedido (livsaida ou Monta notas) fatura sozinha
+  try { await (await import("@/lib/faturamentoCasamento")).autoCasarPelaOrigem(); } catch (e) { console.log("pedidos/origem nf:", e.message); }   // v1346 — NF casa sozinha com o pedido que a originou
   if (!CASAMENTO_AUTOMATICO) { await efetivarFaturamentos().catch((e) => console.log("pedidos/efetivar:", e.message)); return await faturarPelasNfsKm().catch((e) => { console.log("pedidos/faturar km:", e.message); return []; }); }
   // v372 — primeiro pelos itens das NFs (faturamento total ou parcial); depois a regra antiga por valor para as NFs sem XML
   await efetivarFaturamentos().catch((e) => console.log("pedidos/efetivar:", e.message));   // v391 — pendentes com contas já lançadas
@@ -678,7 +679,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
       previsao: prev, noMes, foraMes, antes,
       nfSugerida: nfSugerida ? { numero: nfSugerida.numero, emissao: iso(nfSugerida.emissao), valor: r2(nfSugerida.valor) } : null };
   });
-  const and = pedidos.filter((p) => p.status === "ANDAMENTO" && !p.interno && !p.oculto);   // v323 — internos (NORT) fora dos totais
+  const and = pedidos.filter((p) => p.status === "ANDAMENTO" && !p.interno && !p.oculto && !p.semNota);   // v1346 — faturado sem NF está encerrado   // v323 — internos (NORT) fora dos totais
   const soma = (l, f) => r2(l.reduce((s, p) => s + f(p), 0));
   const resumo = {
     competencia: comp, hoje,
