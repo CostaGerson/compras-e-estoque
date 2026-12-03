@@ -181,7 +181,8 @@ export default function NfRegistro({ user }) {
                     <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {n.temXml && <a href={`${arqLink(n, "xml")}${n.idCompras ? "" : "&baixar=1"}`} download className="mr-2 inline-flex items-center gap-0.5" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`${arqLink(n, "pdf")}${n.idCompras ? "" : "&baixar=1"}`} download className="inline-flex items-center gap-0.5" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
-                      {!n.temXml && !n.temPdf && <span style={{ color: C.sub }}>—</span>}
+                      {(n.cces || []).map((c) => <a key={c.id} href={`/api/tributario?u=${user.id}&acao=cceImprimir&id=${c.id}`} target="_blank" rel="noreferrer" title="Imprimir a carta de correção" className="ml-2 inline-flex items-center gap-0.5" style={{ color: C.navy }}><FileText size={13} /> CC-e {c.nSeq}</a>)}   {/* v1367 */}
+                      {!n.temXml && !n.temPdf && !(n.cces || []).length && <span style={{ color: C.sub }}>—</span>}
                     </td>
                     {/* v1289 — nota cancelada: motivo do cancelamento */}
                     <td className="px-3 py-2 text-[11px]" style={{ color: C.red, maxWidth: 280 }}>{n.cancelada ? <span title={n.obsCancel}><b>CANCELADA</b>{n.obsCancel ? ` · ${n.obsCancel}` : ""}</span> : <span style={{ color: C.sub }}>—</span>}</td>

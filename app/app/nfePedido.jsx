@@ -151,7 +151,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
         setSt("Registrando a carta de correção na SEFAZ…");
         const c = await post({ acao: "cceEntregas", vendaId: venda.id, forcar: true, texto: texto.trim() });
         setSt("");
-        await alerta(c.error ? `Carta de correção não registrada: ${c.error}` : c.ok ? `Carta de correção registrada na NF ${venda.numero}${c.evento?.protocolo ? ` · protocolo ${c.evento.protocolo}` : ""}.` : `Carta de correção não registrada: ${c.evento?.cStat || ""} · ${c.evento?.xMotivo || ""}`);
+        if (c.ok && c.evento?.id) { if (await confirmar(`Carta de correção registrada na NF ${venda.numero}${c.evento?.protocolo ? ` · protocolo ${c.evento.protocolo}` : ""}.\n\nDeseja imprimir a carta de correção?`)) window.open(`/api/tributario?u=${u}&acao=cceImprimir&id=${c.evento.id}`, "_blank"); }   // v1367
+        else await alerta(c.error ? `Carta de correção não registrada: ${c.error}` : `Carta de correção não registrada: ${c.evento?.cStat || ""} · ${c.evento?.xMotivo || ""}`);
       }
     }
     // boletos

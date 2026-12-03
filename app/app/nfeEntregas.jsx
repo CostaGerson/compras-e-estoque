@@ -38,7 +38,8 @@ export function EntregasTerceiros({ numero, user, onClose }) {
     setBusy("");
     if (r.error) return alerta(r.error);
     if (r.pendente) return alerta("Ainda não há nota de entrega emitida para esta venda.");
-    alerta(r.jaRegistrada ? "A carta de correção com todas as notas de entrega já está registrada." : r.ok ? "Carta de correção registrada na NF de venda." : `CC-e não registrada: ${r.evento?.xMotivo || ""}`);
+    if (r.ok && r.evento?.id) { if (await confirmar("Carta de correção registrada na NF de venda.\n\nDeseja imprimir a carta de correção?")) window.open(`/api/tributario?u=${user.id}&acao=cceImprimir&id=${r.evento.id}`, "_blank"); }   // v1367
+    else alerta(r.jaRegistrada ? "A carta de correção com todas as notas de entrega já está registrada." : `CC-e não registrada: ${r.evento?.xMotivo || ""}`);
     carregar();
   }
   return (
@@ -61,6 +62,7 @@ export function EntregasTerceiros({ numero, user, onClose }) {
                 <b style={{ color: C.navy }}>NF de venda {v.venda.numero}/{v.venda.serie}</b>
                 <span className="text-xs" style={{ color: C.sub }}>{v.venda.ambiente === "PRODUCAO" ? "produção" : "homologação"} · {brl(v.venda.valor)}</span>
                 <span className="ml-auto text-xs flex items-center gap-1" style={{ color: v.cce ? C.green : C.sub }}><FileCheck2 size={13} /> {v.cce ? `CC-e nº ${v.cce.nSeq} registrada` : "CC-e pendente"}</span>
+                {v.cce?.id && <a href={`/api/tributario?u=${user.id}&acao=cceImprimir&id=${v.cce.id}`} target="_blank" rel="noreferrer" className="text-xs underline" style={{ color: C.navy }}>imprimir</a>}
                 <button onClick={() => cce(v, false)} disabled={!!busy || !v.emitidas.length} className="text-xs px-2 py-0.5 rounded" style={{ border: `1px solid ${C.line}`, color: C.navy, opacity: v.emitidas.length ? 1 : 0.5 }}>{busy === `cce|${v.venda.id}` ? "…" : "Registrar CC-e"}</button>
               </div>
               {v.emitidas.map((x) => (

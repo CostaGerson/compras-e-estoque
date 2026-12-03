@@ -124,3 +124,35 @@ export async function xmlEvento(id) {
   const nome = e.tipo === "INUTILIZACAO" ? `inut-${e.serie}-${e.nIni}-${e.nFin}` : `${e.chave}-${e.tipo === "CCE" ? `cce${e.nSeq}` : "canc"}`;
   return { nome: `${nome}${e.xmlProc ? "-proc" : ""}.xml`, xml: e.xmlProc || e.xml };
 }
+
+// v1367 — carta de correção impressa (DACCe): dados da NF, a correção, o protocolo e as condições de uso
+export async function htmlCce(id) {
+  const e = await prisma.nfeEvento.findUnique({ where: { id: Number(id) || 0 } });
+  if (!e || e.tipo !== "CCE") return null;
+  const x = e.emissaoId ? await prisma.nfeEmissao.findUnique({ where: { id: e.emissaoId } }) : null;
+  const xml = String(x?.xmlProc || x?.xml || "");
+  const g = (s, t) => (String(s).match(new RegExp(`<${t}>([^<]*)</${t}>`)) || [])[1] || "";
+  const blk = (s, t) => (String(s).match(new RegExp(`<${t}[\\s>][\\s\\S]*?</${t}>`)) || [])[0] || "";
+  const emit = blk(xml, "emit"), dest = blk(xml, "dest"), ee = blk(emit, "enderEmit");
+  const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const doc = (s) => (s.length === 14 ? s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : s);
+  const chaveF = String(e.chave || "").replace(/(\d{4})(?=\d)/g, "$1 ");
+  let logo = "";
+  if (g(emit, "CNPJ") === "48011287000181") { try { const fs = await import("fs"), path = await import("path"); logo = `<img src="data:image/svg+xml;base64,${fs.readFileSync(path.join(process.cwd(), "public", "meridian-logo.svg")).toString("base64")}" style="max-height:50px;filter:brightness(0)">`; } catch {} }
+  const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const dh = e.dhRegistro ? String(e.dhRegistro).slice(0, 19).replace("T", " ").split(" ").map((p, i) => (i ? p : p.split("-").reverse().join("/"))).join(" ") : "";
+  const cel = (r, v, w = "") => `<td style="border:1px solid #000;padding:3px 5px;vertical-align:top;${w}"><div style="font-size:7px;text-transform:uppercase">${r}</div><div style="font-size:10px;font-weight:bold">${v || "&nbsp;"}</div></td>`;
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>CC-e ${e.nSeq} - NF ${x?.numero || ""}</title><style>@page{size:A4;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0}table{border-collapse:collapse;width:100%;margin-bottom:6px}.rod{font-size:8px;display:flex;justify-content:space-between;border-top:1px solid #000;margin-top:10px;padding-top:3px}</style></head><body>
+<table><tr><td style="border:1px solid #000;padding:6px;text-align:center;width:45%">${logo}<div style="font-weight:bold;font-size:12px">${esc(g(emit, "xNome"))}</div><div style="font-size:9px">${esc(g(ee, "xLgr"))}, ${esc(g(ee, "nro"))} · ${esc(g(ee, "xBairro"))} · ${esc(g(ee, "xMun"))} - ${g(ee, "UF")}</div></td>
+<td style="border:1px solid #000;padding:6px;text-align:center"><div style="font-size:15px;font-weight:bold">CARTA DE CORREÇÃO ELETRÔNICA</div><div style="font-size:10px">DACCe · Documento auxiliar da CC-e · sequência nº ${e.nSeq}</div><div style="font-size:9px;margin-top:4px">${e.ambiente === "PRODUCAO" ? "" : "<b>HOMOLOGAÇÃO — SEM VALOR FISCAL</b>"}</div></td></tr></table>
+<table><tr>${cel("Chave de acesso da NF-e", chaveF, "width:60%")}${cel("NF-e", `${x?.numero || ""} · série ${x?.serie || ""}`)}${cel("Emissão da NF-e", g(blk(xml, "ide"), "dhEmi").slice(0, 10).split("-").reverse().join("/"))}</tr></table>
+<table><tr>${cel("Emitente", esc(g(emit, "xNome")), "width:60%")}${cel("CNPJ", doc(g(emit, "CNPJ")))}${cel("Inscrição estadual", g(emit, "IE"))}</tr>
+<tr>${cel("Destinatário", esc(g(dest, "xNome")))}${cel("CNPJ / CPF", doc(g(dest, "CNPJ") || g(dest, "CPF")))}${cel("Inscrição estadual", g(dest, "IE"))}</tr></table>
+<table><tr>${cel("Protocolo do evento", `${e.protocolo || "—"}${dh ? ` · ${dh}` : ""}`, "width:60%")}${cel("Situação", e.status === "REGISTRADO" ? "REGISTRADA NA SEFAZ" : `${e.status} ${e.cStat || ""} ${esc(e.xMotivo || "")}`)}</tr></table>
+<div style="font-size:8px;font-weight:bold;margin:8px 0 2px">CORREÇÃO</div>
+<div style="border:1px solid #000;padding:8px;font-size:11px;min-height:140px;white-space:pre-wrap">${esc(e.texto)}</div>
+<div style="font-size:8px;font-weight:bold;margin:8px 0 2px">CONDIÇÕES DE USO</div>
+<div style="border:1px solid #000;padding:6px;font-size:8.5px">${esc(COND_USO_CCE)}</div>
+<div class="rod"><span>Folha 1 de 1</span><span>Registrada por ${esc(e.criadoPorNome || "—")}</span><span>Impresso pelo ERP Meridian em ${quando}</span></div>
+<script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`;
+}

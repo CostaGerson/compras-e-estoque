@@ -71,7 +71,7 @@ export async function planoEntregas(vendaId) {
   return { venda: { id: v.id, numero: v.numero, serie: v.serie, chave: v.chave, ambiente: v.ambiente, empresa: v.empresa, status: v.status, valor: Number(v.valor) },
     pedido: { numero: p.numero, cliente: p.cliente, cnpj: p.cnpj },
     emitidas: daVenda.map((x) => ({ id: x.id, numero: x.numero, serie: x.serie, chave: x.chave, local: x.dados?.local, destNome: x.destNome, valor: Number(x.valor), ambiente: x.ambiente })),
-    pendentes: pend, semLocal, cce: cce ? { nSeq: cce.nSeq, texto: cce.texto, protocolo: cce.protocolo, em: cce.createdAt } : null };
+    pendentes: pend, semLocal, cce: cce ? { id: cce.id, nSeq: cce.nSeq, texto: cce.texto, protocolo: cce.protocolo, em: cce.createdAt } : null };
 }
 
 // emite a nota de entrega de um local para a venda

@@ -767,6 +767,9 @@ export async function registro({ de, ate }) {
     natureza: null, valor: Number(n.valorTotal || 0), acao: n.finIgnorada ? "REGISTRADA" : "LANCADA", temXml: n.temXml, temPdf: n.temPdf,
     parcelas: n.titulos.map((t, k) => ({ parcela: k + 1, tituloId: t.id, status: t.status, vencimento: new Date(t.vencimento).toISOString().slice(0, 10), valor: Number(t.valor) })),
   }));
+  // v1367 — cartas de correção registradas pelo ERP: aparecem nos arquivos da nota (imprimir)
+  const ccs = chaves.size ? await prisma.nfeEvento.findMany({ where: { tipo: "CCE", status: "REGISTRADO", chave: { in: [...chaves] } }, select: { id: true, chave: true, nSeq: true }, orderBy: { nSeq: "asc" } }).catch(() => []) : [];
+  for (const n of fiscal) { const l = ccs.filter((c) => c.chave === n.chave); if (l.length) n.cces = l.map((c) => ({ id: c.id, nSeq: c.nSeq })); }
   return [...fiscal, ...compras].sort((a, b) => String(b.emissao || "").localeCompare(String(a.emissao || "")));
 }
 

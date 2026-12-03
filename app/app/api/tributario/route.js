@@ -61,6 +61,12 @@ export async function GET(req) {
   if (sp.get("acao") === "transportadoras") { const { transportadoras, ESPECIES } = await import("@/lib/nfeTransp"); return Response.json({ transportadoras: await transportadoras(), especies: ESPECIES }); }
   // v1244 — eventos (cancelamento, CC-e, inutilização)
   if (sp.get("acao") === "nfeEventos") { if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 }); const { listarEventos } = await import("@/lib/nfeEventos"); return Response.json({ eventos: await listarEventos(sp.get("empresa") || null) }); }
+  // v1367 — carta de correção para imprimir (DACCe)
+  if (sp.get("acao") === "cceImprimir") {
+    const { htmlCce } = await import("@/lib/nfeEventos"); const h = await htmlCce(sp.get("id"));
+    if (!h) return Response.json({ error: "Carta de correção não encontrada." }, { status: 404 });
+    return new Response(h, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
   if (sp.get("acao") === "nfeEventoXml") {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { xmlEvento } = await import("@/lib/nfeEventos"); const x = await xmlEvento(sp.get("id"));
