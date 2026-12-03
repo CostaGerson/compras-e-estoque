@@ -146,7 +146,9 @@ export async function pdfDanfe(xml) {
   y -= 4;
   // dados adicionais ficam no rodapé da folha 1
   const adic = [v(blk(inf, "infAdic"), "infCpl"), v(blk(inf, "infAdic"), "infAdFisco")].filter(Boolean).join(" | ");
-  const hAd = 80, yAd = M + hAd;
+  // v1362 — dados adicionais do tamanho do texto (antes cortava em 9 linhas) e rodapé com folha x de y e a hora da impressão
+  const linhas = []; { let atual = ""; for (const w of limpa(adic).split(" ")) { const t = atual ? `${atual} ${w}` : w; if (F.widthOfTextAtSize(t, 6.5) > LW * 0.68 - 6) { linhas.push(atual); atual = w; } else atual = t; } if (atual) linhas.push(atual); }
+  const ROD = 10, hAd = Math.max(60, 20 + linhas.length * 8), yAd = M + ROD + hAd;
   cabItens();
   let feitos = 0;
   while (feitos < itens.length && y - 11 > yAd + 12) linhaItem(itens[feitos++]);
@@ -154,19 +156,17 @@ export async function pdfDanfe(xml) {
   titulo("DADOS ADICIONAIS");
   box(M, y, LW * 0.68, hAd - 6); box(M + LW * 0.68, y, LW * 0.32, hAd - 6);
   txt("INFORMAÇÕES COMPLEMENTARES", M + 2, y - 6, 5); txt("RESERVADO AO FISCO", M + LW * 0.68 + 2, y - 6, 5);
-  // quebra o texto em linhas
-  const linhas = []; let atual = "";
-  for (const w of limpa(adic).split(" ")) { const t = atual ? `${atual} ${w}` : w; if (F.widthOfTextAtSize(t, 6) > LW * 0.68 - 6) { linhas.push(atual); atual = w; } else atual = t; }
-  if (atual) linhas.push(atual);
-  linhas.slice(0, 9).forEach((l, i) => txt(l, M + 3, y - 14 - i * 7, 6));
+  linhas.forEach((l, i) => txt(l, M + 3, y - 14 - i * 8, 6.5));
 
   // ── folhas seguintes ──
   while (feitos < itens.length) {
     pg = doc.addPage([W, H]); y = H - M; marcaDagua();
     cabecalho(folhasPg.length + 1);
     cabItens();
-    while (feitos < itens.length && y - 11 > M) linhaItem(itens[feitos++]);
+    while (feitos < itens.length && y - 11 > M + ROD) linhaItem(itens[feitos++]);
   }
-  folhasPg.forEach((f, i) => { pg = f.pg; txt(`FOLHA ${i + 1}/${folhasPg.length}`, M + 238, f.y, 7); });
+  const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  folhasPg.forEach((f, i) => { pg = f.pg; txt(`FOLHA ${i + 1}/${folhasPg.length}`, M + 238, f.y, 7);
+    txt(`Folha ${i + 1} de ${folhasPg.length}`, M, M - 8, 6.5); txtR(`NF-e nº ${nNF} · série ${serie} · Impresso pelo ERP Meridian em ${quando}`, W - M, M - 8, 6.5); });
   return Buffer.from(await doc.save());
 }
