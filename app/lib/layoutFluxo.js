@@ -297,12 +297,31 @@ export async function ajustarClienteFinalLayout() {
 // v1358 — varredura: pedido do sistema efetivado nos últimos 45 dias com item sem layout e sem tarefa de criação/aprovação em aberto
 //   ganha a CRIAÇÃO DE LAYOUT (antes só nascia ao salvar o pedido; item incluído com outra tarefa em curso ficava sem demanda)
 let _varridoEm = 0;
+function precisaLayout(v) {
+  if (!v || v.status !== "ANDAMENTO" || v.cronoConcluido) return false;
+  if (Array.isArray(v.nfsFaturadas) && v.nfsFaturadas.length) return false;
+  if ((Array.isArray(v.cronoItens) ? v.cronoItens : []).some((i) => /PRODU|CONCLU|EXPEDI/i.test(`${i.situacao || ""} ${i.etapa || ""}`))) return false;
+  return !/PRODU|CONCLU|EXPEDI|ENTREG/i.test(String(v.cronoSituacao || ""));
+}
 export async function varrerItensSemLayout() {
   if (Date.now() - _varridoEm < 10 * 60 * 1000) return 0;
   _varridoEm = Date.now();
   const desde = new Date(Date.now() - 45 * 864e5);
-  const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { gte: desde }, kmAssumidoEm: null }, select: { id: true } }).catch(() => []);
+  const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { gte: desde }, kmAssumidoEm: null }, select: { id: true, numero: true } }).catch(() => []);
+  // v1377 — só pedido que ainda precisa de layout: em andamento, sem NF, não concluído e ainda fora da produção (antes criava para pedido já entregue)
+  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: pps.map((p) => p.numero) } }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => []);
+  const ok = new Set(pvs.filter(precisaLayout).map((v) => v.numero));
   let n = 0;
-  for (const p of pps) { try { if (await gerarCriacaoLayout(p.id, null)) n++; } catch (e) { console.log("layout/varredura:", e.message); } }
+  for (const p of pps) { if (!ok.has(p.numero)) continue; try { if (await gerarCriacaoLayout(p.id, null)) n++; } catch (e) { console.log("layout/varredura:", e.message); } }
+  // limpeza: criações abertas pela varredura desde 03/12 para pedidos que já não precisam de layout
+  const abertas = await prisma.tarefa.findMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, titulo: { startsWith: "CRIAÇÃO DE LAYOUT" }, createdAt: { gte: new Date("2026-12-03T03:00:00Z") }, tempoTotal: 0 }, select: { id: true, titulo: true, criadoPorId: true, responsavelId: true } }).catch(() => []);
+  const nums = abertas.map((t) => (t.titulo.match(/PEDIDO (\d+)/) || [])[1]).filter(Boolean);
+  const pv2 = nums.length ? await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => []) : [];
+  const fora = new Set(pv2.filter((v) => !precisaLayout(v)).map((v) => v.numero));
+  for (const t of abertas) {
+    const num = (t.titulo.match(/PEDIDO (\d+)/) || [])[1];
+    if (num && fora.has(num) && t.criadoPorId === t.responsavelId)
+      await prisma.tarefa.update({ where: { id: t.id }, data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: o pedido já está em produção, concluído ou faturado (criada por engano na varredura de layouts)." } }).catch(() => null);
+  }
   return n;
 }

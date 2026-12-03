@@ -57,6 +57,9 @@ export async function cancelar(id, justificativa, quem) {
   if (x.ambiente === "PRODUCAO") {
     desfeito = await desfazerNoErp(x, r.procEvento, quem, justificativa).catch((e) => ({ avisos: [`A NF foi cancelada na SEFAZ, mas o ERP não conseguiu desfazer tudo: ${e.message}`] }));
     await prisma.nfeEvento.update({ where: { id: ev.id }, data: { resultado: desfeito } });
+    // v1377 — e-mail do cancelamento ao cliente, com a empresa em cópia
+    const em = await (await import("@/lib/nfEnvioCliente")).enviarCancelamentoNfe(x.id, { justificativa, procEvento: r.procEvento }).catch((e) => ({ ok: false, erro: e.message }));
+    desfeito = { ...(desfeito || {}), avisos: [...(desfeito?.avisos || []), ...(em.ok ? [] : [`E-mail do cancelamento não enviado: ${em.erro}`])], feito: [...(desfeito?.feito || []), ...(em.ok ? [`e-mail do cancelamento enviado para ${em.para.join(", ")}`] : [])] };
   }
   return { ok: true, evento: resumoEv(ev), desfeito };
 }

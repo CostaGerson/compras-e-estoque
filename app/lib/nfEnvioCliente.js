@@ -160,3 +160,29 @@ export async function enviarNfseAoCliente(id, { forcar = false, boletoIds = [] }
     return { ok: false, erro: e.message };
   }
 }
+
+// v1377 — NF-e cancelada (produção): avisa o cliente (os mesmos e-mails que receberam a nota) com o XML do evento, emissor em cópia
+export async function enviarCancelamentoNfe(id, { justificativa = "", procEvento = null } = {}) {
+  const x = await prisma.nfeEmissao.findUnique({ where: { id: Number(id) || 0 } });
+  if (!x || x.ambiente !== "PRODUCAO") return { ok: false, erro: "Só NF-e de produção." };
+  let emails = Array.isArray(x.dados?.envioEmail?.para) ? x.dados.envioEmail.para : [];
+  if (!emails.length && x.origem !== "PEDIDO_ENTREGA") emails = (await emailsNfDoCliente({ doc: x.destDoc, extras: await extrasDoPedido(x.pedidoNumero) })).emails;
+  const { enviarEmail, EMAIL_EMPRESA } = await import("@/lib/email");
+  const cc = EMAIL_EMPRESA[x.empresa] || null;
+  const xml = x.xmlProc || x.xml || "";
+  const emitente = String((xml.match(/<emit>[\s\S]*?<xNome>([^<]*)</) || [])[1] || x.empresa);
+  const para = emails.length ? emails : cc ? [cc] : [];
+  if (!para.length) return { ok: false, erro: "Sem e-mail do cliente nem da empresa." };
+  try {
+    await enviarEmail({ cc: emails.length ? cc : null, responderPara: cc || undefined, para, assunto: `CANCELAMENTO da NF-e ${x.numero} - ${emitente}`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a37">
+<p>Olá${x.destNome ? `, ${esc(x.destNome)}` : ""}.</p>
+<p>Informamos que a <b>NF-e nº ${esc(x.numero)}</b> emitida por <b>${esc(emitente)}</b>${x.valor ? `, no valor de <b>${brl(x.valor)}</b>` : ""}${x.pedidoNumero ? ` (pedido ${esc(x.pedidoNumero)})` : ""}, foi <b>CANCELADA</b> na SEFAZ.${justificativa ? `<br>Motivo: ${esc(justificativa)}` : ""}</p>
+<p>Desconsidere a nota e os boletos que a acompanharam. Segue em anexo o XML do evento de cancelamento.</p>
+<p>Em caso de dúvida, basta responder este e-mail.</p>
+<p style="color:#6b7280;font-size:12px">Mensagem automática do ERP ${esc(emitente)}.</p></div>`,
+      anexos: procEvento ? [{ filename: `Cancelamento NFe ${x.numero} - ${limpo(x.destNome)}.xml`, content: Buffer.from(procEvento, "utf8").toString("base64") }] : [] });
+    await registrar("nfeEmissao", x, { ...(x.dados?.envioEmail || {}), cancelamento: { em: new Date().toISOString(), para } });
+    return { ok: true, para };
+  } catch (e) { return { ok: false, erro: e.message }; }
+}
