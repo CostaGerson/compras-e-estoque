@@ -50,8 +50,10 @@ export default function Dialogos() {
         </div>
         {d.tipo === "perguntar" && (
           <div className="px-5 pt-3">
-            <input ref={ref} value={valor} onChange={(e) => setValor(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aceitar(); } }}
-              className="w-full px-3 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.text }} />
+            {d.multilinha   // v1363 — texto longo (ex.: carta de correção)
+              ? <textarea ref={ref} value={valor} onChange={(e) => setValor(e.target.value)} rows={6} className="w-full px-3 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.text, resize: "vertical" }} />
+              : <input ref={ref} value={valor} onChange={(e) => setValor(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aceitar(); } }}
+              className="w-full px-3 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.text }} />}
           </div>
         )}
         {d.tipo === "escolher" ? (

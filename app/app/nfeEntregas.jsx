@@ -2,7 +2,7 @@
 // v1357 — notas de entrega (terceiros envolvidos): uma por local, referentes à NF de venda; ao fim, CC-e na venda com os números
 import React, { useEffect, useState } from "react";
 import { Loader2, X, Truck, FileCheck2 } from "lucide-react";
-import { alerta, confirmar } from "./dialogo";
+import { alerta, confirmar, perguntar } from "./dialogo";
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", green: "#12A150", red: "#D92D20" };
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -21,14 +21,20 @@ export function EntregasTerceiros({ numero, user, onClose }) {
     setBusy("");
     if (r.error) return alerta(r.error);
     if (r.nota?.status !== "AUTORIZADA") alerta(`Nota de entrega não autorizada: ${r.nota?.cStat || ""} · ${r.nota?.xMotivo || ""}`);
-    else { window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
-      if (r.cce?.ok) alerta(`Todas as entregas da NF ${v.venda.numero} emitidas: carta de correção registrada na venda com os números das notas de entrega.`);
-      else if (r.cce?.error) alerta(`Nota de entrega autorizada, mas a carta de correção da venda falhou: ${r.cce.error}. Use "Registrar CC-e".`); }
+    else {
+      if (await confirmar(`Nota de envio ${r.nota.numero} autorizada. Deseja imprimir o documento de envio (2 vias)?`)) window.open(`/api/tributario?u=${user.id}&acao=docEnvioImprimir&id=${r.nota.id}&boletos=`, "_blank");
+      if (r.entregasCompletas) await cce(v, true);
+    }
     carregar();
   }
-  async function cce(v) {
+  async function cce(v, perguntarAntes = false) {
+    if (perguntarAntes && !(await confirmar(`Deseja emitir a carta de correção na NF de venda ${v.venda.numero} com as notas de envio?`))) return;
+    const ct = await fetch(`/api/tributario?u=${user.id}&acao=cceTexto&vendaId=${v.venda.id}`).then((x) => x.json()).catch(() => ({}));
+    if (!ct?.texto) return alerta("Ainda não há nota de envio emitida para esta venda.");
+    const texto = await perguntar("Texto da carta de correção (confira ou altere e clique em OK para emitir):", ct.texto, { multilinha: true, titulo: "Carta de correção" });
+    if (!texto || texto.trim().length < 15) return;
     setBusy(`cce|${v.venda.id}`);
-    const r = await post({ acao: "cceEntregas", vendaId: v.venda.id, forcar: true });
+    const r = await post({ acao: "cceEntregas", vendaId: v.venda.id, forcar: true, texto: texto.trim() });
     setBusy("");
     if (r.error) return alerta(r.error);
     if (r.pendente) return alerta("Ainda não há nota de entrega emitida para esta venda.");
@@ -55,7 +61,7 @@ export function EntregasTerceiros({ numero, user, onClose }) {
                 <b style={{ color: C.navy }}>NF de venda {v.venda.numero}/{v.venda.serie}</b>
                 <span className="text-xs" style={{ color: C.sub }}>{v.venda.ambiente === "PRODUCAO" ? "produção" : "homologação"} · {brl(v.venda.valor)}</span>
                 <span className="ml-auto text-xs flex items-center gap-1" style={{ color: v.cce ? C.green : C.sub }}><FileCheck2 size={13} /> {v.cce ? `CC-e nº ${v.cce.nSeq} registrada` : "CC-e pendente"}</span>
-                <button onClick={() => cce(v)} disabled={!!busy || !v.emitidas.length} className="text-xs px-2 py-0.5 rounded" style={{ border: `1px solid ${C.line}`, color: C.navy, opacity: v.emitidas.length ? 1 : 0.5 }}>{busy === `cce|${v.venda.id}` ? "…" : "Registrar CC-e"}</button>
+                <button onClick={() => cce(v, false)} disabled={!!busy || !v.emitidas.length} className="text-xs px-2 py-0.5 rounded" style={{ border: `1px solid ${C.line}`, color: C.navy, opacity: v.emitidas.length ? 1 : 0.5 }}>{busy === `cce|${v.venda.id}` ? "…" : "Registrar CC-e"}</button>
               </div>
               {v.emitidas.map((x) => (
                 <div key={x.id} className="flex items-center gap-2 text-xs py-1" style={{ borderTop: `1px solid ${C.line}` }}>

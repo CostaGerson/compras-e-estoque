@@ -75,7 +75,7 @@ export async function planoEntregas(vendaId) {
 }
 
 // emite a nota de entrega de um local para a venda
-export async function emitirEntrega(vendaId, local, u) {
+export async function emitirEntrega(vendaId, local, u, transporte = null) {
   const quem = u?.nome ? [u.nome, u.sobrenome].filter(Boolean).join(" ") : null;
   const pl = await planoEntregas(vendaId);
   if (pl.error) return pl;
@@ -99,28 +99,39 @@ export async function emitirEntrega(vendaId, local, u) {
   const texto = [`REFERENTE A ENTREGA DA NF-E ${pl.venda.numero} SERIE ${pl.venda.serie} (CHAVE ${pl.venda.chave}) EMITIDA PARA ${String(pl.pedido.cliente || "").toUpperCase()}${cnpjCli ? ` CNPJ ${cnpjCli}` : ""}`,
     pe.documento === "CONTA_ORDEM" ? "REMESSA POR CONTA E ORDEM DO ADQUIRENTE ORIGINARIO (VENDA A ORDEM)" : "REMESSA SEM VALOR COMERCIAL A COBRAR",
     `PEDIDO ${pl.pedido.numero}`].join(" - ");
-  const nota = { natOp: natEntrega(pe.documento), indPres: 9, indFinal: contrib ? 0 : 1, dest, refNFe: [pl.venda.chave], modFrete: 9, volumes: [],
+  // v1363 — transporte e volumes copiados da NF de venda (a mercadoria que viaja é a da remessa)
+  const tp = transporte || await transporteDaVenda(pl.venda.id);
+  const vols = (Array.isArray(tp.volumes) ? tp.volumes : tp.volumes ? [tp.volumes] : []).filter((x) => num(x.qVol) > 0);
+  const nota = { natOp: natEntrega(pe.documento), indPres: 9, indFinal: contrib ? 0 : 1, dest, refNFe: [pl.venda.chave], modFrete: tp.modFrete != null ? Number(tp.modFrete) : 9, volumes: vols,
+    transportadora: tp.transportadora?.nome ? tp.transportadora : null,
     itens: pe.itens.map((i) => ({ codigo: i.codigo, gtin: i.gtin || "", descricao: i.descricao, ncm: dig(i.ncm), cfop, unidade: "UN", qtd: num(i.qtd), valorUnit: num(i.valorUnit), tributacao: "SEM_DESTAQUE" })),
     pag: [{ tPag: "90", vPag: 0 }], infCpl: texto };
   const { emitir } = await import("@/lib/nfeEmissao");
   const r = await emitir(nota, { empresa: pl.venda.empresa, ambiente: pl.venda.ambiente, quem, origem: ORIGEM_ENTREGA, pedidoNumero: pl.pedido.numero });
   if (r.nota?.id) await prisma.nfeEmissao.update({ where: { id: r.nota.id }, data: { dados: { ...((await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } }))?.dados || {}),
     vendaId: pl.venda.id, vendaNumero: pl.venda.numero, local: pe.local, documento: pe.documento, itensPedido: pe.itens.map((i) => ({ idx: i.idx, tam: i.tam, qtd: num(i.qtd), codigo: i.codigo })) } } }).catch(() => null);
-  if (r.ok) r.cce = await cceSeCompleta(pl.venda.id, quem).catch((e) => ({ error: e.message }));
+  // v1363 — a CC-e da venda não sai sozinha: o usuário confirma (e pode editar) o texto depois de imprimir o documento de envio
+  if (r.ok) { const p2 = await planoEntregas(pl.venda.id).catch(() => null); r.entregasCompletas = !!p2 && !p2.pendentes.length; }
   return r;
 }
 
 // todas as entregas da venda saíram: CC-e na venda com os números das notas de entrega
-export async function cceSeCompleta(vendaId, quem, forcar = false) {
+export async function textoCce(vendaId) {
+  const pl = await planoEntregas(vendaId);
+  if (pl.error) return pl;
+  const nums = pl.emitidas.map((x) => `${x.numero}${x.destNome ? ` (${x.destNome})` : ""}`);
+  return { texto: nums.length ? `INCLUIR NAS INFORMACOES COMPLEMENTARES: AS MERCADORIAS DESTA NF-E FORAM ENTREGUES CONFORME AS NF-E DE ENTREGA ${nums.join(", ")}, EMITIDAS POR CONTA E ORDEM DO ADQUIRENTE ${String(pl.pedido.cliente || "").toUpperCase()}.` : "", emitidas: pl.emitidas, venda: pl.venda, cce: pl.cce };
+}
+export async function cceSeCompleta(vendaId, quem, forcar = false, textoLivre = null) {
   const pl = await planoEntregas(vendaId);
   if (pl.error) return pl;
   if (!forcar && (pl.pendentes.length || pl.semLocal.length)) return { pendente: true };
   if (!pl.emitidas.length) return { pendente: true };
   const nums = pl.emitidas.map((x) => `${x.numero}${x.destNome ? ` (${x.destNome})` : ""}`);
   const texto = `INCLUIR NAS INFORMACOES COMPLEMENTARES: AS MERCADORIAS DESTA NF-E FORAM ENTREGUES CONFORME AS NF-E DE ENTREGA ${nums.join(", ")}, EMITIDAS POR CONTA E ORDEM DO ADQUIRENTE ${String(pl.pedido.cliente || "").toUpperCase()}.`;
-  if (pl.cce && pl.cce.texto && pl.emitidas.every((x) => pl.cce.texto.includes(String(x.numero)))) return { ok: true, jaRegistrada: true, cce: pl.cce };
+  if (!textoLivre && pl.cce && pl.cce.texto && pl.emitidas.every((x) => pl.cce.texto.includes(String(x.numero)))) return { ok: true, jaRegistrada: true, cce: pl.cce };
   const { cartaCorrecao } = await import("@/lib/nfeEventos");
-  return cartaCorrecao(pl.venda.id, texto.slice(0, 1000), quem);
+  return cartaCorrecao(pl.venda.id, String(textoLivre || texto).slice(0, 1000), quem);
 }
 
 // vendas do pedido (NF-e emitidas pelo ERP) com o plano de entregas
@@ -131,4 +142,14 @@ export async function entregasDoPedido(numero) {
   const vendas = [];
   for (const v of vs) { const pl = await planoEntregas(v.id); if (!pl.error) vendas.push(pl); }
   return { aplica: true, locais: locaisFiscais(p).map((e) => ({ k: e.k, nome: e.local, documento: e.documento, destinatario: e.destinatario || null })), vendas };
+}
+
+// transporte da NF de venda (XML): modalidade, transportadora e volumes — padrão da nota de envio
+async function transporteDaVenda(id) {
+  const e = await prisma.nfeEmissao.findUnique({ where: { id: Number(id) }, select: { xml: true } });
+  const x = String(e?.xml || "");
+  const g = (s, t) => (String(s).match(new RegExp(`<${t}>([^<]*)</${t}>`)) || [])[1] || "";
+  const tr = (x.match(/<transporta>[\s\S]*?<\/transporta>/) || [])[0] || "";
+  const vols = (x.match(/<vol>[\s\S]*?<\/vol>/g) || []).map((v) => ({ qVol: g(v, "qVol"), esp: g(v, "esp"), marca: g(v, "marca"), pesoL: g(v, "pesoL"), pesoB: g(v, "pesoB") }));
+  return { modFrete: g(x, "modFrete") || 9, volumes: vols, transportadora: tr ? { nome: g(tr, "xNome"), cnpj: g(tr, "CNPJ"), cpf: g(tr, "CPF"), ie: g(tr, "IE"), endereco: g(tr, "xEnder"), municipio: g(tr, "xMun"), uf: g(tr, "UF") } : null };
 }

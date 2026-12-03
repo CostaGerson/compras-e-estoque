@@ -5,7 +5,7 @@ import { EntregasTerceiros } from "./nfeEntregas";   // v1357
 import React, { useEffect, useState } from "react";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
 import { Loader2, X, Plus, Trash2, FileText, AlertTriangle } from "lucide-react";
-import { alerta, confirmar } from "./dialogo";
+import { alerta, confirmar, perguntar } from "./dialogo";
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", green: "#12A150", red: "#D92D20", amber: "#B54708" };
 const inp = "w-full px-2 py-1 rounded-md outline-none text-xs";
@@ -106,6 +106,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
+    // v1363 — terceiros envolvidos: emitir a documentação de envio (remessa), imprimir, CC-e na venda, boletos e conferência das contas
+    if (r.nota?.status === "AUTORIZADA" && r.terceiros) { await fluxoTerceiros(r); return; }
     // v1306 — boletos da nota, um em cada guia; depois pergunta pela documentação de envio (2 vias da NF + 1 de cada boleto)
     if (r.nota?.status === "AUTORIZADA" && r.nota.ambiente === "PRODUCAO") {
       const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
@@ -120,6 +122,52 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
       window.open(r.difal.link, "_blank");
     }
   };
+  async function fluxoTerceiros(r) {
+    const u = user.id, venda = r.nota;
+    const post = (b) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: u, ...b }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    const plano = await fetch(`/api/tributario?u=${u}&acao=entregasPedido&numero=${encodeURIComponent(numero)}`).then((x) => x.json()).catch(() => null);
+    const pv = (plano?.vendas || []).find((x) => x.venda.id === venda.id);
+    const pend = pv?.pendentes || [];
+    const notasEnvio = [];
+    if (pend.length && await confirmar(`Deseja EMITIR a documentação de envio?\n\n${pend.map((p) => `• Nota de ${p.documento === "CONTA_ORDEM" ? "remessa por conta e ordem" : "remessa"} para ${p.destinatario?.nome || p.nome} · ${p.pecas} peça(s) · ${brl(p.valor)}`).join("\n")}\n\nCom os volumes e o transporte desta NF de venda, referente à NF ${venda.numero}.`)) {
+      for (const p of pend) {
+        setSt(`Emitindo a nota de envio para ${p.destinatario?.nome || p.nome}…`);
+        const e = await post({ acao: "entregaTerceiro", vendaId: venda.id, local: p.local, transporte: { modFrete: n.modFrete, volumes: n.volumes, transportadora: n.transportadora } });
+        setSt("");
+        if (e.error) { await alerta(`Nota de envio para ${p.destinatario?.nome || p.nome} não emitida: ${e.error}`); continue; }
+        if (e.nota?.status !== "AUTORIZADA") { await alerta(`Nota de envio não autorizada: ${e.nota?.cStat || ""} · ${e.nota?.xMotivo || ""}`); continue; }
+        notasEnvio.push(e.nota);
+      }
+      const x = await fetch(`/api/tributario?u=${u}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
+      if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
+    }
+    if (notasEnvio.length && await confirmar(`Nota(s) de envio autorizada(s): ${notasEnvio.map((x) => x.numero).join(", ")}.\n\nDeseja imprimir o documento de envio (2 vias)?`))
+      for (const x of notasEnvio) window.open(`/api/tributario?u=${u}&acao=docEnvioImprimir&id=${x.id}&boletos=`, "_blank");
+    // carta de correção na venda com os números das notas de envio
+    const ct = await fetch(`/api/tributario?u=${u}&acao=cceTexto&vendaId=${venda.id}`).then((x) => x.json()).catch(() => ({}));
+    if (ct?.texto && await confirmar(`Deseja emitir a carta de correção na NF de venda ${venda.numero} com as notas de envio${ct.emitidas?.length ? ` (${ct.emitidas.map((x) => x.numero).join(", ")})` : ""}?`)) {
+      const texto = await perguntar("Texto da carta de correção (confira ou altere e clique em OK para emitir):", ct.texto, { multilinha: true, titulo: "Carta de correção" });
+      if (texto && texto.trim().length >= 15) {
+        setSt("Registrando a carta de correção na SEFAZ…");
+        const c = await post({ acao: "cceEntregas", vendaId: venda.id, forcar: true, texto: texto.trim() });
+        setSt("");
+        await alerta(c.error ? `Carta de correção não registrada: ${c.error}` : c.ok ? `Carta de correção registrada na NF ${venda.numero}${c.evento?.protocolo ? ` · protocolo ${c.evento.protocolo}` : ""}.` : `Carta de correção não registrada: ${c.evento?.cStat || ""} · ${c.evento?.xMotivo || ""}`);
+      }
+    }
+    // boletos
+    const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
+    if (bol.length && await confirmar(`Deseja imprimir os boletos da NF ${venda.numero} (${bol.length})?`))
+      bol.forEach((id, k) => window.open(`/api/tributario?u=${u}&acao=boletoPdf&ids=${id}&nome=${encodeURIComponent(`Boleto ${k + 1} de ${bol.length} - NF ${venda.numero}`)}`, "_blank"));
+    // conferência das contas a receber
+    if (venda.ambiente === "PRODUCAO") {
+      const cf = await fetch(`/api/tributario?u=${u}&acao=conferirContasNf&id=${venda.id}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
+      const mail = r.email?.ok ? `\n\nA NF${bol.length ? " e os boletos" : ""} foram enviados por e-mail para ${(r.email.para || []).join(", ")}.` : r.email?.erro ? `\n\nAtenção: o e-mail ao cliente não foi enviado (${r.email.erro}).` : "";
+      await alerta(cf.error ? `Conferência das contas: ${cf.error}` : cf.ok
+        ? `Contas a receber conferidas ✓\n\n${cf.entrada ? `Entrada: ${brl(cf.entrada)}\n` : ""}${cf.contas.map((c) => `${c.titulo}: ${brl(c.valor)} · vence ${c.venc.split("-").reverse().join("/")}`).join("\n")}${cf.pedido?.status === "FATURADO" ? `\n\nPedido ${cf.pedido.numero} faturado.` : ""}${mail}\n\nProcesso encerrado.`
+        : `Atenção — confira as contas a receber da NF ${venda.numero}:\n\n${cf.problemas.map((x) => `• ${x}`).join("\n")}${mail}`);
+    }
+    if (r.difal) { await alerta(`NF-e com DIFAL (${r.difal.uf}): ICMS DIFAL ${brl(r.difal.vICMSUFDest)}${r.difal.vFCPUFDest ? ` + FCP ${brl(r.difal.vFCPUFDest)}` : ""}.\n\nEmita e pague a ${r.difal.tipoGuia} (código ${r.difal.guia}) com a chave da nota.`); window.open(r.difal.link, "_blank"); }
+  }
   const I = (v, on, est = {}) => <input value={v ?? ""} onChange={(e) => on(e.target.value)} className={inp} style={{ ...iS, ...est }} />;
 
   return (

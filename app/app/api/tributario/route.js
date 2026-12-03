@@ -11,6 +11,8 @@ export async function GET(req) {
   const u = await usuario(new URL(req.url).searchParams.get("u"));
   if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
   const sp = new URL(req.url).searchParams;
+  if (sp.get("acao") === "cceTexto") return Response.json(await (await import("@/lib/nfeTerceiros")).textoCce(sp.get("vendaId")));   // v1363
+  if (sp.get("acao") === "conferirContasNf") return Response.json(await conferirContasNf(sp.get("id")));   // v1363
   if (sp.get("acao") === "entregasPedido") return Response.json(await (await import("@/lib/nfeTerceiros")).entregasDoPedido(sp.get("numero")));   // v1357
   if (sp.get("acao") === "levantamento") {   // v936 — o que o KM emitiu (XMLs de saída), para a troca de emissor
     if (!pode(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
@@ -146,7 +148,7 @@ export async function POST(req) {
   if (b.acao === "entregaTerceiro" || b.acao === "cceEntregas") {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const T = await import("@/lib/nfeTerceiros");
-    const r = b.acao === "entregaTerceiro" ? await T.emitirEntrega(b.vendaId, b.local, u) : await T.cceSeCompleta(b.vendaId, [u.nome, u.sobrenome].filter(Boolean).join(" "), !!b.forcar);
+    const r = b.acao === "entregaTerceiro" ? await T.emitirEntrega(b.vendaId, b.local, u, b.transporte || null) : await T.cceSeCompleta(b.vendaId, [u.nome, u.sobrenome].filter(Boolean).join(" "), !!b.forcar, b.texto || null);
     return Response.json(r, { status: r.error ? 400 : 200 });
   }
   if (b.acao === "emitirPedido") {   // v1192
@@ -195,4 +197,27 @@ export async function POST(req) {
   }
   const r = b.acao === "empresa" ? await salvarEmpresa(b.dados, prisma, b.empresaId) : b.acao === "produto" ? await salvarProduto(b.dados || {}) : b.acao === "excluirNatureza" ? await excluirNatureza(b.id) : await salvarNatureza(b.dados || {});
   return Response.json(r, { status: r.error ? 400 : 200 });
+}
+
+// v1363 — fim do faturamento: as contas da NF batem com as duplicatas da nota e com o pedido?
+async function conferirContasNf(id) {
+  const { prisma } = await import("@/lib/prisma");
+  const e = await prisma.nfeEmissao.findUnique({ where: { id: Number(id) }, select: { chave: true, numero: true, pedidoNumero: true, xml: true, valor: true } });
+  if (!e) return { error: "NF-e não encontrada." };
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const dups = (String(e.xml || "").match(/<dup>[\s\S]*?<\/dup>/g) || []).map((d) => ({ venc: (d.match(/<dVenc>([^<]*)/) || [])[1], valor: r2((d.match(/<vDup>([^<]*)/) || [])[1]) }));
+  const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: e.chave }, { chaveRegistro: e.chave }] }, select: { id: true, parcelas: true } });
+  const ids = (Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((x) => Number(x.tituloId)).filter(Boolean);
+  const ts = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids } }, select: { id: true, titulo: true, valor: true, vencimento: true, status: true } }) : [];
+  const contas = ts.filter((t) => t.status !== "CANCELADO").map((t) => ({ titulo: t.titulo, valor: r2(t.valor), venc: t.vencimento.toISOString().slice(0, 10), status: t.status }));
+  const ped = e.pedidoNumero ? await prisma.pedidoVenda.findUnique({ where: { numero: e.pedidoNumero }, select: { numero: true, status: true, total: true, entradaValor: true, faturamentoPendente: true } }) : null;
+  const entradas = ped ? await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", chaveImport: `PED|${ped.numero}|ENTRADA`, NOT: { status: "CANCELADO" } }, select: { valor: true, status: true } }) : [];
+  const problemas = [];
+  if (!fn) problemas.push("a NF não entrou no movimento fiscal");
+  const somaD = r2(dups.reduce((s, x) => s + x.valor, 0)), somaC = r2(contas.reduce((s, x) => s + x.valor, 0));
+  if (fn && Math.abs(somaD - somaC) > 0.01) problemas.push(`contas da NF somam R$ ${somaC.toFixed(2)} e as duplicatas R$ ${somaD.toFixed(2)}`);
+  for (const d of dups) if (!contas.some((c) => Math.abs(c.valor - d.valor) < 0.01 && c.venc === d.venc)) problemas.push(`duplicata de ${d.venc.split("-").reverse().join("/")} (R$ ${d.valor.toFixed(2)}) sem conta igual`);
+  const entrada = r2(entradas.reduce((s, x) => s + Number(x.valor), 0));
+  if (ped && Math.abs(r2(ped.total) - r2(e.valor)) < 0.05 && Math.abs(r2(entrada + somaC) - r2(Number(e.valor))) > 0.05) problemas.push(`entrada (R$ ${entrada.toFixed(2)}) + contas da NF (R$ ${somaC.toFixed(2)}) diferente do valor da NF (R$ ${Number(e.valor).toFixed(2)})`);
+  return { ok: !problemas.length, problemas, contas, entrada, pedido: ped ? { numero: ped.numero, status: ped.status, pendente: !!ped.faturamentoPendente } : null };
 }
