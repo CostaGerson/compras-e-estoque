@@ -3331,3 +3331,35 @@ model ProdutoGtin {
   @@unique([codigo, tamanho])
   @@index([gtin])
 }
+
+// v1354 — consumo do banco do PCP escolhido no levantamento, por código de produto e papel (PRINCIPAL/FORRO)
+//   crítica na FPP quando difere e sugestão em FPP nova do mesmo produto (cliente + peça + artigo)
+model ProdutoConsumo {
+  id            Int      @id @default(autoincrement())
+  codigo        String                        // código do produto (item do pedido)
+  papel         String                        // PRINCIPAL | FORRO
+  modelagem     String
+  tecido        String
+  tipo          String                        // Tubular | Aberto
+  largura       Decimal  @db.Decimal(6, 3)
+  mPorPeca      Decimal  @db.Decimal(10, 4)   // metros por peça com a margem de 5%
+  rendimento    Decimal? @db.Decimal(10, 3)   // m/kg do artigo
+  unidade       String                        // KG | M (unidade da compra)
+  consumoPorPeca Decimal @db.Decimal(12, 5)   // na unidade da compra (kg/peça ou m/peça)
+  consumoFpp    Decimal? @db.Decimal(12, 5)   // o que a FPP dava, na mesma unidade
+  fppId         Int?
+  fppNumero     Int?
+  clienteId     Int?
+  cliente       String?
+  item          String?                       // tipo de peça da FPP (CAMISETA…)
+  artigoNome    String?
+  pedidoNumero  String?
+  versao        String?
+  escolhidoPor  String?
+  vistoPor      String?                       // vendedor viu a crítica na FPP
+  vistoEm       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@unique([codigo, papel])
+  @@index([fppId])
+}

@@ -396,7 +396,10 @@ export function sugerirFpps(item, pedido, fpps, clientes, max = 5) {
 // v1058 — demanda refeita (FPP mudou) herda a equiparação e a dispensa do artigo
 export function herdaDem(d, antigas) {
   const x = (Array.isArray(antigas) ? antigas : []).find((y) => y.artigoId === d.artigoId) || {};
-  return { equiparadoA: x.equiparadoA || null, ...(x.dispensado ? { dispensado: true, dispensadoPor: x.dispensadoPor || null, dispensadoEm: x.dispensadoEm || null, dispensadoMotivo: x.dispensadoMotivo || null } : {}) };
+  // v1354 — consumo do banco do PCP escolhido no levantamento: continua valendo (a FPP fica guardada para comparar)
+  const pcp = x.consumoPcp && x.papel === d.papel && Number(x.consumoPcp.qtdPecas) > 0
+    ? { consumoPcp: x.consumoPcp, quantidadeFpp: d.quantidade, consumoFppPorPeca: d.consumoPorPeca, consumoPorPeca: x.consumoPcp.consumoPorPeca, quantidade: r3(x.consumoPcp.consumoPorPeca * (Number(d.consumoPorPeca) > 0 ? d.quantidade / d.consumoPorPeca : x.consumoPcp.qtdPecas)) } : {};
+  return { ...pcp, equiparadoA: x.equiparadoA || null, ...(x.dispensado ? { dispensado: true, dispensadoPor: x.dispensadoPor || null, dispensadoEm: x.dispensadoEm || null, dispensadoMotivo: x.dispensadoMotivo || null } : {}) };
 }
 export async function refazerDemandasDaFpp(fppId, db = prisma) {
   const fpp = await db.fpp.findUnique({ where: { id: Number(fppId) } });

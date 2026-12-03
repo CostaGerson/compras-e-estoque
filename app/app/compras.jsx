@@ -836,6 +836,40 @@ function ItemCard({ p, it, veValores, onVer, onSugestao, onBuscar, onDesvincular
 }
 
 // ---------- Compras › Levantamento ----------
+// v1354 — FPP × banco de consumo do PCP (mapas do Audaces) na linha de tecido: o comprador escolhe qual vale
+function ConsumoEscolha({ l, user, onFeito }) {
+  const [salv, setSalv] = useState(false);
+  const b = l.banco || {};
+  const fmt = (q) => qtdU(q, l.unidade);
+  if (b.semModelagem) return <div className="w-72 text-[11px]" style={{ color: C.sub }}>Banco PCP: item sem MODELAGEM no pedido</div>;
+  if (b.semHistorico) return <div className="w-72 text-[11px]" style={{ color: C.sub }}>Banco PCP: {b.modelagem} sem histórico para este tecido · vale a FPP</div>;
+  const fpp = b.fpp || {};
+  const esc = b.escolhida || "FPP";
+  const opSel = (b.opcoes || []).find((o) => o.chave === esc);
+  const sug = (b.opcoes || []).find((o) => o.chave === b.sugerida);
+  const dif = sug && fpp.quantidade > 0 && sug.quantidade > 0 ? Math.round(((sug.quantidade - fpp.quantidade) / fpp.quantidade) * 100) : null;
+  async function escolher(v) {
+    setSalv(true);
+    const r = await fetch("/api/compras/levantamento", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: l.itemId, idx: l.idx, escolha: v, quem: nomeUser(user) }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setSalv(false);
+    if (r.error) return alerta(r.error);
+    onFeito?.();
+  }
+  return (
+    <div className="w-72 shrink-0">
+      <select value={esc} disabled={salv} onChange={(e) => escolher(e.target.value)} className="w-full px-1.5 py-1 rounded text-[11px]" style={{ border: `1px solid ${esc === "FPP" ? C.line : C.accent}`, background: "#fff", color: C.text }}>
+        <option value="FPP">FPP · {fmt(fpp.quantidade)}{fpp.consumoPorPeca ? ` (${String(Math.round(fpp.consumoPorPeca * 10000) / 10000).replace(".", ",")}/pç)` : ""}</option>
+        {(b.opcoes || []).map((o) => <option key={o.chave} value={o.chave} disabled={!(o.quantidade > 0)}>
+          Banco PCP {b.modelagem} · {o.rotulo} · {o.quantidade > 0 ? fmt(o.quantidade) : "sem rendimento"} · {String(o.mPorPeca).replace(".", ",")} m/pç · {o.mapas} mapa(s){o.chave === b.sugerida ? " · sugerida" : ""}</option>)}
+      </select>
+      <div className="text-[10px] mt-0.5" style={{ color: C.sub }}>
+        {esc === "FPP" ? (sug ? <>Banco PCP ({sug.rotulo}): <b>{sug.quantidade > 0 ? fmt(sug.quantidade) : "sem rendimento no artigo"}</b>{dif != null ? <span style={{ color: Math.abs(dif) > 10 ? C.red : C.sub }}> · {dif > 0 ? "+" : ""}{dif}% da FPP</span> : null}{sug.aviso ? ` · ${sug.aviso}` : ""}</> : null)
+          : opSel ? <>Usando o banco do PCP ({opSel.confianca || "—"}{opSel.porMedia > 0 ? ` · ${Math.round(opSel.porMedia)} pç pela média` : ""}) · FPP daria {fmt(fpp.quantidade)}</> : null}
+      </div>
+    </div>
+  );
+}
+
 export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
@@ -965,6 +999,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
         </div>
       )}
 
+      {aba === "itens" && d.avisoConsumo && <div className="text-xs mb-2" style={{ color: C.red }}>{d.avisoConsumo}</div>}   {/* v1354 */}
       {aba === "itens" && d.linhas.length > 0 && <div className="text-xs mb-2" style={{ color: C.sub }}>Marque os itens para devolver a Pedidos (a FPP base é desvinculada), dispensar as compras (o item vai para o PCP sem compra) ou excluir a demanda (master ou quem lançou a compra avulsa, com justificativa).</div>}
       {aba === "itens" && porPedido.map((p) => (
         <div key={p.numero} className="rounded-lg mb-2" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -978,7 +1013,8 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
               <input type="checkbox" checked={marc.has(l.itemId)} onChange={() => tog(l.itemId)} style={{ visibility: i && p.linhas[i - 1].itemId === l.itemId ? "hidden" : "visible" }} />
               <div className="w-56 truncate" style={{ color: C.text }} title={l.descricao}>{ch(l.chave)} · {l.descricao} <span style={{ color: C.sub }}>({l.qtdPecas} pç)</span></div>
               <div className="flex-1"><b>{l.nome}</b>{l.papel === "FORRO" ? " (forro)" : ""} <span style={{ color: C.sub }}>{detArtigo(l)}{l.obs ? ` · obs: ${l.obs}` : ""}</span>{l.equiparadoA && <span style={{ color: C.green }}> → junto com {detArtigo(nomeArt[l.equiparadoA] || {})}</span>}</div>
-              <div className="w-24 text-right font-semibold" style={{ color: C.accent }}>{qtdU(l.quantidade, l.unidade)}</div>
+              <div className="w-24 text-right font-semibold" style={{ color: C.accent }}>{qtdU(l.quantidade, l.unidade)}{l.consumoPcp && <div className="text-[10px] font-normal" style={{ color: C.sub }}>banco PCP</div>}</div>
+              {l.banco && <ConsumoEscolha l={l} user={user} onFeito={carregar} />}
             </div>
           ))}
         </div>

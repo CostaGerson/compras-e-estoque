@@ -857,6 +857,10 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                   )}
                   <CustoPeca valor={r?.mpBase} />
                 </div>
+                {/* v1354 — consumo real do banco do PCP (escolhido no levantamento de compras): crítica nesta FPP e sugestão em FPP nova */}
+                {!revenda && !aberta && <ConsumoPcpAviso fppId={editId} clienteId={f.clienteId} item={f.item} artigo={f.nomeArtigo} artigoForro={f.nomeArtigoForro} tipo={tipo} user={user}
+                  rendAtual={r?.rendCons} forroAtual={r?.consumoForro || 0}
+                  onUsar={(papel, v) => { if (papel === "FORRO") return set("consumoForro", String(v).replace(".", ",")); setModoOverride(true); setOver((o) => ({ ...o, [`PECA:${f.item}:valor`]: String(v) })); }} />}
                 {(tipo === "PLANO" || aberta) && f.forrada && (
                   <div className="grid gap-3 items-start fpp-g2 fpp-f1" style={{ gridTemplateColumns: mpGrid(true) }}>
                     <ArtigoNomeDet label="Artigo (forro)" nome={f.nomeArtigoForro} det={f.artigoForroDet} categoria="TECIDO"
@@ -3654,6 +3658,47 @@ function GolaPunhoDet({ f, set, setAvDet, sob, grupo }) {
         <div className="text-[11px]" style={{ color: C.sub }}>{G ? "Sobreposta" : "Sobreposto"}: ribana R$ {n2(x.kg)}/kg ÷ {String(x.rend).replace(".", ",")} pç/kg = <b style={{ color: C.navy }}>R$ {n2(x.valor)}/pç</b></div>
         <CorRibana rotulo={G ? "Cor da gola sobreposta" : "Cor do punho sobreposto"} artigoDet={f.artigoDet} det={f.aviamentosDet?.[kDet]} onDet={(d) => setAvDet(kDet, d)} />
       </>}
+    </div>
+  );
+}
+
+
+// v1354 — FPP × consumo do banco do PCP escolhido no levantamento de compras para este produto
+function ConsumoPcpAviso({ fppId, clienteId, item, artigo, artigoForro, tipo, rendAtual, forroAtual, onUsar, user }) {
+  const [l, setL] = React.useState([]);
+  const [visto, setVisto] = React.useState({});
+  React.useEffect(() => {
+    if (!fppId && !(item && artigo)) { setL([]); return; }
+    const q = new URLSearchParams({ ...(fppId ? { fppId } : {}), ...(clienteId ? { clienteId } : {}), item: item || "", artigo: artigo || "" });
+    fetch(`/api/compras/consumo-pcp?${q}`).then((r) => r.json()).then((x) => setL(Array.isArray(x) ? x : [])).catch(() => setL([]));
+  }, [fppId, clienteId, item, artigo]);
+  const malha = tipo === "MALHA";
+  const nf = (v, d = 3) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigits: d });
+  const linhas = [];
+  const vistos = new Set();
+  for (const x of l) {
+    if (vistos.has(x.papel)) continue; vistos.add(x.papel);
+    if (x.papel === "FORRO" && artigoForro && x.artigoNome && x.artigoNome !== String(artigoForro).toUpperCase() && Number(x.fppId) !== Number(fppId)) continue;
+    // o que a FPP usa, no mesmo formato do campo: malha em pç/kg, plano em m/peça
+    const valBanco = x.papel === "FORRO" ? x.consumoPorPeca : malha && x.unidade === "KG" ? (x.consumoPorPeca > 0 ? 1 / x.consumoPorPeca : 0) : x.consumoPorPeca;
+    const valFpp = x.papel === "FORRO" ? Number(forroAtual) || 0 : Number(rendAtual) || 0;
+    if (!(valBanco > 0)) continue;
+    const dif = valFpp > 0 ? Math.round(((valBanco - valFpp) / valFpp) * 100) : null;
+    if (dif != null && Math.abs(dif) < 3) continue;   // bate com a FPP
+    linhas.push({ x, valBanco, valFpp, dif, propria: Number(x.fppId) === Number(fppId) });
+  }
+  if (!linhas.length) return null;
+  const un = (papel) => (papel === "FORRO" || !malha ? "m/peça" : "pç/kg");
+  return (
+    <div className="rounded-lg px-3 py-2 text-xs" style={{ background: C.accentSoft, border: `1px solid ${C.accent}55`, color: C.text }}>
+      {linhas.map(({ x, valBanco, valFpp, dif, propria }) => visto[x.id] ? null : (
+        <div key={x.id} className="flex items-center gap-2 flex-wrap py-0.5">
+          <span><b style={{ color: C.accent }}>{propria ? "Consumo diferente do real" : "Sugestão de consumo real"}</b> · {x.papel === "FORRO" ? "forro" : "tecido principal"}: banco do PCP <b>{nf(valBanco, x.papel === "FORRO" || !malha ? 3 : 2)} {un(x.papel)}</b>
+            {" "}({x.modelagem} · {x.tipo} {nf(x.largura, 2)} · {nf(x.mPorPeca)} m/pç com 5%{x.rendimento ? ` · ${nf(x.rendimento, 2)} m/kg` : ""}) — escolhido no levantamento do pedido {x.pedidoNumero}{x.escolhidoPor ? ` por ${x.escolhidoPor}` : ""} para o código {x.codigo}
+            {valFpp > 0 ? <> · esta FPP: {nf(valFpp, x.papel === "FORRO" || !malha ? 3 : 2)} {un(x.papel)}{dif != null ? ` (${dif > 0 ? "+" : ""}${dif}%)` : ""}</> : null}</span>
+          <button onClick={() => onUsar(x.papel, Math.round(valBanco * (x.papel === "FORRO" || !malha ? 1000 : 100)) / (x.papel === "FORRO" || !malha ? 1000 : 100))} className="px-2 py-0.5 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Usar o do banco</button>
+          {propria && <button onClick={() => { setVisto((v) => ({ ...v, [x.id]: true })); fetch("/api/compras/consumo-pcp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x.id, quem: [user?.nome, user?.sobrenome].filter(Boolean).join(" ") }) }).catch(() => null); }} className="px-2 py-0.5 rounded" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>Manter a FPP</button>}
+        </div>))}
     </div>
   );
 }
