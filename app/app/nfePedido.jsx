@@ -113,8 +113,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
       const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
       bol.forEach((id, k) => window.open(`/api/tributario?u=${user.id}&acao=boletoPdf&ids=${id}&nome=${encodeURIComponent(`Boleto ${k + 1} de ${bol.length} - NF ${r.nota.numero}`)}`, "_blank"));
       const mail = r.email?.ok ? `\n\nA NF${bol.length ? " e os boletos" : ""} já foram enviados por e-mail para ${(r.email.para || []).join(", ")}.` : r.email?.erro ? `\n\nAtenção: o e-mail ao cliente não foi enviado (${r.email.erro}).` : "";
-      if (await confirmar(`Deseja imprimir a documentação de envio?\n\n2 vias da NF ${r.nota.numero}${bol.length ? ` + 1 via de cada boleto (${bol.length})` : ""}.${mail}`))
-        window.open(`/api/tributario?u=${user.id}&acao=docEnvioImprimir&id=${r.nota.id}&boletos=${bol.join(",")}`, "_blank");
+      // v1373 — documentação de envio só para pedido com documentos de envio cadastrados (terceiros, fluxo acima); aqui só o aviso do e-mail
+      if (mail) await alerta(mail.trim());
     }
     // v1267 — venda a não contribuinte de outra UF: pagar o DIFAL antes de despachar
     if (r.nota?.status === "AUTORIZADA" && r.difal) {
