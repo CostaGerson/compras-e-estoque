@@ -123,7 +123,7 @@ export async function nortFaturaveis() {
   const nums = [...new Set([...mer.map((x) => x.pedidoNumero), ...numsServ])];
   if (!nums.length) return { ambiente: ambN, pedidos: [] };
   const nor = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", ambiente: ambN, status: "AUTORIZADA", pedidoNumero: { in: nums } }, select: { numero: true, pedidoNumero: true, dados: true } });
-  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, total: true, qtd: true, itens: true, status: true } });
+  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, total: true, qtd: true, itens: true, status: true, semNota: true } });
   const pps = await prisma.pp.findMany({ where: { numero: { in: nums } }, select: { numero: true, nortEstoque: true, clienteFinal: true } });
   const out = [];
   for (const n of nums) {
@@ -132,7 +132,7 @@ export async function nortFaturaveis() {
     const pv = pvs.find((x) => x.numero === n);
     const ms = mer.filter((x) => x.pedidoNumero === n), ns = nor.filter((x) => x.pedidoNumero === n);
     const ehServ = numsServ.has(n);
-    if (ehServ && !["ANDAMENTO", "FATURADO"].includes(pv?.status || "ANDAMENTO")) continue;
+    if (ehServ && (pv?.semNota || !["ANDAMENTO", "FATURADO"].includes(pv?.status || "ANDAMENTO"))) continue;
     const totIt = Number(pv?.qtd) || (Array.isArray(pv?.itens) ? pv.itens.reduce((a, i) => a + num(i.qtd), 0) : 0);
     const pm = ehServ ? totIt : ms.reduce((a, x) => a + pecas(x), 0), pn = ns.reduce((a, x) => a + pecas(x), 0);
     if (pm > 0 && pn >= pm) continue;
@@ -144,4 +144,16 @@ export async function nortFaturaveis() {
       valor: totP > 0 ? r2((Number(pv?.total) || 0) / totP * Math.max(0, pm - pn)) : r2(Number(pv?.total) || 0) });
   }
   return { ambiente: ambN, pedidos: out.sort((a, b) => String(a.numero).localeCompare(String(b.numero))) };
+}
+
+// v1390 — serviço NORT faturado SEM NF: marca o pedido (sem contas da Meridian) e lança o restante no financeiro da NORT
+export async function faturarNortSemNf(numero, quem) {
+  const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) }, select: { id: true, obs: true, status: true } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const hoje = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: true, semNotaPor: quem || null, semNotaEm: new Date(),
+    obs: [p.obs, `FATURADO PELA NORT SEM NF · ${quem || "SISTEMA"} · ${hoje}`].filter(Boolean).join(" · ").slice(0, 1000) } });
+  let restante = null;
+  try { restante = await (await import("@/lib/entradaPedido")).liberarRestante(numero, quem); } catch (e) { console.log("nort sem nf/restante:", e.message); }
+  return { ok: true, restante };
 }

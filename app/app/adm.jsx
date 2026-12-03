@@ -335,7 +335,14 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
               <td className="px-3 py-2 text-right tabular-nums">{p.pecasMeridian - p.pecasNort}{p.pecasNort ? ` de ${p.pecasMeridian}` : ""}</td>
               <td className="px-3 py-2 text-right tabular-nums">{moeda(p.valor)}</td>
               <td className="px-3 py-2">{p.nfsNort.length ? p.nfsNort.map((x) => `NF ${x}`).join(", ") : "—"}</td>
-              <td className="px-3 py-2 text-right"><button onClick={() => setNfNort(p.numero)} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Emitir NF-e da NORT</button></td>
+              <td className="px-3 py-2 text-right whitespace-nowrap">
+                {p.servico && <button onClick={async () => {   /* v1390 — serviço NORT sem NF */
+                  if (!(await confirmar(`Faturar o pedido ${p.numero} (${p.cliente}) SEM NF pela NORT?\n\nO pedido sai do faturamento disponível e o restante da venda vai para o contas a receber da NORT.`))) return;
+                  const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "nortSemNf", numero: p.numero }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+                  if (r.error) return alerta(r.error);
+                  alerta(`Pedido ${p.numero} faturado sem NF.${r.restante?.restante ? ` Restante de ${moeda(r.restante.restante)} lançado no contas a receber da NORT.` : ""}`); lerNortFat();
+                }} className="px-2.5 py-1 rounded-md text-xs font-semibold mr-1" style={{ background: "#fff", color: C.navy, border: `1px solid ${C.line}` }}>Faturar sem NF</button>}
+                <button onClick={() => setNfNort(p.numero)} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Emitir NF-e da NORT</button></td>
             </tr>)}
             {nortFat && !nortFat.pedidos.length && <tr><td colSpan={7} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido aguardando a NF da NORT para o cliente.</td></tr>}
             {!nortFat && <tr><td colSpan={7} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}

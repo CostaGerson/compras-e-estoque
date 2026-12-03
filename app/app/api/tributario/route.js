@@ -164,6 +164,11 @@ export async function POST(req) {
     const r = b.acao === "entregaTerceiro" ? await T.emitirEntrega(b.vendaId, b.local, u, b.transporte || null) : await T.cceSeCompleta(b.vendaId, [u.nome, u.sobrenome].filter(Boolean).join(" "), !!b.forcar, b.texto || null);
     return Response.json(r, { status: r.error ? 400 : 200 });
   }
+  if (b.acao === "nortSemNf") {   // v1390
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const r = await (await import("@/lib/nortFaturamento")).faturarNortSemNf(b.numero, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase());
+    return Response.json(r, { status: r.error ? 400 : 200 });
+  }
   if (b.acao === "emitirPedido") {   // v1192
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     try { const { emitirNfePedido } = await import("@/lib/nfePedido"); const r = await emitirNfePedido(b.numero, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }
