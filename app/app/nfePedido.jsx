@@ -33,7 +33,7 @@ function soProntos(x, soItens) {
   }
   return { ...x.nota, itens, dup };
 }
-export default function NfePedidoModal({ numero, user, onClose, soItens = null }) {
+export default function NfePedidoModal({ numero, user, onClose, soItens = null, empresa = "MERIDIAN" }) {   // v1381 — empresa: NORT abre já na NF da NORT ao cliente
   const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
@@ -47,7 +47,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
     alerta(`Cadastro do cliente atualizado${r.lancamentos || r.pedidos ? ` · ${r.pedidos} pedido(s) em andamento e ${r.lancamentos} lançamento(s) atualizados` : ""}.`);
   };
   const [entregas, setEntregas] = useState(false);   // v1357
-  const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState("MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
+  const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState(empresa === "NORT" ? "NORT" : "MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}`).then((r) => r.json()).catch((er) => ({ error: er.message }));
@@ -106,6 +106,15 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null }
     const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
+    // v1381 — NF da Meridian para a NORT (produção para cliente da NORT): em seguida, a NF da NORT para o cliente final
+    if (r.nota?.status === "AUTORIZADA" && emp === "MERIDIAN" && n?.nort && !n.nort.estoque) {
+      if (await confirmar(`NF ${r.nota.numero} (Meridian → NORT) autorizada.\n\nDeseja emitir agora a NF da NORT para o cliente final do pedido ${numero}?\n\nSe não, ela fica no Faturamento disponível do Movimento fiscal da NORT.`)) { setRes(null); trocaEmp("NORT"); }
+      return;
+    }
+    if (r.nota?.status === "AUTORIZADA" && r.nortCliente) {
+      if (r.email && !r.email.ok) await alerta(`NF ${r.nota.numero} da NORT autorizada. E-mail ao cliente não enviado: ${r.email.erro}`);
+      return;
+    }
     // v1363 — terceiros envolvidos: emitir a documentação de envio (remessa), imprimir, CC-e na venda, boletos e conferência das contas
     if (r.nota?.status === "AUTORIZADA" && r.terceiros) { await fluxoTerceiros(r); return; }
     // v1306 — boletos da nota, um em cada guia; depois pergunta pela documentação de envio (2 vias da NF + 1 de cada boleto)

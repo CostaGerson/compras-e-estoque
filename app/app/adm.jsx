@@ -12,7 +12,8 @@ import { Soltar, Rateio, ModalContas as Modal, ValorContas as Valor, CoresContas
 import { BotoesCritica } from "./nfRegistro";   // v365
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import ParametrizarNf, { VolumesNf } from "./parametrizarNf";
-import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371   // v619 — NF de compra → artigo interno → estoque
+import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371
+import NfePedidoModal from "./nfePedido";   // v1381 — NF da NORT ao cliente (faturamento tardio)   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moeda = (v) => "R$ " + brl(v);
@@ -116,6 +117,12 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   useEffect(() => { lerFat(); }, []);
   useSyncFaturamento(lerFat, 30000);
   const fatL = useMemo(() => pedidosFaturaveis(fatD), [fatD]);
+  // v1381 — NORT: pedidos com a NF da Meridian para a NORT emitida e ainda sem a NF da NORT ao cliente final
+  const [nortFat, setNortFat] = useState(null);
+  const [nfNort, setNfNort] = useState(null);
+  const lerNortFat = () => fetch(`/api/tributario?u=${user.id}&acao=nortFaturaveis`, { cache: "no-store" }).then((r) => r.json()).then((x) => setNortFat(x.pedidos ? x : { pedidos: [], erro: x.error })).catch((e) => setNortFat({ pedidos: [], erro: e.message }));
+  useEffect(() => { lerNortFat(); }, []);
+  useSyncFaturamento(lerNortFat, 60000);
   const [de, setDe] = useState(iniMes());
   const [ate, setAte] = useState(fimMes());
   const [grupo, setGrupo] = useState("");   // v801 — card clicado: ent | sai | contas | reg
@@ -126,7 +133,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   // v1370 — seletor de empresa (como no Financeiro): notas da Meridian ou da NORT
   const [empFis, setEmpFis0] = useState("MERIDIAN");
   useEffect(() => { try { const e = localStorage.getItem("fis.empresa"); if (e === "NORT" || e === "MERIDIAN") setEmpFis0(e); } catch {} }, []);
-  const setEmpFis = (e) => { setEmpFis0(e); setSelNf([]); if (e !== "MERIDIAN") setGrupo((g) => (g === "fat" ? "" : g)); try { localStorage.setItem("fis.empresa", e); } catch {} };
+  const setEmpFis = (e) => { setEmpFis0(e); setSelNf([]); setGrupo((g) => (g === "fat" || g === "fatn" ? "" : g)); try { localStorage.setItem("fis.empresa", e); } catch {} };
   const lista = useMemo(() => (lista0 == null ? null : lista0.filter((n) => (n.empresa || "MERIDIAN") === empFis)), [lista0, empFis]);
   const [erro, setErro] = useState("");
   const [importar, setImportar] = useState(null);   // null | [] (abre vazio) | arquivos soltos
@@ -227,7 +234,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
     for (const n of (lista || []).filter((x) => !x.km).filter(GRUPOS_NF[k])) { const x = subDe(k, n); m.set(x, (m.get(x) || 0) + 1); }
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
-  const visiveis = useMemo(() => (grupo === "fat" ? [] : (lista || []).filter((n) => !grupo || (GRUPOS_NF[grupo](n) && (!sub || subDe(grupo, n) === sub)))), [lista, grupo, sub]);
+  const visiveis = useMemo(() => (grupo === "fat" || grupo === "fatn" ? [] : (lista || []).filter((n) => !grupo || (GRUPOS_NF[grupo](n) && (!sub || subDe(grupo, n) === sub)))), [lista, grupo, sub]);
 
   const excluir = async (n) => {
     if (n.erp?.status === "AUTORIZADA") return alerta(`A ${n.erp.tipo} ${n.numero} foi emitida pelo ERP e está autorizada: cancele a nota antes de excluir o registro.`);
@@ -270,6 +277,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
       <Soltar onArquivos={(f) => { if (podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")) setImportar([...f]); }} dica="Solte os XMLs/PDFs para importar">
         <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           {[
+            empFis === "NORT" && ["fatn", "Faturamento disponível", nortFat ? nortFat.pedidos.length : "…", nortFat ? `${moeda(nortFat.pedidos.reduce((a, p) => a + (p.valor || 0), 0))} · NF da NORT ao cliente` : "lendo os pedidos…", C.accent],
             empFis === "MERIDIAN" && ["fat", "Faturamento disponível", fatD ? fatL.length : "…", fatD ? `${moeda(fatL.reduce((a, p) => a + valorDisponivel(p), 0))} · ${fatL.filter((p) => p.faturar !== "A_FATURAR").length} com FPD` : "lendo os pedidos…", C.accent],
             ["ent", "NFs de entrada", tot.ent, moeda(tot.entV), C.red],
             ["sai", "NFs de saída", tot.sai, moeda(tot.saiV), C.green],
@@ -310,7 +318,32 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         </div>
         <FaturamentoDisponivel user={user} d={fatD} erro={fatErro} recarregar={() => { lerFat(); carregar(); }} componentes={componentes} veVal={veVal} />
       </div>}
-      <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}`, display: grupo === "fat" ? "none" : undefined }}>
+      {grupo === "fatn" && <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="flex-1"><div className="text-sm font-bold" style={{ color: C.navy }}>Faturamento disponível · NORT</div>
+            <div className="text-xs" style={{ color: C.sub }}>Pedidos da NORT para cliente com a NF da Meridian para a NORT já emitida · falta a NF da NORT para o cliente final{nortFat?.ambiente === "HOMOLOGACAO" ? " · NORT em HOMOLOGAÇÃO (Dados › Tributário)" : ""}</div></div>
+          <button onClick={() => { setGrupo(""); setSub(""); }} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
+        </div>
+        {nortFat?.erro && <div className="mx-4 mt-3 text-xs" style={{ color: C.red }}>{nortFat.erro}</div>}
+        <div className="overflow-x-auto"><table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}>{["Pedido", "Cliente final", "NF Meridian → NORT", "Peças", "Valor (pedido)", "NF NORT → cliente", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${i >= 3 && i <= 4 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+          <tbody>
+            {(nortFat?.pedidos || []).map((p) => <tr key={p.numero} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="px-3 py-2 font-semibold" style={{ color: C.navy }}>{p.numero}</td>
+              <td className="px-3 py-2">{p.cliente || "—"}<div className="text-[11px]" style={{ color: p.doc ? C.sub : C.red }}>{p.doc ? `CPF/CNPJ ${p.doc}` : "sem CPF/CNPJ no pedido"}</div></td>
+              <td className="px-3 py-2">{p.nfsMeridian.map((x) => `NF ${x}`).join(", ")}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{p.pecasMeridian - p.pecasNort}{p.pecasNort ? ` de ${p.pecasMeridian}` : ""}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{moeda(p.valor)}</td>
+              <td className="px-3 py-2">{p.nfsNort.length ? p.nfsNort.map((x) => `NF ${x}`).join(", ") : "—"}</td>
+              <td className="px-3 py-2 text-right"><button onClick={() => setNfNort(p.numero)} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Emitir NF-e da NORT</button></td>
+            </tr>)}
+            {nortFat && !nortFat.pedidos.length && <tr><td colSpan={7} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido aguardando a NF da NORT para o cliente.</td></tr>}
+            {!nortFat && <tr><td colSpan={7} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
+          </tbody>
+        </table></div>
+      </div>}
+      {nfNort && <NfePedidoModal numero={nfNort} user={user} empresa="NORT" onClose={() => { setNfNort(null); lerNortFat(); carregar(); }} />}
+      <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}`, display: grupo === "fat" || grupo === "fatn" ? "none" : undefined }}>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="relative" style={{ width: 260 }}>
             <Search size={14} className="absolute left-2 top-2.5" style={{ color: C.sub }} />
@@ -322,7 +355,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
           <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="rounded px-2 py-1 text-xs" style={inpS} />
           <Chip onClick={() => atalho("mes")}>Mês</Chip><Chip onClick={() => atalho("ant")}>Mês anterior</Chip><Chip onClick={() => atalho("ano")}>Ano</Chip>
           {grupo && <button onClick={() => { setGrupo(""); setSub(""); }} className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>
-            {{ fat: "Faturamento disponível", ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
+            {{ fat: "Faturamento disponível", fatn: "Faturamento disponível", ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
         </div>
         {msg && <div className="mx-4 mt-3 p-2 rounded text-xs flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {msg}<button className="ml-auto" onClick={() => setMsg("")}><X size={13} /></button></div>}
         {erro && <div className="mx-4 mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}

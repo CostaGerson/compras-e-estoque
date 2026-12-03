@@ -92,10 +92,50 @@ export async function garantirAcertosNort() {
   _garAc = Date.now();
   const l = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { id: true, numero: true, pedidoNumero: true }, orderBy: { id: "desc" }, take: 100 });
   let n = 0;
+  // v1381 — a NF para a NORT não gera conta (a conta é o acerto): cancela a conta "NF …" que o movimento fiscal criou antes (ex.: NF 2132)
+  for (const x of l) {
+    const em = await prisma.nfeEmissao.findUnique({ where: { id: x.id }, select: { chave: true } });
+    const fn = em?.chave ? await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: em.chave }, { chaveRegistro: em.chave }] }, select: { id: true, parcelas: true } }) : null;
+    const ids = (Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((pc) => Number(pc.tituloId)).filter(Boolean);
+    if (!ids.length) continue;
+    const ts = await prisma.finTitulo.findMany({ where: { id: { in: ids }, status: "ABERTO", nossoNumero: null }, select: { id: true, observacao: true } });
+    for (const t of ts) await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: "SISTEMA", observacao: [t.observacao, `NF ${x.numero} PARA A NORT: A CONTA É O ACERTO NORT DO PEDIDO ${x.pedidoNumero}`].filter(Boolean).join(" · ").slice(0, 1000) } }).catch(() => null);
+    if (ts.length) await prisma.fiscalNota.update({ where: { id: fn.id }, data: { acao: "REGISTRADA", motivo: "NF PARA A NORT · CONTA NO ACERTO NORT", parcelas: fn.parcelas.map((pc) => ({ ...pc, situacao: "CANCELADA" })) } }).catch(() => null);
+  }
   for (const x of l) {
     if (await prisma.finTitulo.findFirst({ where: { chaveImport: { in: [`NORTPED|${x.pedidoNumero}|NF${x.numero}`, `NORTPED|${x.pedidoNumero}`] } }, select: { id: true } })) continue;
     const r = await faturarNort(x.pedidoNumero, x.id, null, null).catch((e) => ({ erro: e.message }));
     if (r?.acerto) n++;
   }
   return n;
+}
+
+// v1381 — Movimento fiscal da NORT › Faturamento disponível: pedidos NORT para cliente que já têm a NF da Meridian para a NORT
+//   e ainda não foram (todo) faturados pela NORT ao cliente final (faturamento tardio)
+export async function nortFaturaveis() {
+  const { dadosTributarios } = await import("@/lib/tributario");
+  const ambN = (await dadosTributarios()).empresas?.NORT?.ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
+  const pecas = (x) => (Array.isArray(x.dados?.itensPedido) ? x.dados.itensPedido : []).reduce((a, i) => a + num(i.qtd), 0);
+  const mer = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { numero: true, pedidoNumero: true, dados: true, valor: true } });
+  const nums = [...new Set(mer.map((x) => x.pedidoNumero))];
+  if (!nums.length) return { ambiente: ambN, pedidos: [] };
+  const nor = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", ambiente: ambN, status: "AUTORIZADA", pedidoNumero: { in: nums } }, select: { numero: true, pedidoNumero: true, dados: true } });
+  const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, cliente: true, total: true, qtd: true, itens: true } });
+  const pps = await prisma.pp.findMany({ where: { numero: { in: nums } }, select: { numero: true, nortEstoque: true, clienteFinal: true } });
+  const out = [];
+  for (const n of nums) {
+    const pp = pps.find((x) => x.numero === n);
+    if (pp?.nortEstoque) continue;
+    const pv = pvs.find((x) => x.numero === n);
+    const ms = mer.filter((x) => x.pedidoNumero === n), ns = nor.filter((x) => x.pedidoNumero === n);
+    const pm = ms.reduce((a, x) => a + pecas(x), 0), pn = ns.reduce((a, x) => a + pecas(x), 0);
+    if (pm > 0 && pn >= pm) continue;
+    const cf = pp?.clienteFinal && typeof pp.clienteFinal === "object" ? pp.clienteFinal : {};
+    const totP = Number(pv?.qtd) || (Array.isArray(pv?.itens) ? pv.itens.reduce((a, i) => a + num(i.qtd), 0) : 0);
+    out.push({ numero: n, cliente: String((cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome) || pv?.cliente || "").toUpperCase(), pedidoCliente: pv?.cliente || null,
+      doc: String(cf.tipo === "PJ" ? cf.cnpj || "" : cf.cpf || cf.cnpj || "").replace(/\D/g, "") || null,
+      nfsMeridian: ms.map((x) => x.numero), nfsNort: ns.map((x) => x.numero), pecasMeridian: pm, pecasNort: pn, pecasPedido: totP,
+      valor: totP > 0 ? r2((Number(pv?.total) || 0) / totP * Math.max(0, pm - pn)) : r2(Number(pv?.total) || 0) });
+  }
+  return { ambiente: ambN, pedidos: out.sort((a, b) => String(a.numero).localeCompare(String(b.numero))) };
 }
