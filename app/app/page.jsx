@@ -493,7 +493,7 @@ export default function Home() {
           {view === "portalNort" && pode("gestao") && <PortalInterno nort user={user} tamanhos={TAMANHOS} Portal={PortalCliente} onVoltar={() => setView("sistemas")} />}   {/* v1083 */}
           {view === "gestao" && pode("gestao") && <Gestao key={gestaoInicial?.t || "ges"} telaInicial={gestaoInicial} user={user} master={master} money={money} irMatriz={pode("financeiro") && gerencial(user) ? (id) => { setFinInicial({ v: "matriz", id: typeof id === "number" ? id : null, t: Date.now() }); setView("financeiro"); } : null} />}
           {view === "rh" && pode("rh") && <Rh user={user} />}
-          {view === "movfiscal" && pode("movfiscal") && <MovimentoFiscal user={user} />}
+          {view === "movfiscal" && pode("movfiscal") && <MovimentoFiscal user={user} componentes={COMPONENTES} veVal={veValoresPP(user)} />}
           {view === "faccoesPcp" && pode("faccoesPcp") && <FaccoesPcp user={user} />}
           {view === "demandas" && pode("demandas") && <DemandasAdm user={user} master={master} />}
           {view === "rota" && pode("rota") && <Rotas user={user} nova={rotaInicial} />}

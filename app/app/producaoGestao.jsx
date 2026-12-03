@@ -164,6 +164,24 @@ const DocsChips = ({ docs, u, aberto, setAberto }) => {
 const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d.cancelada));
 const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
 
+// v1371 — faturamento sincronizado entre a Operação e o Movimento fiscal (mesma aba e outras abas abertas)
+export const avisarFaturamento = () => {
+  try { window.dispatchEvent(new CustomEvent("ce:faturamento")); } catch {}
+  try { const bc = new BroadcastChannel("ce-faturamento"); bc.postMessage(Date.now()); bc.close(); } catch {}
+};
+export function useSyncFaturamento(fn, intervalo = 30000) {
+  const ref = useRef(fn); ref.current = fn;
+  useEffect(() => {
+    let t = null; const vai = () => { clearTimeout(t); t = setTimeout(() => ref.current?.(), 400); };
+    window.addEventListener("ce:faturamento", vai);
+    let bc = null; try { bc = new BroadcastChannel("ce-faturamento"); bc.onmessage = vai; } catch {}
+    const vis = () => { if (document.visibilityState === "visible") vai(); };
+    document.addEventListener("visibilitychange", vis);
+    const iv = setInterval(() => { if (document.visibilityState === "visible") ref.current?.(); }, intervalo);
+    return () => { clearTimeout(t); clearInterval(iv); window.removeEventListener("ce:faturamento", vai); document.removeEventListener("visibilitychange", vis); try { bc?.close(); } catch {} };
+  }, [intervalo]);
+}
+
 export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
   const [d, setD] = useState(null);
   // v729 — lançamento pela Produção (a guia Lançar pedido saiu) e pedidos do portal liberados que não entraram sozinhos
@@ -245,7 +263,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   // v1121 — só abre o pedido logo depois do clique que pediu (antes reabria toda vez que se voltava para Operação)
   useEffect(() => { if (abrirPedido?.numero && Date.now() - (abrirPedido.t || 0) < 8000) setAberto(String(abrirPedido.numero)); }, [abrirPedido?.t]);   // v450 — vindo da tarefa FATURAR
   const carregar = () => fetch("/api/producao/gestao").then(async (r) => { const x = await r.json(); if (!r.ok) throw new Error(x.error || "erro"); setD(x); setErro(""); }).catch((e) => setErro(e.message));
-  useEffect(() => { carregar(); const t = setInterval(carregar, 60 * 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { carregar(); }, []);
+  useSyncFaturamento(carregar, 60 * 1000);   // v1371 — faturou no Movimento fiscal (ou em outra aba): atualiza aqui
 
   const lista = useMemo(() => {
     if (!d) return [];
@@ -432,7 +451,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
       )}
       {cardCopia && <CardCopiaPedidos titulo={`Pedidos${fStatus.length ? ` · ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}`} pedidos={lista.filter((p) => marcados.includes(p.numero)).concat((d?.pedidos || []).filter((p) => marcados.includes(p.numero) && !lista.some((x) => x.numero === p.numero)))} onClose={() => setCardCopia(false)} />}
       {entregaDe && <EntregaModal numero={entregaDe} user={user} onClose={() => setEntregaDe(null)} onFeito={carregar} />}
-      {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} nfAuto={nfAuto?.numero === aberto ? nfAuto : null} onClose={() => { setAberto(null); setNfAuto(null); }} />}
+      {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} nfAuto={nfAuto?.numero === aberto ? nfAuto : null} onClose={() => { setAberto(null); setNfAuto(null); carregar(); }} />}
       {/* v1300 — o que já está pronto para faturar e pergunta se cria o monta notas */}
       {prontosDe && <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={() => setProntosDe(null)}>
         <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-lg overflow-hidden shadow-2xl" style={{ background: C.panel }}>
@@ -452,7 +471,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           </div>
         </div>
       </div>}
-      {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={carregar} />}
+      {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={() => { carregar(); avisarFaturamento(); }} />}
       {lixeira && <LixeiraPedidos user={user} onClose={() => setLixeira(false)} onRestaurado={carregar} />}
       {nfseLote && <NfseLoteModal numeros={nfseLote} user={user} onClose={() => { setNfseLote(null); setMarcados([]); carregar(); }} />}
     </div>
@@ -727,7 +746,7 @@ function CardCopiaPedidos({ pedidos, titulo, onClose }) {
   );
 }
 
-function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null }) {
+function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null, direto = null }) {   // v1371 — direto: abre só a ação de faturamento (Movimento fiscal)
   const [p, setP] = useState(null);
   const [erro, setErro] = useState("");
   const [obs, setObs] = useState("");
@@ -735,15 +754,16 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   const [verFpp, setVerFpp] = useState(null);
   const [guia, setGuia] = useState("geral");   // v423 — visão geral | financeiro · v638 — OP (ordem de produção, item a item)
   const [imprimindo, setImprimindo] = useState("");
-  const [fatura, setFatura] = useState(false);   // v450 — Incluir faturamento
+  const [fatura, setFatura] = useState(direto === "INCLUIR");   // v450 — Incluir faturamento
   const [itensLanc, setItensLanc] = useState(false);   // v1301 — itens: status PCP (padrão) ou grade/FPP do lançamento
-  const [entregasT, setEntregasT] = useState(false);   // v1357
-  const [nfe, setNfe] = useState(!!nfAuto);   // true (automático, pelo tipo do pedido) · "NFE" · "NFS" (v1341)   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
+  const [entregasT, setEntregasT] = useState(direto === "ENTREGAS");   // v1357
+  const [nfe, setNfe] = useState(direto === "NFE" ? "NFE" : direto === "NFS" ? "NFS" : !!nfAuto);   // true (automático, pelo tipo do pedido) · "NFE" · "NFS" (v1341)   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
   const [contasAb, setContasAb] = useState(false);   // v1336
-  const [semNf, setSemNf] = useState(false);   // v1073 — pedido sem NF: contas a receber lançadas à mão
+  const [semNf, setSemNf] = useState(direto === "SEMNF");   // v1073 — pedido sem NF: contas a receber lançadas à mão
   const [entregaAb, setEntregaAb] = useState(false);   // v1272
   const [abertoMarco, setAbertoMarco] = useState(null);   // v1272 — detalhe de compras / produção na linha do tempo
+  const recarregar = () => { carregar(); avisarFaturamento(); };   // v1371
   const carregar = () => fetch(`/api/producao/gestao?numero=${encodeURIComponent(numero)}`).then(async (r) => { const x = await r.json(); if (!r.ok) throw new Error(x.error || "erro"); setP(x); setObs(x.obs || ""); }).catch((e) => setErro(e.message));
   useEffect(() => { carregar(); }, [numero]);
   // v1074 — pedido do portal (Loja Way): código de rastreio → no portal aparece DESPACHADO com o código
@@ -792,6 +812,22 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
     if (r.error) return alerta(r.error);
     carregar();
   };
+  const modais = (<>
+        {entregaAb && <EntregaModal numero={numero} user={user} onClose={() => setEntregaAb(false)} onFeito={carregar} />}
+        {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
+        {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={recarregar} />}
+        {entregasT && <EntregasTerceiros numero={numero} user={user} onClose={() => { setEntregasT(false); recarregar(); }} />}
+        {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); recarregar(); }} />
+          : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); recarregar(); }} />)}
+        {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); recarregar(); }} onFim={() => { setFatura(false); recarregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
+        {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
+        {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); recarregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
+  </>);
+  // v1371 — modo direto (Movimento fiscal › Faturamento disponível): só a ação; fechou, volta para a lista
+  const algumAberto = !!(nfe || semNf || fatura || entregasT || casarNf || contasAb);
+  const abriu = useRef(false);
+  useEffect(() => { if (!direto) return; if (algumAberto) abriu.current = true; else if (abriu.current) onClose(); }, [direto, algumAberto]);
+  if (direto) return modais;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-6xl flex flex-col overflow-hidden shadow-2xl" style={{ background: C.bg, maxHeight: "90vh" }}>
@@ -1044,15 +1080,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
             </div>
           </div>
         )}
-        {entregaAb && <EntregaModal numero={numero} user={user} onClose={() => setEntregaAb(false)} onFeito={carregar} />}
-        {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
-        {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={carregar} />}
-        {entregasT && <EntregasTerceiros numero={numero} user={user} onClose={() => { setEntregasT(false); carregar(); }} />}
-        {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
-          : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); carregar(); }} />)}
-        {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
-        {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
-        {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); carregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
+        {modais}
       </div>
     </div>
   );
@@ -1287,3 +1315,82 @@ function ContasPedidoModal({ numero, user, onClose }) {
     </div>
   );
 }
+
+// v1371 — Movimento fiscal › Faturamento disponível: pedidos "a faturar" ou com FPD (peças concluídas sem NF), com as ações
+//   de faturamento da Operação num menu por linha. Faturar aqui atualiza a Operação na hora (e vice-versa).
+export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes = {}, veVal = false }) {
+  const [q, setQ] = useState("");
+  const [acao, setAcao] = useState(null);   // { numero, direto, nfAuto }
+  const [aberto, setAberto] = useState(null);
+  const [casar, setCasar] = useState(null);
+  const [docsAb, setDocsAb] = useState(null);
+  useEffect(() => { if (!docsAb) return; const f = () => setDocsAb(null); const t = setTimeout(() => window.addEventListener("click", f), 0); return () => { clearTimeout(t); window.removeEventListener("click", f); }; }, [docsAb]);
+  const podeEmitir = gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""));
+  const lista = useMemo(() => {
+    const l = pedidosFaturaveis(d);
+    const termos = sem(q).split(/\s+/).filter(Boolean);
+    return (termos.length ? l.filter((p) => { const h = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt || ""}`); return termos.every((t) => h.includes(t)); }) : l)
+      .sort((a, b) => (a.faturar === "A_FATURAR" ? 0 : 1) - (b.faturar === "A_FATURAR" ? 0 : 1) || String(a.previsto || a.prazo || "9").localeCompare(String(b.previsto || b.prazo || "9")));
+  }, [d, q]);
+  const fechar = () => { setAcao(null); recarregar?.(); avisarFaturamento(); };
+  const th = "px-3 py-2 font-semibold text-left whitespace-nowrap";
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+        <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}>
+          <Search size={14} style={{ color: C.sub }} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, OC ou item…" className="py-1.5 text-xs outline-none w-64" />
+          {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
+        </div>
+        <span className="text-xs" style={{ color: C.sub }}>{lista.length} pedido(s) · {brl(lista.reduce((a, p) => a + valorDisponivel(p), 0))} disponível para faturar</span>
+        <span className="text-[11px] ml-auto" style={{ color: C.sub }}>Atualiza junto com a Operação</span>
+      </div>
+      {erro && <div className="mx-4 mt-3 text-xs" style={{ color: C.red }}>{erro}</div>}
+      {!d && !erro && <div className="px-4 py-6 text-xs flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Lendo os pedidos…</div>}
+      {d && <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}>
+            <th className={th}>Pedido</th><th className={th}>Cliente</th><th className={`${th} text-center`}>Disponível</th><th className={`${th} text-right`}>Valor</th>
+            <th className={`${th} text-center`}>Previsto</th><th className={`${th} text-center`}>Situação</th><th className={`${th} text-center`}>NFs</th><th className={th} />
+          </tr></thead>
+          <tbody>
+            {lista.map((p) => {
+              const fpd = p.faturar !== "A_FATURAR" && p.prontos?.length > 0;
+              const servico = p.tipoPedido === "SERVIÇO" || /SERVI[ÇC]O/i.test(String(p.itensTxt || ""));
+              const ab = (direto, nfAuto = null) => setAcao({ numero: p.numero, direto, nfAuto });
+              return (
+                <tr key={p.numero} style={{ borderTop: `1px solid ${C.line}` }} className="hover:bg-gray-50">
+                  <td className="px-3 py-2 font-semibold whitespace-nowrap"><button onClick={() => setAberto(p.numero)} style={{ color: C.navy }} title="Abrir o pedido">{p.numero}</button></td>
+                  <td className="px-3 py-2">{p.cliente}<div className="text-[11px]" style={{ color: C.sub }}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                  <td className="px-3 py-2 text-center whitespace-nowrap">{fpd
+                    ? <span title={(p.prontos || []).map((x) => `${x.pecas} pç · ${x.produto || x.itemCode || ""}`).join("\n")}><b>{p.pecasSemNf}</b> de {p.pecas} pç <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold ml-1" style={{ color: "#fff", background: C.green }}>FPD</span></span>
+                    : <span><b>{Math.max(0, (Number(p.pecas) || 0) - (Number(p.pecasFaturadas) || 0))}</b> pç · tudo concluído</span>}</td>
+                  <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{brl(valorDisponivel(p))}{fpd && <div className="text-[10px]" style={{ color: C.sub }}>proporcional às peças prontas</div>}</td>
+                  <td className="px-3 py-2 text-center whitespace-nowrap">{dBR(p.previsto || p.prazo)}</td>
+                  <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap"><ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
+                  <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
+                  <td className="px-3 py-2 text-right"><div className="inline-flex"><MenuFaturar destaque opcoes={[
+                    !servico && podeEmitir && [fpd ? "Emitir NF-e das peças prontas" : "Emitir NF-e", fpd ? `${p.pecasSemNf} peça(s) concluída(s) sem NF · SEFAZ-MG` : "Direto na SEFAZ-MG", () => ab("NFE", fpd ? { numero: p.numero, itens: p.prontos } : null)],
+                    servico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional", () => ab("NFS")],
+                    ["Faturar sem NF", "Lança as contas a receber à mão (ou não) e tira do a faturar", () => ab("SEMNF")],
+                    ["Incluir NF emitida", "XML e PDF de uma NF já emitida", () => ab("INCLUIR")],
+                    ["Casar com NF do movimento", "Liga a NF já registrada a este pedido", () => setCasar(p.numero)],
+                    ["Abrir o pedido", "Card completo, como na Operação", () => setAberto(p.numero)],
+                  ].filter(Boolean)} /></div></td>
+                </tr>
+              );
+            })}
+            {!lista.length && <tr><td colSpan={8} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nada disponível para faturar.</td></tr>}
+          </tbody>
+        </table>
+      </div>}
+      {acao && <PedidoTela key={`${acao.numero}-${acao.direto}`} numero={acao.numero} user={user} componentes={componentes} veVal={veVal} direto={acao.direto} nfAuto={acao.nfAuto} onClose={fechar} />}
+      {aberto && <PedidoTela numero={aberto} user={user} componentes={componentes} veVal={veVal} onClose={() => { setAberto(null); recarregar?.(); avisarFaturamento(); }} />}
+      {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={() => { recarregar?.(); avisarFaturamento(); }} />}
+    </div>
+  );
+}
+// pedidos com faturamento disponível: concluídos a faturar ou com peças concluídas sem NF (FPD)
+export const pedidosFaturaveis = (d) => (d?.pedidos || []).filter((p) => !p.faturado && p.faturar !== "SEM_NOTA" && (p.faturar === "A_FATURAR" || (p.prontos?.length > 0 && Number(p.pecasSemNf) > 0)));
+export const valorDisponivel = (p) => (p.faturar === "A_FATURAR" ? Number(p.aFaturar) || Number(p.total) || 0
+  : Math.round((Number(p.total) || 0) / Math.max(1, Number(p.pecas) || 1) * (Number(p.pecasSemNf) || 0) * 100) / 100);

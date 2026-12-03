@@ -11,7 +11,8 @@ import {
 import { Soltar, Rateio, ModalContas as Modal, ValorContas as Valor, CoresContas as C } from "./contas";
 import { BotoesCritica } from "./nfRegistro";   // v365
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
-import ParametrizarNf, { VolumesNf } from "./parametrizarNf";   // v619 — NF de compra → artigo interno → estoque
+import ParametrizarNf, { VolumesNf } from "./parametrizarNf";
+import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moeda = (v) => "R$ " + brl(v);
@@ -107,7 +108,14 @@ const totalParcelas = (n) => n.totalParcelas ?? (Math.round(n.parcelas.reduce((s
 /* =================================================================== */
 /* MOVIMENTO FISCAL                                                     */
 /* =================================================================== */
-export default function MovimentoFiscal({ user }) {
+export default function MovimentoFiscal({ user, componentes = {}, veVal = false }) {
+  // v1371 — card Faturamento disponível: pedidos a faturar ou com FPD, com as ações da Operação (sincronizado com ela)
+  const [fatD, setFatD] = useState(null);
+  const [fatErro, setFatErro] = useState("");
+  const lerFat = () => fetch("/api/producao/gestao", { cache: "no-store" }).then(async (r) => { const x = await r.json(); if (!r.ok) throw new Error(x.error || "erro"); setFatD(x); setFatErro(""); }).catch((e) => setFatErro(e.message));
+  useEffect(() => { lerFat(); }, []);
+  useSyncFaturamento(lerFat, 30000);
+  const fatL = useMemo(() => pedidosFaturaveis(fatD), [fatD]);
   const [de, setDe] = useState(iniMes());
   const [ate, setAte] = useState(fimMes());
   const [grupo, setGrupo] = useState("");   // v801 — card clicado: ent | sai | contas | reg
@@ -118,7 +126,7 @@ export default function MovimentoFiscal({ user }) {
   // v1370 — seletor de empresa (como no Financeiro): notas da Meridian ou da NORT
   const [empFis, setEmpFis0] = useState("MERIDIAN");
   useEffect(() => { try { const e = localStorage.getItem("fis.empresa"); if (e === "NORT" || e === "MERIDIAN") setEmpFis0(e); } catch {} }, []);
-  const setEmpFis = (e) => { setEmpFis0(e); setSelNf([]); try { localStorage.setItem("fis.empresa", e); } catch {} };
+  const setEmpFis = (e) => { setEmpFis0(e); setSelNf([]); if (e !== "MERIDIAN") setGrupo((g) => (g === "fat" ? "" : g)); try { localStorage.setItem("fis.empresa", e); } catch {} };
   const lista = useMemo(() => (lista0 == null ? null : lista0.filter((n) => (n.empresa || "MERIDIAN") === empFis)), [lista0, empFis]);
   const [erro, setErro] = useState("");
   const [importar, setImportar] = useState(null);   // null | [] (abre vazio) | arquivos soltos
@@ -213,11 +221,12 @@ export default function MovimentoFiscal({ user }) {
   // v801 — filtro pelos cards (com subtipo na setinha)
   const subDe = (k, n) => (k === "contas" ? subContas(n) : subtipoNf(n));
   const subsDe = (k) => {
+    if (!GRUPOS_NF[k]) return [];   // v1371 — card Faturamento disponível
     const m = new Map();
     for (const n of (lista || []).filter((x) => !x.km).filter(GRUPOS_NF[k])) { const x = subDe(k, n); m.set(x, (m.get(x) || 0) + 1); }
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
-  const visiveis = useMemo(() => (lista || []).filter((n) => !grupo || (GRUPOS_NF[grupo](n) && (!sub || subDe(grupo, n) === sub))), [lista, grupo, sub]);
+  const visiveis = useMemo(() => (grupo === "fat" ? [] : (lista || []).filter((n) => !grupo || (GRUPOS_NF[grupo](n) && (!sub || subDe(grupo, n) === sub)))), [lista, grupo, sub]);
 
   const excluir = async (n) => {
     if (n.erp?.status === "AUTORIZADA") return alerta(`A ${n.erp.tipo} ${n.numero} foi emitida pelo ERP e está autorizada: cancele a nota antes de excluir o registro.`);
@@ -260,11 +269,12 @@ export default function MovimentoFiscal({ user }) {
       <Soltar onArquivos={(f) => { if (podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")) setImportar([...f]); }} dica="Solte os XMLs/PDFs para importar">
         <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           {[
+            empFis === "MERIDIAN" && ["fat", "Faturamento disponível", fatD ? fatL.length : "…", fatD ? `${moeda(fatL.reduce((a, p) => a + valorDisponivel(p), 0))} · ${fatL.filter((p) => p.faturar !== "A_FATURAR").length} com FPD` : "lendo os pedidos…", C.accent],
             ["ent", "NFs de entrada", tot.ent, moeda(tot.entV), C.red],
             ["sai", "NFs de saída", tot.sai, moeda(tot.saiV), C.green],
             ["contas", "Contas geradas", tot.pagar + tot.receber, `${tot.pagar} a pagar · ${tot.receber} a receber`, C.navy],
             ["reg", "Só registradas", tot.reg, "remessa, retorno, devolução…", C.sub],
-          ].map(([k, t, v, s, c]) => {
+          ].filter(Boolean).map(([k, t, v, s, c]) => {
             const on = grupo === k, subs = subsDe(k);
             return (
               <div key={k} onClick={() => { setMenuSub(""); if (on && !sub) setGrupo(""); else { setGrupo(k); setSub(""); } }} title={on ? "Clique para ver todas" : "Clique para ver só estas"}
@@ -292,7 +302,14 @@ export default function MovimentoFiscal({ user }) {
         </div>
       </Soltar>
 
-      <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      {grupo === "fat" && <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="flex items-center gap-2 px-4 pt-3">
+          <div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Faturamento disponível</div>
+          <button onClick={() => { setGrupo(""); setSub(""); }} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
+        </div>
+        <FaturamentoDisponivel user={user} d={fatD} erro={fatErro} recarregar={() => { lerFat(); carregar(); }} componentes={componentes} veVal={veVal} />
+      </div>}
+      <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}`, display: grupo === "fat" ? "none" : undefined }}>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="relative" style={{ width: 260 }}>
             <Search size={14} className="absolute left-2 top-2.5" style={{ color: C.sub }} />
@@ -304,7 +321,7 @@ export default function MovimentoFiscal({ user }) {
           <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="rounded px-2 py-1 text-xs" style={inpS} />
           <Chip onClick={() => atalho("mes")}>Mês</Chip><Chip onClick={() => atalho("ant")}>Mês anterior</Chip><Chip onClick={() => atalho("ano")}>Ano</Chip>
           {grupo && <button onClick={() => { setGrupo(""); setSub(""); }} className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>
-            {{ ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
+            {{ fat: "Faturamento disponível", ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
         </div>
         {msg && <div className="mx-4 mt-3 p-2 rounded text-xs flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {msg}<button className="ml-auto" onClick={() => setMsg("")}><X size={13} /></button></div>}
         {erro && <div className="mx-4 mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}

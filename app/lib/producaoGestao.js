@@ -56,9 +56,7 @@ function resumoPedido(p, hoje) {
   const fatTudo = p.status === "FATURADO";   // v1318 — faturado sem nota também não critica NF casada · v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
   const fech = !!p.pagamento?.fechamento;   // v1319 — pedido de fechamento mensal: fatura no fechamento do cliente
   const semNf = !fatTudo && !fech && !p.semNota && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
-  const critica = !fatTudo && parcial && (saldoPecas == null ? saldoValor > 0 : saldoPecas > 0) && p.cronoSituacao === "NÃO ESTÁ NO CRONOGRAMA"
-    ? `Faturamento parcial: o saldo (${saldoPecas != null ? `${saldoPecas} peça(s), ` : ""}${saldoValor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}) não está no PCP do Maycon`
-    : semNf ? `${semNf} peça(s) concluída(s) na expedição sem NF casada` : null;
+  const critica = null;   // v1371 — sem crítica no "a faturar" e no faturamento parcial (o FPD mostra as peças prontas sem NF)
   // v1022 — NFs que o KM liga ao pedido (livsaida ou Monta notas): soma da parte do pedido; parcial quando não cobre o total
   const nk = (Array.isArray(p.kmNfs) ? p.kmNfs : []).filter((n) => n?.numero && !n.cancelada);
   const nkSoma = r2(nk.reduce((a, n) => a + (Number(n.valor) || 0), 0));
