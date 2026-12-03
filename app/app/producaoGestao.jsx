@@ -310,8 +310,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           <button onClick={carregar} title="Atualizar" className="p-1 rounded" style={{ color: C.sub }}><RefreshCw size={13} /></button>
         </div>
         {/* v1240 — o pedido NORT agora chega como solicitação (tarefa "LANÇAR PEDIDO NORT") e é lançado aqui pelo PCP */}
-        {podeLancar && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy || "#001E41", color: "#fff" }} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={15} /> Lançar pedido NORT</button>}
-        {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={15} /> Lançar pedido MERIDIAN</button>}
+        {podeLancar && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={13} /> Lançar pedido NORT</button>}
+        {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB}><FileText size={13} /> Lançar pedido MERIDIAN</button>}
       </div>
       {podeLancar && portalPend.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid ${C.yellow}55` }}>
         <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: C.yellow }}><AlertTriangle size={14} /> Pedido(s) do portal liberado(s) que não entraram sozinhos — confira e efetive</div>
@@ -629,6 +629,29 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   );
 }
 let _usuarios = null;
+// v1341 — botões sóbrios e menu único de faturamento no card do pedido
+const BTN_SOB = { background: "#fff", color: "#344054", border: "1px solid #D0D5DD" };
+function MenuFaturar({ opcoes, destaque }) {
+  const [ab, setAb] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => { if (!ab) return; const f = (e) => { if (ref.current && !ref.current.contains(e.target)) setAb(false); }; document.addEventListener("mousedown", f); return () => document.removeEventListener("mousedown", f); }, [ab]);
+  if (!opcoes.length) return null;
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setAb((x) => !x)} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold"
+        style={destaque ? { background: "#fff", color: C.accent, border: `1px solid ${C.accent}` } : BTN_SOB}><FileText size={13} /> Faturar <ChevronDown size={13} /></button>
+      {ab && <div className="absolute right-0 mt-1 z-20 rounded-md py-1 shadow-lg" style={{ background: "#fff", border: "1px solid #D0D5DD", minWidth: 230 }}>
+        {opcoes.map(([t, d, fn]) => (
+          <button key={t} onClick={() => { setAb(false); fn(); }} className="block w-full text-left px-3 py-1.5 hover:bg-gray-50">
+            <div className="text-xs font-semibold" style={{ color: "#344054" }}>{t}</div>
+            <div className="text-[11px]" style={{ color: C.sub }}>{d}</div>
+          </button>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
 function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null }) {
   const [p, setP] = useState(null);
   const [erro, setErro] = useState("");
@@ -639,7 +662,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   const [imprimindo, setImprimindo] = useState("");
   const [fatura, setFatura] = useState(false);   // v450 — Incluir faturamento
   const [itensLanc, setItensLanc] = useState(false);   // v1301 — itens: status PCP (padrão) ou grade/FPP do lançamento
-  const [nfe, setNfe] = useState(!!nfAuto);   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
+  const [nfe, setNfe] = useState(!!nfAuto);   // true (automático, pelo tipo do pedido) · "NFE" · "NFS" (v1341)   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
   const [contasAb, setContasAb] = useState(false);   // v1336
   const [semNf, setSemNf] = useState(false);   // v1073 — pedido sem NF: contas a receber lançadas à mão
@@ -682,6 +705,17 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
     setImprimindo("");
   }
   const editarFpp = (id) => { window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "fpp", fppId: id, voltar: { v: "pedido", numero } } })); onClose(); };
+  // v1341 — menu Faturar
+  const podeEmitir = gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""));
+  const temServico = !!p && (p.tipoPedido === "SERVIÇO" || (p.itens || []).some((i) => /^\s*SERVI[ÇC]O/i.test(String(i.descricao || ""))));
+  const podeSemNf = !!p && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || (!p.faturar && !p.interno));
+  const semNfClick = async () => {
+    if (p.faturar !== "SEM_NOTA") return setSemNf(true);
+    if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
+    const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
+    if (r.error) return alerta(r.error);
+    carregar();
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="rounded-xl w-full max-w-6xl flex flex-col overflow-hidden shadow-2xl" style={{ background: C.bg, maxHeight: "90vh" }}>
@@ -723,21 +757,17 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
               }
               window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", ppId, numero } })); onClose();
             }}
-            title="Editar o pedido como no lançamento" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", border: `1px solid ${C.accent}` }}><Pencil size={14} /> Editar</button>}
-          {p && p.tipoPedido !== "SERVIÇO" && <button onClick={() => imprimir("OP")} disabled={!!imprimindo} title="Ordem de produção — sem valores" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{imprimindo === "OP" ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir OP</button>}
-          {p && veVal && <button onClick={() => imprimir("PV")} disabled={!!imprimindo} title="Pedido de venda — com valores" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{imprimindo === "PV" ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />} Imprimir PV</button>}
-          {p && p.tipoPedido === "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && <button onClick={() => setNfe(true)} title="Emitir a NFS-e do pedido pelo Emissor Nacional" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NFS-e</button>}
-          {p && p.tipoPedido !== "SERVIÇO" && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) ? <button onClick={() => setNfe(true)} title="Emitir a NF-e do pedido direto na SEFAZ-MG" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileCode2 size={14} /> Emitir NF-e</button> : null}
-          {/* v1282 — Faturar sem NF: botão ao lado de Emitir NF-e */}
-          {p && p.statusPedido !== "FATURADO" && (p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" || p.faturar === "SEM_NOTA" || (!p.faturar && !p.interno)) && <button onClick={async () => {   // v1290 — pedido interno a faturar também
-                if (p.faturar !== "SEM_NOTA") return setSemNf(true);
-                if (!(await confirmar(`Desfazer o "sem NF" do pedido ${numero}? Ele volta para o "a faturar". As contas já lançadas continuam no contas a receber (ajuste lá se precisar).`))) return;
-                const r = await fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "semNota", numero, valor: false, autorNome: nomeU(user) }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
-                if (r.error) return alerta(r.error);
-                carregar();
-              }} title={p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Faturar sem NF: lança as contas a receber à mão e tira o pedido do a faturar"} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><FileX size={14} /> {p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF"}</button>}
-          {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}>Contas a receber</button>}   {/* v1336 */}
-          {p && <button onClick={() => setFatura(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: p.faturar === "A_FATURAR" ? C.accent : C.panel, color: p.faturar === "A_FATURAR" ? "#fff" : C.accent, border: `1px solid ${C.accent}` }}><FileText size={14} /> Incluir faturamento</button>}
+            title="Editar o pedido como no lançamento" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}><Pencil size={13} /> Editar</button>}
+          {p && p.tipoPedido !== "SERVIÇO" && <button onClick={() => imprimir("OP")} disabled={!!imprimindo} title="Ordem de produção — sem valores" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>{imprimindo === "OP" ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />} OP</button>}
+          {p && veVal && <button onClick={() => imprimir("PV")} disabled={!!imprimindo} title="Pedido de venda — com valores" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>{imprimindo === "PV" ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />} PV</button>}
+          {/* v1341 — tudo do faturamento num botão só: Faturar ▾ */}
+          {p && <MenuFaturar opcoes={[
+            p.tipoPedido !== "SERVIÇO" && podeEmitir && ["Emitir NF-e", "Direto na SEFAZ-MG", () => setNfe("NFE")],
+            temServico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional (serviços do pedido)", () => setNfe("NFS")],
+            podeSemNf && [p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF", p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Lança as contas a receber à mão (ou não) e tira do a faturar", semNfClick],
+            ["Incluir NF emitida", "XML e PDF de uma NF já emitida", () => setFatura(true)],
+          ].filter(Boolean)} destaque={p.faturar === "A_FATURAR"} />}
+          {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Contas a receber</button>}   {/* v1336 */}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
         </div>
         {p?.critica && <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold" style={{ background: C.redSoft, color: C.red }}><AlertTriangle size={15} /> {p.critica}</div>}
@@ -940,7 +970,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
         {entregaAb && <EntregaModal numero={numero} user={user} onClose={() => setEntregaAb(false)} onFeito={carregar} />}
         {verFpp && <FppResumo fppId={verFpp.fppId} item={verFpp} veValores onClose={() => setVerFpp(null)} onUsar={null} />}
         {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={carregar} />}
-        {nfe && (p?.tipoPedido === "SERVIÇO" ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
+        {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); carregar(); }} />
           : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); carregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); carregar(); }} onFim={() => { setFatura(false); carregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
         {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
