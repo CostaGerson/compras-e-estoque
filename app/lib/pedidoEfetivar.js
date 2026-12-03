@@ -167,6 +167,7 @@ export function criticas(pp) {
   if (pp.entregaModo && pp.entregaModo !== "UNICA") (pp.entregas || []).forEach((e, i) => {
     if (!String(e.endereco || "").trim() || !String(e.local || "").trim()) erros.push(`Entrega ${i + 1}: informe endereço e nome do local.`);
     if (!e.documento) erros.push(`Entrega ${i + 1}: escolha o documento de entrega.`);
+    if (pp.entregaModo === "TERCEIROS" && !String(e.destinatario?.doc || "").replace(/\D/g, "")) erros.push(`Entrega ${i + 1}: informe o CNPJ/CPF do destinatário (terceiro) do documento fiscal.`);   // v1356
   });
   const kmSemPag = pp.kmAssumidoEm && !(pp.pagamento?.parcelas?.length || pp.pagamento?.entrada);   // v730
   if (!pp.interno && !kmSemPag) {

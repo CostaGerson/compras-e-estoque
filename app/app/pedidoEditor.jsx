@@ -1368,6 +1368,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                   <button type="button" onClick={() => set("entregas", f.entregas.filter((_, j) => j !== k))} style={{ color: "#C77" }}><Trash2 size={14} /></button>
                 </div>
               </div>
+              {f.entregaModo === "TERCEIROS" && <DestinatarioTerceiro d={e.destinatario} onChange={(dest) => upEnt(k, dest ? {
+                destinatario: dest, endereco: e.endereco || [dest.logradouro, dest.numero, dest.complemento, dest.bairro, dest.municipio && `${dest.municipio}/${dest.uf}`, dest.cep && `CEP ${dest.cep}`].filter(Boolean).join(", "),
+                local: e.local || dest.fantasia || dest.nome, contato: e.contato || dest.telefone || "" } : { destinatario: null })} />}   {/* v1356 */}
               <div className="grid grid-cols-4 gap-2 mb-2">
                 <In label="Endereço" cls="col-span-2" value={e.endereco} onChange={(x) => upEnt(k, { endereco: x.target.value })} />
                 <In label="Nome do local de entrega" cls="col-span-2" value={e.local} onChange={(x) => upEnt(k, { local: x.target.value })} />
@@ -1658,5 +1661,49 @@ function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFina
       </div>
       <input value={vendaF.obs || ""} onChange={(e) => set({ obs: e.target.value })} placeholder="Observação da venda (opcional)" className="w-full px-2 py-1.5 rounded outline-none text-sm mt-3" style={inp} />
     </Card>
+  );
+}
+
+
+// v1356 — terceiros envolvidos: destinatário do documento fiscal (CNPJ/CPF ou nome) buscado em clientes, fornecedores, terceirizados e na Receita
+function DestinatarioTerceiro({ d, onChange }) {
+  const [q, setQ] = useState("");
+  const [l, setL] = useState(null);
+  const [aviso, setAviso] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fmtDoc = (x) => { const s = String(x || ""); return s.length === 14 ? s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : s.length === 11 ? s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : s; };
+  async function buscar() {
+    if (!q.trim()) return;
+    setBusy(true); setAviso(""); setL(null);
+    const r = await fetch(`/api/cadastros/destinatario?q=${encodeURIComponent(q.trim())}`).then((x) => x.json()).catch((e) => ({ lista: [], aviso: e.message }));
+    setBusy(false); setL(r.lista || []); if (r.aviso) setAviso(r.aviso); else if (!(r.lista || []).length) setAviso("Nada encontrado nos cadastros.");
+  }
+  const ORIG = { CLIENTE: "cliente", FORNECEDOR: "fornecedor", TERCEIRIZADO: "terceirizado", FREELANCER: "freelancer", RECEITA: "Receita Federal" };
+  if (d?.doc || d?.nome) return (
+    <div className="rounded px-3 py-2 mb-2 text-xs flex items-start gap-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      <div className="flex-1">
+        <div className="text-[11px]" style={{ color: C.sub }}>Destinatário do documento fiscal · {ORIG[d.origem] || d.origem}</div>
+        <div className="text-sm font-semibold" style={{ color: C.text }}>{d.nome}{d.fantasia && d.fantasia !== d.nome ? ` (${d.fantasia})` : ""}</div>
+        <div style={{ color: C.sub }}>{d.doc ? `CNPJ/CPF ${fmtDoc(d.doc)}` : "sem CNPJ/CPF"}{d.ie ? ` · IE ${d.ie}` : ""} · {[d.logradouro, d.numero, d.bairro, d.municipio && `${d.municipio}/${d.uf}`, d.cep].filter(Boolean).join(", ") || "sem endereço no cadastro"}</div>
+        {(!d.doc || !d.municipio) && <div style={{ color: "#D92D20" }}>Falta {[!d.doc && "CNPJ/CPF", !d.municipio && "endereço completo"].filter(Boolean).join(" e ")} para emitir o documento fiscal.</div>}
+      </div>
+      <button type="button" onClick={() => onChange(null)} className="underline" style={{ color: C.accent }}>trocar</button>
+    </div>
+  );
+  return (
+    <div className="rounded px-3 py-2 mb-2" style={{ background: C.panel, border: `1px dashed ${C.accent}` }}>
+      <div className="text-xs mb-1" style={{ color: C.text }}><b>Destinatário do documento fiscal</b> <span style={{ color: C.sub }}>· CNPJ/CPF ou nome · busca em clientes, fornecedores e terceirizados (CNPJ fora do cadastro vai na Receita)</span></div>
+      <div className="flex gap-2">
+        <input value={q} onChange={(x) => setQ(x.target.value)} onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); buscar(); } }} placeholder="00.000.000/0000-00 ou nome" className="flex-1 px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, background: "#fff" }} />
+        <button type="button" onClick={buscar} disabled={busy} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy ? 0.6 : 1 }}>{busy ? "Buscando…" : "Buscar"}</button>
+      </div>
+      {aviso && <div className="text-xs mt-1" style={{ color: C.sub }}>{aviso}</div>}
+      {l?.length > 0 && <div className="mt-1 rounded" style={{ border: `1px solid ${C.line}` }}>
+        {l.map((x, i) => (
+          <button type="button" key={i} onClick={() => { onChange(x); setL(null); setQ(""); }} className="w-full text-left px-2 py-1.5 text-xs hover:bg-gray-50" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
+            <b>{x.nome}</b>{x.fantasia && x.fantasia !== x.nome ? ` (${x.fantasia})` : ""} <span style={{ color: C.sub }}>· {fmtDoc(x.doc) || "sem documento"} · {[x.municipio, x.uf].filter(Boolean).join("/") || "sem endereço"} · {ORIG[x.origem] || x.origem}</span>
+          </button>))}
+      </div>}
+    </div>
   );
 }
