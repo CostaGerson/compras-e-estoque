@@ -114,7 +114,12 @@ export default function MovimentoFiscal({ user }) {
   const [sub, setSub] = useState("");       // v801 — subtipo escolhido na setinha do card
   const [menuSub, setMenuSub] = useState("");
   const [busca, setBusca] = useState("");
-  const [lista, setLista] = useState(null);
+  const [lista0, setLista] = useState(null);
+  // v1370 — seletor de empresa (como no Financeiro): notas da Meridian ou da NORT
+  const [empFis, setEmpFis0] = useState("MERIDIAN");
+  useEffect(() => { try { const e = localStorage.getItem("fis.empresa"); if (e === "NORT" || e === "MERIDIAN") setEmpFis0(e); } catch {} }, []);
+  const setEmpFis = (e) => { setEmpFis0(e); setSelNf([]); try { localStorage.setItem("fis.empresa", e); } catch {} };
+  const lista = useMemo(() => (lista0 == null ? null : lista0.filter((n) => (n.empresa || "MERIDIAN") === empFis)), [lista0, empFis]);
   const [erro, setErro] = useState("");
   const [importar, setImportar] = useState(null);   // null | [] (abre vazio) | arquivos soltos
   const [paramId, setParamId] = useState(null);   // v619
@@ -236,7 +241,15 @@ export default function MovimentoFiscal({ user }) {
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex-1 min-w-[260px]">
-          <div className="text-lg font-bold" style={{ color: C.navy }}>Movimento fiscal</div>
+          <div className="flex items-center gap-3">
+            <div className="text-lg font-bold" style={{ color: C.navy }}>Movimento fiscal</div>
+            <div className="inline-flex rounded-md p-0.5" style={{ background: "#F1F3F6", border: `1px solid ${C.line}` }}>
+              {[["MERIDIAN", "Meridian"], ["NORT", "NORT"]].map(([k, t]) => (
+                <button key={k} onClick={() => setEmpFis(k)} className="px-2.5 py-0.5 text-xs rounded"
+                  style={empFis === k ? { background: "#fff", color: "#001E41", fontWeight: 600, boxShadow: "0 1px 2px rgba(0,30,65,.12)" } : { background: "transparent", color: C.sub }}>{t}</button>
+              ))}
+            </div>
+          </div>
           <div className="text-xs" style={{ color: C.sub }}>NFs de entrada viram contas a pagar · NFs de saída viram contas a receber · CT-e vira conta a pagar do frete e vai para a Análise da logística (XML e/ou PDF)</div>
         </div>
         {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <Soltar onArquivos={(f) => setImportar([...f])} dica="Solte aqui" className="rounded-xl">
