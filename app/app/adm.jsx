@@ -13,7 +13,8 @@ import { BotoesCritica } from "./nfRegistro";   // v365
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import ParametrizarNf, { VolumesNf } from "./parametrizarNf";
 import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371
-import NfePedidoModal from "./nfePedido";   // v1381 — NF da NORT ao cliente (faturamento tardio)   // v619 — NF de compra → artigo interno → estoque
+import NfePedidoModal from "./nfePedido";
+import { abrirPdf } from "./docLinks";   // v1391 — PDF compartilhável no celular   // v1381 — NF da NORT ao cliente (faturamento tardio)   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moeda = (v) => "R$ " + brl(v);
@@ -426,7 +427,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-center">
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
-                      {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
+                      {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download onClick={(e) => abrirPdf(e, `/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`)} className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.boletos?.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${n.boletos.join(",")}&baixar=1&nome=${encodeURIComponent(`Boletos NF ${n.numero}`)}`} download title={`${n.boletos.length} boleto(s) Bradesco desta nota`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><FileText size={13} /> Boleto{n.boletos.length > 1 ? `s (${n.boletos.length})` : ""}</a>}
                       {n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <>
                         {n.erp.tipo === "NFS-e" && <span title="A NFS-e (padrão nacional) não tem carta de correção: para corrigir, cancele e emita outra" className="inline-flex items-center gap-0.5 ml-2 font-semibold cursor-help" style={{ color: C.sub, opacity: 0.5 }}><FilePen size={13} /> CC-e</span>}

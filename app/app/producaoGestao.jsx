@@ -253,10 +253,17 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   useEffect(() => { carregar(); }, []);
   useSyncFaturamento(carregar, 60 * 1000);   // v1371 — faturou no Movimento fiscal (ou em outra aba): atualiza aqui
 
+  // v1391 — pedido travado aguardando o pagamento da entrada (NORT, loja, Meridian): aparece na lista com o chip "Aguardando pagamento"
+  const aguardPg = useMemo(() => rascunhos.filter((p) => p.status === "AGUARDANDO_ENTRADA" && p.numero && !(d?.pedidos || []).some((x) => x.numero === p.numero)).map((p) => {
+    const br = (s) => (s && /^\d{2}\/\d{2}\/\d{4}$/.test(s) ? s.split("/").reverse().join("-") : null);
+    return { aguardandoPg: true, ppId: p.id, numero: p.numero, cliente: p.clienteNome || "(sem cliente)", lancamento: p.emissao ? String(p.emissao).slice(0, 10) : String(p.createdAt || "").slice(0, 10),
+      pecas: (p.itens || []).reduce((a, i) => a + (Number(i.quantidade) || 0), 0), total: Number(p.valorTotal) || 0, prazo: br(p.dtDespacho), previsto: null, fase: "AGUARDANDO_PG", faseIdx: -1,
+      status: "EM DIA", nItens: p._count?.itens ?? 0, oc: p.oc || null, itensTxt: "", docs: [], tipoPedido: p.tipoPedido || null };
+  }), [rascunhos, d]);
   const lista = useMemo(() => {
     if (!d) return [];
     const termos = sem(q).split(/\s+/).filter(Boolean);
-    let l = d.pedidos.filter((p) => !filtro || (filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
+    let l = [...d.pedidos, ...(!filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase));
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
     if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
@@ -266,7 +273,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
       entrega: (p) => { const k = etapaEnt(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
     const f = val[ord.k] || val.fase;
     return [...l].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return (c || String(a.prazo || "9").localeCompare(String(b.prazo || "9"))) * ord.dir; });
-  }, [d, filtro, q, ord, fFase, fStatus, fEnt]);
+  }, [d, filtro, q, ord, fFase, fStatus, fEnt, aguardPg]);
 
   const Th = ({ k, children, w, centro }) => (
     <th onClick={() => setOrd((o) => ({ k, dir: o.k === k ? -o.dir : 1 }))} className={`${centro ? "text-center" : "text-left"} px-3 py-2 font-semibold cursor-pointer select-none whitespace-nowrap`} style={{ width: w }}>
@@ -328,9 +335,9 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           <button onClick={() => editarPp(p.id)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir e efetivar</button></div>)}
       </div>}
       {/* v777 — #62: rascunhos — número reservado, fora do fluxo e dos indicadores até gerar o pedido */}
-      {rascunhos.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="font-semibold mb-1" style={{ color: C.text }}>Rascunhos e pedidos aguardando ({rascunhos.length}) <span className="text-xs font-normal" style={{ color: C.sub }}>· não contam em nenhum indicador até gerar o pedido</span></div>
-        {rascunhos.map((p) => <div key={p.id} className="flex items-center gap-3 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>
+      {rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="font-semibold mb-1" style={{ color: C.text }}>Rascunhos e pedidos aguardando ({rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length}) <span className="text-xs font-normal" style={{ color: C.sub }}>· não contam em nenhum indicador até gerar o pedido</span></div>
+        {rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").map((p) => <div key={p.id} className="flex items-center gap-3 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>
           {p.status === "AGUARDANDO_ENTRADA" ? <span className="text-[10px] px-2 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }} title="Pedido NORT/loja: segue quando o financeiro baixar a entrada">AGUARDANDO A ENTRADA (FINANCEIRO)</span>
             : p.status === "AGUARDANDO_APROVACAO" ? <span className="text-[10px] px-2 py-0.5 rounded font-bold" style={{ background: "#FFF0E6", color: "#FF6B1A" }}>AGUARDANDO APROVAÇÃO DO DESCONTO</span>
             : <span className="text-[10px] px-2 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }}>RASCUNHO{p.descontoAprov?.status === "REPROVADO" ? " · DESCONTO REPROVADO" : ""}</span>}
@@ -410,7 +417,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               </thead>
               <tbody>
                 {lista.map((p) => (
-                  <tr key={p.numero} onClick={() => setAberto(p.numero)} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
+                  <tr key={p.numero} onClick={() => (p.aguardandoPg ? editarPp(p.ppId) : setAberto(p.numero))} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
                     <td className="pl-3 pr-1 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={marcados.includes(p.numero)} style={{ accentColor: C.accent }}
                       onChange={() => setMarcados((m) => (m.includes(p.numero) ? m.filter((x) => x !== p.numero) : [...m, p.numero]))} /></td>
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
@@ -421,13 +428,13 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
-                    <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap justify-center"><ChipFase f={p.fase} />{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }}
+                    <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap justify-center">{p.aguardandoPg ? <Chip cor={C.yellow} titulo="Travado até o financeiro baixar a entrada (pagamento)">Aguardando pagamento</Chip> : <ChipFase f={p.fase} />}{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }}
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap"><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
                   </tr>
                 ))}
                 {!lista.length && <tr><td colSpan={13} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
