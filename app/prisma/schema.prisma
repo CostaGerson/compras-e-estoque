@@ -3366,3 +3366,19 @@ model ProdutoConsumo {
   @@unique([codigo, papel])
   @@index([fppId])
 }
+
+// v1383 — contabilidade da NORT: extratos (Bradesco e C6) e outros arquivos do mês; as NFs vêm do ERP (emitidas) e do movimento fiscal (recebidas)
+model NortContabDoc {
+  id             Int      @id @default(autoincrement())
+  competencia    String   // AAAA-MM
+  tipo           String   // BRADESCO_PDF | BRADESCO_OFX | C6_PDF | C6_OFX | OUTRO
+  formato        String   // PDF | OFX | XML | XLSX | ZIP | …
+  nome           String
+  nomeOriginal   String?
+  tamanho        Int      @default(0)
+  conteudo       String   // base64
+  enviadoPorNome String?
+  createdAt      DateTime @default(now())
+
+  @@index([competencia])
+}

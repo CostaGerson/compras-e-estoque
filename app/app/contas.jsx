@@ -1,5 +1,6 @@
 "use client";
 import { useAtualizaSozinho } from "./atualizacao";   // v1376
+import NortContabilidade from "./nortContab";   // v1383
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { PrestadorModal } from "./prestadores";
 import { podeImportar } from "@/lib/acesso";
@@ -16,7 +17,7 @@ import {
   AlertTriangle, FileCode2, Hand, FileSpreadsheet, TrendingDown, TrendingUp, Ban, CalendarClock, Inbox, EyeOff, Grid3x3,
   Link2, ChevronDown, Wand2, Paperclip, FileText, Download, CheckSquare, Gavel, Clock, BadgePercent,
   Info as InfoI, Handshake, Landmark, ExternalLink,
-  Copy as CopyIco, Check as CheckIco, Smartphone, Send, QrCode,
+  Copy as CopyIco, Check as CheckIco, Smartphone, Send, QrCode, Building2,
 } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
 const ABAS_ATRASO = ["ATRASADAS", "EXECUCOES", "PERDAS"];
@@ -443,18 +444,18 @@ function ContasEmpresa({ empresa, user }) {
   return (
     <div>
       <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
-        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp]].map(([k, t, I]) => (
+        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp], ...(empresa === "NORT" ? [["CONTAB", "Contabilidade", Building2]] : [])].map(([k, t, I]) => (
           <button key={k} onClick={() => setTipo(k)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
             style={{ color: tipo === k ? C.accent : C.sub, borderBottom: tipo === k ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><I size={15} /> {t}</button>
         ))}
-        <span className="ml-auto self-center text-xs" style={{ color: C.sub }}>Financeiro da {nome} · PIX, cartão e dinheiro</span>
+        <span className="ml-auto self-center text-xs" style={{ color: C.sub }}>Financeiro da {nome}{tipo === "CONTAB" ? "" : " · PIX, cartão e dinheiro"}</span>
       </div>
       {tipo === "RECEBER" && aguard.length > 0 && <div className="rounded-lg px-4 py-3 mb-3 text-sm" style={{ background: "#FFF6DD", border: "1px solid #C0840155" }}>
         <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: "#C08401" }}><AlertTriangle size={14} /> {aguard.length} pedido(s) aguardando a baixa da entrada</div>
         <div className="text-xs mb-1" style={{ color: C.sub }}>Só seguem para layout, compras, PCP e DTF/sublimação depois que a conta "ENTRADA" (marcada TRAVA O PEDIDO) for baixada aqui.</div>
         {aguard.map((p) => <div key={p.id} className="text-xs py-0.5" style={{ color: C.text }}><b>{p.numero}</b> · {p.clienteNome}</div>)}
       </div>}
-      {contas == null ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
+      {tipo === "CONTAB" ? <NortContabilidade user={user} /> : contas == null ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
         : <TitulosEmpresa key={tipo} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} />}
     </div>
   );
