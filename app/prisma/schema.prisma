@@ -449,6 +449,8 @@ model Pp {
   entregueEm        DateTime? // v1074 — o cliente do portal (Loja Way) marca como entregue ao cliente final
   entreguePor       String?
   custosExtras      Json?     // v1077 — custos adicionados pela Meridian (acesso interno): [{ id, descricao, valor, por, em }] — somam no CMV do portal
+  nortEstoque       Boolean   @default(false)   // v1364 — pedido NORT de ESTOQUE da loja: só itens de Peças prontas; ao faturar entram no estoque da SEDE
+  nortAcertoNf      Boolean   @default(false)   // v1364 — acerto NORT (custo total da FPP) nasce no faturamento, com a NF (não ao efetivar)
   canalVenda        String?   // v1083 — pedido NORT × Meridian lançado no ERP: NORT (venda da NORT) | LOJA (loja física)
   vendaFinal        Json?     // v1083 — venda ao cliente final: { valorTotal, parcelas: [{ vencimento, valor, forma }], obs } → contas a receber no Portal NORT
   extRef            String?   @unique   // v906 — pedido vindo de sistema de fora: "NORT|<ref>" (não duplica; o editor não apaga)

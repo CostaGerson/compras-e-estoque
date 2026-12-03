@@ -334,7 +334,7 @@ export const ST_PORTAL = {
 };
 // v1074 — faturado (ou sem NF) → FINALIZADO; com código de rastreio → DESPACHADO; o cliente marca → ENTREGUE
 const statusDe = (p, pv) => (p.status === "CANCELADO" ? "CANCELADO" : p.entregueEm ? "ENTREGUE" : p.rastreio ? "DESPACHADO"
-  : p.status === "FATURADO" || pv?.status === "FATURADO" || pv?.semNota ? "FINALIZADO" : p.efetivadoEm ? "EM_PRODUCAO" : p.portalStatus || "LIBERADO");
+  : p.status === "FATURADO" || pv?.status === "FATURADO" || pv?.semNota ? ((p.canalVenda || String(p.extRef || "").startsWith("NORT|")) && !p.nortEstoque ? "DISPONIVEL" : "FINALIZADO") : p.efetivadoEm ? "EM_PRODUCAO" : p.portalStatus || "LIBERADO");
 
 // v1074 — interno: grava (ou apaga) o código de rastreio do pedido do portal
 export async function gravarRastreio(numero, codigo, quem) {
@@ -376,7 +376,7 @@ export function valoresPedido(itens, fppValor) {
 
 export async function pedidosDoCliente(clienteId, cliente) {
   await numerarAntigos(clienteId).catch(() => null);
-  const sel = { id: true, numero: true, portalNumero: true, portalLiberadoEm: true, status: true, createdAt: true, efetivadoEm: true, dtDespacho: true, oc: true, portalEnviadoPor: true, clienteFinal: true, portalStatus: true, portalEnviadoEm: true, portalObs: true, custosExtras: true, rastreio: true, despachadoEm: true, entregueEm: true, entreguePor: true,
+  const sel = { id: true, numero: true, portalNumero: true, portalLiberadoEm: true, status: true, createdAt: true, efetivadoEm: true, dtDespacho: true, oc: true, portalEnviadoPor: true, clienteFinal: true, portalStatus: true, portalEnviadoEm: true, portalObs: true, custosExtras: true, rastreio: true, despachadoEm: true, entregueEm: true, entreguePor: true, canalVenda: true, extRef: true, nortEstoque: true,   // v1364
     itens: { select: { descricao: true, gradeJson: true, dadosUnitarios: true, quantidade: true, valorUnitario: true, valorVenda: true, fppId: true, itemPadraoId: true }, orderBy: { id: "asc" } } };
   let pps = await prisma.pp.findMany({ where: { portalClienteId: clienteId, status: { not: "EXCLUIDO" } }, orderBy: { createdAt: "desc" }, take: 300, select: sel });
   const { ppsRecebendoDetalhes } = await import("@/lib/dadosLink");
@@ -410,7 +410,7 @@ export async function pedidosDoCliente(clienteId, cliente) {
     return {
       id: p.id, numero: fmtNumPortal(p.portalNumero), numeroMeridian: p.efetivadoEm ? p.numero : null, status: st, situacao: ST_PORTAL[st] || st,
       lancadoEm: p.portalEnviadoEm || p.createdAt, criadoEm: p.createdAt,
-      despacho: ["LIBERADO", "EM_PRODUCAO", "FINALIZADO", "DESPACHADO", "ENTREGUE"].includes(st) ? p.dtDespacho : null,
+      despacho: ["LIBERADO", "EM_PRODUCAO", "FINALIZADO", "DISPONIVEL", "DESPACHADO", "ENTREGUE"].includes(st) ? p.dtDespacho : null,
       despachoISO: p.dtDespacho && /^\d{2}\/\d{2}\/\d{4}$/.test(p.dtDespacho) ? p.dtDespacho.split("/").reverse().join("-") : null,
       custosExtras: extras, custosExtrasTotal: somaExtras,
       nfsCliente: nfsAll.filter((a) => a.ppId === p.id).map((a) => ({ id: a.id, nome: a.nome.replace(PREF_NF, ""), tamanho: a.tamanho, em: a.createdAt })),

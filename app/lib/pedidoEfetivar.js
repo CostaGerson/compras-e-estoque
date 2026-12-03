@@ -74,13 +74,15 @@ export async function salvarPp(id, b, quem) {
   };
   if (canalNort) {
     const pecas = itens.reduce((s, it) => s + qtdGrade(it.grade), 0);
-    if (canalNort === "NORT" && pecas > LIMITE_NORT) throw new Error(`Pedido NORT vai até ${LIMITE_NORT} peças (este tem ${pecas}). Acima disso é venda Meridian: lance como pedido normal.`);
+    if (canalNort === "NORT" && !b.nortEstoque && pecas > LIMITE_NORT) throw new Error(`Pedido NORT vai até ${LIMITE_NORT} peças (este tem ${pecas}). Acima disso é venda Meridian: lance como pedido normal.`);
     const { clienteNortRow, limparVendaFinal } = await import("@/lib/portalFin");
     const cn = await clienteNortRow();
     Object.assign(data, {
       // v1110 — título do pedido NORT (e da loja): "NORT - NOME DO CLIENTE FINAL"; o CNPJ continua o da NORT
       clienteNome: (() => { const nf = String(b.nort.clienteFinal?.nome || "").trim().toUpperCase(); return nf ? `NORT - ${nf}`.slice(0, 120) : (cn?.razaoSocial || cn?.nomeFantasia || "NORT SPORTS LTDA"); })(), clienteCnpj: cn?.cnpj || null, clienteIe: cn?.inscricaoEstadual || null,
       canalVenda: canalNort, vendaFinal: limparVendaFinal(b.nort.vendaFinal) || undefined,
+      nortEstoque: canalNort === "NORT" && !!b.nortEstoque,   // v1364
+      ...(id ? {} : { nortAcertoNf: true }),   // v1364 — pedido NORT novo: o acerto nasce com a NF
       clienteFinal: b.nort.clienteFinal && typeof b.nort.clienteFinal === "object" ? b.nort.clienteFinal : undefined,
       vendedor: data.vendedor || (canalNort === "LOJA" ? "LOJA FÍSICA NORT" : "NORT"),
     });
@@ -278,6 +280,11 @@ export async function efetivarPedido(id, quem) {
     const { ppsRecebendoDetalhes } = await import("@/lib/dadosLink");
     if ((await ppsRecebendoDetalhes([pp.id]))[pp.id]) erros.push("Pedido recebendo detalhes: há link de preenchimento aberto. Feche o preenchimento e traga as respostas para a lista antes de enviar para a produção.");
   }
+  // v1364 — pedido de ESTOQUE da loja: só itens de Peças prontas (item padrão ligado a um item do estoque da NORT)
+  if (pp.nortEstoque) {
+    const ips = new Set((await prisma.nortItem.findMany({ where: { itemPadraoId: { not: null }, ativo: true }, select: { itemPadraoId: true } })).map((x) => x.itemPadraoId));
+    pp.itens.forEach((it, i) => { if (!it.itemPadraoId || !ips.has(it.itemPadraoId)) erros.push(`Item ${i + 1} (${it.descricao || "sem descrição"}): pedido de estoque da loja só aceita itens de Peças prontas (item padrão ligado ao estoque da NORT).`); });
+  }
   if (erros.length) return { ok: false, erros, avisos };
   // v1241 — pedido NORT / loja com entrada: a conta da entrada nasce aberta e o pedido espera a baixa do financeiro
   if (!pp.efetivadoEm && pp.canalVenda) {
@@ -347,7 +354,7 @@ export async function efetivarPedido(id, quem) {
   setTimeout(() => { import("@/lib/personalizacaoExt").then((m) => m.sincronizarPedido(pp.id)).catch((e) => console.log("perso/efetivar:", e.message)); }, 1500);
   // v906 — pedido da loja NORT (interno): o custo da FPP vai para o acerto NORT (guia NORT), sem contas a receber da Meridian
   if (String(pp.extRef || "").startsWith("NORT|")) {
-    try { await (await import("@/lib/nortInteg")).acertoDoPedidoNort(pp, numero, despacho, quem); } catch (e) { console.log("acerto NORT:", e.message); avisos.push(`Acerto NORT não lançado: ${e.message}`); }
+    if (!pp.nortAcertoNf) try { await (await import("@/lib/nortInteg")).acertoDoPedidoNort(pp, numero, despacho, quem); } catch (e) { console.log("acerto NORT:", e.message); avisos.push(`Acerto NORT não lançado: ${e.message}`); }
     if (pp.canalVenda) {   // v1083 — venda ao cliente final → contas a receber no Portal NORT
       try { const r = await (await import("@/lib/portalFin")).contasVendaFinal(pp, numero, quem); if (r.aviso) avisos.push(r.aviso); } catch (e) { console.log("venda final NORT:", e.message); avisos.push(`Contas do Portal NORT não lançadas: ${e.message}`); }
     }

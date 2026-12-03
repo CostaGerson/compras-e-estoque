@@ -104,13 +104,17 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   const itensP = Array.isArray(p.itens) ? p.itens : [];
   let pcp = null;
   const ncms = await mapaNcm([...new Set(itensP.map((i) => i.codigo).filter(Boolean))]);
+  // v1364 — faturamento Meridian → NORT: NF com metade do custo de produção da FPP; o custo total vai no acerto NORT (sem duplicatas)
+  const { pedidoNortInfo } = await import("@/lib/nortFaturamento");
+  const nortF = await pedidoNortInfo(p);
+  const custoFpp = nortF ? Object.fromEntries((await prisma.fpp.findMany({ where: { id: { in: itensP.map((i) => Number(i.fppId)).filter(Boolean) } }, select: { id: true, custoProducao: true } })).map((f) => [f.id, Number(f.custoProducao) || 0])) : {};
   const { mapaGtin, cargaInicialGtin } = await import("@/lib/gtin"); await cargaInicialGtin().catch(() => null);   // v1352
   const gtins = await mapaGtin(itensP.map((i) => i.codigo));
   const fat = await jaFaturado(p, emit.ambiente);
   const resto = { ...fat.m };   // consome o já faturado: primeiro o mesmo tamanho, depois a linha sem tamanho do código
   const itens = [];
   for (const it of itensP) {
-    const preco = num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
+    const preco = nortF ? r2((custoFpp[Number(it.fppId)] || 0) / 2) : num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
     const n = (it.codigo && ncms[it.codigo]) || ncmPeloNome(it.descricao);
     const grade = (it.grade || []).filter((g) => num(g.qtd) > 0);
     const linhas = grade.length ? grade.map((g) => ({ tam: g.tam, qtd: num(g.qtd), cod: String(g.cod || "").trim() })) : [{ tam: null, qtd: num(it.qtd), cod: "" }];
@@ -164,7 +168,11 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   if (!estrutura.length) { estrutura = [{ dias: 30, uteis: false, fr: 1 }]; avisos.push("Sem condição de pagamento no pedido: deixei uma duplicata de 30 dias. Confira."); }
   const hoje = hojeBR();
   estrutura = estrutura.map((x) => ({ ...x, venc: somaDias(hoje, x.dias, x.uteis) }));
-  const dup = duplicatas(total, entradaRestante, estrutura);
+  const dup = nortF ? [] : duplicatas(total, entradaRestante, estrutura);
+  if (nortF) {
+    avisos.push(`Faturamento para a NORT${nortF.estoque ? " (pedido de ESTOQUE da loja: ao faturar, as peças entram no estoque da SEDE)" : " (produção para cliente da NORT: fica disponível para entrega no Portal NORT)"}: a NF sai com METADE do custo de produção da FPP e sem duplicatas; a conta a receber da NORT (acerto) sai com o custo total.`);
+    if (itensP.some((i) => !custoFpp[Number(i.fppId)])) avisos.push("Há item sem FPP ou com FPP sem custo de produção: o preço ficou zerado. Confira antes de emitir.");
+  }
   // frete
   const ft = sem(p.freteTipo);
   const modFrete = p.formaEntrega === "PROPRIA" ? 3 : p.formaEntrega === "RETIRADA" ? 4 : /FOB/.test(ft) ? 1 : /CIF/.test(ft) ? 0 : p.formaEntrega === "TRANSPORTADORA" ? 0 : 3;
@@ -185,7 +193,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
-      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: TPAG_DA_FORMA[p.pagamento?.forma] || "15", formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: nortF ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF || null, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
   };
 }
@@ -241,6 +249,17 @@ export async function emitirNfePedido(numero, nota, u) {
   if (r.ok && difalUf) {
     try { const e = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } }); const t = e?.dados?.totais?.difal; const pd = parametrosDifal(difalUf);
       if (t) r.difal = { ...t, guia: pd.guia, link: pd.link, tipoGuia: difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE" }; } catch {}
+  }
+  // v1364 — NORT: acerto do custo total, pedido faturado sem contas da NF, estoque da SEDE (pedido de estoque) e portal
+  if (r.ok && r.nota?.ambiente === "PRODUCAO") {
+    const { pedidoNortInfo, faturarNort } = await import("@/lib/nortFaturamento");
+    const nf0 = await pedidoNortInfo(p);
+    if (nf0) {
+      try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
+      try { r.nort = await faturarNort(p.numero, r.nota.id, nota.itens, u); } catch (e) { r.nort = { erro: e.message }; }
+      try { await (await import("@/lib/nfPdfContas")).pdfNfeNasContas(r.nota.id, quem); } catch {}
+      return r;
+    }
   }
   // produção: a NF autorizada entra no movimento fiscal, gera as contas a receber e casa com o pedido (parcial ou completo)
   if (r.ok && r.nota?.ambiente === "PRODUCAO") {

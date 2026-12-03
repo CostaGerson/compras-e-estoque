@@ -139,7 +139,9 @@ export async function gestaoProducao() {
   const rotPortal = Object.fromEntries([...ppsPortal, ...ppsNort].map((x) => [x.numero, clienteRotulo({ clienteNome: x.clienteNome, clienteFinal: x.clienteFinal })]));
   // v794 — todo pedido aparece, inclusive o interno (antes sumia da Produção); o interno só não entra no "a faturar"
   const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO" }, select: CAMPOS_LISTA, orderBy: [{ despacho: "asc" }, { numero: "asc" }] });
-  for (const p of ps) if (p.interno && !doPortal.includes(p.numero)) p.semFaturar = true;
+  // v1364 — pedido da NORT (canal NORT/loja ou do sistema da NORT) é faturado pela Meridian (NF com metade do custo)
+  const doNort = await (await import("@/lib/nortFaturamento")).numerosPedidosNort().catch(() => new Set());
+  for (const p of ps) if (p.interno && !doPortal.includes(p.numero) && !doNort.has(p.numero)) p.semFaturar = true;
   for (const p of ps) { const r = rotPortal[p.numero]; if (r && r.includes(" - ")) p.cliente = comFinal(p.cliente, r); }   // v896 · v1286 sem repetir
   for (const p of ps) comIdent(p);   // v1276
   // pedido antigo que não está no PCP (antes da integração com o KM) fica de fora, como no painel de pedidos

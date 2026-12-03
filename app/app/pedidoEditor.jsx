@@ -426,6 +426,11 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const [recDet, setRecDet] = useState(false);
   const [clienteFinal, setClienteFinal] = useState(nort ? vazioClienteFinal() : null);   // v707 — fase "recebendo detalhes" (link de preenchimento aberto)
   const [nortCanal, setNortCanal] = useState(nort?.canal || null);   // v1083 — pedido NORT × Meridian: NORT | LOJA
+  const [nortEstoque, setNortEstoque] = useState(null);   // v1364 — pedido NORT de ESTOQUE da loja (pergunta ao abrir um pedido NORT novo)
+  useEffect(() => {
+    if (ppId0 || nort?.canal !== "NORT" || nortEstoque != null) return;
+    confirmar("É um pedido de ESTOQUE para a loja NORT?\n\nSim: só entram itens de Peças prontas e, ao faturar, as peças entram no estoque da SEDE (para a loja, faça a FME).\nNão: produção para um cliente da NORT (fica disponível para entrega no Portal NORT ao faturar).").then((x) => setNortEstoque(!!x));
+  }, []);
   const [vendaF, setVendaF] = useState({ valorTotal: "", parcelas: [], obs: "", entrada: { valor: "", forma: "PIX" }, restante: { forma: "PIX" } });   // v1083 — venda ao cliente final (Portal NORT) · v1241 entrada + restante
   const [salvando, setSalvando] = useState(false);
   const [clientes, setClientes] = useState([]);
@@ -457,7 +462,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       setDescAprov(d.descontoAprov || null);   // v1122
       setClienteFinal(d.clienteFinal || (d.canalVenda ? vazioClienteFinal() : null));
       if (d.canalVenda) {   // v1083
-        setNortCanal(d.canalVenda);
+        setNortCanal(d.canalVenda); setNortEstoque(!!d.nortEstoque);   // v1364
         const vf = d.vendaFinal || {};
         setVendaF({ valorTotal: vf.valorTotal ? String(Number(vf.valorTotal).toFixed(2)).replace(".", ",") : "", obs: vf.obs || "", manual: !!vf.manual,
           parcelas: (vf.parcelas || []).map((p) => ({ vencimento: p.vencimento, valor: String(Number(p.valor).toFixed(2)).replace(".", ","), forma: p.forma || "" })),
@@ -799,7 +804,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
     comissao: veVal ? f.comissao : undefined,   // v747 — quem não vê valores não mexe na comissão
     desconto: veVal ? f.desconto : undefined,   // v750
     anexos: anexos.map((a) => (a.id ? { id: a.id, categoria: a.categoria } : a)),
-    ...(nortCanal ? { nort: { canal: nortCanal, vendaFinal: vendaF, clienteFinal } } : {}),   // v1083
+    ...(nortCanal ? { nort: { canal: nortCanal, vendaFinal: vendaF, clienteFinal }, nortEstoque: nortCanal === "NORT" && !!nortEstoque } : {}),   // v1083 · v1364
   });
   // v810 — item padrão do cliente com parâmetros de produção editados no pedido: pergunta se atualiza o item padrão
   const respPadrao = useRef({});   // "id|assinatura" → já respondido nesta tela (não pergunta de novo)
@@ -1060,7 +1065,8 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         <div className="grid grid-cols-4 gap-3">
           <Campo label={nortCanal ? "Tipo de pedido" : "Tipo de pedido"}>
             {nortCanal ? (   /* v1083 · v1091 — pedido NORT é sempre NORT (a loja física lança pela frente de caixa) */
-              <div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{nortCanal === "LOJA" ? "Loja física (frente de caixa)" : "Pedido NORT"}</div>
+              <div className="flex items-center gap-2"><div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{nortCanal === "LOJA" ? "Loja física (frente de caixa)" : nortEstoque ? "Pedido NORT · ESTOQUE da loja" : "Pedido NORT · cliente da NORT"}</div>
+                {nortCanal === "NORT" && !efetivado && <button type="button" onClick={() => setNortEstoque((x) => !x)} className="text-xs underline" style={{ color: C.accent }} title="Estoque da loja: só itens de Peças prontas; entram no estoque da SEDE ao faturar">{nortEstoque ? "é para cliente" : "é estoque da loja"}</button>}</div>
             ) : <div className="flex rounded overflow-hidden text-sm" style={{ border: `1px solid ${C.line}` }}>
               {[["VENDA", "Venda normal"], ["INTERNO", "Interno"], ["SERVICO", "Serviço"]].filter(([v]) => !somenteServico || v === "SERVICO").map(([v, t]) => { const atual = f.servico ? "SERVICO" : f.interno ? "INTERNO" : "VENDA"; return (
                 <button key={t} type="button" disabled={efetivado && (v === "SERVICO") !== f.servico} title={efetivado && (v === "SERVICO") !== f.servico ? "Pedido já efetivado: não muda entre produto e serviço" : ""}
@@ -1499,7 +1505,8 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           <div className="text-xs mt-1" style={{ color: C.sub }}>Parcela sem valor divide igualmente o que sobra. Parcelas da emissão do pedido vão para o contas a receber ao efetivar; as da NF e da entrega, ao faturar.</div>
           </>}
         </Card>
-      ) : nortCanal ? <VendaFinalNort canal={nortCanal} vendaF={vendaF} setVendaF={setVendaF} clienteFinal={clienteFinal} setClienteFinal={setClienteFinal} pecas={totalPecas} emissao={f.emissao} sugerido={totalGeral} />   /* v1083 */
+      ) : nortCanal && nortEstoque ? <Card titulo="Estoque da loja"><div className="text-sm" style={{ color: C.sub }}>Pedido de ESTOQUE: sem venda ao cliente final. Ao faturar, a NF sai com metade do custo de produção, a NORT fica com o custo total no acerto e as peças entram no estoque da SEDE (Peças prontas). Para levar à loja, faça a FME.</div></Card>   /* v1364 */
+      : nortCanal ? <VendaFinalNort canal={nortCanal} vendaF={vendaF} setVendaF={setVendaF} clienteFinal={clienteFinal} setClienteFinal={setClienteFinal} pecas={totalPecas} emissao={f.emissao} sugerido={totalGeral} />   /* v1083 */
         : <Card titulo="Prazo de pagamento"><div className="text-sm" style={{ color: C.sub }}>Pedido interno: não gera contas a receber — entra só nos dados gerenciais (peças produzidas etc.).</div></Card>}
 
       {/* ---------- NF ---------- */}

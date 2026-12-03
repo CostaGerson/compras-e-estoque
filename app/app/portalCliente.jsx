@@ -43,7 +43,7 @@ const pctTxt = (p) => (p == null ? "" : `${String(p).replace(".", ",")}%`);
 const entregaEm = (dias) => (dias > 0 ? new Date(Date.now() + dias * 86400000).toLocaleDateString("pt-BR") : "");   // lead time em dias corridos
 export const STATUS = {
   EM_ABERTO: ["Em aberto", C.yellow, C.yellowSoft], RECEBENDO_DETALHES: ["Recebendo detalhes", C.accent, C.accentSoft], LIBERADO: ["Liberado para produção", C.blue, C.blueSoft],
-  EM_PRODUCAO: ["Em produção", C.green, C.greenSoft], FINALIZADO: ["Finalizado", C.navy, C.steelSoft],
+  EM_PRODUCAO: ["Em produção", C.green, C.greenSoft], FINALIZADO: ["Finalizado", C.navy, C.steelSoft], DISPONIVEL: ["Disponível para entrega", C.green, C.greenSoft],   // v1364 — faturado pela Meridian para a NORT
   DESPACHADO: ["Despachado", C.accent, C.accentSoft], ENTREGUE: ["Entregue", C.green, C.greenSoft], CANCELADO: ["Cancelado", C.sub, C.panel2],   // v1074
 };
 const Chip = ({ s }) => { const [t, c, f] = STATUS[s] || [s, C.sub, C.panel2]; return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: f, color: c }}>{t}</span>; };
@@ -588,8 +588,8 @@ function DetalhePedido({ p, user, tamanhos, nomeCliente, mobile, onFechar, onEdi
       rodape={<>
         {p.editavel && <button onClick={onExcluir} className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.red, border: `1px solid ${C.line}` }}><Trash2 size={14} /> Excluir</button>}
         <button onClick={onFechar} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Fechar</button>
-        {interno && ["FINALIZADO", "DESPACHADO", "ENTREGUE", "EM_PRODUCAO"].includes(p.status) && <button onClick={onEtiqueta} title="Etiqueta de envio 10 × 15 cm (padrão Correios)" className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ color: C.navy, border: `1px solid ${C.navy}` }}><Printer size={14} /> Gerar etiqueta</button>}
-        {(p.status === "DESPACHADO" || p.status === "FINALIZADO") && <button onClick={() => onEntregue(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: C.green, color: "#fff" }}><Package size={14} /> Marcar como entregue</button>}
+        {interno && ["FINALIZADO", "DISPONIVEL", "DESPACHADO", "ENTREGUE", "EM_PRODUCAO"].includes(p.status) && <button onClick={onEtiqueta} title="Etiqueta de envio 10 × 15 cm (padrão Correios)" className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ color: C.navy, border: `1px solid ${C.navy}` }}><Printer size={14} /> Gerar etiqueta</button>}
+        {(p.status === "DESPACHADO" || p.status === "FINALIZADO" || p.status === "DISPONIVEL") && <button onClick={() => onEntregue(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: C.green, color: "#fff" }}><Package size={14} /> Marcar como entregue</button>}
         {p.status === "ENTREGUE" && <button onClick={() => onEntregue(false)} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub, border: `1px solid ${C.line}` }}>Desfazer entregue</button>}
         {p.editavel && <button onClick={onEditar} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: C.accent, color: "#fff" }}><Pencil size={14} /> Editar pedido</button>}
       </>}>
