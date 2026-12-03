@@ -112,6 +112,8 @@ export async function emitirEntrega(vendaId, local, u, transporte = null) {
     vendaId: pl.venda.id, vendaNumero: pl.venda.numero, local: pe.local, documento: pe.documento, itensPedido: pe.itens.map((i) => ({ idx: i.idx, tam: i.tam, qtd: num(i.qtd), codigo: i.codigo })) } } }).catch(() => null);
   // v1363 — a CC-e da venda não sai sozinha: o usuário confirma (e pode editar) o texto depois de imprimir o documento de envio
   if (r.ok) { const p2 = await planoEntregas(pl.venda.id).catch(() => null); r.entregasCompletas = !!p2 && !p2.pendentes.length; }
+  // v1366 — produção: DANFE + XML da nota de envio para o destinatário e para o cliente que comprou
+  if (r.ok && r.nota?.ambiente === "PRODUCAO") r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id).catch((e) => ({ ok: false, erro: e.message }));
   return r;
 }
 

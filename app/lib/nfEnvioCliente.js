@@ -104,7 +104,15 @@ export async function enviarNfeAoCliente(id, { forcar = false, boletoIds = [] } 
   const x = await prisma.nfeEmissao.findUnique({ where: { id: Number(id) || 0 } });
   if (!x || x.status !== "AUTORIZADA" || x.ambiente !== "PRODUCAO") return { ok: false, erro: "Só NF-e autorizada em produção." };
   if (x.dados?.envioEmail?.em && !x.dados.envioEmail.erro && !forcar) return { ok: true, jaEnviado: true };
-  const { emails, copiado } = await emailsNfDoCliente({ doc: x.destDoc, extras: await extrasDoPedido(x.pedidoNumero) });
+  let { emails, copiado } = x.origem === "PEDIDO_ENTREGA" ? { emails: [], copiado: false } : await emailsNfDoCliente({ doc: x.destDoc, extras: await extrasDoPedido(x.pedidoNumero) });
+  // v1366 — nota de envio (entrega com terceiros): vai para o destinatário da entrega e para o cliente que comprou (o da NF de venda)
+  if (x.origem === "PEDIDO_ENTREGA") {
+    const ped = x.pedidoNumero ? await prisma.pedidoVenda.findUnique({ where: { numero: x.pedidoNumero }, select: { cnpj: true, entregas: true } }) : null;
+    const loc = Array.isArray(ped?.entregas) ? ped.entregas[Number(x.dados?.local)] : null;
+    const dest = [...separarEmails(loc?.destinatario?.email), ...(await emailsNfDoCliente({ doc: x.destDoc })).emails];
+    const comprador = ped?.cnpj ? (await emailsNfDoCliente({ doc: ped.cnpj, extras: await extrasDoPedido(x.pedidoNumero) })).emails : [];
+    emails = [...new Set([...dest, ...comprador].map((e) => String(e).toLowerCase()).filter((e) => RE_EMAIL.test(e)))];
+  }
   if (!emails.length) { await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: [], erro: "Cliente sem e-mail cadastrado para NF." }); return { ok: false, erro: "Cliente sem e-mail cadastrado para NF." }; }
   try {
     const { enviarEmail } = await import("@/lib/email");

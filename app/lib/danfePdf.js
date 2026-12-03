@@ -32,6 +32,9 @@ export async function pdfDanfe(xml) {
   });
 
   const doc = await PDFDocument.create();
+  // v1366 — logo da Meridian no quadro do emitente (o mesmo padrão do DANFE da tela), em preto
+  let logoImg = null;
+  if ((v(emit, "CNPJ") || "") === "48011287000181") { try { logoImg = await doc.embedPng(await logoPreto()); } catch (e) { console.log("danfe/logo:", e.message); } }
   const F = await doc.embedFont(StandardFonts.Helvetica), FB = await doc.embedFont(StandardFonts.HelveticaBold);
   const W = 595.28, H = 841.89, M = 18, LW = W - 2 * M;
   let pg, y;
@@ -61,10 +64,13 @@ export async function pdfDanfe(xml) {
     // emitente | DANFE | chave
     const hE = 92;
     box(M, y, 230, hE);
-    txt(v(emit, "xNome"), M + 4, y - 16, 9, true, 222);
-    txt(`${v(ee, "xLgr")}, ${v(ee, "nro")}${v(ee, "xCpl") ? ` ${v(ee, "xCpl")}` : ""}`, M + 4, y - 30, 7, false, 222);
-    txt(`${v(ee, "xBairro")} - ${cepF(v(ee, "CEP"))}`, M + 4, y - 40, 7, false, 222);
-    txt(`${v(ee, "xMun")} - ${v(ee, "UF")}  Fone: ${v(ee, "fone")}`, M + 4, y - 50, 7, false, 222);
+    const centro = (s, yy, size, bold) => { const t = limpa(s); const w = (bold ? FB : F).widthOfTextAtSize(t, size); txt(t, M + 115 - Math.min(w, 222) / 2, yy, size, bold, 222); };
+    let yt = y - 16;
+    if (logoImg) { const h = 26, w = (logoImg.width / logoImg.height) * h; pg.drawImage(logoImg, { x: M + 115 - Math.min(w, 200) / 2, y: y - 6 - h, width: Math.min(w, 200), height: Math.min(w, 200) / w * h }); yt = y - 44; }
+    centro(v(emit, "xNome"), yt, 9, true);
+    centro(`${v(ee, "xLgr")}, ${v(ee, "nro")}${v(ee, "xCpl") ? ` - ${v(ee, "xCpl")}` : ""}`, yt - 12, 7);
+    centro(`${v(ee, "xBairro")} - ${cepF(v(ee, "CEP"))}`, yt - 21, 7);
+    centro(`${v(ee, "xMun")} - ${v(ee, "UF")}${v(ee, "fone") ? `  Fone: ${v(ee, "fone")}` : ""}`, yt - 30, 7);
     box(M + 230, y, 95, hE);
     txt("DANFE", M + 258, y - 14, 11, true); txt("Documento Auxiliar da", M + 240, y - 24, 6); txt("Nota Fiscal Eletrônica", M + 240, y - 31, 6);
     txt("0 - ENTRADA", M + 240, y - 42, 6); txt("1 - SAÍDA", M + 240, y - 50, 6); box(M + 300, y - 38, 14, 14); txt(v(ide, "tpNF"), M + 304, y - 49, 9, true);
@@ -169,4 +175,15 @@ export async function pdfDanfe(xml) {
   folhasPg.forEach((f, i) => { pg = f.pg; txt(`FOLHA ${i + 1}/${folhasPg.length}`, M + 238, f.y, 7);
     txt(`Folha ${i + 1} de ${folhasPg.length}`, M, M - 8, 6.5); txtR(`NF-e nº ${nNF} · série ${serie} · Impresso pelo ERP Meridian em ${quando}`, W - M, M - 8, 6.5); });
   return Buffer.from(await doc.save());
+}
+
+// logo branca sobre azul → preta sobre branco, sem as bordas (cache em memória)
+let _logo = null;
+async function logoPreto() {
+  if (_logo) return _logo;
+  const fs = await import("fs"), path = await import("path");
+  const sharp = (await import("sharp")).default;
+  const src = fs.readFileSync(path.join(process.cwd(), "public", "meridian-logo.png"));
+  _logo = await sharp(src).flatten({ background: "#001E41" }).grayscale().negate().threshold(110).trim().png().toBuffer();
+  return _logo;
 }
