@@ -35,7 +35,9 @@ export async function faturarNort(numero, emissaoId, itensNota, u) {
   const fpps = Object.fromEntries((await prisma.fpp.findMany({ where: { id: { in: its.map(fppDe).filter(Boolean) } }, select: { id: true, numero: true, custoProducao: true } })).map((f) => [f.id, f]));
   const out = { nf: em?.numero, acerto: null, estoque: null, faturado: false, avisos: [] };
   // acerto: custo total das peças desta NF
-  if (info.acertoNf) {
+  // v1380 — também no pedido antigo (acerto ao efetivar) quando esse acerto não existe: a NF para a NORT nunca fica sem conta
+  const semAcertoGeral = !info.acertoNf && !(await prisma.finTitulo.findFirst({ where: { chaveImport: `NORTPED|${p.numero}`, status: { not: "CANCELADO" } }, select: { id: true } }));
+  if (info.acertoNf || semAcertoGeral) {
     let valor = 0; const linhas = [];
     for (const i of its) { const f = fpps[fppDe(i)]; const c = Number(f?.custoProducao) || 0; if (!c) { out.avisos.push(`${i.descricao}: FPP sem custo de produção (fora do acerto)`); continue; }
       valor += num(i.qtd) * c; linhas.push(`${num(i.qtd)} × ${i.descricao} (FPP ${String(f.numero || "").padStart(5, "0")} · R$ ${c.toFixed(2).replace(".", ",")})`); }
@@ -81,4 +83,19 @@ export async function faturarNort(numero, emissaoId, itensNota, u) {
   if (completo) await prisma.pp.update({ where: { id: pp.id }, data: { status: "FATURADO" } }).catch(() => null);
   out.faturado = completo;
   return out;
+}
+
+// v1380 — NF-e da Meridian para a NORT já autorizadas sem o acerto (pedido antigo sem acerto ao efetivar): lança o acerto da NF
+let _garAc = 0;
+export async function garantirAcertosNort() {
+  if (Date.now() - _garAc < 10 * 60 * 1000) return 0;
+  _garAc = Date.now();
+  const l = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { id: true, numero: true, pedidoNumero: true }, orderBy: { id: "desc" }, take: 100 });
+  let n = 0;
+  for (const x of l) {
+    if (await prisma.finTitulo.findFirst({ where: { chaveImport: { in: [`NORTPED|${x.pedidoNumero}|NF${x.numero}`, `NORTPED|${x.pedidoNumero}`] } }, select: { id: true } })) continue;
+    const r = await faturarNort(x.pedidoNumero, x.id, null, null).catch((e) => ({ erro: e.message }));
+    if (r?.acerto) n++;
+  }
+  return n;
 }
