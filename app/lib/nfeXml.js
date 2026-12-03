@@ -18,7 +18,10 @@ const f4 = (x) => (Math.round(Number(x) * 10000) / 10000).toFixed(4);
 const dig = (v) => String(v || "").replace(/\D/g, "");
 // texto: sem acento, sem quebra, sem espaço duplo; escape C14N (& < >)
 export const limpa = (v, max = 0) => {
-  let s = String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  let s = String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\r\n\t]+/g, " ")
+    // v1361 — o schema da NF-e só aceita caracteres até U+00FF: travessão, aspas curvas e afins viram ASCII; o resto sai (rejeição 225)
+    .replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u2018\u2019\u201A\u2032]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/\u2026/g, "...").replace(/[\u2022\u00B7]/g, "-")
+    .replace(/[^\x20-\xFF]/g, "").replace(/\s{2,}/g, " ").trim();
   if (max && s.length > max) s = s.slice(0, max).trim();
   return s;
 };
