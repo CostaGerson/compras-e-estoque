@@ -34,6 +34,10 @@ export async function contasDosPedidos(pedidos) {
   for (const p of ps) { const v = p.contasVinculadas || {}; for (const id of v.fin || []) vincFin.add(Number(id)); for (const id of v.portal || []) vincPortal.add(Number(id)); }
   const extraFin = vincFin.size ? await prisma.finTitulo.findMany({ where: { id: { in: [...vincFin] }, status: { not: "CANCELADO" } }, select: { id: true, titulo: true, numeroDoc: true, documento: true, valor: true, status: true, chaveImport: true } }).catch(() => []) : [];
   const extraPortal = vincPortal.size ? await prisma.portalFinTitulo.findMany({ where: { id: { in: [...vincPortal] }, status: { not: "CANCELADO" } }, select: { id: true, descricao: true, numeroDoc: true, valor: true, status: true, chave: true } }).catch(() => []) : [];
+  // v1408 — regra do Igor: NF emitida = contas no valor da NF. Pedido todo faturado cobre quando as contas batem a soma das NFs (não o total do pedido).
+  const todasNfs = [...new Set(ps.flatMap((p) => nfsDoPedido(p)))];
+  const fNotas = todasNfs.length ? await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", numero: { in: todasNfs.flatMap((n) => [n, n.padStart(6, "0"), n.padStart(9, "0")]) } },
+    select: { numero: true, documento: true, valor: true, motivo: true } }).catch(() => []) : [];
   const out = {};
   for (const p of ps) {
     const n = String(p.numero), rz = raiz(p.cnpj), nfs = nfsDoPedido(p), v = p.contasVinculadas || {};
@@ -50,8 +54,11 @@ export async function contasDosPedidos(pedidos) {
     const l = [...lista.values()];
     const soma = r2(l.reduce((a, x) => a + x.valor, 0));
     const fech = !!p.pagamento?.fechamento && p.status === "FATURADO";
+    const notas = fNotas.filter((f) => nfs.includes(semZ(f.numero)) && (!rz || !f.documento || raiz(f.documento) === rz) && !String(f.motivo || "").includes("CANCELADA"));
+    const somaNfs = r2(notas.reduce((a, f) => a + Number(f.valor || 0), 0));
+    const alvo = p.status === "FATURADO" && somaNfs > 0 ? somaNfs : r2(p.total);
     const conferido = v.conferido || null;   // v1337 — quitado/conferido pelo financeiro (recebido por fora das contas do ERP)
-    out[n] = { titulos: l, soma, total: r2(p.total), cobre: fech || p.interno || !!conferido || soma + 0.05 >= r2(p.total) * 0.98, fechamento: fech, conferido };
+    out[n] = { titulos: l, soma, total: r2(p.total), cobre: fech || p.interno || !!conferido || soma + 0.05 >= alvo * 0.98, alvo, fechamento: fech, conferido };
   }
   return out;
 }
