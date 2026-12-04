@@ -8,7 +8,8 @@
 //        sexta reais (a data marcada no acerto); quando a conta real é lançada na conferência, a previsão sai.
 //  - v940 — prazo do cadastro da facção (Terceirizados): "paga 1× por mês no dia X" → o que tem entrega até o dia X
 //    cai no dia X do mês (depois do dia X → dia X do mês seguinte), como pagamento fora da sexta; "prazo de pagamento"
-//    em dias → entrega + prazo, paga na primeira sexta a partir daí; sem nada → sexta da semana da entrega.
+//    em dias → entrega + prazo, paga na primeira sexta a partir daí; sem nada → sexta da semana da entrega
+//    (v1391: entrega na sexta, sábado ou domingo → sexta seguinte).
 //  - a mesma conta é regravada a cada hora (6h–22h): o prazo mudou → a conta muda de sexta, não nasce outra;
 //  - nunca duplica: a chave é a descricao ("PREVISÃO PCP · OS 8 · 26080046-9"); conta a mais com a mesma chave é
 //    apagada; previsão que deixou de existir é apagada; conta paga nunca é mexida.
@@ -30,6 +31,8 @@ const dBR = (s) => String(s).slice(0, 10).split("-").reverse().join("/");
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 // sexta da semana de segunda a domingo (domingo é da semana que começou na segunda anterior)
 const sextaDaSemanaSD = (s) => { const d = dUTC(s); const w = (d.getUTCDay() + 6) % 7; return iso(d.getTime() + (4 - w) * 86400e3); };
+// v1391 (04/12/2026, Gerson): entrega seg–qui → sexta da mesma semana; entrega na sexta (ou sáb/dom) → sexta seguinte
+const sextaDepoisDe = (s) => { const d = dUTC(s); d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() + 1); return iso(d); };
 const facNome = (f) => String(f || "").trim().replace(/\s+/g, " ").toUpperCase() || "FACÇÃO A DEFINIR";
 
 async function prestadorPrevisao() {
@@ -54,7 +57,7 @@ export function pagamentoDe(entrega, p) {
   }
   const prazo = Number(p?.prazoDias) || 0;
   if (prazo > 0) { const v = dUTC(entrega); v.setUTCDate(v.getUTCDate() + prazo); while (v.getUTCDay() !== 5) v.setUTCDate(v.getUTCDate() + 1); return { data: iso(v), prazo }; }
-  return { data: sextaDaSemanaSD(entrega) };
+  return { data: sextaDepoisDe(entrega) };
 }
 const achaPrest = (lista, nome) => { const n = sa(nome); return n ? lista.find((p) => sa(p.nome) === n || sa(p.nomeKm) === n)
   || lista.find((p) => sa(p.nome).startsWith(n + " ") || n.startsWith(sa(p.nome) + " ")) || null : null; };
