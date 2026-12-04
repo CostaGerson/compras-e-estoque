@@ -338,12 +338,14 @@ export async function varrerItensSemLayout() {
 }
 
 // v1387 — layout do item padrão: a foto do cadastro ou a do último pedido em que esse item teve layout aprovado (foto + arquivos "Layout aprovado")
-async function reaproveitarLayouts(itens) {
+export async function reaproveitarLayouts(itens) {
   const ok = new Set();
   for (const it of itens) {
-    if (!it.itemPadraoId) continue;
-    const ip = await prisma.itemPadrao.findUnique({ where: { id: it.itemPadraoId }, select: { fotoBase64: true } }).catch(() => null);
-    const ant = await prisma.ppItem.findFirst({ where: { itemPadraoId: it.itemPadraoId, id: { not: it.id }, fotoBase64: { not: null }, pp: { efetivadoEm: { not: null } } }, orderBy: { id: "desc" }, select: { id: true, fotoBase64: true, anexosJson: true } }).catch(() => null);
+    // v1394 — também pelo mesmo código ou pela mesma descrição (pedidos antigos sem o item padrão ligado)
+    const ip = it.itemPadraoId ? await prisma.itemPadrao.findUnique({ where: { id: it.itemPadraoId }, select: { fotoBase64: true } }).catch(() => null) : null;
+    const ondes = [it.itemPadraoId ? { itemPadraoId: it.itemPadraoId } : null, it.codigo ? { codigo: it.codigo } : null, it.descricao ? { descricao: it.descricao } : null].filter(Boolean);
+    if (!ondes.length) continue;
+    const ant = await prisma.ppItem.findFirst({ where: { OR: ondes, id: { not: it.id }, fotoBase64: { not: null }, NOT: { fotoBase64: "" }, pp: { efetivadoEm: { not: null } } }, orderBy: { id: "desc" }, select: { id: true, fotoBase64: true, anexosJson: true } }).catch(() => null);
     const foto = ant?.fotoBase64 || ip?.fotoBase64 || null;
     if (!foto) continue;
     const doLayout = (Array.isArray(ant?.anexosJson) ? ant.anexosJson : []).filter((a) => /^Layout aprovado/i.test(String(a?.nome || "")));
@@ -354,4 +356,20 @@ async function reaproveitarLayouts(itens) {
     ok.add(it.id);
   }
   return ok;
+}
+
+// v1394 — puxa os layouts que já existem para os itens do pedido e cancela a criação aberta se todos ficaram com layout
+export async function puxarLayoutsDoPedido(numero) {
+  const pp = await prisma.pp.findFirst({ where: { numero: String(numero) }, include: { itens: { orderBy: { id: "asc" }, select: { id: true, descricao: true, codigo: true, fotoBase64: true, dispensaDesign: true, itemPadraoId: true } } } });
+  if (!pp) return { error: "Pedido não encontrado." };
+  const falta = pp.itens.filter((it) => !it.fotoBase64 && !it.dispensaDesign);
+  const reus = falta.length ? await reaproveitarLayouts(falta) : new Set();
+  const ainda = falta.filter((it) => !reus.has(it.id));
+  let canceladas = 0;
+  if (!ainda.length) {
+    const r = await prisma.tarefa.updateMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, titulo: { startsWith: "CRIAÇÃO DE LAYOUT" }, layout: { path: ["ppId"], equals: pp.id } },
+      data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: todos os itens já têm layout (puxado de pedido anterior / cadastro)." } }).catch(() => ({ count: 0 }));
+    canceladas = r.count;
+  }
+  return { ok: true, puxados: falta.filter((it) => reus.has(it.id)).map((it) => it.descricao), semLayout: ainda.map((it) => it.descricao), canceladas };
 }

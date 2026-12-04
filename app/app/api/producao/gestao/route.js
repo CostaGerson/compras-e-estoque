@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { gestaoProducao, detalhePedido } from "@/lib/producaoGestao";
 
 export async function GET(req) {
+  { const sp0 = new URL(req.url).searchParams; if (sp0.get("puxarLayouts")) return Response.json(await (await import("@/lib/layoutFluxo")).puxarLayoutsDoPedido(sp0.get("puxarLayouts"))); }   // v1394
   const sp = new URL(req.url).searchParams;
   // v749 — diagnóstico: pedidos do portal e onde estão (pedido de venda, status, interno)
   if (sp.get("diagPortal")) {
