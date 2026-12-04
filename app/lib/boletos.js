@@ -310,18 +310,19 @@ export async function listaRemessa() {
     for (const r of recs) {
       const linhas = String(cont0.find((x) => x.id === r.id)?.conteudo || "").split(/\r?\n/).filter((l) => l[0] === "1");
       const itens = linhas.map((l) => ({ nn: l.slice(70, 81), oc: l.slice(108, 110) }));
-      const ts = await prisma.finTitulo.findMany({ where: { OR: itens.map((i) => ({ nossoNumero: { startsWith: i.nn } })) }, select: { id: true, nossoNumero: true, titulo: true, parceiro: true, cobranca: true, status: true } }).catch(() => []);
+      const ts = await prisma.finTitulo.findMany({ where: { OR: itens.map((i) => ({ nossoNumero: { startsWith: i.nn } })) }, select: { id: true, nossoNumero: true, titulo: true, parceiro: true, cobranca: true, status: true, registradoEm: true, remessa: true } }).catch(() => []);
       const sit = { total: itens.length, confirmadas: 0, aguardando: 0, naFila: 0, rejeitadas: 0, outras: 0, remessas: new Set(), problemas: [] };
       for (const i of itens) {
         const t = ts.find((x) => String(x.nossoNumero || "").startsWith(i.nn));
-        const ult = t ? await prisma.boletoInstrucao.findFirst({ where: { tituloId: t.id, ocorrencia: i.oc, status: { not: "CANCELADA" } }, orderBy: { id: "desc" } }) : null;
+        const ult = t ? (await prisma.boletoInstrucao.findFirst({ where: { tituloId: t.id, ocorrencia: i.oc, status: { not: "CANCELADA" } }, orderBy: { id: "desc" } })
+          || await prisma.boletoInstrucao.findFirst({ where: { tituloId: t.id, ocorrencia: i.oc }, orderBy: { id: "desc" } })) : null;
         const rem = ult?.remessaId ? todasSeq[ult.remessaId] : null;
         if (rem && rem.id !== r.id && !/^RECUSADA /.test(rem.arquivo)) sit.remessas.add(rem.sequencial);
         if (ult?.status === "CONFIRMADA") sit.confirmadas++;
         else if (ult?.status === "ENVIADA" && rem && !/^RECUSADA /.test(rem.arquivo)) sit.aguardando++;
         else if (ult?.status === "PENDENTE") sit.naFila++;
         else if (ult?.status === "REJEITADA") { sit.rejeitadas++; sit.problemas.push(`${t?.titulo || i.nn} — rejeitada: ${ult.retornoTxt || ""}`); }
-        else { sit.outras++; sit.problemas.push(`${t ? `${t.titulo} · ${t.parceiro}` : `nosso nº ${i.nn}`} — ${ult ? `instrução ${ult.status}` : "sem instrução no ERP"}${t ? ` (conta ${t.status}${t.cobranca ? `, ${t.cobranca}` : ""})` : ""}`); }
+        else { sit.outras++; sit.problemas.push(`${t ? `${t.titulo} · ${t.parceiro}` : `nosso nº ${i.nn}`} — ${ult ? `instrução ${ult.status}${ult.retornoTxt ? ` (${ult.retornoTxt})` : ""}` : "sem instrução no ERP"}${t ? ` · conta ${t.status}${t.cobranca ? `, ${t.cobranca}` : ""}${t.registradoEm ? `, registrado em ${dISO(t.registradoEm)}` : ""}${t.remessa ? `, remessa ${t.remessa}` : ""}` : ""}`); }
       }
       r.situacao = { ...sit, remessas: [...sit.remessas].sort() };
     }
