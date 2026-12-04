@@ -184,21 +184,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   if (!estrutura.length) { estrutura = [{ dias: 30, uteis: false, fr: 1 }]; avisos.push("Sem condição de pagamento no pedido: deixei uma duplicata de 30 dias. Confira."); }
   const hoje = hojeBR();
   estrutura = estrutura.map((x) => ({ ...x, venc: somaDias(hoje, x.dias, x.uteis) }));
-  // v1406 — frete contratado no pedido (cobrado no total) entra na NF: proporcional ao que esta nota fatura; a nota que fecha o pedido leva o que faltar
-  let vFreteP = 0;
-  if (!nortF) {
-    const ppF = await prisma.pp.findFirst({ where: { numero: p.numero }, select: { frete: true } }).catch(() => null);
-    const freteTot = r2(num(p.frete) || (ppF?.frete?.contratado ? num(ppF.frete.valor) : 0));
-    if (freteTot > 0) {
-      const ant = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, empresa, status: "AUTORIZADA", ambiente: emit.ambiente, origem: "PEDIDO" }, select: { xml: true } }).catch(() => []);
-      const ja = r2(ant.reduce((a, x) => a + num((String(x.xml || "").match(/<vFrete>([\d.]+)<\/vFrete>/) || [])[1] ? Number((String(x.xml).match(/<vFrete>([\d.]+)<\/vFrete>/) || [])[1]) : 0), 0));
-      const resta = r2(Math.max(0, freteTot - ja));
-      const fecha = itens.every((i) => i.qtd >= Math.max(0, (i.pedida || 0) - (i.faturada || 0)));
-      vFreteP = resta > 0 ? (fecha ? resta : r2(Math.min(resta, freteTot * (totalPedido > 0 ? total / totalPedido : 1)))) : 0;
-      if (vFreteP > 0) avisos.push(`Frete do pedido (R$ ${freteTot.toFixed(2).replace(".", ",")}) cobrado na nota: R$ ${vFreteP.toFixed(2).replace(".", ",")}${ja ? ` (já faturado R$ ${ja.toFixed(2).replace(".", ",")})` : ""}. Entra no total e nas duplicatas.`);
-    }
-  }
-  const dup = nortF && !paraCliente ? [] : duplicatas(r2(total + vFreteP), entradaRestante, estrutura);
+  const dup = nortF && !paraCliente ? [] : duplicatas(total, entradaRestante, estrutura);
   if (paraCliente) avisos.push(`NF da NORT para o cliente final${fat.nfs.length ? "" : ""}: venda de mercadoria adquirida (CFOP ${cfop}), pelo preço do pedido. A conta a receber do cliente continua no financeiro da NORT.`);
   if (nortF && !paraCliente) {
     avisos.push(`Faturamento para a NORT${nortF.estoque ? " (pedido de ESTOQUE da loja: ao faturar, as peças entram no estoque da SEDE)" : " (produção para cliente da NORT: fica disponível para entrega no Portal NORT)"}: a NF sai com METADE do custo de produção da FPP e sem duplicatas; a conta a receber da NORT (acerto) sai com o custo total.`);
@@ -224,7 +210,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
-      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: nortF && !paraCliente ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: vFreteP, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: nortF && !paraCliente ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
   };
 }
