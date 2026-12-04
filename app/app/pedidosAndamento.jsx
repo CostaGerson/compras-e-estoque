@@ -49,6 +49,8 @@ export default function PedidosAndamento({ user }) {
   const carregar = () => fetch(`/api/fin/pedidos?u=${user.id}&competencia=${comp}&ocultos=1${todos ? "&todos=1" : ""}`)
     .then((r) => r.json().then((j) => (r.ok ? (setD(j), setErro("")) : setErro(j.error || "Erro")))).catch(() => setErro("Falha de conexão."));
   useEffect(() => { carregar(); }, [comp, todos]);
+  // v1423 — relê sozinho a cada 30 s (com a aba visível), como a Operação
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") carregar(); }, 30000); return () => clearInterval(t); }, [comp, todos]);
   // v319 — colar (Ctrl+V) PDFs copiados do Explorer/e-mail em qualquer lugar da tela
   const enviarRef = useRef(null);
   // v729 — subir PV e OP do KM saiu: os pedidos chegam pela sincronização do KM
@@ -99,8 +101,8 @@ export default function PedidosAndamento({ user }) {
   const VISTAS = {
     // v995 — mesmo conjunto da Operação (pedidos em andamento): inclui internos NORT e sem saldo a faturar; o valor do card segue sendo só o a faturar
     andamento: ["Pedidos em andamento", (p) => !p.oculto && !p.semNota && !p.foraOperacao && p.status === "ANDAMENTO"],
-    comSaldo: ["Pedidos em andamento · a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && (p.vlEntregar != null ? p.vlEntregar : p.total) > 0.009],
-    semSaldo: ["Em andamento sem saldo a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && !((p.vlEntregar != null ? p.vlEntregar : p.total) > 0.009)],
+    comSaldo: ["Pedidos em andamento · a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && (p.saldoFaturar ?? (p.vlEntregar != null ? p.vlEntregar : p.total)) > 0.009],
+    semSaldo: ["Em andamento sem saldo a faturar", (p) => normal(p) && p.status === "ANDAMENTO" && !((p.saldoFaturar ?? (p.vlEntregar != null ? p.vlEntregar : p.total)) > 0.009)],
     noMes: [`Com pagamento em ${curto(comp)}`, (p) => normal(p) && p.noMes > 0.009],
     foraMes: ["Fora do mês", (p) => normal(p) && p.foraMes > 0.009],
     antes: ["Antes do mês", (p) => normal(p) && p.antes > 0.009],
@@ -175,21 +177,6 @@ export default function PedidosAndamento({ user }) {
       </div>
 
 
-      {/* v317 — conexão com o Cronograma (Maycon) */}
-      {d && (
-        <div className="rounded-xl px-4 py-2.5 mb-4 flex flex-wrap items-center gap-3 text-xs" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <Link2 size={14} style={{ color: CR?.erro || !CR?.temToken ? C.red : C.green }} />
-          <b style={{ color: C.navy }}>Cronograma PCP</b>
-          {!CR?.temToken ? <span style={{ color: C.red }}>sem token — configure a conexão</span>
-            : CR?.erro ? <span style={{ color: C.red }}>{CR.erro}</span>
-            : <span style={{ color: C.sub }}>lido {CR?.em ? new Date(CR.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—"} · {CR?.itens ?? 0} itens, {CR?.etapas ?? 0} etapas · {CR?.casados ?? 0} pedido(s) daqui casados{CR?.semPedidoAqui ? ` · ${CR.semPedidoAqui} OP(s) em produção no PCP sem PV aqui` : ""}{CR?.pecasEmProducao != null ? ` · ${CR.pecasEmProducao.toLocaleString("pt-BR")} peças em produção (${CR.opsEmProducao ?? 0} OPs)` : ""}{CR?.opsAgrupamento ? ` · ${CR.opsAgrupamento} OP(s) de agrupamento` : ""}{CR?.complementos ? ` · ${CR.complementos} complementos fora da contagem de peças` : ""}{CR?.semNumero ? ` · ${CR.semNumero} itens sem nº (amostra/piloto)` : ""}{CR?.avisoEtapas ? ` · etapas: ${CR.avisoEtapas}` : ""}</span>}
-          <div className="flex-1" />
-          <button disabled={sinc} onClick={atualizarPcp} className="flex items-center gap-1 font-semibold" style={{ color: C.accent }}>{sinc ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Atualizar do PCP</button>
-          <button onClick={conferir} className="font-semibold" style={{ color: C.blue }}>Conferir com o PCP</button>
-          <button onClick={verDiag} className="font-semibold" style={{ color: C.sub }}>Ver o que veio</button>
-          <button onClick={() => setConex({ url: CR?.url || "", token: "" })} className="flex items-center gap-1 font-semibold" style={{ color: C.sub }}><Settings size={12} /> Conexão</button>
-        </div>
-      )}
       {conex && (
         <div className="rounded-xl p-4 mb-4 text-xs grid gap-2" style={{ background: C.panel, border: `1px solid ${C.accent}`, maxWidth: 560 }}>
           <b style={{ color: C.navy }}>Conexão com o Cronograma</b>
@@ -234,22 +221,6 @@ export default function PedidosAndamento({ user }) {
             <Kpi onClick={() => tog("entPendentes")} ativo={vista === "entPendentes"} t="Entradas a lançar" v={moeda(R.entradasPendentes)} s={`${R.qtdEntradasPendentes} pedido(s)`} cor={R.entradasPendentes ? C.accent : C.sub} />
             {R.antes > 0 && <Kpi onClick={() => tog("antes")} ativo={vista === "antes"} t="Antes do mês" v={moeda(R.antes)} s="parcelas de meses anteriores ao selecionado" cor={C.yellow} />}
           </div>
-          {(R.qtdAtrasados || R.qtdProntos || R.qtdInternos || R.qtdSemSaldo || R.qtdSemCondicao || R.qtdSemPv || R.qtdNfSugerida || R.qtdForaPcp || R.qtdNfSemContas || (CR?.temToken && R.qtdSemCrono)) > 0 && (
-            <div className="flex flex-wrap gap-2 mb-3 text-xs">
-              {R.qtdReprogPcp > 0 && <Aviso onClick={() => tog("reprogPcp")} ativo={vista === "reprogPcp"} cor={C.red} bg={C.redSoft}>{R.qtdReprogPcp} com programação vencida — reprogramar no Cronograma (contam de hoje)</Aviso>}
-              {R.qtdReprogDespacho > 0 && <Aviso onClick={() => tog("reprogDespacho")} ativo={vista === "reprogDespacho"} cor={C.red} bg={C.redSoft}>{R.qtdReprogDespacho} com entrega vencida — programar no Cronograma (contam de hoje)</Aviso>}
-              {R.qtdInternos > 0 && <Aviso onClick={() => tog("internos")} ativo={vista === "internos"} cor={C.sub} bg={C.panel2}>{R.qtdInternos} interno(s) NORT — fora da previsão e sem contas</Aviso>}
-              {R.qtdSemSaldo > 0 && <Aviso onClick={() => tog("semSaldo")} ativo={vista === "semSaldo"} cor={C.sub} bg={C.panel2}>{R.qtdSemSaldo} em andamento sem saldo a faturar no KM — conferir se já faturou</Aviso>}
-              {R.qtdProntosSemNf > 0 && <Aviso onClick={() => tog("prontosSemNf")} ativo={vista === "prontosSemNf"} cor={C.green} bg={C.greenSoft}>{R.qtdProntosSemNf} concluído(s) no PCP sem NF no KM — faturar</Aviso>}
-              {R.qtdProntosComNf > 0 && <Aviso onClick={() => tog("prontosComNf")} ativo={vista === "prontosComNf"} cor={C.blue} bg={C.blueSoft}>{R.qtdProntosComNf} concluído(s) no PCP com NF parcial no KM — conferir o saldo</Aviso>}
-              {R.qtdSemCondicao > 0 && <Aviso onClick={() => tog("semCondicao")} ativo={vista === "semCondicao"} cor={C.yellow} bg={C.yellowSoft}>{R.qtdSemCondicao} com condição de pagamento não reconhecida — previsto à vista na entrega</Aviso>}
-              {R.qtdNfSemContas > 0 && <Aviso onClick={() => tog("nfSemContas")} ativo={vista === "nfSemContas"} cor={C.blue} bg={C.blueSoft}>{R.qtdNfSemContas} com NF emitida no KM — suba a NF no movimento fiscal para faturar</Aviso>}
-              {R.qtdForaPcp > 0 && <Aviso onClick={() => tog("foraPcp")} ativo={vista === "foraPcp"} cor={C.sub} bg={C.panel2}><span title={(R.foraPcp || []).join(", ")}>{R.qtdForaPcp} pedido(s) antigo(s) fora do PCP do Maycon — ocultos</span></Aviso>}
-              {R.qtdSemPv > 0 && <Aviso onClick={() => tog("semPv")} ativo={vista === "semPv"} cor={C.yellow} bg={C.yellowSoft}>{R.qtdSemPv} só com OP — suba o PV para ter os valores</Aviso>}
-              {R.qtdSemCrono > 0 && CR?.temToken && <Aviso onClick={() => tog("semCrono")} ativo={vista === "semCrono"} cor={C.yellow} bg={C.yellowSoft}>{R.qtdSemCrono} sem programação no Cronograma — previsto pela DT despacho do PV</Aviso>}
-              {R.qtdNfSugerida > 0 && <Aviso onClick={() => tog("nfSugerida")} ativo={vista === "nfSugerida"} cor={C.blue} bg={C.blueSoft}>{R.qtdNfSugerida} com NF de saída que parece ser o faturamento — confira e marque como faturado</Aviso>}
-            </div>
-          )}
           {R.porMes.length > 0 && (
             <div className="rounded-xl p-3 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
               <div className="text-[11px] font-bold uppercase mb-2" style={{ color: C.navy }}>Previsão por mês</div>
@@ -273,11 +244,11 @@ export default function PedidosAndamento({ user }) {
           )}
           {/* pedidos */}
           <div className="rounded-xl overflow-x-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-            <table ref={tabRef} className="w-full text-xs">
+            <table ref={tabRef} className="w-full text-sm">
               <thead>
                 <tr style={{ background: C.panel2, color: C.sub }}>
                   {["", "Pedido", "Cliente", "Emissão", "Entrega", "Condição", "Peças", "Total", "Entrada", `No mês`, "Fora do mês", "Situação", ""].map((h, i) => (
-                    <th key={i} className={`px-1.5 py-2 font-semibold text-center ${i === 2 ? "text-left" : ""}`} style={{ lineHeight: 1.15 }}>{h}</th>))}
+                    <th key={i} className={`px-2 py-2.5 text-xs font-semibold text-center ${i === 2 ? "text-left" : ""}`} style={{ lineHeight: 1.15 }}>{h}</th>))}
                 </tr>
               </thead>
               <tbody>
@@ -304,7 +275,7 @@ function LinhaPedido({ p, aberto, onToggle, user, salvar, lancarEntrada, excluir
   const pcpSit = situacaoPcp(p);
   const st = { ANDAMENTO: [pcpSit && !semPrefixoPcp(pcpSit) ? `PCP: ${pcpSit}` : pcpSit === "FORA DO PCP" ? "Fora do PCP" : pcpSit ? pcpSit.charAt(0) + pcpSit.slice(1).toLowerCase() : "Em andamento", p.cronoConcluido ? C.green : C.accent, p.cronoConcluido ? C.greenSoft : C.accentSoft],
     FATURADO: ["Faturado", C.green, C.greenSoft], CANCELADO: ["Cancelado", C.sub, C.panel2] }[p.status];
-  const td = "px-1.5 py-2 text-center whitespace-nowrap";   // v995 — colunas mais estreitas: a lista cabe na tela sem rolar para o lado
+  const td = "px-2 py-2.5 text-center whitespace-nowrap";   // v995 — colunas mais estreitas: a lista cabe na tela sem rolar para o lado
   return (
     <>
       <tr onClick={onToggle} data-chave={p.id} className="cursor-pointer" style={{ height: 52, borderTop: `1px solid ${C.line}`, background: v.atrasado ? C.redSoft : aberto ? C.panel2 : undefined, boxShadow: v.atrasado ? `inset 3px 0 0 ${C.red}` : undefined, opacity: p.interno ? 0.65 : 1 }}>
@@ -326,8 +297,8 @@ function LinhaPedido({ p, aberto, onToggle, user, salvar, lancarEntrada, excluir
         <td className="px-1.5 py-1 text-center text-[10px] leading-tight" style={{ color: v.condicaoOk ? C.text : C.yellow, maxWidth: 120, minWidth: 70 }} title={p.condicao || ""}><div className="line-clamp-2">{p.condicao || "—"}</div></td>
         <td className={`${td} tabular-nums`}>{(p.qtd || 0).toLocaleString("pt-BR")}</td>
         <td className={`${td} tabular-nums font-semibold`}>{p.temPv ? brl(p.total) : <span style={{ color: C.yellow }}>falta PV</span>}
-          {p.faturadoLancado > 0 && <div className="text-[9px] font-semibold" style={{ color: C.green }} title={`NF ${(p.nfsComContas || []).join(", ")} com contas a receber lançadas — fora da previsão`}>− {brl(p.faturadoLancado)} faturado</div>}
-          {p.status === "ANDAMENTO" && (p.nfsSemContas || []).length > 0 && <div className="text-[9px] font-semibold" style={{ color: C.accent }} title="NF parcial sem contas a receber lançadas: o valor continua na previsão até lançar as contas">NF {p.nfsSemContas.join(", ")} sem contas</div>}</td>
+          {p.faturadoNfs > 0 && <div className="text-[10px] font-semibold" style={{ color: C.green }} title="Já faturado (NFs do ERP e do KM): está no contas a receber e sai da previsão">− {brl(p.faturadoNfs)} faturado</div>}
+          </td>
         <td className={`${td} tabular-nums`} style={{ color: v.entrada ? (v.entradaLancada + Math.max(1, v.entrada * 0.005) >= v.entrada ? C.green : C.accent) : C.sub }}>
           {v.entrada ? brl(v.entrada) : "—"}{v.entrada > 0 && <div className="text-[9px]">{v.entradaLancada + Math.max(1, v.entrada * 0.005) >= v.entrada ? "lançada" : "a lançar"}</div>}
         </td>
@@ -340,10 +311,8 @@ function LinhaPedido({ p, aberto, onToggle, user, salvar, lancarEntrada, excluir
                 Parcial · faltam {p.qtEntregar ?? "?"} pç</span>
             : <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: st[1], background: st[2] }} title={p.status === "ANDAMENTO" ? [p.cronoSituacao, p.cronoEtapa && `etapa: ${p.cronoEtapa}`].filter(Boolean).join(" · ") || undefined : p.nfNumero ? `NF ${p.nfNumero}` : undefined}>
                 {st[0]}{p.nfNumero ? ` · NF ${String(p.nfNumero).split(/[,\s]+/)[0]}${String(p.nfNumero).includes(",") ? "…" : ""}` : ""}</span>}
-          {p.nfSugerida && <span className="ml-1 text-[10px] font-semibold" style={{ color: C.blue }} title={`NF ${p.nfSugerida.numero} de ${dBR(p.nfSugerida.emissao)} · ${moeda(p.nfSugerida.valor)}`}>NF?</span>}
-          {p.status === "ANDAMENTO" && (p.faturamentoPendente?.nfNumero || (Array.isArray(p.kmNfs) && p.kmNfs.length > 0)) && <span className="block text-[10px] font-semibold truncate" style={{ color: C.blue }}
-            title={`${(p.kmNfs || []).map((n) => `NF ${n.numero} (${dBR(n.emissao)}) · ${moeda(n.valor)}`).join("\n")}\nEmitida no KM — suba a NF no movimento fiscal para faturar o pedido`}>
-            NF {p.faturamentoPendente?.nfNumero || (p.kmNfs || []).map((n) => n.numero).join(", ")} no KM — subir NF</span>}</td>
+          
+          </td>
         <td className={td} onClick={(e) => e.stopPropagation()}>
           {p.pdfPv && <a href={`/api/fin/pedidos?u=${user.id}&acao=pdf&id=${p.id}&tipo=PV`} target="_blank" className="font-semibold mr-1" style={{ color: C.accent }}>PV</a>}
           {p.pdfPp && <a href={`/api/fin/pedidos?u=${user.id}&acao=pdf&id=${p.id}&tipo=PP`} target="_blank" className="font-semibold" style={{ color: C.accent }}>PP</a>}
@@ -490,13 +459,13 @@ function LinhaPedido({ p, aberto, onToggle, user, salvar, lancarEntrada, excluir
   );
 }
 
-function Kpi({ t, v, s, cor, onClick, ativo }) {
+function Kpi({ t, v, s, cor, onClick, ativo }) {   // v1423 — mesmo visual dos cards da Operação
   return (
-    <div onClick={onClick} title={onClick ? "Clique para ver os pedidos deste card" : undefined} className={`rounded-xl px-3 py-2.5 ${onClick ? "cursor-pointer hover:shadow-sm" : ""}`}
-      style={{ background: ativo ? C.accentSoft : C.panel, border: `1px solid ${ativo ? C.accent : C.line}`, borderLeft: `3px solid ${cor}` }}>
-      <div className="text-[10px] font-semibold uppercase tracking-wide truncate" style={{ color: C.sub }}>{t}</div>
-      <div className="font-bold whitespace-nowrap tabular-nums" style={{ color: cor, fontSize: "clamp(14px, 1.15vw, 18px)" }}>{v}</div>
-      {s && <div className="text-[10px]" style={{ color: C.sub }}>{s}</div>}
+    <div onClick={onClick} title={onClick ? "Clique para ver os pedidos deste card" : undefined} className={`rounded-xl p-4 ${onClick ? "cursor-pointer" : ""}`}
+      style={{ background: C.panel, border: `1px solid ${ativo ? cor : C.line}`, borderTop: `3px solid ${cor}`, boxShadow: ativo ? `0 0 0 1px ${cor}` : "none" }}>
+      <div className="text-xs font-semibold truncate" style={{ color: C.sub }}>{t}</div>
+      <div className="font-semibold whitespace-nowrap tabular-nums" style={{ color: C.text, fontSize: 24, lineHeight: 1.15 }}>{v}</div>
+      {s && <div className="text-[11px]" style={{ color: C.sub }}>{s}</div>}
     </div>
   );
 }

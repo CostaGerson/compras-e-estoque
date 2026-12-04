@@ -324,12 +324,30 @@ async function espelharTodosPp(numeros, quem) {
 // ---------- previsão de um pedido ----------
 // entrada: lançada no contas a receber (fica de fora da previsão — já conta no a receber) ou pendente (entra na previsão);
 // restante: parcelas após o faturamento — data = entrega do Cronograma, senão DT despacho do PV; se já passou, conta a partir de hoje
+// v1423 — previsão só do que ainda NÃO foi faturado: o que já tem NF (ERP ou KM) está no contas a receber
+export function valorFaturadoNfs(p) {
+  const m = new Map();
+  for (const n of [...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []), ...(Array.isArray(p.kmNfs) ? p.kmNfs.filter((x) => !x?.cancelada) : [])]) {
+    const k = String(n?.numero || "").replace(/\D/g, "").replace(/^0+/, ""); if (!k) continue;
+    m.set(k, Math.max(m.get(k) || 0, Number(n.valor) || 0));
+  }
+  return r2([...m.values()].reduce((a, v) => a + v, 0));
+}
+export function saldoAFaturar(p) {
+  if (p.status === "FATURADO" || p.semNota) return 0;
+  const s = Math.max(0, r2(Number(p.total || 0) - valorFaturadoNfs(p)));
+  return p.vlEntregar != null ? Math.min(r2(p.vlEntregar), s) : s;
+}
 export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) {
   // v325 — quando veio da Posição de Vendas, a base é o saldo a faturar (Vl.à Entregar); senão, o total do pedido
-  const base$ = p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total);
+  // v1423 — e nunca mais que o total menos as NFs já emitidas (faturado sem NF = nada a prever)
+  const base$ = saldoAFaturar(p);
+  const saldoMenor = base$ < r2(p.total) - 0.01;
   const total = base$;
   const cond = lerCondicao(p.condicao);
   if (p.interno) return { interno: true, condicaoOk: true, entradaPct: 0, prazos: [], entrada: 0, entradaCalc: 0, entradaLancada: 0, entradaTitulos: [], restante: 0,
+    base: iso(p.entregaPrevista) || iso(p.despacho), baseOrigem: p.entregaPrevista ? "CRONOGRAMA" : "DESPACHO", atrasado: false, reprogramar: null, pronto: !!p.cronoConcluido, parcelas: [] };
+  if (base$ <= 0.01) return { semSaldo: true, condicaoOk: true, entradaPct: 0, prazos: [], entrada: 0, entradaCalc: 0, entradaLancada: 0, entradaTitulos: [], restante: 0,   // v1423 — tudo faturado: está no contas a receber
     base: iso(p.entregaPrevista) || iso(p.despacho), baseOrigem: p.entregaPrevista ? "CRONOGRAMA" : "DESPACHO", atrasado: false, reprogramar: null, pronto: !!p.cronoConcluido, parcelas: [] };
   // v595 — pedido lançado no sistema: prazo montado (entrada + parcelas por emissão / NF / entrega). Parcelas da emissão já estão no contas a receber
   if (p.pagamento && (p.pagamento.entrada || (p.pagamento.parcelas || []).length)) {
@@ -350,7 +368,7 @@ export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) 
     //   (sem NF: total − entrada; com NF parcial: o saldo a faturar − a entrada ainda não abatida)
     const abatida = r2((Array.isArray(p.entradaAbatidaNfs) ? p.entradaAbatidaNfs : []).reduce((s, x) => s + (Number(x?.valor) || 0), 0));
     const somaNf = c.parcelas.filter((x) => x.base !== "EMISSAO").reduce((s, x) => s + x.valor, 0);
-    const alvo = Math.max(0, r2((p.vlEntregar != null ? Number(p.vlEntregar) : Number(p.total)) - Math.max(0, entrada - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (p.vlEntregar != null && Number(p.vlEntregar) < Number(p.total) ? 0 : 1));
+    const alvo = Math.max(0, r2(base$ - Math.max(0, entrada - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (saldoMenor ? 0 : 1));   // v1423
     const fator = somaNf > 0 ? Math.min(1, alvo / somaNf) : 1;
     for (const x of c.parcelas) if (x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)) parcelas.push({ tipo: "PARCELA", n: x.n, de: x.de, dias: x.dias, data: x.data, valor: r2(x.valor * fator) });
     return { condicaoOk: c.ok, entradaPct: p.total > 0 ? entrada / Number(p.total) : 0, prazos: c.parcelas.map((x) => x.dias), entrada, entradaCalc: entrada, entradaLancada,
@@ -689,7 +707,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
     const noMes = r2(prev.parcelas.filter((x) => x.data.slice(0, 7) === comp).reduce((s, x) => s + x.valor, 0));
     const foraMes = r2(prev.parcelas.filter((x) => x.data.slice(0, 7) > comp).reduce((s, x) => s + x.valor, 0));
     const antes = r2(prev.parcelas.filter((x) => x.data.slice(0, 7) < comp).reduce((s, x) => s + x.valor, 0));
-    return { ...p, total: r2(p.total), vlEntregar: p.vlEntregar != null ? r2(p.vlEntregar) : null,
+    return { ...p, total: r2(p.total), vlEntregar: p.vlEntregar != null ? r2(p.vlEntregar) : null, saldoFaturar: saldoAFaturar(p0), faturadoNfs: valorFaturadoNfs(p0),   // v1423
       faturadoLancado, nfsComContas: lancadas.map((x) => x.nf), nfsSemContas: nfsP.filter((x) => !lancadas.includes(x)).map((x) => x.nf),   // v402   // v393 — Decimal → número (o card somava texto e dava 0)
       entradaValor: p.entradaValor != null ? r2(p.entradaValor) : null, frete: p.frete != null ? r2(p.frete) : null,
       emissao: iso(p.emissao), despacho: iso(p.despacho), entregaPrevista: iso(p.entregaPrevista), faturadoEm: iso(p.faturadoEm), cronoPrazo: iso(p.cronoPrazo), cronoFimProgramado: iso(p.cronoFimProgramado),
@@ -705,10 +723,10 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   const resumo = {
     competencia: comp, hoje,
     // v378 — mesmo critério do painel de previsão: o que AINDA falta faturar (saldo), não o total bruto do pedido
-    qtdPedidos: and.filter((p) => (p.vlEntregar != null ? Number(p.vlEntregar) : Number(p.total)) > 0.009).length,
-    qtdSemSaldo: and.filter((p) => (p.vlEntregar != null ? Number(p.vlEntregar) : Number(p.total)) <= 0.009).length,
+    qtdPedidos: and.filter((p) => saldoAFaturar(p) > 0.009).length,   // v1423 — saldo = total − NFs já emitidas
+    qtdSemSaldo: and.filter((p) => saldoAFaturar(p) <= 0.009).length,
     pecas: and.reduce((s, p) => s + (p.qtEntregar != null ? Number(p.qtEntregar) : (p.qtd || 0)), 0),
-    totalAndamento: soma(and, (p) => (p.vlEntregar != null ? p.vlEntregar : p.total)),
+    totalAndamento: soma(and, (p) => saldoAFaturar(p)),
     totalBruto: soma(and, (p) => p.total),
     entradasLancadas: soma(and, (p) => p.previsao.entradaLancada),
     aReceberPrevisto: soma(and, (p) => p.previsao.parcelas.reduce((s, x) => s + x.valor, 0)),
