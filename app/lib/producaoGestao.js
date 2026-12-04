@@ -128,7 +128,7 @@ function resumoPedido(p, hoje) {
       const d = {}; const add = (k, n) => { if (n > 0) d[k] = (d[k] || 0) + n; };
       ciF.forEach((i, x) => add(etp(i, fases[x]), Number(i.pecas ?? i.qtd) || 0));
       const somaCi = Object.values(d).reduce((a, n) => a + n, 0), ped = itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0);
-      const faseP = idx >= 0 ? FASES[idx] : "COMPRAS";
+      const faseP = idx >= 0 && FASES[idx] !== "DESIGN" ? FASES[idx] : "COMPRAS";   // v1426 — layout corre junto com compras: sem linha própria (cada peça conta uma vez só)
       if (ped > somaCi) add(faseP === "CONCLUIDO" ? "COMPRAS" : faseP, ped - somaCi);
       let tira = Object.values(d).reduce((a, n) => a + n, 0) - aberto;   // faturado (e sobra do casamento) sai do mais adiantado
       for (const k of ["CONCLUIDO", "EXPEDICAO", "ARREMATE", "COSTURA", "PERSONALIZACAO", "CORTE", "PROGRAMAR", "COMPRAS", "DESIGN"]) { if (tira <= 0) break; const q = Math.min(d[k] || 0, tira); if (q) { d[k] -= q; tira -= q; if (!d[k]) delete d[k]; } }
