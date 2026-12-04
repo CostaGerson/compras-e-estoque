@@ -115,7 +115,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     { const vs = Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : [];
       const txtV = vs.length ? vs.map((v) => `• ${num(v.qVol) || 0} ${String(v.esp || "CAIXA").toLowerCase()}(s)${num(v.pesoB) > 0 ? ` · ${String(v.pesoB).replace(".", ",")} kg` : " · sem peso"}`).join("\n") : "• nenhum volume informado";
       const tv = vs.reduce((a, v) => a + (num(v.qVol) || 0), 0);
-      if (!(await confirmar(`Os volumes estão corretos?\n\n${txtV}${vs.length > 1 ? `\nTotal: ${tv} volume(s)` : ""}\n\nSe não, clique em Cancelar e ajuste em Volumes antes de emitir.`, { titulo: "Conferir volumes" }))) return;
+      if (!(await confirmar(`Os volumes estão corretos?\n\n${txtV}${vs.length > 1 ? `\nTotal: ${tv} volume(s)` : ""}`, { titulo: "Conferir volumes", cancelar: "Alterar volumes na nota", okTexto: "Volumes corretos · emitir" }))) { setTimeout(() => document.getElementById("nf-volumes")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); return; }
     }
     setSt("Montando, assinando e enviando à SEFAZ-MG…");
     const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "emitirPedido", numero, nota: { ...n, empresa: emp } }) })
@@ -281,7 +281,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
                 <option value="">— própria / sem transportadora —</option>{transps.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></Campo></div>}
               {Number(n.modFrete) !== 9 && <Campo rot="Valor do frete na nota">{I(n.vFrete, (v) => set("vFrete", v))}</Campo>}
               <div className="col-span-3">
-                <div className="text-[10px] uppercase" style={{ color: C.sub }}>Volumes</div>
+                <div id="nf-volumes" className="text-[10px] uppercase" style={{ color: C.sub }}>Volumes</div>
                 {(Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []).map((v, i, arr) => {
                   const up = (k, x) => set("volumes", arr.map((y, j) => (j === i ? { ...y, [k]: x } : y)));
                   return <div key={i} className="flex gap-1 mt-1 items-center">
