@@ -48,7 +48,8 @@ function resumoPedido(p, hoje) {
   // v621 — serviço e item liberado (aguardando o PCP receber) = A programar
   if (idx < 0 && p.fonte === "SISTEMA") idx = FASES.indexOf(p.tipoPedido === "SERVIÇO" || (p.sitCompras || p.cronoSituacao || "") === "A PROGRAMAR" || /^LIBERADO/.test(p.cronoSituacao || "") ? "PROGRAMAR" : "COMPRAS");
   // v738 — aguardando layout (criação com o arte finalista ou aprovação com o vendedor): fase Design, enquanto não começou a produção
-  if (p.layoutPendente && (idx < 0 || idx <= FASES.indexOf("PROGRAMAR"))) idx = FASES.indexOf("DESIGN");
+  // v1428 — aguardando layout não é etapa: o pedido mostra onde está de fato (Compras ou etapa do PCP); o "Aguardando layout" vai como aviso
+  if (idx < 0 && p.layoutPendente) idx = FASES.indexOf("COMPRAS");
   const fase = idx >= 0 ? FASES[idx] : "FORA";
   const prazo = iso(p.despacho) || iso(p.cronoPrazo);
   const fimItens = ciF !== ci ? ciF.map((i) => String(i.fimProgramado || "").slice(0, 10)).filter(Boolean).sort().pop() : null;   // v1416 — OP agrupada: término dos itens do pedido
@@ -191,7 +192,8 @@ export async function gestaoProducao() {
   const ppsNort = await prisma.pp.findMany({ where: { extRef: { startsWith: "NORT|" }, numero: { not: null } }, select: { numero: true, clienteNome: true, clienteFinal: true } }).catch(() => []);   // v906
   const rotPortal = Object.fromEntries([...ppsPortal, ...ppsNort].map((x) => [x.numero, clienteRotulo({ clienteNome: x.clienteNome, clienteFinal: x.clienteFinal })]));
   // v794 — todo pedido aparece, inclusive o interno (antes sumia da Produção); o interno só não entra no "a faturar"
-  const ps = await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO" }, select: CAMPOS_LISTA, orderBy: [{ despacho: "asc" }, { numero: "asc" }] });
+  const agrupPcp = new Set(sync?.agrupamentos || []);   // v1428 — OP de agrupamento do PCP não é pedido
+  const ps = (await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO" }, select: CAMPOS_LISTA, orderBy: [{ despacho: "asc" }, { numero: "asc" }] })).filter((p) => !agrupPcp.has(String(p.numero)));
   // v1364 — pedido da NORT (canal NORT/loja ou do sistema da NORT) é faturado pela Meridian (NF com metade do custo)
   const doNort = await (await import("@/lib/nortFaturamento")).numerosPedidosNort().catch(() => new Set());
   for (const p of ps) if (p.interno && !doPortal.includes(p.numero) && !doNort.has(p.numero)) p.semFaturar = true;

@@ -193,6 +193,8 @@ export async function sincronizar({ forcar = false, intervaloMs = INTERVALO_MS }
       res.pecas = itens.reduce((s, i) => s + i.pecas, 0);
       res.quantidadeCorte = itens.reduce((s, i) => s + i.quantidade, 0);
       res.opsAgrupamento = Object.values(g).filter((o) => o.agrupamento).length;
+      // v1428 — OP de agrupamento do PCP (organização do Maycon): o ERP só considera os pedidos que a formam — o nº da OP não é pedido
+      res.agrupamentos = Object.values(g).filter((o) => o.agrupamento && o.pedidosAgrupados.length && !o.pedidosAgrupados.includes(o.pedido)).map((o) => o.pedido);
       res.opsEmProducao = Object.values(g).filter((o) => o.emProducao).length;
       res.pecasEmProducao = itens.filter((i) => i.pedido && !ehConcluido(i.situacao)).reduce((s, i) => s + i.pecas, 0);
       // v1419 — "em produção" com as MESMAS regras do quadro do PCP (de A programar em diante): item não concluído e não revenda;
