@@ -638,6 +638,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   const hoje = hojeISO();
   const comp = competencia || hoje.slice(0, 7);
   try { await cancelarParcelasPrevistas(); } catch (e) { console.log("pedidos/previstas:", e.message); }   // v1360
+  try { await reativarParcelasDeNf(); } catch (e) { console.log("pedidos/reativar v1407:", e.message); }   // v1407
   // v347 — antes de listar: pedido em andamento que já tem NF de saída vira FATURADO sozinho
   let autoFaturados = [];
   try { autoFaturados = await faturarPelasNfs(); } catch (e) { console.log("pedidos/faturar:", e.message); }
@@ -858,6 +859,20 @@ export async function corrigirNfsPeloKm({ executar = false, pedidos = null } = {
   return { total: out.length, pedidos: out };
 }
 
+// v1407 — uma vez: o v1360 cancelou parcelas do pedido que JÁ estavam ligadas a uma NF lançada no movimento fiscal
+//   (ex.: NF 2111 · pedido 26115010 · Terraço, com boleto registrado). Essas voltam a ABERTO.
+export async function reativarParcelasDeNf() {
+  const K = "PEDIDOS|REATIVAR_PARCELAS_NF_V1407";
+  if (globalThis.__v1407) return; globalThis.__v1407 = true;
+  if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return;
+  const nfs = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA" }, select: { parcelas: true } });
+  const ids = [];
+  for (const n of nfs) for (const x of Array.isArray(n.parcelas) ? n.parcelas : []) if (x?.tituloId && x.situacao === "LIGADA") ids.push(Number(x.tituloId));
+  const alvo = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids }, status: "CANCELADO", atualizadoPorNome: { startsWith: "SISTEMA (V1360" } }, select: { id: true, titulo: true, valor: true } }) : [];
+  if (alvo.length) await prisma.finTitulo.updateMany({ where: { id: { in: alvo.map((t) => t.id) } }, data: { status: "ABERTO", atualizadoPorNome: "SISTEMA (V1407 — PARCELA LIGADA À NF REATIVADA)" } });
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), reativados: alvo.map((t) => `${t.id} ${t.titulo} ${Number(t.valor)}`) }).slice(0, 60000) } });
+}
+
 // v1360 — uma vez: as parcelas "previstas" (NF/entrega) lançadas no contas a receber ao efetivar deixam de existir.
 //   A parcela da NF nasce com a NF; até lá o pedido mostra o saldo em aberto (total − entrada) na previsão.
 export async function cancelarParcelasPrevistas() {
@@ -865,6 +880,7 @@ export async function cancelarParcelasPrevistas() {
   if (globalThis.__v1360) return; globalThis.__v1360 = true;
   if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return;
   const l = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: "ABERTO", chaveImport: { startsWith: "PED|" }, observacao: { contains: "VENCIMENTO PREVISTO" } }, select: { id: true, chaveImport: true, titulo: true, valor: true } });
+  // (v1407: o que já está ligado a uma NF não é "previsto" — a reativação acima devolve)
   const alvo = l.filter((t) => /^PED\|[^|]+\|PARC\|\d+$/.test(String(t.chaveImport || "")));
   if (alvo.length) await prisma.finTitulo.updateMany({ where: { id: { in: alvo.map((t) => t.id) } }, data: { status: "CANCELADO", atualizadoPorNome: "SISTEMA (V1360 — PARCELA DA NF SÓ COM A NF)" } });
   await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), cancelados: alvo.length, titulos: alvo.map((t) => `${t.id} ${t.titulo} ${Number(t.valor)}`) }).slice(0, 60000) } });
