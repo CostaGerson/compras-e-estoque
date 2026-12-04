@@ -87,7 +87,7 @@ function resumoPedido(p, hoje) {
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
   const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
-  const faturar = fatTudo ? "FATURADO" : fech ? "FECHAMENTO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" :   /* v1343 — já tem NF e ainda tem saldo: sempre faturamento parcial */ (p.cronoConcluido || nfCancelada) ? "A_FATURAR" : null;   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
+  const faturar = fatTudo ? "FATURADO" : fech ? "FECHAMENTO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" :   /* v1343 — já tem NF e ainda tem saldo: sempre faturamento parcial */ (p.cronoConcluido || nfCancelada || (pecasPed > 0 && semNf >= pecasPed)) ? "A_FATURAR" : null;   /* v1415 — todas as peças do pedido prontas (sem NF ainda) = a faturar, não FPD */   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
   return {
     // v1271 — números das NFs do pedido (chip "Faturado · NF …")
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
@@ -96,7 +96,7 @@ function resumoPedido(p, hoje) {
     nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
     // v1375 — também no faturado parcial de pedido já concluído: o saldo continua pronto no PCP (FPD)
-    prontos: semNf > 0 && !p.semNota && p.status !== "FATURADO" && ((fase !== "CONCLUIDO" && !p.cronoConcluido) || faturar === "PARCIAL")
+    prontos: semNf > 0 && !p.semNota && p.status !== "FATURADO" && faturar !== "A_FATURAR" && ((fase !== "CONCLUIDO" && !p.cronoConcluido) || faturar === "PARCIAL")
       ? (() => { const l = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").map((i) => ({ itemCode: i.itemCode || null, produto: i.produto || null, pecas: Number(i.pecas ?? i.qtd) || 0 }));
         return l.length ? l : [{ itemCode: null, produto: "Saldo do pedido", pecas: semNf, saldo: true }]; })() : null,
     numero: p.numero, lancamento: p.emissao ? iso(p.emissao) : p.createdAt ? iso(p.createdAt) : null,   // v731 — data de lançamento (emissão do pedido)
