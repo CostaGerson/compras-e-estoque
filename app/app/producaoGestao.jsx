@@ -390,6 +390,13 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <CardKpi rotulo="Entrega na semana" n={k.semana} total={k.andamento} cor={C.accent} ativo={filtro === "semana"} onClick={() => setFiltro(filtro === "semana" ? null : "semana")} sub={`de ${k.andamento} · próximos 7 dias`} pecas={pc((p) => p.semana)} />
             <CardKpi rotulo="A faturar" n={k.faturar || 0} total={k.andamento} cor={C.accent} ativo={filtro === "faturar"} onClick={() => setFiltro(filtro === "faturar" ? null : "faturar")} sub={k.criticas ? `${k.criticas} com crítica` : "concluídos no PCP"} pecas={pc((p) => p.faturar === "A_FATURAR")} />
           </div>}
+          {/* v1419 — em produção no PCP, com as mesmas regras do quadro do Maycon (de A programar em diante; compras só no ERP) */}
+          {(gestaoAb || !(atalhos || []).length) && d.pcp && <div className="flex items-center gap-2 flex-wrap mb-4 text-xs">
+            <span className="inline-flex items-baseline gap-1.5 rounded-xl px-3 py-1.5" style={{ background: C.navy, color: "#fff" }} title="Mesma leitura do quadro do PCP: itens de A programar até Arremate (sem concluídos, revenda e compras)">
+              <b className="text-base">{Number(d.pcp.pecas || 0).toLocaleString("pt-BR")}</b><span style={{ color: "#AEB6C2" }}>peças em produção (PCP) · {d.pcp.pedidos} pedido(s) · {d.pcp.itens} item(ns)</span></span>
+            {[["A_PROGRAMAR", "A programar"], ["CORTE", "Corte"], ["PERSONALIZACAO", "Personalização"], ["COSTURA", "Costura"], ["ACABAMENTO", "Arremate"]].concat(Object.keys(d.pcp.porEtapa || {}).filter((x) => !["A_PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "ACABAMENTO"].includes(x)).map((x) => [x, x.toLowerCase()]))
+              .filter(([x]) => d.pcp.porEtapa?.[x]).map(([x, t]) => <span key={x} className="rounded-lg px-2 py-1" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.text }}>{t} <b>{Number(d.pcp.porEtapa[x].pecas).toLocaleString("pt-BR")}</b> pç · {d.pcp.porEtapa[x].itens} it.</span>)}
+          </div>}
           {/* v1141 — caderno de notas da operação, acima da lista de pedidos */}
           <NotasOperacao user={user} />
           <div className="flex items-center gap-2 mb-2">

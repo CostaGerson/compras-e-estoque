@@ -14,7 +14,7 @@ const somaDias = (d, n) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 8
 // fase de um item do PCP pela situação + etapa atual
 export function faseDe(situacao, etapa) {
   const s = sem(situacao), e = sem(etapa);
-  if (/CONCLU|FINALIZ|ENTREGUE|FATUR/.test(s)) return "CONCLUIDO";
+  if (/CONCLU|FINALIZ|ENTREGUE|FATUR|REVENDA/.test(s)) return "CONCLUIDO";
   if (/EXPEDI|EMBAL/.test(e)) return "EXPEDICAO";
   if (/COSTURA|ARREMATE|ACABAMENTO|FACCAO|PASSADORIA/.test(e)) return "COSTURA";
   if (/SILK|DTF|BORDADO|SUBLIMA|PERSONALIZ|ESTAMP|TRANSFER/.test(e)) return "PERSONALIZACAO";
@@ -221,7 +221,7 @@ export async function gestaoProducao() {
       await sincronizarTarefasEntrega(lista).catch((e) => console.log("producao/tarefa entrega:", e.message)); } catch (e) { console.log("producao/entrega:", e.message); }   // v1280
   } catch (e) { console.log("producao/faturados:", e.message); }
   return {
-    hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,
+    hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null, pcp: sync?.pcp || null,   // v1419 — em produção pelas regras do quadro do PCP
     // v1417 — todos os cards contam sobre o mesmo conjunto (em andamento): em dia + atrasados = andamento.
     //   Fora do andamento: faturado (com ou sem NF) e pedido concluído que não fatura (interno / NORT antigo do KM)
     kpis: (() => { for (const p of lista) p.emAndamento = !p.faturado && p.faturar !== "SEM_NOTA" && p.status !== "FATURADO" && !(p.fase === "CONCLUIDO" && !p.faturar);
