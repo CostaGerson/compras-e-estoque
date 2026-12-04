@@ -265,9 +265,11 @@ export async function instrucoesPorEdicao(antes, depois, quem) {
   const regs = await prisma.boletoInstrucao.findMany({ where: { tituloId: antes.id, tipo: "REGISTRO" }, orderBy: { id: "desc" } });
   const reg = regs[0] || ((antes.registradoEm || antes.remessa) ? { status: "ENVIADA", externo: true } : null);   // boleto do KM já registrado também recebe as alterações
   if (!reg || reg.status === "CANCELADA" || reg.status === "REJEITADA") return [];
-  const cancelada = depois && ["CANCELADO"].includes(depois.status) && antes.status !== "CANCELADO";
+  // v1410 — trocar a forma de pagamento de BOLETO para outra (PIX, depósito…) também cancela o boleto: pedido de baixa na próxima remessa
+  const saiuBoleto = depois && String(antes.formaPagamento || "BOLETO").toUpperCase() === "BOLETO" && depois.formaPagamento && String(depois.formaPagamento).toUpperCase() !== "BOLETO";
+  const cancelada = depois && ((["CANCELADO"].includes(depois.status) && antes.status !== "CANCELADO") || saiuBoleto);
   if (reg.status === "PENDENTE") {
-    if (cancelada || !depois) await prisma.boletoInstrucao.update({ where: { id: reg.id }, data: { status: "CANCELADA", retornoTxt: "conta cancelada antes da remessa" } });
+    if (cancelada || !depois) await prisma.boletoInstrucao.update({ where: { id: reg.id }, data: { status: "CANCELADA", retornoTxt: saiuBoleto ? "forma de pagamento trocada antes da remessa" : "conta cancelada antes da remessa" } });
     return [];
   }
   const feitas = [];
@@ -276,7 +278,7 @@ export async function instrucoesPorEdicao(antes, depois, quem) {
     if (ja) await prisma.boletoInstrucao.update({ where: { id: ja.id }, data: { status: "CANCELADA", retornoTxt: "substituída por outra igual" } });
     feitas.push(await prisma.boletoInstrucao.create({ data: { tituloId: antes.id, tipo, ocorrencia: TIPOS[tipo].oc, dados, criadoPorNome: quem || null } }));
   };
-  if (!depois || cancelada) { await nova("BAIXA", { motivo: "conta cancelada no ERP" }); return feitas; }
+  if (!depois || cancelada) { await nova("BAIXA", { motivo: saiuBoleto ? `forma de pagamento trocada para ${String(depois.formaPagamento).toUpperCase()}` : "conta cancelada no ERP" }); return feitas; }
   const vA = dISO(antes.vencimento), vD = dISO(depois.vencimento);
   if (vD && vA !== vD && vD >= hoje()) { await nova("VENCIMENTO", { vencimento: vD, de: vA }); await prisma.finTitulo.update({ where: { id: antes.id }, data: { vencimentoBoleto: dataUTC(vD) } }).catch(() => null); }
   const valA = r2(antes.valorBruto || antes.valor), valD = r2(depois.valorBruto || depois.valor);
