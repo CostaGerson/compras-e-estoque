@@ -598,14 +598,19 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   }); }, [numero]);
   const post = async (corpo) => { setBusy(true); const r = await fetch("/api/producao/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, numero, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message })); setBusy(false); return r; };
   const jaEntregue = async () => {   // v1395
-    const r = await post({ acao: "confirmar", data: d?.hoje, jaEntregue: true, comprovante: null, obs: ["ENTREGA JÁ REALIZADA ANTERIORMENTE", f.obs].filter(Boolean).join(" · ") });
+    const corpo = { acao: "confirmar", data: d?.hoje, jaEntregue: true, comprovante: null, obs: ["ENTREGA JÁ REALIZADA ANTERIORMENTE", f.obs].filter(Boolean).join(" · ") };
+    let r = await post(corpo);
+    // v1397 — sem contas a receber cobrindo o total: pode dispensar as contas e concluir
+    if (r.error && r.semContas) { if (!(await confirmar(`${r.error}\n\nDispensar as contas a receber e marcar como entregue mesmo assim?`))) return; r = await post({ ...corpo, dispensarContas: true }); }
     if (r.error) return alerta(r.error); onFeito?.(); onClose();
   };
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
   const confirmar = async () => {
     if (!conf.data) return alerta("Informe a data da entrega.");
     let comprovante = null; if (conf.arq) comprovante = { nome: conf.arq.name, mime: conf.arq.type, base64: await lerB64(conf.arq) };
-    const r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs }); if (r.error) return alerta(r.error); onFeito?.(); onClose();
+    let r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs });
+    if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs, dispensarContas: true });   // v1397
+    if (r.error) return alerta(r.error); onFeito?.(); onClose();
   };
   const inpS = { border: `1px solid ${C.line}`, background: "#fff" };
   const e = d?.estado;

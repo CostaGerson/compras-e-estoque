@@ -114,8 +114,8 @@ export async function confirmarEntrega(numero, b, u) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data || ""))) return { error: "Informe a data da entrega." };
   if (b.data > hojeSP()) return { error: "A data da entrega não pode ser futura." };
   // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
-  if (!p.interno) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
-    if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${x.total.toFixed(2).replace(".", ",")}). Lance as contas ou vincule as existentes (card do pedido › Contas a receber) antes de concluir.` }; }
+  if (!p.interno && !b.dispensarContas) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
+    if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${x.total.toFixed(2).replace(".", ",")}). Lance as contas (card do pedido › Faturar) ou dispense as contas para concluir.`, semContas: true }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
   let comprovanteId = null;
   if (b.comprovante?.base64) {
@@ -123,7 +123,9 @@ export async function confirmarEntrega(numero, b, u) {
       conteudo: String(b.comprovante.base64).replace(/^data:[^,]*,/, ""), criadoPorNome: nomeU(u) } });
     comprovanteId = a.id;
   }
-  Object.assign(g, { entregueEm: b.data, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, modo: g.modo || "RETIRADA" });
+  // v1397 — concluída sem contas a receber cobrindo o total (dispensado por quem confirmou)
+  if (b.dispensarContas) await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [p.obs, `ENTREGA CONCLUÍDA COM CONTAS A RECEBER DISPENSADAS · ${nomeU(u)} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join(" · ").slice(0, 2000) } }).catch(() => null);
+  Object.assign(g, { entregueEm: b.data, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, contasDispensadas: !!b.dispensarContas || undefined, modo: g.modo || "RETIRADA" });
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
   await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
   const estado = await estadoEntrega({ ...p, entregaGestao: g });
