@@ -597,6 +597,11 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
     setD(x); setModo(x.estado?.modo || x.estado?.sugestao || "ROTA"); setF({ data: x.hoje, endereco: x.endereco, contato: x.contato, telefone: x.telefone, obs: "" }); setConf((c) => ({ ...c, data: x.hoje }));
   }); }, [numero]);
   const post = async (corpo) => { setBusy(true); const r = await fetch("/api/producao/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, numero, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message })); setBusy(false); return r; };
+  const jaEntregue = async () => {   // v1395
+    if (!f.dataJa) return alerta("Informe a data em que o pedido foi entregue.");
+    const r = await post({ acao: "confirmar", data: f.dataJa, comprovante: null, obs: ["ENTREGA JÁ REALIZADA ANTERIORMENTE", f.obs].filter(Boolean).join(" · ") });
+    if (r.error) return alerta(r.error); onFeito?.(); onClose();
+  };
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
   const confirmar = async () => {
     if (!conf.data) return alerta("Informe a data da entrega.");
@@ -626,7 +631,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
           {["EM_ROTA", "AGENDAR_COLETA"].includes(e?.etapa) && !trocar && <div className="text-xs" style={{ color: C.sub }}>{e.etapa === "EM_ROTA" ? "Quando o motorista concluir a parada, a data da entrega entra no pedido sozinha." : "Quando a demanda ADM de agendamento for concluída, o pedido passa para \"Confirmar entrega\"."}
             <button onClick={() => setTrocar(true)} className="ml-2 underline">trocar a forma de entrega</button></div>}
           {escolhendo && <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-2">{[["ROTA", "Rota de entrega", "motorista Meridian"], ["RETIRADA", "Retirada", "o cliente busca"], ["COLETA", "Coleta", "transportadora"]].map(([k, t, sub]) => (
+            <div className="grid grid-cols-4 gap-2">{[["ROTA", "Rota de entrega", "motorista Meridian"], ["RETIRADA", "Retirada", "o cliente busca"], ["COLETA", "Coleta", "transportadora"], ["JA", "Já entregue", "entrega feita antes"]].map(([k, t, sub]) => (
               <button key={k} type="button" onClick={() => setModo(k)} className="rounded-lg p-2 text-left" style={{ border: `2px solid ${modo === k ? C.accent : C.line}`, background: modo === k ? C.accentSoft : "#fff" }}>
                 <div className="font-semibold text-sm" style={{ color: C.navy }}>{t}{e?.sugestao === k ? " ★" : ""}</div><div className="text-[11px]" style={{ color: C.sub }}>{sub}</div></button>))}</div>
             {modo === "ROTA" && <div className="grid grid-cols-2 gap-2">
@@ -637,8 +642,10 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
             </div>}
             {modo === "COLETA" && <div className="text-xs" style={{ color: C.sub }}>Cria uma demanda ADM para a Brenda agendar a coleta da NF com a transportadora.</div>}
             {modo === "RETIRADA" && <div className="text-xs" style={{ color: C.sub }}>O pedido passa direto para "Confirmar entrega" (data em que o cliente retirou).</div>}
+            {/* v1395 — entrega já realizada anteriormente: marca como entregue na data informada e encerra a tarefa de providenciar entrega */}
+            {modo === "JA" && <label className="block text-xs" style={{ color: C.sub }}>Data em que foi entregue<input type="date" value={f.dataJa || ""} max={d?.hoje} onChange={(x) => setF({ ...f, dataJa: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>}
             {modo !== "ROTA" && <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={f.obs || ""} onChange={(x) => setF({ ...f, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>}
-            <button disabled={busy} onClick={definir} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Pedir agendamento da coleta" : "Marcar retirada"}</button>
+            <button disabled={busy} onClick={modo === "JA" ? jaEntregue : definir} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: modo === "JA" ? C.green : C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Pedir agendamento da coleta" : modo === "JA" ? "Marcar como já entregue" : "Marcar retirada"}</button>
           </div>}
         </div>}
       </div>
