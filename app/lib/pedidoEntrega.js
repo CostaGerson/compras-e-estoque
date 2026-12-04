@@ -31,7 +31,7 @@ export async function estadoEntrega(p, cache = {}) {
   const ents = Array.isArray(g.entregas) && g.entregas.length ? g.entregas : g.entregueEm ? [{ data: g.entregueEm, nfs: nfsAt, modo: g.modo || null, legado: true }] : [];
   const feitas = new Set(ents.flatMap((e) => e.nfs || []));
   const pendNf = nfsAt.filter((n) => !feitas.has(n));
-  const total = p.status === "FATURADO";
+  const total = p.status === "FATURADO" || !!p.semNota;   // v1403 — faturado sem nota é faturamento do pedido inteiro
   if (ents.length && !pendNf.length) {
     const ult = ents[ents.length - 1];
     if (total) return { etapa: "ENTREGUE", modo: ult.modo || g.modo || null, entregueEm: ult.data, parciais: ents.length > 1 ? ents.length : undefined, texto: `entregue em ${String(ult.data).slice(0, 10).split("-").reverse().join("/")}${ents.length > 1 ? ` (${ents.length} entregas)` : ""}` };
@@ -128,7 +128,7 @@ export async function confirmarEntrega(numero, b, u) {
   // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
   const pendentes = (await estadoEntrega(p).catch(() => null)) && (() => { const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}; const at = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
     const ja = new Set((Array.isArray(g0.entregas) ? g0.entregas : g0.entregueEm ? [{ nfs: at }] : []).flatMap((e) => e.nfs || [])); return at.filter((n) => !ja.has(n)); })() || [];
-  const ehTotal = p.status === "FATURADO";   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
+  const ehTotal = p.status === "FATURADO" || !!p.semNota;   // v1403   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
   if (ehTotal && !p.interno && !b.dispensarContas) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
     if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${x.total.toFixed(2).replace(".", ",")}). Lance as contas (card do pedido › Faturar) ou dispense as contas para concluir.`, semContas: true }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
