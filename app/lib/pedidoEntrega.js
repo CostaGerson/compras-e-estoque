@@ -126,7 +126,7 @@ export async function confirmarEntrega(numero, b, u) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data || ""))) return { error: "Informe a data da entrega." };
   if (b.data > hojeSP()) return { error: "A data da entrega não pode ser futura." };
   // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
-  const pendentes = (await estadoEntrega(p).catch(() => null)) && (() => { const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}; const at = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
+  const pendentes = (() => {   /* v1413 — não depende do estado (pedido faturado antes da virada do ERP não tem estado e a entrega ficava sem NF) */ const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}; const at = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
     const ja = new Set((Array.isArray(g0.entregas) ? g0.entregas : g0.entregueEm ? [{ nfs: at }] : []).flatMap((e) => e.nfs || [])); return at.filter((n) => !ja.has(n)); })() || [];
   const ehTotal = p.status === "FATURADO" || !!p.semNota;   // v1403   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
   if (ehTotal && !p.interno && !b.dispensarContas) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
