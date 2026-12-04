@@ -98,7 +98,9 @@ export async function sincronizarPedido(ppId) {
       };
       const assinatura = crypto.createHash("sha1").update(JSON.stringify(dados)).digest("hex");
       const ja = await prisma.personalizacaoDemanda.findUnique({ where: { chave } });
-      if (!ja) { await prisma.personalizacaoDemanda.create({ data: { chave, pedidoNumero: pp.numero, ppId: pp.id, ppItemId: it.id, itemSeq: k + 1, metodo, canal, dados, assinatura, status: cancelado ? "CANCELADA" : "NOVA" } }); n++; continue; }
+      if (!ja) { await prisma.personalizacaoDemanda.create({ data: { chave, pedidoNumero: pp.numero, ppId: pp.id, ppItemId: it.id, itemSeq: k + 1, metodo, canal, dados, assinatura, status: cancelado ? "CANCELADA" : "NOVA" } }); n++;
+        if (!cancelado && !par.TIPO_SERVICO) await tarefaArteProducao({ pp, it, k, metodo, chave, dados }).catch((e) => console.log("perso/arte:", chave, e.message));   // v1436
+        continue; }
       const mudou = ja.assinatura !== assinatura;
       const virouCancelada = cancelado && !["CANCELADA", "ENTREGUE"].includes(ja.status);
       if (mudou || virouCancelada || ja.ppItemId !== it.id) await prisma.personalizacaoDemanda.update({ where: { id: ja.id }, data: { dados, assinatura, ppItemId: it.id, canal,
@@ -208,4 +210,41 @@ export async function personalizacaoParaPcp({ desde, pedido, status } = {}) {
   const l = await prisma.personalizacaoDemanda.findMany({ where, orderBy: [{ updatedAt: "asc" }, { id: "asc" }], take: 1000 });
   return l.map((d) => ({ id: d.id, chave: d.chave, pedido: d.pedidoNumero, item: d.itemSeq, canal: d.canal, descricao: d.dados?.item?.descricao || null,
     quantidade: d.dados?.item?.quantidade ?? null, entrega: d.dados?.entrega || null, aplicacoes: d.dados?.aplicacoes || [], ...paraPcp(d) }));
+}
+
+
+// v1436 — item de DTF/sublimação seguiu para a produção do Gerson: tarefa do arte finalista (Ayrllon) para as artes de produção
+//   desse item, com o layout aprovado anexado. A aprovação é do Gerson (fluxo de aprovação das tarefas).
+async function tarefaArteProducao({ pp, it, k, metodo, chave, dados }) {
+  const pc = `ARTEPROD|${chave}`;
+  if (await prisma.tarefa.findUnique({ where: { pcpChave: pc }, select: { id: true } })) return null;
+  const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, setor: true } });
+  const nm = (u) => [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase();
+  const arte = us.find((u) => u.setor === "ARTE" && /AYRL/i.test(u.nome || "")) || us.find((u) => u.setor === "ARTE");
+  const gerson = us.find((u) => /^GERSON\b/i.test(String(u.nome || "").trim()));
+  if (!arte || !gerson) return null;
+  const tipo = metodo === "DTF" ? "DTF" : "SUBLIMAÇÃO";
+  const cf = dados.clienteFinal?.nome ? ` - ${dados.clienteFinal.nome}` : "";
+  const titulo = `ARTES DE ${tipo} · PEDIDO ${pp.numero} - ${String(pp.clienteNome || "").toUpperCase()}${cf} · ITEM ${k + 1}`.slice(0, 200);
+  const aps = (dados.aplicacoes || []).map((a) => `- ${a.local || "local não informado"}${a.larguraCm || a.alturaCm ? ` · ${a.larguraCm ?? "?"} × ${a.alturaCm ?? "?"} cm` : ""}${a.obs ? ` · ${a.obs}` : ""}`);
+  const descricao = [
+    `Artes de produção (${tipo}) do item ${k + 1} do pedido ${pp.numero}${cf ? ` — cliente final ${dados.clienteFinal.nome}` : ""}.`,
+    `Item: ${it.descricao || ""} · ${Number(it.quantidade) || 0} peça(s)${dados.item?.grade?.length ? ` · grade ${dados.item.grade.map((g) => `${g.tam} ${g.qtd}`).join(", ")}` : ""}`,
+    aps.length ? `Aplicações:\n${aps.join("\n")}` : null,
+    dados.personalizacaoTexto ? `Personalização: ${dados.personalizacaoTexto}` : null,
+    dados.dadosUnitarios?.linhas?.length ? `Nomes/números por peça: ${dados.dadosUnitarios.linhas.length} linha(s) no pedido.` : null,
+    "O layout aprovado está anexado. Ao terminar, anexe as artes e envie para aprovação: quem aprova é o GERSON.",
+  ].filter(Boolean).join("\n");
+  const t = await prisma.tarefa.create({ data: {
+    titulo, descricao, setor: arte.setor || "GESTAO", responsavelId: arte.id, responsavelNome: nm(arte), criadoPorId: gerson.id, criadoPorNome: nm(gerson),
+    prazo: new Date(`${new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)}T12:00:00Z`), tipo: "PADRAO", publica: false, natureza: "FUNCIONAL", pcpChave: pc,
+    aprovacao: { etapa: "EXECUCAO", solicitanteId: gerson.id, solicitanteNome: nm(gerson), rodada: 1, desdeArquivoId: 0 },
+  } });
+  // layout aprovado (foto do item) e arquivos do item como anexos da tarefa
+  const arqs = [];
+  const m = String(it.fotoBase64 || "").match(/^data:([^;]+);base64,(.*)$/);
+  if (m) arqs.push({ nome: `LAYOUT APROVADO - PEDIDO ${pp.numero} - ITEM ${k + 1}.${(m[1].split("/")[1] || "png").replace("jpeg", "jpg")}`, mime: m[1], conteudo: m[2] });
+  for (const a of Array.isArray(it.anexosJson) ? it.anexosJson : []) { const b = String(a?.base64 || "").replace(/^data:[^;]+;base64,/, ""); if (b) arqs.push({ nome: String(a.nome || "arquivo").slice(0, 200), mime: a.mime || null, conteudo: b }); }
+  for (const a of arqs.slice(0, 10)) await prisma.tarefaArquivo.create({ data: { tarefaId: t.id, nome: a.nome, mime: a.mime, tamanho: Math.round(a.conteudo.length * 0.75), conteudo: a.conteudo, criadoPorNome: "ERP" } }).catch(() => null);
+  return t;
 }

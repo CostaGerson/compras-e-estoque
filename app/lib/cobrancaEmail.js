@@ -39,7 +39,14 @@ export async function conteudo(a) {
   return lerBase64(x?.conteudo);
 }
 
-function html(corpo, linhas, total) {
+// v1436 — cobrança na identidade visual da Meridian: o texto digitado vira o corpo; o fecho "Atenciosamente…" dá lugar à assinatura do Igor
+async function html(corpo, linhas) {
+  const blocos = String(corpo || "").split(/\n{2,}/).filter((p) => p.trim() && !/^\s*atenciosamente/i.test(p));
+  const corpoHtml = blocos.map((p) => `<p style="margin:0 0 12px 0">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")
+    + (linhas.length ? `<p style="margin:14px 0 0 0;color:#5B6472;font-size:12px">NFs em anexo: ${esc(linhas.join(", "))}.</p>` : "");
+  return (await import("@/lib/emailMeridian")).emailMeridian({ titulo: "Títulos em aberto", corpoHtml });
+}
+function htmlAntigo(corpo, linhas, total) {
   const paras = String(corpo || "").split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#1F2733;font-size:14px;line-height:1.55;max-width:640px">${paras}
   ${linhas.length ? `<p style="margin:16px 0 0;color:#667085;font-size:12px">NFs em anexo: ${esc(linhas.join(", "))}.</p>` : ""}</div>`;
@@ -71,7 +78,7 @@ export async function enviarCobranca({ para, assunto, corpo, tituloIds, cc }, u)
   const responder = (await prisma.usuario.findUnique({ where: { id: u?.id || 0 }, select: { email: true } }).catch(() => null))?.email || undefined;
   const { EMAIL_EMPRESA } = await import("@/lib/email");
   const copia = [EMAIL_EMPRESA.MERIDIAN, ...String(cc || "").split(/[;,\s]+/).filter((e) => /@/.test(e))];   // v1285 — emissor em cópia
-  const r = await enviarEmail({ para: dest, cc: copia, assunto: String(assunto).trim(), html: html(corpo, nomes), texto: String(corpo), anexos, responderPara: responder || EMAIL_EMPRESA.MERIDIAN });
+  const r = await enviarEmail({ para: dest, cc: copia, assunto: String(assunto).trim(), html: await html(corpo, nomes), texto: String(corpo), anexos, responderPara: responder || EMAIL_EMPRESA.MERIDIAN });
   // registro na observação de cada conta
   const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
   for (const id of tituloIds || []) {
