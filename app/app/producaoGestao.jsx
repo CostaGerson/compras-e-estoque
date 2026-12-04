@@ -596,7 +596,13 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
     if (x.error) { alerta(x.error); return onClose(); }
     setD(x); setModo(x.estado?.modo || x.estado?.sugestao || "ROTA"); setF({ data: x.hoje, endereco: x.endereco, contato: x.contato, telefone: x.telefone, obs: "" }); setConf((c) => ({ ...c, data: x.hoje }));
   }); }, [numero]);
-  const post = async (corpo) => { setBusy(true); const r = await fetch("/api/producao/entrega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, numero, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message })); setBusy(false); return r; };
+  const post = async (corpo) => {   // v1398 — sem resposta em 25 s: avisa em vez de ficar em "salvando…"
+    setBusy(true); const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 25000);
+    const r = await fetch("/api/producao/entrega", { signal: ctl.signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, numero, ...corpo }) })
+      .then(async (x) => { const j = await x.json().catch(() => null); return j || { error: `O servidor respondeu ${x.status} sem dados${x.status >= 502 ? " (atualização no ar? espere 1 minuto e tente de novo)" : ""}.` }; })
+      .catch((e) => ({ error: e.name === "AbortError" ? "O servidor não respondeu em 25 segundos. Nada foi alterado na tela; atualize a página e confira se a entrega foi registrada." : e.message }));
+    clearTimeout(tm); setBusy(false); return r;
+  };
   const jaEntregue = async () => {   // v1395
     const corpo = { acao: "confirmar", data: d?.hoje, jaEntregue: true, comprovante: null, obs: ["ENTREGA JÁ REALIZADA ANTERIORMENTE", f.obs].filter(Boolean).join(" · ") };
     let r = await post(corpo);
