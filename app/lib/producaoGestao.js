@@ -52,6 +52,8 @@ function resumoPedido(p, hoje) {
   // v1375 — OP agrupada no PCP (vários pedidos numa ordem só): cada pedido usa só os itens dele, até a quantidade pedida
   const ciP = (() => {
     if (!itens.length || !ciP0.length) return ciP0;
+    // v1414 — itens do próprio pedido (código "<nº>-n"): não precisa casar pela descrição (o casamento perdia itens — ex.: 26100035 contava 831 de 1256 prontas)
+    if (ciP0.every((c) => String(c.itemCode || "").startsWith(`${p.numero}-`))) return ciP0;
     const usados = new Set(), out = [];
     for (const it of itens) {
       const d = nz(it.descricao); if (!d) continue;

@@ -427,7 +427,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center">{brl(p.total)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
-                      <span className="inline-flex items-center gap-1">{dBR(p.previsto)}{p.criticaPrazo && <AlertTriangle size={13} />}</span></td>
+                      <span className="inline-flex items-center gap-1">{dBR(p.previsto)}</span></td>
                     <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap justify-center">{p.aguardandoPg ? <Chip cor={C.yellow} titulo="Travado até o financeiro baixar a entrada (pagamento)">Aguardando pagamento</Chip> : <ChipFase f={p.fase} />}{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }}
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
@@ -1013,7 +1013,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
                   {[["Cliente", p.cliente], ["OC do cliente", p.oc || "—"], ["Vendedor", p.vendedor || "—"], ["Condição", p.condicao || "—"],
                     ["Emissão", dBR(p.emissao)], ["Entrega", dBR(p.prazo)], ["Prev. término", dBR(p.previsto)], ["Valor", brl(p.total)]].map(([l, v]) => (
                     <div key={l} className="min-w-0"><div className="text-xs" style={{ color: C.sub }}>{l}</div>
-                      <div className="font-semibold truncate flex items-center gap-1" style={{ color: l === "Prev. término" && p.criticaPrazo ? C.red : C.text }} title={l === "Prev. término" && p.criticaPrazo ? p.criticaPrazo : String(v)}>{v}{l === "Prev. término" && p.criticaPrazo && <AlertTriangle size={13} />}</div></div>
+                      <div className="font-semibold truncate flex items-center gap-1" style={{ color: l === "Prev. término" && p.criticaPrazo ? C.red : C.text }} title={l === "Prev. término" && p.criticaPrazo ? p.criticaPrazo : String(v)}>{v}</div></div>
                   ))}
                 </div>
                 <div className="mt-3">

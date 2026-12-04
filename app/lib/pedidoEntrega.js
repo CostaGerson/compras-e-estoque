@@ -28,7 +28,7 @@ export async function estadoEntrega(p, cache = {}) {
   // v1399 — entrega por faturamento: cada entrega cobre as NFs faturadas até então. Faturado parcial entregue → "Parcialmente entregue";
   //   NF nova (restante faturado) → volta a "Providenciar entrega"; tudo faturado e entregue → "Entregue"
   const nfsAt = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
-  const ents = Array.isArray(g.entregas) && g.entregas.length ? g.entregas : g.entregueEm ? [{ data: g.entregueEm, nfs: nfsAt, modo: g.modo || null, legado: true }] : [];
+  const ents = Array.isArray(g.entregas) && g.entregas.some((e) => (e.nfs || []).length) ? g.entregas.filter((e) => (e.nfs || []).length || e.legado) : g.entregueEm ? [{ data: g.entregueEm, nfs: nfsAt, modo: g.modo || null, legado: true }] : [];
   const feitas = new Set(ents.flatMap((e) => e.nfs || []));
   const pendNf = nfsAt.filter((n) => !feitas.has(n));
   const total = p.status === "FATURADO" || !!p.semNota;   // v1403 — faturado sem nota é faturamento do pedido inteiro
