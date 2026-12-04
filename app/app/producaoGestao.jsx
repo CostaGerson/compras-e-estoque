@@ -44,7 +44,7 @@ function Pizza({ p, cor, tam = 92 }) {
   );
 }
 // v1141 — destaques (setinha): lista curta dentro do card, sem mudar o filtro
-function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido }) {
+function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido, extra }) {
   const [ab, setAb] = useState(false);
   return (
     <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === "Enter" && onClick?.()} className="rounded-xl p-4 text-left w-full cursor-pointer" style={{ background: C.panel, border: `1px solid ${ativo ? cor : C.line}`, borderTop: `3px solid ${cor}`, boxShadow: ativo ? `0 0 0 2px ${cor}33` : "none" }}>
@@ -67,6 +67,7 @@ function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques,
               <span className="font-semibold whitespace-nowrap" style={{ color: x.cor || C.text }}>{x.lado}</span>
             </button>
           ))}
+          {extra}
         </div>
       )}
     </div>
@@ -382,20 +383,19 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           {(gestaoAb || !(atalhos || []).length) && <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             <CardKpi rotulo="Pedidos em andamento" n={k.andamento} total={k.andamento} cor={C.navy} ativo={!filtro} onClick={() => setFiltro(null)} sub="total" pecas={pc(() => true)}
               tituloDestaque="5 maiores pedidos (peças)" onPedido={setAberto}
-              destaques={[...d.pedidos].sort((a, b) => (Number(b.pecas) || 0) - (Number(a.pecas) || 0)).slice(0, 5).map((p) => ({ numero: p.numero, cliente: p.cliente, lado: `${Number(p.pecas || 0).toLocaleString("pt-BR")} pç` }))} />
+              destaques={d.pedidos.filter((p) => p.emAndamento ?? (!p.faturado && p.faturar !== "SEM_NOTA")).sort((a, b) => (Number(b.pecasAberto ?? b.pecas) || 0) - (Number(a.pecasAberto ?? a.pecas) || 0)).slice(0, 5).map((p) => ({ numero: p.numero, cliente: p.cliente, lado: `${Number(p.pecasAberto ?? p.pecas ?? 0).toLocaleString("pt-BR")} pç` }))}
+              extra={d.pcp && <div className="mt-2 pt-2 text-xs" style={{ borderTop: `1px solid ${C.line}` }} title="Mesma leitura do quadro do PCP: itens de A programar até Arremate (sem concluídos, revenda e compras)">   {/* v1421 — em produção no PCP, só ao abrir o card */}
+                <div className="text-[10px] font-bold uppercase mb-1" style={{ color: C.sub }}>Em produção no PCP</div>
+                <div className="mb-1"><b>{Number(d.pcp.pecas || 0).toLocaleString("pt-BR")}</b> peças · {d.pcp.pedidos} pedido(s) · {d.pcp.itens} item(ns)</div>
+                {[["A_PROGRAMAR", "A programar"], ["CORTE", "Corte"], ["PERSONALIZACAO", "Personalização"], ["COSTURA", "Costura"], ["ACABAMENTO", "Arremate"]].filter(([x]) => d.pcp.porEtapa?.[x]).map(([x, t]) => (
+                  <div key={x} className="flex justify-between py-0.5"><span style={{ color: C.sub }}>{t}</span><span><b>{Number(d.pcp.porEtapa[x].pecas).toLocaleString("pt-BR")}</b> pç · {d.pcp.porEtapa[x].itens} it.</span></div>))}
+              </div>} />
             <CardKpi rotulo="Em dia" n={k.emDia} total={k.andamento} cor={C.green} ativo={filtro === "emDia"} onClick={() => setFiltro(filtro === "emDia" ? null : "emDia")} pecas={pc((p) => p.status === "EM DIA")} />
             <CardKpi rotulo="Atrasados" n={k.atrasados} total={k.andamento} cor={C.red} ativo={filtro === "atrasados"} onClick={() => setFiltro(filtro === "atrasados" ? null : "atrasados")} pecas={pc((p) => p.status === "ATRASADO")}
               tituloDestaque="5 mais atrasados" onPedido={setAberto}
               destaques={d.pedidos.filter((p) => p.status === "ATRASADO" && p.prazo).sort((a, b) => String(a.prazo).localeCompare(String(b.prazo))).slice(0, 5).map((p) => { const dias = Math.max(0, Math.round((Date.now() - new Date(`${String(p.prazo).slice(0, 10)}T12:00:00`).getTime()) / 86400000)); return { numero: p.numero, cliente: p.cliente, lado: `${dias} dia(s)`, cor: C.red }; })} />
             <CardKpi rotulo="Entrega na semana" n={k.semana} total={k.andamento} cor={C.accent} ativo={filtro === "semana"} onClick={() => setFiltro(filtro === "semana" ? null : "semana")} sub={`de ${k.andamento} · próximos 7 dias`} pecas={pc((p) => p.semana)} />
             <CardKpi rotulo="A faturar" n={k.faturar || 0} total={k.andamento} cor={C.accent} ativo={filtro === "faturar"} onClick={() => setFiltro(filtro === "faturar" ? null : "faturar")} sub={k.criticas ? `${k.criticas} com crítica` : "concluídos no PCP"} pecas={pc((p) => p.faturar === "A_FATURAR")} />
-          </div>}
-          {/* v1419 — em produção no PCP, com as mesmas regras do quadro do Maycon (de A programar em diante; compras só no ERP) */}
-          {(gestaoAb || !(atalhos || []).length) && d.pcp && <div className="flex items-center gap-2 flex-wrap mb-4 text-xs">
-            <span className="inline-flex items-baseline gap-1.5 rounded-xl px-3 py-1.5" style={{ background: C.navy, color: "#fff" }} title="Mesma leitura do quadro do PCP: itens de A programar até Arremate (sem concluídos, revenda e compras)">
-              <b className="text-base">{Number(d.pcp.pecas || 0).toLocaleString("pt-BR")}</b><span style={{ color: "#AEB6C2" }}>peças em produção (PCP) · {d.pcp.pedidos} pedido(s) · {d.pcp.itens} item(ns)</span></span>
-            {[["A_PROGRAMAR", "A programar"], ["CORTE", "Corte"], ["PERSONALIZACAO", "Personalização"], ["COSTURA", "Costura"], ["ACABAMENTO", "Arremate"]].concat(Object.keys(d.pcp.porEtapa || {}).filter((x) => !["A_PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "ACABAMENTO"].includes(x)).map((x) => [x, x.toLowerCase()]))
-              .filter(([x]) => d.pcp.porEtapa?.[x]).map(([x, t]) => <span key={x} className="rounded-lg px-2 py-1" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.text }}>{t} <b>{Number(d.pcp.porEtapa[x].pecas).toLocaleString("pt-BR")}</b> pç · {d.pcp.porEtapa[x].itens} it.</span>)}
           </div>}
           {/* v1141 — caderno de notas da operação, acima da lista de pedidos */}
           <NotasOperacao user={user} />
