@@ -175,7 +175,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [d, setD] = useState(null);
   // v729 — lançamento pela Produção (a guia Lançar pedido saiu) e pedidos do portal liberados que não entraram sozinhos
   const podeLancar = lancaPP(user);
-  const [gestaoAb, setGestaoAb] = useState(false);   // v1141 — indicadores recolhidos até clicar em Gestão operacional
+  const gestaoAb = true;   // v1427 — indicadores sempre visíveis (sem o card Gestão operacional)
   const [portalPend, setPortalPend] = useState([]);
   const [rascunhos, setRascunhos] = useState([]);   // v777 — #62: pedidos em elaboração (fora da produção e dos indicadores)
   const lerPortalPend = () => podeLancar && fetch("/api/pp", { cache: "no-store", headers: { "x-usuario-id": String(user?.id || "") } }).then((r) => r.json())
@@ -359,7 +359,6 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           { key: "__fech", label: "Fechamentos", icon: CalendarCheck, toggle: () => setFechAb(!fechAb), ab: fechAb },
           ach(/analise/i),
           ...atalhos.filter((a) => !/^compras|estoque|analise/i.test(a.key)),
-          { key: "__gestao", label: "Gestão operacional", icon: BarChart3, toggle: () => { if (gestaoAb) setFiltro(null); setGestaoAb(!gestaoAb); }, ab: gestaoAb },
         ].filter(Boolean);
         return <div className="grid gap-2 mb-4" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(150px, 1fr))` }}>
           {lista.map((a) => { const Ico = a.icon;
