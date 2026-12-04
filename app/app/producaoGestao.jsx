@@ -110,7 +110,7 @@ const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}<
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
 const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
-const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica || p.criticaPrazo ? "CRITICA" : null].filter(Boolean))];
+const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
 const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["ENTREGUE_PARCIAL", "Parcialmente entregue", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
 const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "ENTREGUE_PARCIAL" ? "ENTREGUE_PARCIAL" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
@@ -903,7 +903,7 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
         </div>
         {p?.critica && <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold" style={{ background: C.redSoft, color: C.red }}><AlertTriangle size={15} /> {p.critica}</div>}
-        {p?.criticaPrazo && <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold" style={{ background: C.redSoft, color: C.red, borderTop: p.critica ? `1px solid ${C.red}33` : "none" }}><AlertTriangle size={15} /> {p.criticaPrazo}</div>}
+        {false && p?.criticaPrazo && <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold" style={{ background: C.redSoft, color: C.red, borderTop: p.critica ? `1px solid ${C.red}33` : "none" }}><AlertTriangle size={15} /> {p.criticaPrazo}</div>}
         {p?.parcial && !p?.critica && p.faturamento?.valorPendente > 0 && <div className="px-5 py-2 text-xs" style={{ background: C.yellowSoft, color: C.yellow }}>Faturamento parcial: falta{p.faturamento.pecasPendentes != null ? ` ${p.faturamento.pecasPendentes} peça(s) ·` : ""} {brl(p.faturamento.valorPendente)} — o saldo segue acompanhado no PCP do Maycon.</div>}
         <div className="flex gap-1 px-5" style={{ background: C.panel, borderBottom: `1px solid ${C.line}` }}>
           {[["geral", "Visão geral"], ["op", "OP"], ["financeiro", "Financeiro"]].map(([k, t]) => (
