@@ -25,7 +25,19 @@ export async function estadoEntrega(p, cache = {}) {
   // v1274 — só pedidos faturados a partir da virada do ERP (01/12/2026); os antigos já foram entregues fora do sistema
   const ultFat = [p.faturadoEm, p.semNota ? p.semNotaEm : null, ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
   if (!g.modo && !g.entregueEm && !(ultFat && ultFat >= (process.env.ENTREGA_DESDE || "2026-12-01"))) return null;
-  if (g.entregueEm) return { etapa: "ENTREGUE", modo: g.modo || null, entregueEm: g.entregueEm, texto: `entregue em ${String(g.entregueEm).slice(0, 10).split("-").reverse().join("/")}${g.modo === "ROTA" ? " (rota)" : g.modo === "COLETA" ? " (coleta)" : g.modo === "RETIRADA" ? " (retirada)" : ""}`, temComprovante: !!g.comprovanteId };
+  // v1399 — entrega por faturamento: cada entrega cobre as NFs faturadas até então. Faturado parcial entregue → "Parcialmente entregue";
+  //   NF nova (restante faturado) → volta a "Providenciar entrega"; tudo faturado e entregue → "Entregue"
+  const nfsAt = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
+  const ents = Array.isArray(g.entregas) && g.entregas.length ? g.entregas : g.entregueEm ? [{ data: g.entregueEm, nfs: nfsAt, modo: g.modo || null, legado: true }] : [];
+  const feitas = new Set(ents.flatMap((e) => e.nfs || []));
+  const pendNf = nfsAt.filter((n) => !feitas.has(n));
+  const total = p.status === "FATURADO";
+  if (ents.length && !pendNf.length) {
+    const ult = ents[ents.length - 1];
+    if (total) return { etapa: "ENTREGUE", modo: ult.modo || g.modo || null, entregueEm: ult.data, parciais: ents.length > 1 ? ents.length : undefined, texto: `entregue em ${String(ult.data).slice(0, 10).split("-").reverse().join("/")}${ents.length > 1 ? ` (${ents.length} entregas)` : ""}` };
+    return { etapa: "ENTREGUE_PARCIAL", entregueEm: ult.data, entregas: ents.length, texto: `parcialmente entregue (NF ${[...feitas].join(", ")}) em ${String(ult.data).slice(0, 10).split("-").reverse().join("/")} · o restante volta para "Providenciar entrega" quando for faturado` };
+  }
+  if (ents.length && g.entregueEm && !(Array.isArray(g.entregas) && g.entregas.length)) return { etapa: "GERENCIAR", sugestao: MODO_DA_FORMA[p.formaEntrega] || null, texto: `entrega anterior em ${String(g.entregueEm).slice(0, 10).split("-").reverse().join("/")} · NF ${pendNf.join(", ")} a entregar` };
   if (g.modo === "ROTA" && g.rotaDemandaId) {
     const d = cache.rotas?.get(g.rotaDemandaId) ?? await prisma.rotaDemanda.findUnique({ where: { id: g.rotaDemandaId }, select: { id: true, status: true, concluidaEm: true, data: true } }).catch(() => null);
     if (d?.status === "CONCLUIDA") return { etapa: "ENTREGUE", modo: "ROTA", entregueEm: d.concluidaEm, texto: `entregue pela rota em ${new Date(d.concluidaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`, rotaDemandaId: d.id };
@@ -114,7 +126,10 @@ export async function confirmarEntrega(numero, b, u) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data || ""))) return { error: "Informe a data da entrega." };
   if (b.data > hojeSP()) return { error: "A data da entrega não pode ser futura." };
   // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
-  if (!p.interno && !b.dispensarContas) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
+  const pendentes = (await estadoEntrega(p).catch(() => null)) && (() => { const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}; const at = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
+    const ja = new Set((Array.isArray(g0.entregas) ? g0.entregas : g0.entregueEm ? [{ nfs: at }] : []).flatMap((e) => e.nfs || [])); return at.filter((n) => !ja.has(n)); })() || [];
+  const ehTotal = p.status === "FATURADO";   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
+  if (ehTotal && !p.interno && !b.dispensarContas) { const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
     if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${x.total.toFixed(2).replace(".", ",")}). Lance as contas (card do pedido › Faturar) ou dispense as contas para concluir.`, semContas: true }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
   let comprovanteId = null;
@@ -125,9 +140,15 @@ export async function confirmarEntrega(numero, b, u) {
   }
   // v1397 — concluída sem contas a receber cobrindo o total (dispensado por quem confirmou)
   if (b.dispensarContas) await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [p.obs, `ENTREGA CONCLUÍDA COM CONTAS A RECEBER DISPENSADAS · ${nomeU(u)} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join(" · ").slice(0, 2000) } }).catch(() => null);
-  Object.assign(g, { entregueEm: b.data, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, contasDispensadas: !!b.dispensarContas || undefined, modo: g.modo || "RETIRADA" });
+  // v1399 — registra a entrega desta(s) NF(s); a próxima (restante faturado) começa do zero (forma de entrega nova)
+  const entregas = [...(Array.isArray(g.entregas) ? g.entregas : g.entregueEm ? [{ data: g.entregueEm, nfs: [...nfsDo(p)].filter((n) => !pendentes.includes(n)), modo: g.modo || null, legado: true }] : []),
+    { data: b.data, nfs: pendentes, modo: g.modo || null, por: nomeU(u), em: new Date().toISOString(), comprovanteId: null, obs: b.obs || null }];
+  for (const k of ["modo", "rotaDemandaId", "admDemandaId", "dataRota", "endereco", "contato", "telefone"]) if (!ehTotal) delete g[k];
+  g.entregas = entregas;
+  Object.assign(g, { entregueEm: ehTotal ? b.data : null, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, contasDispensadas: !!b.dispensarContas || undefined, ...(ehTotal ? { modo: g.modo || "RETIRADA" } : {}) });
+  g.entregas[g.entregas.length - 1].comprovanteId = comprovanteId;
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
-  await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
+  if (ehTotal) await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
   const estado = await estadoEntrega({ ...p, entregaGestao: g });
   await sincronizarTarefasEntrega([{ numero: p.numero, cliente: p.cliente, entrega: estado }]).catch(() => null);   // v1280 — tarefa da Brenda acompanha a etapa
   return { ok: true, estado };
