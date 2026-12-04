@@ -11,7 +11,7 @@ export async function GET(req) {
   if (!u) return Response.json({ error: "Sem acesso." }, { status: 403 });
   const E = await import("@/lib/pedidoEntrega");
   if (sp.get("comprovante")) {
-    const a = await E.comprovante(sp.get("numero"));
+    const a = await E.comprovante(sp.get("numero"), sp.get("arquivo"));   // v1430 — CR por arquivo
     if (!a) return new Response("Sem comprovante.", { status: 404 });
     return new Response(Buffer.from(a.conteudo, "base64"), { headers: { "Content-Type": a.mime || "application/octet-stream", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(a.nome)}` } });
   }

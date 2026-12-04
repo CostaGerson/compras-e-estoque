@@ -446,8 +446,11 @@ export async function concluir(id, retorno, u) {
   if (x.aprovacao?.etapa === "EXECUCAO" && x.responsavelId === u.id && x.criadoPorId !== u.id) return { error: "Esta demanda passa por aprovação: anexe os arquivos de resposta e clique em Enviar para aprovação." };   // v757
   if (x.aprovacao?.etapa === "APROVACAO") return { error: "Decida pelos botões Aprovar ou Reprovar." };
   { const b = await (await import("@/lib/pedidoEntrega")).tarefaEntregaBloqueada(x).catch(() => null); if (b) return { error: b }; }   // v1280
+  { const b = await (await import("@/lib/pedidoEntrega")).bloqueioTarefaEntregar(x).catch(() => null); if (b) return { error: b }; }   // v1430 — CR obrigatório
   await fecharSessoes({ tarefaId: x.id });
   await prisma.tarefa.update({ where: { id: x.id }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: nome(u), retorno: String(retorno || "").trim().slice(0, 4000) || null, emAndamentoDesde: null } });
+  if (String(x.pcpChave || "").startsWith("ENTREGAR|")) { const r = await (await import("@/lib/pedidoEntrega")).aoConcluirTarefaEntregar(x, u).catch((e) => ({ error: e.message }));   // v1430 — PDF vira o CR do pedido
+    if (r?.error) console.log("entrega/CR:", x.id, r.error); }
   await avisar(u.id, x.criadoPorId, `✅ DEMANDA CONCLUÍDA por ${nome(u)}: ${x.titulo}${retorno ? ` — ${String(retorno).slice(0, 300)}` : ""}`, { tarefaId: x.id });
   // libera quem dependia desta
   if (x.publica) {

@@ -52,5 +52,8 @@ export async function docsDosPedidos(numeros) {
   }
   // 3) NF do pedido (KM ou casada) sem registro no ERP: chip sem link
   for (const x of porNum) if (x.num && !(out[x.ped] || []).some((d) => semZ(d.numero) === x.num)) add(x.ped, { tipo: "NF-e", numero: x.num, cancelada: !!x.km?.cancelada, km: true });
+  // v1430 — CR: comprovante de recebimento (NF escaneada com o recebido / assinada) subido na entrega
+  const crs = await prisma.pedidoArquivo.findMany({ where: { pedidoNumero: { in: ns }, tipo: "COMPROVANTE_ENTREGA" }, select: { id: true, pedidoNumero: true, nome: true }, orderBy: { id: "asc" } }).catch(() => []);
+  for (const a of crs) (out[a.pedidoNumero] ||= []).push({ tipo: "CR", numero: (String(a.nome || "").match(/NF ([\d, ]+)/) || [])[1]?.trim() || "", arquivoId: a.id, nome: a.nome });
   return out;
 }

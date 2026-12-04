@@ -114,8 +114,8 @@ const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "
 const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
 const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
-const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["ENTREGUE_PARCIAL", "Parcialmente entregue", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
-const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "ENTREGUE_PARCIAL" ? "ENTREGUE_PARCIAL" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
+const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["AGUARD_CR", "Aguardando CR", C.red], ["ENTREGUE_PARCIAL", "Parcialmente entregue", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
+const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "ENTREGUE_PARCIAL" ? "ENTREGUE_PARCIAL" : e.etapa === "CONFIRMAR" && e.rotaConcluida ? "AGUARD_CR" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
   : e.etapa === "AGENDAR_COLETA" || (e.etapa === "CONFIRMAR" && e.modo === "COLETA") ? "AGUARD_COLETA" : e.etapa === "CONFIRMAR" && e.modo === "RETIRADA" ? "AGUARD_RETIRADA" : "PROVIDENCIAR");
 // v1022 — NF já emitida no KM (livsaida ou Monta notas): total ou parcial
 const brlK = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -136,7 +136,12 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 })}</span>);
 // v1289 — coluna Documentos: só o chip de cada NF/NFS-e; clique abre o PDF em outra guia. Cancelada → fosca e riscada.
 //   XML, cancelamento e CC-e ficam no Movimento fiscal.
-const DocChip = ({ d, u, cheio }) => {
+const DocChip = ({ d, u, cheio, numero }) => {
+  if (d.tipo === "CR") {   // v1430 — comprovante de recebimento (NF escaneada com o recebido / assinada)
+    const h = `/api/producao/entrega?u=${u}&numero=${encodeURIComponent(numero || "")}&comprovante=1&arquivo=${d.arquivoId}`;
+    return <a href={h} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={`CR · comprovante de recebimento${d.numero ? ` da NF ${d.numero}` : ""} · abrir o PDF`}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap${cheio ? " w-full justify-between" : ""}`} style={{ background: "#E8F1FF", color: C.navy }}>CR{d.numero ? ` ${d.numero}` : ""}</a>;
+  }
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : d.tipo === "NFC-e" ? "NFC" : "NF"} ${d.numero}${d.empresa === "NORT" ? " NORT" : ""}`;   // v1402 — cupom (NFC-e) e nota da NORT identificados
   const tit = `${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
@@ -148,7 +153,10 @@ const DocChip = ({ d, u, cheio }) => {
 };
 // v1289 · v1297 — coluna Documentos: uma NF → chip cinza com o nº em verde (abre o PDF); várias → chip "NFS" que abre um cartão com todas.
 //   Cancelada → fosca e riscada. XML, cancelamento e CC-e ficam no Movimento fiscal.
-const DocsChips = ({ docs, u, aberto, setAberto }) => {
+const DocsChips = ({ docs: todos, u, aberto, setAberto, numero }) => {
+  const crs = (todos || []).filter((d) => d.tipo === "CR");   // v1430 — CR ao lado das notas
+  if (crs.length) return <span className="inline-flex items-center gap-1">{todos.some((d) => d.tipo !== "CR") && <DocsChips docs={todos.filter((d) => d.tipo !== "CR")} u={u} aberto={aberto} setAberto={setAberto} />}{crs.map((d) => <DocChip key={d.arquivoId} d={d} u={u} numero={numero} />)}</span>;
+  const docs = todos;
   if (!docs?.length) return <span className="text-xs" style={{ color: C.sub }}>—</span>;
   if (docs.length === 1) return <DocChip d={docs[0]} u={u} />;
   const validas = docs.filter((d) => !d.cancelada).length;
@@ -440,7 +448,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="absolute left-full ml-1.5 top-1/2 -translate-y-1/2 inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
+                    <td className="px-3 py-2 text-center"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
                   </tr>
@@ -621,6 +629,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
   const confirmar = async () => {
     if (!conf.data) return alerta("Informe a data da entrega.");
+    if (!conf.arq) return alerta("Anexe o PDF da NF escaneada com o recebido (CR).");   // v1430
     let comprovante = null; if (conf.arq) comprovante = { nome: conf.arq.name, mime: conf.arq.type, base64: await lerB64(conf.arq) };
     let r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs });
     if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs, dispensarContas: true });   // v1397
@@ -641,12 +650,12 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
           {e?.etapa === "CONFIRMAR" && !trocar && <div className="rounded-lg p-3 space-y-2" style={{ border: `1px solid ${C.line}` }}>
             <div className="font-semibold" style={{ color: C.navy }}>Confirma que o pedido foi entregue?</div>
             <label className="block text-xs" style={{ color: C.sub }}>Data da entrega<input type="date" value={conf.data} max={d.hoje} onChange={(x) => setConf({ ...conf, data: x.target.value })} className="block mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
-            <label className="block text-xs" style={{ color: C.sub }}>Comprovante (canhoto assinado, foto, e-mail…) — opcional<input type="file" accept="image/*,application/pdf" onChange={(x) => setConf({ ...conf, arq: x.target.files?.[0] || null })} className="block mt-0.5 text-xs" /></label>
+            <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF) — obrigatório<input type="file" accept="application/pdf,image/*" onChange={(x) => setConf({ ...conf, arq: x.target.files?.[0] || null })} className="block mt-0.5 text-xs" /></label>
             <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={conf.obs} onChange={(x) => setConf({ ...conf, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
             <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmar} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
               <button onClick={() => setTrocar(true)} className="text-xs" style={{ color: C.sub }}>trocar a forma de entrega</button></div>
           </div>}
-          {["EM_ROTA", "AGENDAR_COLETA"].includes(e?.etapa) && !trocar && <div className="text-xs" style={{ color: C.sub }}>{e.etapa === "EM_ROTA" ? "Quando o motorista concluir a parada, a data da entrega entra no pedido sozinha." : "Quando a demanda ADM de agendamento for concluída, o pedido passa para \"Confirmar entrega\"."}
+          {["EM_ROTA", "AGENDAR_COLETA"].includes(e?.etapa) && !trocar && <div className="text-xs" style={{ color: C.sub }}>{e.etapa === "EM_ROTA" ? "Quando o motorista concluir a parada, a Brenda recebe a tarefa de confirmar a entrega subindo a NF assinada (CR)." : "Quando a demanda ADM de agendamento for concluída, o pedido passa para \"Confirmar entrega\"."}
             <button onClick={() => setTrocar(true)} className="ml-2 underline">trocar a forma de entrega</button></div>}
           {escolhendo && <div className="space-y-2">
             <div className="grid grid-cols-4 gap-2">{[["ROTA", "Rota de entrega", "motorista Meridian"], ["RETIRADA", "Retirada", "o cliente busca"], ["COLETA", "Coleta", "transportadora"], ["JA", "Já entregue", "entrega feita antes"]].map(([k, t, sub]) => (
@@ -658,12 +667,13 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
               <label className="text-xs col-span-2" style={{ color: C.sub }}>Endereço de entrega<input value={f.endereco || ""} onChange={(x) => setF({ ...f, endereco: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
               <label className="text-xs" style={{ color: C.sub }}>Telefone<input value={f.telefone || ""} onChange={(x) => setF({ ...f, telefone: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
             </div>}
-            {modo === "COLETA" && <div className="text-xs" style={{ color: C.sub }}>Cria uma demanda ADM para a Brenda agendar a coleta da NF com a transportadora.</div>}
-            {modo === "RETIRADA" && <div className="text-xs" style={{ color: C.sub }}>O pedido passa direto para "Confirmar entrega" (data em que o cliente retirou).</div>}
+            {(modo === "COLETA" || modo === "RETIRADA") && <div className="space-y-1">   {/* v1430 */}
+              <label className="block text-xs" style={{ color: C.sub }}>{modo === "RETIRADA" ? "Data prevista da retirada" : "Data prevista da coleta"}<input type="date" value={f.data || ""} onChange={(x) => setF({ ...f, data: x.target.value })} className="block mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
+              <div className="text-xs" style={{ color: C.sub }}>Cria para a Brenda, na data informada, a tarefa {modo === "RETIRADA" ? "\"Entregar ao cliente\"" : "\"Entregar à transportadora\""} (NF, pedido e cliente). Ela conclui subindo o PDF da NF escaneada com o recebido, que vai para os documentos do pedido (CR).</div></div>}
             {/* v1395 — entrega já realizada anteriormente: marca como entregue na data informada e encerra a tarefa de providenciar entrega */}
             {modo === "JA" && <div className="text-xs" style={{ color: C.sub }}>O pedido passa para Entregue (entrega feita anteriormente) e a tarefa de providenciar entrega é encerrada.</div>}
             {modo !== "ROTA" && <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={f.obs || ""} onChange={(x) => setF({ ...f, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>}
-            <button disabled={busy} onClick={modo === "JA" ? jaEntregue : definir} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: modo === "JA" ? C.green : C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Pedir agendamento da coleta" : modo === "JA" ? "Marcar como já entregue" : "Marcar retirada"}</button>
+            <button disabled={busy} onClick={modo === "JA" ? jaEntregue : definir} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: modo === "JA" ? C.green : C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Programar coleta" : modo === "JA" ? "Marcar como já entregue" : "Marcar retirada"}</button>
           </div>}
         </div>}
       </div>
@@ -1385,7 +1395,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
                   <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{brl(valorDisponivel(p))}{fpd && <div className="text-[10px]" style={{ color: C.sub }}>proporcional às peças prontas</div>}</td>
                   <td className="px-3 py-2 text-center whitespace-nowrap">{dBR(p.previsto || p.prazo)}</td>
                   <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap"><ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
-                  <td className="px-3 py-2 text-center"><DocsChips docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
+                  <td className="px-3 py-2 text-center"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                   <td className="px-3 py-2 text-right"><div className="inline-flex"><MenuFaturar destaque opcoes={[
                     !servico && podeEmitir && [fpd ? "Emitir NF-e das peças prontas" : "Emitir NF-e", fpd ? `${p.pecasSemNf} peça(s) concluída(s) sem NF · SEFAZ-MG` : "Direto na SEFAZ-MG", () => ab("NFE", fpd ? { numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos } : null)],
                     servico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional", () => ab("NFS")],
