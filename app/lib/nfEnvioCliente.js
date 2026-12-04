@@ -87,7 +87,16 @@ async function anexosBoletos(ids, pedidoNumero, chave) {
   return out;
 }
 
-function corpo({ tipo, numero, emitente, cliente, valor, pedido, boletos = 0 }) {
+// v1435 — e-mails da Meridian na identidade visual (lib/emailMeridian); NORT segue no modelo simples
+async function corpo({ tipo, numero, emitente, cliente, valor, pedido, boletos = 0, empresa = "MERIDIAN" }) {
+  if (empresa === "MERIDIAN") {
+    const { emailMeridian } = await import("@/lib/emailMeridian");
+    const anexo = ["o PDF (DANFE" + (tipo === "NFS-e" ? "SE" : "") + ")", "o arquivo XML", boletos ? (boletos === 1 ? "o boleto para pagamento" : `os ${boletos} boletos para pagamento`) : null].filter(Boolean);
+    const corpoHtml = `<p style="margin:0 0 12px 0">Prezados${cliente ? `, <b>${esc(cliente)}</b>` : ""},</p>
+<p style="margin:0 0 12px 0">Encaminhamos a <b>${tipo} nº ${esc(numero)}</b>${valor ? `, no valor de <b>${brl(valor)}</b>` : ""}${pedido ? `, referente ao pedido <b>${esc(pedido)}</b>` : ""}.</p>
+<p style="margin:0">Seguem anexos ${anexo.length > 1 ? anexo.slice(0, -1).join(", ") + " e " + anexo[anexo.length - 1] : anexo[0]}.</p>`;
+    return emailMeridian({ titulo: tipo === "NFS-e" ? "Nota fiscal de serviço" : "Nota fiscal eletrônica", corpoHtml });
+  }
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a37">
 <p>Olá${cliente ? `, ${esc(cliente)}` : ""}.</p>
 <p>Segue em anexo a <b>${tipo} nº ${esc(numero)}</b> emitida por <b>${esc(emitente)}</b>${valor ? `, no valor de <b>${brl(valor)}</b>` : ""}${pedido ? ` (pedido ${esc(pedido)})` : ""}, com o PDF e o XML${boletos ? ` e ${boletos === 1 ? "o boleto" : `os ${boletos} boletos`} para pagamento` : ""}.</p>
@@ -122,7 +131,7 @@ export async function enviarNfeAoCliente(id, { forcar = false, boletoIds = [] } 
     const nome = `${x.numero} - ${limpo(x.destNome)}`;
     const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chave);
     const cc = (await import("@/lib/email")).EMAIL_EMPRESA[x.empresa] || null;   // v1285 — emissor em cópia
-    await enviarEmail({ cc, responderPara: cc || undefined, para: emails, assunto: `NF-e ${x.numero} - ${emitente}`, html: corpo({ tipo: "NF-e", numero: x.numero, emitente, cliente: x.destNome, valor: x.valor, pedido: x.pedidoNumero, boletos: bol.length }),
+    await enviarEmail({ cc, responderPara: cc || undefined, para: emails, assunto: `NF-e ${x.numero} - ${emitente}`, html: await corpo({ empresa: x.empresa, tipo: "NF-e", numero: x.numero, emitente, cliente: x.destNome, valor: x.valor, pedido: x.pedidoNumero, boletos: bol.length }),
       anexos: [{ filename: `NF ${nome}.pdf`, content: Buffer.from(await pdfDanfe(xml)).toString("base64") }, { filename: `NFe ${nome}.xml`, content: Buffer.from(xml, "utf8").toString("base64") }, ...bol] });
     await registrar("nfeEmissao", x, { em: new Date().toISOString(), para: emails, copiado, boletos: bol.map((b) => b.filename) });
     return { ok: true, para: emails };
@@ -152,7 +161,7 @@ export async function enviarNfseAoCliente(id, { forcar = false, boletoIds = [] }
     const bol = await anexosBoletos(boletoIds, x.pedidoNumero, x.chaveAcesso);
     anexos.push(...bol);
     const cc = (await import("@/lib/email")).EMAIL_EMPRESA[x.empresa] || null;   // v1285 — emissor em cópia
-    await enviarEmail({ cc, responderPara: cc || undefined, para: emails, assunto: `NFS-e ${x.numero || x.nDps} - ${emitente}`, html: corpo({ tipo: "NFS-e", numero: x.numero || x.nDps, emitente, cliente: x.tomadorNome, valor, pedido: x.pedidoNumero, boletos: bol.length }), anexos });
+    await enviarEmail({ cc, responderPara: cc || undefined, para: emails, assunto: `NFS-e ${x.numero || x.nDps} - ${emitente}`, html: await corpo({ empresa: x.empresa, tipo: "NFS-e", numero: x.numero || x.nDps, emitente, cliente: x.tomadorNome, valor, pedido: x.pedidoNumero, boletos: bol.length }), anexos });
     await registrar("nfseEmissao", x, { em: new Date().toISOString(), para: emails, copiado, boletos: bol.map((b) => b.filename) });
     return { ok: true, para: emails };
   } catch (e) {
@@ -175,7 +184,10 @@ export async function enviarCancelamentoNfe(id, { justificativa = "", procEvento
   if (!para.length) return { ok: false, erro: "Sem e-mail do cliente nem da empresa." };
   try {
     await enviarEmail({ cc: emails.length ? cc : null, responderPara: cc || undefined, para, assunto: `CANCELAMENTO da NF-e ${x.numero} - ${emitente}`,
-      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a37">
+      html: x.empresa === "MERIDIAN" ? await (await import("@/lib/emailMeridian")).emailMeridian({ titulo: "Cancelamento de nota fiscal", corpoHtml: `<p style="margin:0 0 12px 0">Prezados${x.destNome ? `, <b>${esc(x.destNome)}</b>` : ""},</p>
+<p style="margin:0 0 12px 0">Informamos que a <b>NF-e nº ${esc(x.numero)}</b>${x.valor ? `, no valor de <b>${brl(x.valor)}</b>` : ""}${x.pedidoNumero ? `, referente ao pedido <b>${esc(x.pedidoNumero)}</b>` : ""}, foi <b>cancelada</b> junto à SEFAZ.${justificativa ? `<br>Motivo: ${esc(justificativa)}` : ""}</p>
+<p style="margin:0">Por gentileza, desconsiderem a nota e os boletos que a acompanharam. Segue anexo o XML do evento de cancelamento.</p>` })
+        : `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2a37">
 <p>Olá${x.destNome ? `, ${esc(x.destNome)}` : ""}.</p>
 <p>Informamos que a <b>NF-e nº ${esc(x.numero)}</b> emitida por <b>${esc(emitente)}</b>${x.valor ? `, no valor de <b>${brl(x.valor)}</b>` : ""}${x.pedidoNumero ? ` (pedido ${esc(x.pedidoNumero)})` : ""}, foi <b>CANCELADA</b> na SEFAZ.${justificativa ? `<br>Motivo: ${esc(justificativa)}` : ""}</p>
 <p>Desconsidere a nota e os boletos que a acompanharam. Segue em anexo o XML do evento de cancelamento.</p>
