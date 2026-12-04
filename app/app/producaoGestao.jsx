@@ -263,7 +263,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const lista = useMemo(() => {
     if (!d) return [];
     const termos = sem(q).split(/\s+/).filter(Boolean);
-    let l = [...d.pedidos, ...(!filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
+    let l = [...d.pedidos, ...(!filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (p.emAndamento === false ? false : filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase));
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
     if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
@@ -315,7 +315,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const opStatus = STATUS_OPC.map(([v]) => [v, <ChipStatusOpc v={v} />, conta((p) => statusDe(p).includes(v))]).filter(([v, , n]) => n > 0 || fStatus.includes(v));
   useEffect(() => { if (!menu) return; const f = () => setMenu(null); window.addEventListener("click", f); return () => window.removeEventListener("click", f); }, [menu]);
   const k = d?.kpis;
-  const pc = (f) => (d ? d.pedidos.filter((p) => !p.faturado && p.faturar !== "SEM_NOTA").filter(f).reduce((s0, p) => s0 + (Number(p.pecasAberto ?? p.pecas) || 0), 0) : 0);   // v1346 — só o que não foi faturado   // v422 — peças por card
+  const pc = (f) => (d ? d.pedidos.filter((p) => (p.emAndamento ?? (!p.faturado && p.faturar !== "SEM_NOTA"))).filter(f).reduce((s0, p) => s0 + (Number(p.pecasAberto ?? p.pecas) || 0), 0) : 0);   // v1346 — só o que não foi faturado   // v422 — peças por card
   return (
     <div>
       <div className="flex items-center gap-2 mb-4 flex-wrap">

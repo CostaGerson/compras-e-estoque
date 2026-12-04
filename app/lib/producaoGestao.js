@@ -222,9 +222,12 @@ export async function gestaoProducao() {
   } catch (e) { console.log("producao/faturados:", e.message); }
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null,
-    kpis: { andamento: lista.filter((p) => !p.faturado && p.faturar !== "SEM_NOTA").length,   // v1346 — faturado (inclusive sem NF) não está em andamento
-      emDia: cont((p) => p.status === "EM DIA"), atrasados: cont((p) => p.status === "ATRASADO"), semana: cont((p) => p.semana),
-      faturar: cont((p) => p.faturar === "A_FATURAR"), criticas: cont((p) => !!p.critica) },   // v450
+    // v1417 — todos os cards contam sobre o mesmo conjunto (em andamento): em dia + atrasados = andamento.
+    //   Fora do andamento: faturado (com ou sem NF) e pedido concluído que não fatura (interno / NORT antigo do KM)
+    kpis: (() => { for (const p of lista) p.emAndamento = !p.faturado && p.faturar !== "SEM_NOTA" && p.status !== "FATURADO" && !(p.fase === "CONCLUIDO" && !p.faturar);
+      const ca = (f) => lista.filter((p) => p.emAndamento && f(p)).length;
+      return { andamento: ca(() => true), emDia: ca((p) => p.status === "EM DIA"), atrasados: ca((p) => p.status === "ATRASADO"), semana: ca((p) => p.semana),
+        faturar: ca((p) => p.faturar === "A_FATURAR"), criticas: ca((p) => !!p.critica) }; })(),   // v450
     pedidos: lista,
   };
 }
