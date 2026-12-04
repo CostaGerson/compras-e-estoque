@@ -44,7 +44,7 @@ function Pizza({ p, cor, tam = 92 }) {
   );
 }
 // v1141 — destaques (setinha): lista curta dentro do card, sem mudar o filtro
-function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido, extra }) {
+function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido, extra, topo }) {
   const [ab, setAb] = useState(false);
   return (
     <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === "Enter" && onClick?.()} className="rounded-xl p-4 text-left w-full cursor-pointer" style={{ background: C.panel, border: `1px solid ${ativo ? cor : C.line}`, borderTop: `3px solid ${cor}`, boxShadow: ativo ? `0 0 0 2px ${cor}33` : "none" }}>
@@ -60,7 +60,8 @@ function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques,
       </div>
       {ab && destaques?.length > 0 && (
         <div className="mt-3 pt-2" style={{ borderTop: `1px solid ${C.line}` }} onClick={(e) => e.stopPropagation()}>
-          <div className="text-[10px] font-bold uppercase mb-1" style={{ color: C.sub }}>{tituloDestaque}</div>
+          {topo}
+          <div className={`text-[10px] font-bold uppercase mb-1 ${topo ? "mt-3 pt-2" : ""}`} style={{ color: C.sub, borderTop: topo ? `1px solid ${C.line}` : "none" }}>{tituloDestaque}</div>
           {destaques.map((x) => (
             <button key={x.numero} type="button" onClick={() => onPedido?.(x.numero)} className="w-full flex items-center gap-2 py-1 text-xs text-left hover:bg-gray-50 rounded">
               <b style={{ color: C.navy }}>{x.numero}</b><span className="flex-1 truncate" style={{ color: C.sub }}>{x.cliente}</span>
@@ -348,33 +349,29 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
       </div>}
       {/* v618 — atalhos em cards grandes, acima dos indicadores */}
       {/* v618 — atalhos em cards grandes, acima dos indicadores · v927 — todos em branco; ao lado de Compras, o PCP do Maycon (abre em outra guia) */}
-      {(atalhos || []).length > 0 && <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
-        {[...atalhos.slice(0, 1), { key: "__pcp", label: "PCP · Cronograma", desc: "Sistema do Maycon: programação de corte, costura, personalização e expedição", url: "https://pcp.meridianpro.com.br", icon: CalendarRange }, ...atalhos.slice(1)].map((a) => {
-          const Ico = a.icon;
-          return <button key={a.key} onClick={() => (a.url ? window.open(a.url, "_blank", "noopener") : ir(a.key))} title={a.url ? `Abrir ${a.url}` : a.desc} className="card-asana flex items-center gap-3 px-4 py-4 rounded-xl text-left"
-            style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.text }}>
-            {Ico && <Ico size={24} className="shrink-0" style={{ color: C.accent }} />}   {/* v1141 — ícone laranja e título azul, como os demais cards */}
-            <span className="min-w-0"><span className="flex items-center gap-1.5 text-base font-bold leading-tight" style={{ color: C.navy }}>{a.label}{a.url && <ExternalLink size={13} style={{ color: C.sub }} />}</span>
-              {a.desc && <span className="block text-[11px] mt-0.5 leading-snug line-clamp-2" style={{ color: C.sub }}>{a.desc}</span>}</span>
-          </button>;
-        })}
-        {/* v1141 — Gestão operacional: abre/recolhe os indicadores com gráficos */}
-        <button onClick={() => { if (gestaoAb) setFiltro(null); setGestaoAb(!gestaoAb); }} className="card-asana flex items-center gap-3 px-4 py-4 rounded-xl text-left"
-          style={{ background: C.panel, border: `1px solid ${gestaoAb ? C.accent : C.line}`, color: C.text, boxShadow: gestaoAb ? `0 0 0 2px ${C.accent}22` : "none" }}>
-          <BarChart3 size={24} className="shrink-0" style={{ color: C.accent }} />
-          <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight" style={{ color: C.navy }}>Gestão operacional</span>
-            <span className="block text-[11px] mt-0.5 leading-snug" style={{ color: C.sub }}>Pedidos em andamento, em dia, atrasados, entrega na semana e a faturar</span></span>
-          {gestaoAb ? <ChevronUp size={16} style={{ color: C.sub }} /> : <ChevronDown size={16} style={{ color: C.sub }} />}
-        </button>
-        {/* v1319 — Fechamentos: clientes com fechamento mensal (ex.: Flip 25→24) */}
-        <button onClick={() => setFechAb(!fechAb)} className="card-asana flex items-center gap-3 px-4 py-4 rounded-xl text-left"
-          style={{ background: C.panel, border: `1px solid ${fechAb ? C.accent : C.line}`, color: C.text, boxShadow: fechAb ? `0 0 0 2px ${C.accent}22` : "none" }}>
-          <CalendarCheck size={24} className="shrink-0" style={{ color: C.accent }} />
-          <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight" style={{ color: C.navy }}>Fechamentos</span>
-            <span className="block text-[11px] mt-0.5 leading-snug" style={{ color: C.sub }}>Fechamento mensal dos clientes: analítico, notas, contas e envio</span></span>
-          {fechAb ? <ChevronUp size={16} style={{ color: C.sub }} /> : <ChevronDown size={16} style={{ color: C.sub }} />}
-        </button>
-      </div>}
+      {/* v1424 — cards compactos numa linha só, sem explicação: Compras > PCP > Estoque > Fechamentos > Análises > Gestão */}
+      {(atalhos || []).length > 0 && (() => {
+        const ach = (re) => atalhos.find((a) => re.test(a.key));
+        const lista = [
+          ach(/^compras/i),
+          { key: "__pcp", label: "PCP · Cronograma", url: "https://pcp.meridianpro.com.br", icon: CalendarRange },
+          ach(/estoque/i),
+          { key: "__fech", label: "Fechamentos", icon: CalendarCheck, toggle: () => setFechAb(!fechAb), ab: fechAb },
+          ach(/analise/i),
+          ...atalhos.filter((a) => !/^compras|estoque|analise/i.test(a.key)),
+          { key: "__gestao", label: "Gestão operacional", icon: BarChart3, toggle: () => { if (gestaoAb) setFiltro(null); setGestaoAb(!gestaoAb); }, ab: gestaoAb },
+        ].filter(Boolean);
+        return <div className="grid gap-2 mb-4" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(150px, 1fr))` }}>
+          {lista.map((a) => { const Ico = a.icon;
+            return <button key={a.key} onClick={() => (a.toggle ? a.toggle() : a.url ? window.open(a.url, "_blank", "noopener") : ir(a.key))} title={a.url ? `Abrir ${a.url}` : a.desc || a.label}
+              className="card-asana flex items-center gap-2 px-3 py-2.5 rounded-xl text-left"
+              style={{ background: C.panel, border: `1px solid ${a.ab ? C.accent : C.line}`, color: C.text, boxShadow: a.ab ? `0 0 0 2px ${C.accent}22` : "none" }}>
+              {Ico && <Ico size={18} className="shrink-0" style={{ color: C.accent }} />}
+              <span className="flex-1 min-w-0 truncate text-sm font-bold" style={{ color: C.navy }}>{a.label}</span>
+              {a.url && <ExternalLink size={12} style={{ color: C.sub }} />}
+              {a.toggle && (a.ab ? <ChevronUp size={14} style={{ color: C.sub }} /> : <ChevronDown size={14} style={{ color: C.sub }} />)}
+            </button>; })}
+        </div>; })()}
       {fechAb && <div className="mb-4"><Fechamentos user={user} /></div>}
       {erro && <div className="text-sm mb-3" style={{ color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Lendo o PCP…</div>}
@@ -384,12 +381,17 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <CardKpi rotulo="Pedidos em andamento" n={k.andamento} total={k.andamento} cor={C.navy} ativo={!filtro} onClick={() => setFiltro(null)} sub="total" pecas={pc(() => true)}
               tituloDestaque="5 maiores pedidos (peças)" onPedido={setAberto}
               destaques={d.pedidos.filter((p) => p.emAndamento ?? (!p.faturado && p.faturar !== "SEM_NOTA")).sort((a, b) => (Number(b.pecasAberto ?? b.pecas) || 0) - (Number(a.pecasAberto ?? a.pecas) || 0)).slice(0, 5).map((p) => ({ numero: p.numero, cliente: p.cliente, lado: `${Number(p.pecasAberto ?? p.pecas ?? 0).toLocaleString("pt-BR")} pç` }))}
-              extra={d.pcp && <div className="mt-2 pt-2 text-xs" style={{ borderTop: `1px solid ${C.line}` }} title="Mesma leitura do quadro do PCP: itens de A programar até Arremate (sem concluídos, revenda e compras)">   {/* v1421 — em produção no PCP, só ao abrir o card */}
-                <div className="text-[10px] font-bold uppercase mb-1" style={{ color: C.sub }}>Em produção no PCP</div>
-                <div className="mb-1"><b>{Number(d.pcp.pecas || 0).toLocaleString("pt-BR")}</b> peças · {d.pcp.pedidos} pedido(s) · {d.pcp.itens} item(ns)</div>
-                {[["A_PROGRAMAR", "A programar"], ["CORTE", "Corte"], ["PERSONALIZACAO", "Personalização"], ["COSTURA", "Costura"], ["ACABAMENTO", "Arremate"]].filter(([x]) => d.pcp.porEtapa?.[x]).map(([x, t]) => (
-                  <div key={x} className="flex justify-between py-0.5"><span style={{ color: C.sub }}>{t}</span><span><b>{Number(d.pcp.porEtapa[x].pecas).toLocaleString("pt-BR")}</b> pç · {d.pcp.porEtapa[x].itens} it.</span></div>))}
-              </div>} />
+              topo={(() => {   /* v1424 — primeiro as peças em aberto por etapa (soma = total do card) */
+                const ems = d.pedidos.filter((p) => p.emAndamento ?? (!p.faturado && p.faturar !== "SEM_NOTA"));
+                const t = {}; for (const p of ems) for (const [k, v] of Object.entries(p.pecasPorFase || {})) t[k] = (t[k] || 0) + v;
+                const L = [["DESIGN", "Design"], ["COMPRAS", "Compras"], ["PROGRAMAR", "A programar"], ["CORTE", "Corte"], ["PERSONALIZACAO", "Personalização"], ["COSTURA", "Costura"], ["ARREMATE", "Arremate"], ["EXPEDICAO", "Expedição"], ["CONCLUIDO", "Concluído · a faturar"]];
+                const ped = (k) => ems.filter((p) => (p.pecasPorFase || {})[k] > 0).length;
+                return <div className="text-xs">
+                  <div className="text-[10px] font-bold uppercase mb-1" style={{ color: C.sub }}>Peças em aberto por etapa</div>
+                  {L.filter(([k]) => t[k] > 0).map(([k, l]) => <div key={k} className="flex justify-between py-0.5"><span style={{ color: C.sub }}>{l}</span><span><b>{Number(t[k]).toLocaleString("pt-BR")}</b> pç · {ped(k)} ped.</span></div>)}
+                  <div className="flex justify-between pt-1 mt-1 font-semibold" style={{ borderTop: `1px dashed ${C.line}` }}><span>Total</span><span>{Object.values(t).reduce((a, v) => a + v, 0).toLocaleString("pt-BR")} pç</span></div>
+                  {d.pcp && <div className="text-[10px] mt-1" style={{ color: C.sub }} title="Quadro do PCP: itens de A programar até Arremate, por OP (inclui OPs de pedidos internos e agrupamentos)">quadro do PCP: {Number(d.pcp.pecas || 0).toLocaleString("pt-BR")} pç · {d.pcp.pedidos} pedidos</div>}
+                </div>; })()} />
             <CardKpi rotulo="Em dia" n={k.emDia} total={k.andamento} cor={C.green} ativo={filtro === "emDia"} onClick={() => setFiltro(filtro === "emDia" ? null : "emDia")} pecas={pc((p) => p.status === "EM DIA")} />
             <CardKpi rotulo="Atrasados" n={k.atrasados} total={k.andamento} cor={C.red} ativo={filtro === "atrasados"} onClick={() => setFiltro(filtro === "atrasados" ? null : "atrasados")} pecas={pc((p) => p.status === "ATRASADO")}
               tituloDestaque="5 mais atrasados" onPedido={setAberto}

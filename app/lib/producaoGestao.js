@@ -120,6 +120,21 @@ function resumoPedido(p, hoje) {
     // v1346 — em operação: só as peças ainda não faturadas (faturado na totalidade ou sem NF = 0; parcial = o saldo)
     pecasAberto: fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas),
     itensTxt: itens.map((i) => `${i.codigo || ""} ${i.descricao || ""}`).join(" | "),
+    // v1424 — peças em aberto por etapa (item a item; o que não está no PCP fica na fase do pedido; o faturado sai primeiro do concluído). Soma = pecasAberto
+    pecasPorFase: (() => {
+      const aberto = fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas);
+      if (!aberto) return {};
+      const etp = (i, f) => { if (f !== "COSTURA") return f; const e = sem(i.etapa); return /ARREMATE|ACABAMENTO|PASSADORIA/.test(e) ? "ARREMATE" : "COSTURA"; };
+      const d = {}; const add = (k, n) => { if (n > 0) d[k] = (d[k] || 0) + n; };
+      ciF.forEach((i, x) => add(etp(i, fases[x]), Number(i.pecas ?? i.qtd) || 0));
+      const somaCi = Object.values(d).reduce((a, n) => a + n, 0), ped = itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0);
+      const faseP = idx >= 0 ? FASES[idx] : "COMPRAS";
+      if (ped > somaCi) add(faseP === "CONCLUIDO" ? "COMPRAS" : faseP, ped - somaCi);
+      let tira = Object.values(d).reduce((a, n) => a + n, 0) - aberto;   // faturado (e sobra do casamento) sai do mais adiantado
+      for (const k of ["CONCLUIDO", "EXPEDICAO", "ARREMATE", "COSTURA", "PERSONALIZACAO", "CORTE", "PROGRAMAR", "COMPRAS", "DESIGN"]) { if (tira <= 0) break; const q = Math.min(d[k] || 0, tira); if (q) { d[k] -= q; tira -= q; if (!d[k]) delete d[k]; } }
+      if (tira < 0) add(faseP === "CONCLUIDO" ? "CONCLUIDO" : faseP, -tira);
+      return d;
+    })(),
     // v651 — programado para terminar depois da entrega
     criticaPrazo: !p.semNota && p.status !== "FATURADO" && fase !== "CONCLUIDO" && prazo && previsto && previsto > prazo ? `Previsão de término (${previsto.split("-").reverse().join("/")}) depois da entrega (${prazo.split("-").reverse().join("/")}) · ${Math.round((new Date(previsto) - new Date(prazo)) / 864e5)} dia(s) de atraso previsto` : null,
     prazo, previsto, fase, faseIdx: idx >= 0 ? idx : -1, status: atrasado ? "ATRASADO" : "EM DIA", semana,
