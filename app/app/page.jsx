@@ -23,7 +23,7 @@ import Prestadores from "./prestadores";
 import Rh from "./rh";
 import Uploads from "./uploads";
 import MovimentoFiscal, { DemandasAdm } from "./adm";
-import { instalarAtualizacaoAuto } from "./atualizacao";   // v1376
+import { instalarAtualizacaoAuto, instalarAvisoVersao } from "./atualizacao";   // v1376
 import FaccoesPcp from "./faccoesPcp";   // v501
 import Rotas, { Destinatarios } from "./rotas";   // v425 · v430
 import MotoristaApp from "./motorista";   // v452 — usuário do setor Logística (motorista): só a rota dele, no celular
@@ -265,7 +265,7 @@ function sessaoId() { return lerSessao()?.id || null; }
 
 let _ultimoTitulo = null;   // v835 — título da guia do navegador definido pela tela (as guias internas refinam)
 export default function Home() {
-  useEffect(() => { instalarAtualizacaoAuto(); }, []);   // v1376
+  useEffect(() => { instalarAtualizacaoAuto(); instalarAvisoVersao(); }, []);   // v1412 aviso de versão nova   // v1376
   const [user, setUser] = useState(null);
   const [carregouSessao, setCarregouSessao] = useState(false);
   const [view, setView] = useState("gestao");
