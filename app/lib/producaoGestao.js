@@ -65,9 +65,12 @@ function resumoPedido(p, hoje) {
     const proprio = ciP0.some((c) => String(c.itemCode || "").startsWith(`${p.numero}-`));
     return out.length ? out : proprio ? ciP0 : [];
   })();
-  const concl = ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0);
+  // v1392 — pedido todo concluído no PCP: todas as peças do pedido estão prontas (o casamento item a item com o cronograma pode não achar todos)
+  const pecasPed = Number(p.qtd) || itens.reduce((a, it) => a + (Number(it.qtd) || 0), 0);
+  const todoConcl = fase === "CONCLUIDO" || !!p.cronoConcluido;
+  const concl = todoConcl && pecasPed ? pecasPed : ciP.filter((i) => faseDe(i.situacao, i.etapa) === "CONCLUIDO").reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0);
   // v1271 — NFS-e não traz peças: conta as peças pela fração do valor faturado
-  const pecasTot = ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || Number(p.qtd) || 0;
+  const pecasTot = pecasPed || ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || 0;
   const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || (n.modo === "NFSE" && Number(p.total) > 0 ? Math.round(pecasTot * Math.min(1, (Number(n.valor) || 0) / Number(p.total))) : 0)), 0);
   const fatTudo = p.status === "FATURADO";   // v1318 — faturado sem nota também não critica NF casada · v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
   const fech = !!p.pagamento?.fechamento;   // v1319 — pedido de fechamento mensal: fatura no fechamento do cliente
