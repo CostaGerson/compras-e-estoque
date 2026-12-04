@@ -83,8 +83,15 @@ export async function mudarLimite(id, limite) {
 // v707 — pedidos com link de detalhes aberto ("recebendo detalhes": ainda não vão para a produção)
 export async function ppsRecebendoDetalhes(ids) {
   const where = { ppId: ids ? { in: ids.map(Number) } : { not: null }, aberto: true, OR: [{ limite: null }, { limite: { gt: new Date() } }] };
-  const l = await prisma.dadoUnitarioLink.findMany({ where, select: { ppId: true, limite: true } }).catch(() => []);
+  const l = await prisma.dadoUnitarioLink.findMany({ where, select: { id: true, ppId: true, limite: true } }).catch(() => []);
+  // v1419 — só conta link ligado a um item atual do pedido: link órfão (gerado de novo, item apagado/clonado) não aparece na tela e não dá para fechar
+  const ppIds = [...new Set(l.map((x) => x.ppId))];
+  const its = ppIds.length ? await prisma.ppItem.findMany({ where: { ppId: { in: ppIds } }, select: { dadosUnitarios: true } }).catch(() => null) : [];
+  const usados = its ? new Set(its.map((i) => Number(i.dadosUnitarios?.linkId)).filter(Boolean)) : null;
   const m = {};
-  for (const x of l) if (!m[x.ppId] || (x.limite && new Date(x.limite) > new Date(m[x.ppId]))) m[x.ppId] = x.limite || true;
+  for (const x of l) {
+    if (usados && !usados.has(x.id)) continue;
+    if (!m[x.ppId] || (x.limite && new Date(x.limite) > new Date(m[x.ppId]))) m[x.ppId] = x.limite || true;
+  }
   return m;   // { ppId: limite mais distante }
 }
