@@ -168,7 +168,9 @@ export async function painel() {
   for (const c of cs) {
     const atual = competenciaDe(c.fechamento);
     const regs = await prisma.fechamento.findMany({ where: { clienteId: c.id }, orderBy: { competencia: "desc" }, take: 12 });
-    const comps = [...new Set([atual, somaMes(atual, -1), ...regs.map((r) => r.competencia)])].sort().reverse().slice(0, 6);
+    // v1429 — o ERP fecha a partir do período que começa em 25/11/2026 (o de 25/10–24/11 foi fechado fora do sistema)
+    const inicio = String(c.fechamento?.inicio || "2026-11-25").slice(0, 10);
+    const comps = [...new Set([atual, somaMes(atual, -1), ...regs.map((r) => r.competencia)])].filter((k) => periodo(c.fechamento, k).de >= inicio).sort().reverse().slice(0, 6);
     out.push({ id: c.id, nome: nomeCli(c), cnpj: dig(c.cnpj), condicao: textoCondFech(c.fechamento), fechamento: c.fechamento,
       periodos: comps.map((k) => { const r = regs.find((x) => x.competencia === k); const p = periodo(c.fechamento, k);
         return { ...p, atual: k === atual, status: r?.status || (k > atual ? "FUTURO" : k === atual ? "EM ABERTO" : "A FECHAR"), total: r?.dados?.total ?? null, fechadoEm: r?.fechadoEm || null }; }) });

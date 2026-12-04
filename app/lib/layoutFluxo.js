@@ -43,7 +43,7 @@ export async function gerarCriacaoLayout(ppId, quem) {
   let falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
   // v1387 — item do cadastro (item padrão) que já teve layout aprovado em outro pedido: reaproveita o layout, sem nova criação
   if (falta.length) {
-    const reus = await reaproveitarLayouts(falta.map(({ it }) => it)).catch((e) => { console.log("layout/reaproveitar:", e.message); return new Set(); });
+    const reus = await reaproveitarLayouts(falta.map(({ it }) => it), pp).catch((e) => { console.log("layout/reaproveitar:", e.message); return new Set(); });
     if (reus.size) {
       falta = falta.filter(({ it }) => !reus.has(it.id));
       if (!falta.length) await prisma.tarefa.updateMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, tempoTotal: 0, titulo: { startsWith: "CRIAÇÃO DE LAYOUT" }, layout: { path: ["ppId"], equals: pp.id } },
@@ -314,7 +314,32 @@ function precisaLayout(v) {
   if ((Array.isArray(v.cronoItens) ? v.cronoItens : []).some((i) => /PRODU|CONCLU|EXPEDI/i.test(`${i.situacao || ""} ${i.etapa || ""}`))) return false;
   return !/PRODU|CONCLU|EXPEDI|ENTREG/i.test(String(v.cronoSituacao || ""));
 }
+// v1429 — uma vez: pedidos do portal/NORT/loja que receberam o layout de OUTRO pedido pelo reaproveitamento (v1387/v1394) voltam a ficar sem layout
+async function desfazerLayoutsReaproveitados() {
+  const K = "LAYOUT|DESFAZ_REUSO_V1429";
+  if (globalThis.__v1429) return; globalThis.__v1429 = true;
+  if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return;
+  const pps = await prisma.pp.findMany({ where: { efetivadoEm: { gte: new Date("2026-12-02T03:00:00Z") }, numero: { not: null }, OR: [{ portalClienteId: { not: null } }, { canalVenda: { not: null } }, { extRef: { startsWith: "NORT|" } }] },
+    include: { itens: { select: { id: true, fotoBase64: true, anexosJson: true } } } }).catch(() => []);
+  const feitos = [];
+  for (const pp of pps) {
+    const aprov = await prisma.tarefa.findFirst({ where: { titulo: { startsWith: "APROVAÇÃO DE LAYOUT" }, status: "CONCLUIDA", layout: { path: ["ppId"], equals: pp.id } }, select: { id: true } }).catch(() => null);
+    if (aprov) continue;   // layout aprovado neste pedido: é dele
+    let mexeu = false;
+    for (const it of pp.itens) {
+      if (!it.fotoBase64) continue;
+      const outro = await prisma.ppItem.findFirst({ where: { fotoBase64: it.fotoBase64, ppId: { not: pp.id }, id: { lt: it.id } }, select: { id: true } }).catch(() => null);
+      if (!outro) continue;
+      const anx = (Array.isArray(it.anexosJson) ? it.anexosJson : []).filter((a) => !/^Layout aprovado/i.test(String(a?.nome || "")));
+      await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: null, anexosJson: anx } });
+      mexeu = true;
+    }
+    if (mexeu) { feitos.push(pp.numero); await gerarCriacaoLayout(pp.id, null).catch((e) => console.log("layout/desfaz:", e.message)); }
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), pedidos: feitos }) } }).catch(() => null);
+}
 export async function varrerItensSemLayout() {
+  try { await desfazerLayoutsReaproveitados(); } catch (e) { console.log("layout/desfaz v1429:", e.message); }
   if (Date.now() - _varridoEm < 10 * 60 * 1000) return 0;
   _varridoEm = Date.now();
   const desde = new Date(Date.now() - 45 * 864e5);
@@ -338,14 +363,19 @@ export async function varrerItensSemLayout() {
 }
 
 // v1387 — layout do item padrão: a foto do cadastro ou a do último pedido em que esse item teve layout aprovado (foto + arquivos "Layout aprovado")
-export async function reaproveitarLayouts(itens) {
+// v1429 — pedido do portal (Loja Way), da NORT ou da loja: cada cliente final tem a sua arte — nunca reaproveita layout de outro pedido
+export const layoutProprio = (pp) => !!pp && (!!pp.portalClienteId || !!pp.canalVenda || String(pp.extRef || "").startsWith("NORT|"));
+export async function reaproveitarLayouts(itens, pp = null) {
   const ok = new Set();
+  if (layoutProprio(pp)) return ok;
+  // v1429 — por código/descrição só do MESMO cliente (o item padrão vale para qualquer cliente)
+  const doCliente = pp?.clienteCnpj ? { clienteCnpj: pp.clienteCnpj } : pp?.clienteNome ? { clienteNome: pp.clienteNome } : null;
   for (const it of itens) {
     // v1394 — também pelo mesmo código ou pela mesma descrição (pedidos antigos sem o item padrão ligado)
     const ip = it.itemPadraoId ? await prisma.itemPadrao.findUnique({ where: { id: it.itemPadraoId }, select: { fotoBase64: true } }).catch(() => null) : null;
-    const ondes = [it.itemPadraoId ? { itemPadraoId: it.itemPadraoId } : null, it.codigo ? { codigo: it.codigo } : null, it.descricao ? { descricao: it.descricao } : null].filter(Boolean);
+    const ondes = [it.itemPadraoId ? { itemPadraoId: it.itemPadraoId } : null, doCliente && it.codigo ? { codigo: it.codigo, pp: doCliente } : null, doCliente && it.descricao ? { descricao: it.descricao, pp: doCliente } : null].filter(Boolean);
     if (!ondes.length) continue;
-    const ant = await prisma.ppItem.findFirst({ where: { OR: ondes, id: { not: it.id }, fotoBase64: { not: null }, NOT: { fotoBase64: "" }, pp: { efetivadoEm: { not: null } } }, orderBy: { id: "desc" }, select: { id: true, fotoBase64: true, anexosJson: true } }).catch(() => null);
+    const ant = await prisma.ppItem.findFirst({ where: { OR: ondes, id: { not: it.id }, fotoBase64: { not: null }, NOT: { fotoBase64: "" }, pp: { efetivadoEm: { not: null }, portalClienteId: null, canalVenda: null } }, orderBy: { id: "desc" }, select: { id: true, fotoBase64: true, anexosJson: true } }).catch(() => null);
     const foto = ant?.fotoBase64 || ip?.fotoBase64 || null;
     if (!foto) continue;
     const doLayout = (Array.isArray(ant?.anexosJson) ? ant.anexosJson : []).filter((a) => /^Layout aprovado/i.test(String(a?.nome || "")));
@@ -363,7 +393,7 @@ export async function puxarLayoutsDoPedido(numero) {
   const pp = await prisma.pp.findFirst({ where: { numero: String(numero) }, include: { itens: { orderBy: { id: "asc" }, select: { id: true, descricao: true, codigo: true, fotoBase64: true, dispensaDesign: true, itemPadraoId: true } } } });
   if (!pp) return { error: "Pedido não encontrado." };
   const falta = pp.itens.filter((it) => !it.fotoBase64 && !it.dispensaDesign);
-  const reus = falta.length ? await reaproveitarLayouts(falta) : new Set();
+  const reus = falta.length ? await reaproveitarLayouts(falta, pp) : new Set();
   const ainda = falta.filter((it) => !reus.has(it.id));
   let canceladas = 0;
   if (!ainda.length) {
