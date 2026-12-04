@@ -878,7 +878,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       chave: i.chave, codigo: bruto.codigo || i.chave.split("#")[0], descricao: bruto.descricao || i.descricao, quantidade: Number(bruto.qtd) || Number(i.quantidade),   // v792c — quantidade atual do pedido
       grade: bruto.grade || [], op: bruto.op || null, parametros: bruto.parametros || [],
       entrega: bruto.entrega || null,   // v869 — data de entrega do item (pedido sem data única); vazio = a do pedido
-      origemMaterial: i.status === "ESTOQUE" ? "ESTOQUE" : "OC", liberadoEm: i.liberadoEm || i.updatedAt, fppNumero: i.fppNumero,
+      origemMaterial: i.status === "ESTOQUE" ? "ESTOQUE" : "OC", liberadoEm: i.liberadoEm || i.updatedAt, fppNumero: i.fppNumero, _fppId: idx >= 0 ? doPedido[idx].fppId : null,
       aviamentosPendentes: !["ESTOQUE", "ENTREGUE"].includes(i.status),   // v613 — principal ok; aviamento ainda chegando
       materiais: (i.demanda || []).map((d) => ({ nome: d.nome, categoria: d.categoria, fornecedor: d.fornecedor, cor: d.cor, codigo: d.codigo, quantidade: d.quantidade, unidade: d.unidade, obs: d.obs || null })),
     });
@@ -899,7 +899,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       const c = cis.find((x) => x.chave === it.chave);
       o.itens.push({ _n: idx + 1, chave: it.chave, codigo: bruto.codigo || it.codigo || it.chave.split("#")[0], descricao: bruto.descricao || it.descricao, quantidade: Number(it.qtd),
         grade: bruto.grade || [], op: bruto.op || null, parametros: bruto.parametros || [], origemMaterial: "DISPENSADO", liberadoEm: d.createdAt, entrega: bruto.entrega || null,
-        fppNumero: c?.fppNumero || null, aviamentosPendentes: false,
+        fppNumero: c?.fppNumero || null, _fppId: it.fppId || null, aviamentosPendentes: false,
         materiais: (c?.demanda || []).map((m) => ({ nome: m.nome, categoria: m.categoria, fornecedor: m.fornecedor, cor: m.cor, codigo: m.codigo, quantidade: m.quantidade, unidade: m.unidade, obs: m.obs || null })) });
     });
   }
@@ -918,7 +918,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       const c = cis.find((x) => x.chave === it.chave);
       o.itens.push({ _n: idx + 1, chave: it.chave, codigo: bruto.codigo || it.codigo || it.chave.split("#")[0], descricao: bruto.descricao || it.descricao, quantidade: Number(it.qtd),
         grade: bruto.grade || [], op: bruto.op || null, parametros: bruto.parametros || [], origemMaterial: "DISPENSADO", liberadoEm: d.createdAt, entrega: bruto.entrega || null,
-        fppNumero: c?.fppNumero || null, aviamentosPendentes: false,
+        fppNumero: c?.fppNumero || null, _fppId: it.fppId || null, aviamentosPendentes: false,
         materiais: (c?.demanda || []).map((m) => ({ nome: m.nome, categoria: m.categoria, fornecedor: m.fornecedor, cor: m.cor, codigo: m.codigo, quantidade: m.quantidade, unidade: m.unidade, obs: m.obs || null })) });
     });
   }
@@ -933,6 +933,13 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       itens: its.map((i, k) => ({ _n: k + 1, chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd,
         grade: (p.itens || [])[k]?.grade || [], op: null, parametros: (p.itens || [])[k]?.parametros || [], origemMaterial: "SERVICO",   // v792c — serviço também manda grade e detalhes
         liberadoEm: p.createdAt, fppNumero: null, materiais: [], aviamentosPendentes: false, peca: pecas[k] || null })) };
+  }
+  // v1430 — item sem FPP na compra (ex.: compras dispensadas): usa a FPP indexada no item do pedido
+  const semFpp = Object.values(out).flatMap((p) => p.itens).filter((i) => !(Number(i.fppNumero) > 0) && i._fppId);
+  if (semFpp.length) {
+    const fpI = await db.fpp.findMany({ where: { id: { in: [...new Set(semFpp.map((i) => Number(i._fppId)))] } }, select: { id: true, numero: true } }).catch(() => []);
+    const porId = Object.fromEntries(fpI.map((f) => [f.id, f.numero]));
+    for (const i of semFpp) if (porId[Number(i._fppId)]) i.fppNumero = porId[Number(i._fppId)];
   }
   // PCP: preço de facção sugerido na FPP do item (R$/peça), para vir pré-preenchido na OS de costura
   const nums = [...new Set(Object.values(out).flatMap((p) => p.itens.map((i) => Number(i.fppNumero)).filter((n) => n > 0)))];
@@ -950,7 +957,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   for (const o of Object.values(out)) { o.identificador ??= null; o.clienteRotulo = o.identificador ? `${o.cliente} - ${o.identificador}` : o.cliente; }
   // v775 — #59: cada item traz o endereço dos arquivos (layout e detalhes de personalização) — GET /api/ext/arquivos, mesmo X-Api-Key
   return Object.values(out).map((p) => ({ ...p, liberadosItens: p.itens.length, pedidoCompleto: p.itens.length >= p.totalItens,
-    itens: p.itens.map(({ _n, ...i }) => ({ ...i, faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
+    itens: p.itens.map(({ _n, _fppId, ...i }) => ({ ...i, faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
 }
 
 // v1276 — serviços vinculados à mesma peça (item.peca = { grupo, ordem } no pedido): cada um sabe qual vem antes e depois.
