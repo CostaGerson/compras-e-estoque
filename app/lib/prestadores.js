@@ -138,6 +138,17 @@ export async function salvar(tipo, campos, { id, quem } = {}) {
   const igual = await prisma.prestador.findFirst({ where: { tipo, nome: data.nome, ...(id ? { NOT: { id: Number(id) } } : {}) } });
   if (igual) return { ok: false, erro: `Já existe um ${tipo === "FREELANCER" ? "freelancer" : "terceirizado"} chamado ${data.nome}.` };
 
+  // v1435 — PIX do cadastro só muda com confirmação explícita (trocar telefone ou outro campo nunca mexe no PIX)
+  if (id) {
+    const ant = await prisma.prestador.findUnique({ where: { id: Number(id) }, select: { chavePix: true, observacao: true } });
+    if (ant && String(ant.chavePix || "").trim() && String(ant.chavePix).trim() !== data.chavePix) {
+      if (String(campos.confirmaPix || "").trim() !== data.chavePix) {
+        return { ok: false, erro: `A chave PIX mudaria de ${ant.chavePix} para ${data.chavePix}. Marque a confirmação da troca do PIX para salvar.` };
+      }
+      const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+      data.observacao = [data.observacao, `PIX ALTERADO DE ${ant.chavePix} PARA ${data.chavePix} POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ");
+    }
+  }
   const p = id
     ? await prisma.prestador.update({ where: { id: Number(id) }, data })
     : await prisma.prestador.create({ data: { ...data, criadoPorNome: quem || null } });

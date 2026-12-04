@@ -297,6 +297,14 @@ export async function salvarItem(tituloId, item, { id, quem, usuarioId } = {}) {
   };
 
   const antes = id ? await prisma.finSemanaItem.findUnique({ where: { id: Number(id) } }) : null;
+  // v1435 — a chave PIX de um lançamento só muda quando quem edita digita e confirma a troca (nunca como efeito de outra alteração)
+  if (antes && String(antes.chavePix || "").trim() !== data.chavePix) {
+    if (String(item.confirmaPix || "").trim() !== data.chavePix) {
+      return { ok: false, erro: `A chave PIX mudaria de ${antes.chavePix || "(vazia)"} para ${data.chavePix}. Marque a confirmação da troca do PIX para salvar.` };
+    }
+    const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    data.observacao = [data.observacao, `PIX ALTERADO DE ${antes.chavePix || "(VAZIO)"} PARA ${data.chavePix} POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ").slice(0, 1000);
+  }
   const salvo = id
     ? await prisma.finSemanaItem.update({ where: { id: Number(id) }, data })
     : await prisma.finSemanaItem.create({ data: { ...data, criadoPorNome: quem || null } });

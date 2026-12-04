@@ -57,11 +57,16 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
     servicos: free ? [k] : x.servicos.includes(k) ? x.servicos.filter((y) => y !== k) : [...x.servicos, k],
   }));
 
+  // v1435 — trocar o PIX de quem já tem PIX no cadastro exige confirmação explícita
+  const pixMudou = !!prestador && !!String(prestador.chavePix || "").trim() && String(prestador.chavePix).trim() !== String(f.chavePix || "").trim();
+  const [pixOk, setPixOk] = useState(false);
+  useEffect(() => { setPixOk(false); }, [f.chavePix]);
   const salvar = async () => {
+    if (pixMudou && !pixOk) { setErro("Confirme a troca da chave PIX (caixa amarela) para salvar."); return; }
     setSalvando(true); setErro("");
     try {
       const j = await api("/api/prestadores", prestador ? "PUT" : "POST",
-        { usuarioId: user.id, tipo, id: prestador?.id, campos: { ...f, capacidade: f.capacidade === "" ? null : Number(f.capacidade) } });
+        { usuarioId: user.id, tipo, id: prestador?.id, campos: { ...f, capacidade: f.capacidade === "" ? null : Number(f.capacidade), ...(pixMudou && pixOk ? { confirmaPix: String(f.chavePix || "").trim() } : {}) } });
       onSalvo(j);
     } catch (e) { setErro(e.message); setSalvando(false); }
   };
@@ -87,6 +92,12 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
             <Campo t="Nome"><input value={f.nome} onChange={(e) => s("nome")(e.target.value.toUpperCase())} className={inp} style={inpS} autoFocus /></Campo>
             <Campo t="Telefone"><input value={f.telefone} onChange={(e) => s("telefone")(e.target.value)} className={inp} style={inpS} placeholder="(31) 9…" /></Campo>
             <Campo t="Chave PIX" dica="obrigatória"><input value={f.chavePix} onChange={(e) => s("chavePix")(e.target.value)} className={inp} style={{ ...inpS, borderColor: f.chavePix ? C.line : C.yellow }} /></Campo>
+            {pixMudou && (
+              <label className="p-2 rounded text-xs flex items-start gap-2 cursor-pointer" style={{ gridColumn: "1 / -1", background: C.yellowSoft || "#FEF3C7", color: C.text, border: `1px solid ${C.yellow}` }}>
+                <input type="checkbox" checked={pixOk} onChange={(e) => setPixOk(e.target.checked)} className="mt-0.5" />
+                <span>A chave PIX vai mudar de <b className="font-mono">{prestador.chavePix}</b> para <b className="font-mono">{f.chavePix || "(vazia)"}</b>. Confirmo a troca do PIX (o telefone não altera o PIX).</span>
+              </label>
+            )}
             <Campo t="Capacidade por semana" dica="peças"><input value={f.capacidade} onChange={(e) => s("capacidade")(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={inp} style={inpS} /></Campo>
             <Campo t="CPF / CNPJ"><input value={f.documento} onChange={(e) => s("documento")(e.target.value)} className={inp} style={inpS} /></Campo>
           </div>

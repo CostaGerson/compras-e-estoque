@@ -2959,7 +2959,8 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
   const [turnos, setTurnos] = useState([]);
   const aplicarTurno = (d) => d && setF((x) => ({ ...x, diaria: Number(d.diaria) || 0, transporte: Number(d.passagem) || 0 }));
   const escolher = (p) => {
-    setF((x) => ({ ...x, prestadorId: p.id, nome: p.nome, chavePix: p.chavePix || x.chavePix, setor: x.setor || primeiroSetor(p, grupo, catalogo) }));
+    // v1435 — editando, a mesma pessoa mantém o PIX do lançamento; trocar de pessoa traz o PIX dela, mas só salva com a confirmação abaixo
+    setF((x) => ({ ...x, prestadorId: p.id, nome: p.nome, chavePix: item && p.id === item.prestadorId ? x.chavePix : (p.chavePix || x.chavePix), setor: x.setor || primeiroSetor(p, grupo, catalogo) }));
     const ds = free && Array.isArray(p.diarias) ? p.diarias : [];
     setTurnos(ds);
     if (ds.length && !item) aplicarTurno(ds[0]);
@@ -2980,10 +2981,14 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
     return () => { vivo = false; };
   }, [f.dataRecebimento, f.prazoDias, free]);
 
+  // v1435 — troca de PIX num lançamento existente precisa de confirmação explícita
+  const pixMudou = !!item && String(item.chavePix || "").trim() !== String(f.chavePix || "").trim();
+  const [pixOk, setPixOk] = useState(false);
+  useEffect(() => { setPixOk(false); }, [f.chavePix]);
   const salvar = async () => {
     setSalvando(true); setErro("");
     try {
-      const j = await api("/api/fin/semana", "POST", { usuarioId: user.id, tituloId, id: item?.id, item: { ...f, grupo } });
+      const j = await api("/api/fin/semana", "POST", { usuarioId: user.id, tituloId, id: item?.id, item: { ...f, grupo, ...(pixMudou && pixOk ? { confirmaPix: String(f.chavePix || "").trim() } : {}) } });
       onSalvo(j);
     } catch (e) { setErro(e.message); setSalvando(false); }
   };
@@ -2996,7 +3001,7 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
           {prog && !ciente && <span className="ml-2 font-normal text-xs" style={{ color: C.yellow }}>confirme a data do pagamento acima</span>}
         </span>
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <BtnP onClick={salvar} disabled={salvando || (!!prog && !ciente)}>{salvando && <Loader2 size={14} className="animate-spin" />} Salvar</BtnP>
+        <BtnP onClick={salvar} disabled={salvando || (!!prog && !ciente) || (pixMudou && !pixOk)}>{salvando && <Loader2 size={14} className="animate-spin" />} Salvar</BtnP>
       </>}>
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
         <Campo t="Prestador" dica="escolha ou cadastre">
@@ -3117,6 +3122,12 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
       )}
 
       <div className="mt-3"><Campo t="Observação"><input value={f.observacao} onChange={(e) => s("observacao")(e.target.value.toUpperCase())} className={inp} style={inpS} /></Campo></div>
+      {pixMudou && (
+        <label className="mt-3 p-2 rounded text-sm flex items-start gap-2 cursor-pointer" style={{ background: C.yellowSoft || "#FEF3C7", color: C.text, border: `1px solid ${C.yellow}` }}>
+          <input type="checkbox" checked={pixOk} onChange={(e) => setPixOk(e.target.checked)} className="mt-0.5" />
+          <span>A chave PIX deste lançamento vai mudar de <b className="font-mono">{item.chavePix || "(vazia)"}</b> para <b className="font-mono">{f.chavePix || "(vazia)"}</b>. Confirmo a troca do PIX.</span>
+        </label>
+      )}
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
 
       {novoPrestador !== null && (
