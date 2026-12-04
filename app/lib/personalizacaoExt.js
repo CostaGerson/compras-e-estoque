@@ -72,8 +72,11 @@ export async function sincronizarPedido(ppId) {
     const mets = metodosDoItem(it, it.fppId ? F[it.fppId] : null);
     for (const [metodo, aps] of mets) {
       const chave = `${pp.numero}|${k + 1}|${metodo}`;
-      vistas.add(chave);
       const par = js(it.parametrosJson, {});
+      // v1431 — só vai para a produção do Gerson depois do layout aprovado (item com layout ou design dispensado; serviço de impressão não tem layout)
+      const semLayout = !par.TIPO_SERVICO && pp.tipoPedido !== "SERVIÇO" && !it.fotoBase64 && !it.dispensaDesign;
+      if (semLayout && !(await prisma.personalizacaoDemanda.findUnique({ where: { chave }, select: { id: true } }))) continue;   // a que já foi enviada segue
+      vistas.add(chave);
       const dados = {
         pedido: pp.numero, emissao: pp.emissao || null, entrega: iso(pv?.entregaPrevista || pv?.despacho) || (pp.dtDespacho ? pp.dtDespacho.split("/").reverse().join("-") : null),
         cliente: pp.clienteNome || null, clienteFinal: cf ? { nome: String((cf.tipo === "PJ" ? cf.razaoSocial : cf.nome) || "").toUpperCase() || null, telefone: cf.whatsapp || cf.telefone || null } : null,

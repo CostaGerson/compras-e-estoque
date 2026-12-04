@@ -255,11 +255,12 @@ export async function gravarLayoutAprovado(tarefaId) {
         }
         await prisma.ppItem.update({ where: { id: it.id }, data: { ...(fotoUrl ? { fotoBase64: fotoUrl } : {}), ...(novos.length ? { anexosJson: [...l, ...novos] } : {}) } });
         // v1387 — o layout aprovado fica também no cadastro do item (próximos pedidos com o mesmo item já saem com layout)
-        if (fotoUrl) { const ipi = (await prisma.ppItem.findUnique({ where: { id: it.id }, select: { itemPadraoId: true } }))?.itemPadraoId; if (ipi) await prisma.itemPadrao.update({ where: { id: ipi }, data: { fotoBase64: fotoUrl } }).catch(() => null); }
+        if (fotoUrl && !layoutProprio(await prisma.pp.findUnique({ where: { id: L.ppId }, select: { portalClienteId: true, canalVenda: true, extRef: true } }).catch(() => null))) { const ipi = (await prisma.ppItem.findUnique({ where: { id: it.id }, select: { itemPadraoId: true } }))?.itemPadraoId; if (ipi) await prisma.itemPadrao.update({ where: { id: ipi }, data: { fotoBase64: fotoUrl } }).catch(() => null); }
       }
       try { await (await import("@/lib/arquivos")).enxugarItensPp(L.ppId); } catch (e) { console.log("enxugar anexos:", e.message); }   // v868
       await prisma.tarefa.update({ where: { id: t.id }, data: { retorno: "Layout aprovado — gravado no cadastro dos itens do pedido.", layout: { ...L, gravacao: "OK", gravacaoEm: new Date().toISOString() } } });
       try { await gerarCriacaoLayout(L.ppId, null); } catch (e) { console.log("layout/restantes:", e.message); }   // v1358 — item que ficou sem layout: nova criação
+      try { await (await import("@/lib/personalizacaoExt")).sincronizarPedido(L.ppId); } catch (e) { console.log("layout/perso:", e.message); }   // v1431 — layout aprovado: o DTF/sublimação segue para a produção do Gerson
     } catch (e) {
       await prisma.tarefa.update({ where: { id: t.id }, data: { retorno: `Layout aprovado — falhou ao gravar nos itens (${String(e.message).slice(0, 120)}); o sistema tenta de novo.`, layout: { ...L, gravacao: "ERRO", gravacaoErro: String(e.message).slice(0, 300), gravacaoEm: new Date().toISOString() } } }).catch(() => {});
       throw e;
