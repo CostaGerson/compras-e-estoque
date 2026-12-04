@@ -8,7 +8,12 @@ const C = { panel: "#FFFFFF", line: "#E4E7EC", text: "#1F2733", sub: "#667085", 
 
 let fila = [];
 let ouvinte = null;
-const abrir = (d) => new Promise((ok) => { fila = [...fila, { ...d, ok, id: Math.random() }]; ouvinte?.(fila); });
+// v1402 — o mesmo aviso repetido (cliques seguidos) entra uma vez só na fila: não fica "revezando" avisos iguais
+const abrir = (d) => new Promise((ok) => {
+  const igual = d.tipo === "alerta" && fila.find((x) => x.tipo === "alerta" && x.msg === d.msg);
+  if (igual) { const ant = igual.ok; igual.ok = (v) => { ant(v); ok(v); }; return; }
+  fila = [...fila, { ...d, ok, id: Math.random() }]; ouvinte?.(fila);
+});
 const txt = (m) => (m instanceof Error ? m.message : m == null ? "" : String(m));
 
 export function alerta(msg, opts = {}) { return abrir({ tipo: "alerta", msg: txt(msg), ...opts }); }

@@ -136,7 +136,7 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 //   XML, cancelamento e CC-e ficam no Movimento fiscal.
 const DocChip = ({ d, u, cheio }) => {
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
-  const rot = `${d.tipo === "NFS-e" ? "NFS-e" : "NF"} ${d.numero}`;
+  const rot = `${d.tipo === "NFS-e" ? "NFS-e" : d.tipo === "NFC-e" ? "NFC" : "NF"} ${d.numero}${d.empresa === "NORT" ? " NORT" : ""}`;   // v1402 — cupom (NFC-e) e nota da NORT identificados
   const tit = `${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
   const est = { background: C.panel2, color: d.cancelada ? C.sub : C.green, opacity: d.cancelada ? 0.5 : 1, textDecoration: d.cancelada ? "line-through" : "none" };
   const cls = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap${cheio ? " w-full justify-between" : ""}`;

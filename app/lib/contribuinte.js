@@ -120,9 +120,11 @@ export async function atualizarCadastroDoDest(dest, quem) {
   c = c ? await prisma.cliente.update({ where: { id: c.id }, data: { ...data, cnpj: d } }) : await prisma.cliente.create({ data: { ...data, cnpj: d, ativo: true } });
   const end = [[data.logradouro, data.numero].filter(Boolean).join(", "), data.complemento, data.bairro, [data.municipio, data.uf].filter(Boolean).join("/"), data.cep].filter(Boolean).join(" - ");
   const docs = [...new Set([d, d.replace(/^0+/, "")])];
-  const pps = await prisma.pp.updateMany({ where: { clienteCnpj: { in: docs }, status: { notIn: ["FATURADO", "CANCELADO"] } },
+  // v1402 — pedidos NORT/loja (CNPJ da NORT, nome "NORT - CLIENTE FINAL") não são renomeados
+  const canal = await prisma.pp.findMany({ where: { clienteCnpj: { in: docs }, canalVenda: { not: null }, numero: { not: null } }, select: { numero: true } }).catch(() => []);
+  const pps = await prisma.pp.updateMany({ where: { clienteCnpj: { in: docs }, canalVenda: null, status: { notIn: ["FATURADO", "CANCELADO"] } },
     data: { clienteNome: data.razaoSocial, ...(data.inscricaoEstadual ? { clienteIe: data.inscricaoEstadual } : {}), ...(end ? { clienteEndereco: end } : {}) } }).catch(() => ({ count: 0 }));
-  const pvs = await prisma.pedidoVenda.updateMany({ where: { cnpj: { in: docs }, status: "ANDAMENTO" }, data: { cliente: data.razaoSocial, ...(quem ? { atualizadoPorNome: quem } : {}) } }).catch(() => ({ count: 0 }));
+  const pvs = await prisma.pedidoVenda.updateMany({ where: { cnpj: { in: docs }, status: "ANDAMENTO", ...(canal.length ? { numero: { notIn: canal.map((x) => x.numero) } } : {}) }, data: { cliente: data.razaoSocial, ...(quem ? { atualizadoPorNome: quem } : {}) } }).catch(() => ({ count: 0 }));
   return { ok: true, clienteId: c.id, lancamentos: pps.count, pedidos: pvs.count };
 }
 
@@ -167,4 +169,22 @@ export async function iniciarLoteReceita(quem, { todos = false } = {}) {
     } finally { st.fim = new Date().toISOString(); await gravarLote(st); globalThis.__loteReceita = false; }
   })();
   return { ok: true, status: st };
+}
+
+// v1402 — devolve o nome "NORT - CLIENTE FINAL" aos pedidos NORT/loja renomeados pelo "Atualizar cadastro" da NF para a NORT
+export async function restaurarNomesNort() {
+  const K = "FIX|v1402|NOMES-NORT";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return 0;
+  const pps = await prisma.pp.findMany({ where: { canalVenda: { not: null }, numero: { not: null } }, select: { id: true, numero: true, clienteNome: true, clienteFinal: true } });
+  let n = 0;
+  for (const p of pps) {
+    const cf = p.clienteFinal && typeof p.clienteFinal === "object" ? p.clienteFinal : {};
+    const nf = String((cf.tipo === "PJ" ? cf.razaoSocial || cf.nome : cf.nome) || "").trim().toUpperCase();
+    if (!nf) continue;
+    const nome = `NORT - ${nf}`.slice(0, 120);
+    if (p.clienteNome !== nome) { await prisma.pp.update({ where: { id: p.id }, data: { clienteNome: nome } }); n++; }
+    await prisma.pedidoVenda.updateMany({ where: { numero: p.numero, NOT: { cliente: nome } }, data: { cliente: nome } }).catch(() => null);
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ em: new Date().toISOString(), n }) } }).catch(() => null);
+  return n;
 }

@@ -135,6 +135,7 @@ export async function layoutsPendentes() {
     m[n] = { etapa, com: t.responsavelNome || null, desde: t.createdAt, tarefaId: t.id,
       texto: etapa === "APROVACAO" ? `Layout aguardando aprovação${t.responsavelNome ? ` de ${t.responsavelNome}` : ""}` : `Aguardando layout${t.responsavelNome ? ` (${t.responsavelNome})` : ""}` };
   }
+  try { await (await import("@/lib/contribuinte")).restaurarNomesNort(); } catch (e) { console.log("producao/nomes NORT:", e.message); }   // v1402
   try { await (await import("@/lib/nortFaturamento")).garantirAcertosNort(); } catch (e) { console.log("producao/acertos NORT:", e.message); }   // v1380
   try { await (await import("@/lib/layoutFluxo")).varrerItensSemLayout(); } catch (e) { console.log("producao/varrer layout:", e.message); }   // v1358
   // v745 — também o pedido lançado no sistema com item sem layout, mesmo sem tarefa (ex.: lançado antes do fluxo de layout)

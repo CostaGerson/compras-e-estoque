@@ -44,3 +44,56 @@ ${Number(tag(tot, "vDesc")) ? `<tr><td>Descontos R$</td><td class="r">${brl(tag(
 ${tag(xml, "infCpl") ? `<hr><div>${esc(tag(xml, "infCpl"))}</div>` : ""}
 </div>${autoPrint ? `<script>window.onload=()=>setTimeout(()=>window.print(),300)</script>` : ""}</body></html>`;
 }
+
+// v1402 — DANFE NFC-e em PDF (bobina 80 mm), com o QR Code de consulta
+export async function pdfDanfce(xml) {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const emit = bloco(xml, "emit"), ide = bloco(xml, "ide"), dest = bloco(xml, "dest"), tot = bloco(xml, "ICMSTot"), prot = bloco(xml, "infProt"), end = bloco(emit, "enderEmit");
+  const chave = (String(xml).match(/Id="NFe(\d{44})"/) || [])[1] || "";
+  const qr = tag(xml, "qrCode").replace(/^<!\[CDATA\[|\]\]>$/g, "").trim(), urlChave = tag(xml, "urlChave");
+  const itens = [...String(xml).matchAll(/<det nItem="(\d+)">([\s\S]*?)<\/det>/g)].map(([, n, d]) => ({ n, desc: tag(d, "xProd"), q: Number(tag(d, "qCom")), un: tag(d, "uCom"), vu: Number(tag(d, "vUnCom")), v: Number(tag(d, "vProd")) }));
+  const pags = [...String(xml).matchAll(/<detPag>([\s\S]*?)<\/detPag>/g)].map(([, p]) => ({ t: TPAG[tag(p, "tPag")] || tag(p, "tPag"), v: Number(tag(p, "vPag")) }));
+  const docD = tag(dest, "CPF") || tag(dest, "CNPJ"), hom = tag(ide, "tpAmb") === "2", dh = tag(ide, "dhEmi");
+  const W = 227, M = 10, lw = W - 2 * M;   // 80 mm
+  const pdf = await PDFDocument.create();
+  const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const limpa = (s) => String(s ?? "").normalize("NFC").replace(/[^\x20-\x7E -ÿ]/g, "");
+  const linhas = [];   // [texto, tamanho, negrito, alinhamento]
+  const quebra = (t, sz, b) => { const fo = b ? fb : f, out = []; let l = ""; for (const w of limpa(t).split(" ")) { const tt = l ? `${l} ${w}` : w; if (fo.widthOfTextAtSize(tt, sz) > lw && l) { out.push(l); l = w; } else l = tt; } if (l) out.push(l); return out; };
+  const add = (t, sz = 7, b = false, al = "c") => { for (const l of quebra(t, sz, b)) linhas.push([l, sz, b, al]); };
+  const sep = () => linhas.push(["---", 5, false, "sep"]);
+  const par = (a, b2, sz = 7, bb = false) => linhas.push([[limpa(a), limpa(b2)], sz, bb, "par"]);
+  add(tag(emit, "xNome"), 8, true); add(`CNPJ ${tag(emit, "CNPJ")}  IE ${tag(emit, "IE")}`);
+  add(`${tag(end, "xLgr")}, ${tag(end, "nro")} ${tag(end, "xCpl")} - ${tag(end, "xBairro")} - ${tag(end, "xMun")}/${tag(end, "UF")}`);
+  sep(); add("DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletronica", 7, true);
+  if (hom) add("EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL", 7, true);
+  sep();
+  for (const i of itens) { add(`${i.n} ${i.desc}`, 7, false, "l"); par(`${i.q.toLocaleString("pt-BR")} ${i.un} x ${brl(i.vu)}`, brl(i.v)); }
+  sep(); par("Qtde. total de itens", String(itens.length));
+  if (Number(tag(tot, "vDesc"))) par("Descontos R$", brl(tag(tot, "vDesc")));
+  par("Valor a pagar R$", brl(tag(tot, "vNF")), 8, true); par("Forma de pagamento", "Valor pago R$");
+  for (const p of pags) par(p.t, brl(p.v));
+  sep(); add("Consulte pela chave de acesso em"); add(urlChave); add(chave.replace(/(\d{4})/g, "$1 ").trim(), 7, true);
+  sep(); add(docD ? `CONSUMIDOR ${docD.length === 11 ? "CPF" : "CNPJ"} ${docD} ${tag(dest, "xNome")}` : "CONSUMIDOR NAO IDENTIFICADO");
+  sep(); add(`NFC-e n ${tag(ide, "nNF")} Serie ${tag(ide, "serie")} ${dh ? `${dh.slice(8, 10)}/${dh.slice(5, 7)}/${dh.slice(0, 4)} ${dh.slice(11, 19)}` : ""}`, 7, true);
+  add(prot ? `Protocolo de autorizacao: ${tag(prot, "nProt")}` : "SEM PROTOCOLO DE AUTORIZACAO");
+  if (prot) add(`Data de autorizacao: ${tag(prot, "dhRecbto").replace("T", " ").slice(0, 19)}`);
+  const qrPx = 120;
+  const altura = linhas.reduce((a, [, sz, , al]) => a + (al === "sep" ? 6 : sz + 2.5), 0) + (qr ? qrPx + 10 : 0) + 2 * M;
+  const pg = pdf.addPage([W, Math.max(200, altura)]);
+  let y = pg.getHeight() - M;
+  for (const [t, sz, b, al] of linhas) {
+    const fo = b ? fb : f;
+    if (al === "sep") { y -= 3; pg.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.4, color: rgb(0.5, 0.5, 0.5), dashArray: [2, 2] }); y -= 3; continue; }
+    y -= sz;
+    if (al === "par") { pg.drawText(t[0], { x: M, y, size: sz, font: fo }); const w = fo.widthOfTextAtSize(t[1], sz); pg.drawText(t[1], { x: W - M - w, y, size: sz, font: fo }); }
+    else { const w = fo.widthOfTextAtSize(t, sz); pg.drawText(t, { x: al === "l" ? M : (W - w) / 2, y, size: sz, font: fo }); }
+    y -= 2.5;
+  }
+  if (qr) {
+    const png = await QRCode.toBuffer(qr, { type: "png", margin: 0, width: 360 });
+    const img = await pdf.embedPng(png);
+    y -= qrPx + 6; pg.drawImage(img, { x: (W - qrPx) / 2, y, width: qrPx, height: qrPx });
+  }
+  return Buffer.from(await pdf.save());
+}
