@@ -4,6 +4,8 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, X, Download, Printer, Trash2, FileCode2 } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
+import dynamic from "next/dynamic";
+const Transmissao = dynamic(() => import("./transmissao"), { ssr: false });   // v1420 — mesmo transmissor de arquivos do Financeiro
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", green: "#12A150", red: "#D92D20", amber: "#B54708" };
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -162,8 +164,11 @@ export function RemessaBradesco({ user }) {
   const detalhe = (i) => i.tipo === "VENCIMENTO" ? `vencimento ${dBR(i.dados?.de)} → ${dBR(i.dados?.vencimento)}` : i.tipo === "VALOR" ? `valor ${brl(i.dados?.de)} → ${brl(i.dados?.valor)}`
     : i.tipo === "ABATIMENTO" ? `abatimento ${brl(i.dados?.abatimento)}` : i.tipo === "BAIXA" ? (i.dados?.motivo || "baixar no banco") : i.tipo === "REGISTRO" ? `nosso nº ${i.conta?.nossoNumero || "—"}` : "";
   if (!d) return <div className="p-6 text-center"><Loader2 size={18} className="animate-spin inline" /></div>;
+  const vistar = async (corpo, txt) => { if (!(await confirmar(txt, { titulo: "Vistar crítica", okTexto: "Vistar" }))) return; const r = await post({ acao: "vistar", ...corpo }); if (r.error) return alerta(r.error); carregar(); };   // v1420
   return (
     <div className="space-y-4">
+      {/* v1420 — remessas e retornos: os arquivos (retorno do Bradesco, remessa do KM…) entram aqui, como na Transmissão de arquivos do Financeiro */}
+      <Transmissao user={user} onMudou={carregar} />
       <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="flex items-center gap-3 mb-3 flex-wrap">
           <div className="font-semibold" style={{ color: C.navy }}>Esperando remessa · {pend.length}</div>
@@ -193,14 +198,18 @@ export function RemessaBradesco({ user }) {
       {(d.enviadas || []).length > 0 && <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="font-semibold mb-2" style={{ color: C.navy }}>Enviadas ao banco, esperando o retorno · {d.enviadas.length}</div>
         <div className="space-y-1 text-xs">{d.enviadas.slice(0, 60).map((i) => <div key={i.id} className="flex gap-3"><span style={{ color: i.status === "REJEITADA" ? C.red : C.navy }} className="font-semibold w-40">{i.nome}</span>
-          <span className="flex-1">{i.conta?.parceiro} · {i.conta?.titulo} · {brl(i.conta?.valor)}</span><span style={{ color: i.status === "REJEITADA" ? C.red : C.sub }}>{i.status === "REJEITADA" ? `rejeitada: ${i.retornoTxt || ""}` : `remessa ${(d.remessas || []).find((r) => r.id === i.remessaId)?.sequencial || "—"}`}</span></div>)}</div>
+          <span className="flex-1">{i.conta?.parceiro} · {i.conta?.titulo} · {brl(i.conta?.valor)}</span><span style={{ color: i.status === "REJEITADA" ? C.red : C.sub }}>{i.status === "REJEITADA" ? `rejeitada: ${i.retornoTxt || ""}` : `remessa ${(d.remessas || []).find((r) => r.id === i.remessaId)?.sequencial || "—"}`}</span>
+          {i.status === "REJEITADA" && <button onClick={() => vistar({ instrucaoId: i.id }, `Vistar a rejeição de "${i.nome}" · ${i.conta?.parceiro || ""} · ${i.conta?.titulo || ""}?\n\n${i.retornoTxt || ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>}</div>)}</div>
       </div>}
       <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="font-semibold mb-2" style={{ color: C.navy }}>Remessas geradas</div>
         {!(d.remessas || []).length ? <div className="text-xs" style={{ color: C.sub }}>Nenhuma remessa gerada pelo ERP ainda.</div> :
         <div className="space-y-1 text-xs">{d.remessas.map((r) => <div key={r.id} className="flex items-center gap-3"><b className="w-20">nº {r.sequencial}</b><span className="w-32">{r.arquivo}</span><span className="w-24">{r.qtd} instrução(ões)</span>
           <span className="flex-1" style={{ color: C.sub }}>{new Date(r.createdAt).toLocaleString("pt-BR")} · {r.criadoPorNome || "—"}</span>
-          {/^RECUSADA /.test(r.arquivo) ? <span className="font-semibold" style={{ color: C.red }}>recusada · instruções voltaram para a fila</span> : <>
+          {/^RECUSADA /.test(r.arquivo) ? <>{(() => { const x = r.situacao; if (!x) return <span className="font-semibold" style={{ color: C.red }}>recusada · instruções voltaram para a fila</span>;
+            const ok = x.confirmadas + x.aguardando === x.total && !x.problemas.length;
+            return <span className="font-semibold" style={{ color: ok ? C.green : C.red }} title={x.problemas.join("\n")}>recusada · {x.confirmadas} de {x.total} confirmada(s) pelo banco{x.aguardando ? ` · ${x.aguardando} aguardando retorno` : ""}{x.naFila ? ` · ${x.naFila} na fila` : ""}{x.rejeitadas ? ` · ${x.rejeitadas} rejeitada(s)` : ""}{x.outras ? ` · ${x.outras} a conferir` : ""}{x.remessas.length ? ` · reenviada na(s) remessa(s) ${x.remessas.join(", ")}` : ""}</span>; })()}
+            <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${r.situacao?.problemas?.length ? `\n\nAtenção:\n${r.situacao.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button></> : <>
           <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> baixar de novo</button>
           <button onClick={async () => {   // v1324
             if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;

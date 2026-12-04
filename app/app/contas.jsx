@@ -590,7 +590,7 @@ function ContasMeridian({ user, inicial = null }) {
     <div>
       {/* pagar / receber */}
       <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
-        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp], ["REMESSA", "Remessa", Send], ["ANTECIPACOES", "Antecipações", BadgePercent], ["ATRASADAS", "Atrasados, execuções e perdas", Clock],
+        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp], ["REMESSA", "Remessas e retornos", Send], ["ANTECIPACOES", "Antecipações", BadgePercent], ["ATRASADAS", "Atrasados, execuções e perdas", Clock],
           ["RECORRENTES", "Recorrentes", Repeat], ["NORT", "NORT", Handshake], ["LIXEIRA", "Lixeira", Trash2]].map(([k, t, I]) => {
           const ativo = tipo === k || (k === "ATRASADAS" && ABAS_ATRASO.includes(tipo));
           return (

@@ -3186,6 +3186,8 @@ model BoletoInstrucao {
   remessaId     Int?
   retornoTxt    String?
   criadoPorNome String?
+  vistoEm       DateTime?                       // v1420 — crítica (rejeitada) vistada: some da guia
+  vistoPor      String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3200,6 +3202,8 @@ model BoletoRemessa {
   conteudo      String
   qtd           Int
   criadoPorNome String?
+  vistaEm       DateTime?                       // v1420 — remessa recusada vistada: some da guia
+  vistaPor      String?
   createdAt     DateTime  @default(now())
 }
 
