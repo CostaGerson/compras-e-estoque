@@ -29,7 +29,20 @@ function resumoPedido(p, hoje) {
   const cp = Array.isArray(p.cronoCompras) ? p.cronoCompras : [];
   const nz = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
   // v633 — pedido do sistema: aviamento pendente no PCP não devolve o item para Compras (só a matéria-prima principal bloqueia, e essa já foi garantida aqui)
-  const fases = ci.map((i) => (p.fonte !== "SISTEMA" && cp.some((c) => nz(c.produto) === nz(i.produto)) && !/CONCLU/i.test(String(i.situacao || "")) ? "COMPRAS" : faseDe(i.situacao, i.etapa)));   // v421
+  // v1416 — OP agrupada (vários pedidos numa OP): a fase do pedido vem só dos itens dele (ex.: 26100015 — jaqueta Inhaus concluída, mas a OP 26100045 tinha calça Graber na costura)
+  const ciF = (() => {
+    const its = itensDoPedido(p);
+    if (!its.length || !ci.length || ci.every((c) => String(c.itemCode || "").startsWith(`${p.numero}-`))) return ci;
+    const usados = new Set(), out = [];
+    for (const it of its) {
+      const d = nz(it.descricao); if (!d) continue;
+      let k = ci.findIndex((c, x) => !usados.has(x) && nz(c.produto) === d);
+      if (k < 0) k = ci.findIndex((c, x) => !usados.has(x) && nz(c.produto) && (nz(c.produto).startsWith(d) || d.startsWith(nz(c.produto))));
+      if (k >= 0) { usados.add(k); out.push(ci[k]); }
+    }
+    return out.length ? out : ci;
+  })();
+  const fases = ciF.map((i) => (p.fonte !== "SISTEMA" && cp.some((c) => nz(c.produto) === nz(i.produto)) && !/CONCLU/i.test(String(i.situacao || "")) ? "COMPRAS" : faseDe(i.situacao, i.etapa)));   // v421
   // v618 — pedido lançado no sistema: até o PCP receber (A PROGRAMAR) a fase vem do nosso sistema = Compras; depois, do PCP do Maycon
   let idx = fases.length ? Math.min(...fases.map((f) => FASES.indexOf(f))) : -1;
   // v621 — serviço e item liberado (aguardando o PCP receber) = A programar
@@ -38,7 +51,8 @@ function resumoPedido(p, hoje) {
   if (p.layoutPendente && (idx < 0 || idx <= FASES.indexOf("PROGRAMAR"))) idx = FASES.indexOf("DESIGN");
   const fase = idx >= 0 ? FASES[idx] : "FORA";
   const prazo = iso(p.despacho) || iso(p.cronoPrazo);
-  const previsto = iso(p.cronoFimProgramado) || iso(p.entregaPrevista);
+  const fimItens = ciF !== ci ? ciF.map((i) => String(i.fimProgramado || "").slice(0, 10)).filter(Boolean).sort().pop() : null;   // v1416 — OP agrupada: término dos itens do pedido
+  const previsto = fimItens || iso(p.cronoFimProgramado) || iso(p.entregaPrevista);
   const atrasado = fase !== "CONCLUIDO" && !!prazo && (prazo < hoje || (!!previsto && previsto > prazo));
   const semana = !!prazo && prazo >= hoje && prazo <= somaDias(hoje, 6);
   const itens = itensDoPedido(p);
