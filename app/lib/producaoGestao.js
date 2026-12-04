@@ -53,7 +53,7 @@ function resumoPedido(p, hoje) {
   const prazo = iso(p.despacho) || iso(p.cronoPrazo);
   const fimItens = ciF !== ci ? ciF.map((i) => String(i.fimProgramado || "").slice(0, 10)).filter(Boolean).sort().pop() : null;   // v1416 — OP agrupada: término dos itens do pedido
   const previsto = fimItens || iso(p.cronoFimProgramado) || iso(p.entregaPrevista);
-  const atrasado = fase !== "CONCLUIDO" && !!prazo && (prazo < hoje || (!!previsto && previsto > prazo));
+  const atrasado = !p.semNota && p.status !== "FATURADO" && fase !== "CONCLUIDO" &&   /* v1418 — faturado (com ou sem NF) não está atrasado */ !!prazo && (prazo < hoje || (!!previsto && previsto > prazo));
   const semana = !!prazo && prazo >= hoje && prazo <= somaDias(hoje, 6);
   const itens = itensDoPedido(p);
   // v450 — concluído na expedição (PCP) = a faturar; NF subida sem contas = aguardando contas;
@@ -121,7 +121,7 @@ function resumoPedido(p, hoje) {
     pecasAberto: fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas),
     itensTxt: itens.map((i) => `${i.codigo || ""} ${i.descricao || ""}`).join(" | "),
     // v651 — programado para terminar depois da entrega
-    criticaPrazo: fase !== "CONCLUIDO" && prazo && previsto && previsto > prazo ? `Previsão de término (${previsto.split("-").reverse().join("/")}) depois da entrega (${prazo.split("-").reverse().join("/")}) · ${Math.round((new Date(previsto) - new Date(prazo)) / 864e5)} dia(s) de atraso previsto` : null,
+    criticaPrazo: !p.semNota && p.status !== "FATURADO" && fase !== "CONCLUIDO" && prazo && previsto && previsto > prazo ? `Previsão de término (${previsto.split("-").reverse().join("/")}) depois da entrega (${prazo.split("-").reverse().join("/")}) · ${Math.round((new Date(previsto) - new Date(prazo)) / 864e5)} dia(s) de atraso previsto` : null,
     prazo, previsto, fase, faseIdx: idx >= 0 ? idx : -1, status: atrasado ? "ATRASADO" : "EM DIA", semana,
     situacaoPcp: p.cronoSituacao || null,
     layout: p.layoutPendente || null,   // v738 — { etapa: CRIACAO|APROVACAO, com, desde }
