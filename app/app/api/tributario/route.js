@@ -174,7 +174,8 @@ export async function POST(req) {
     try { const { emitirNfePedido } = await import("@/lib/nfePedido"); const r = await emitirNfePedido(b.numero, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }
     catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
-  if (!pode(u)) return Response.json({ error: "Só o financeiro/gestão altera os dados tributários." }, { status: 403 });
+  // v1401 — carta de correção: também o ADM (Brenda)
+  if (!pode(u) && !(b.acao === "cceNfe" && podeFaturar(u))) return Response.json({ error: "Só o financeiro/gestão altera os dados tributários." }, { status: 403 });
   // v1188 — certificado A1 e teste de comunicação com a SEFAZ-MG
   if (b.acao === "certificado") {
     try { const { salvarCertificado } = await import("@/lib/nfeCert"); const r = await salvarCertificado(b.empresa, b.conteudo, b.senha, u.nome); return Response.json(r, { status: r.error ? 400 : 200 }); }

@@ -106,6 +106,9 @@ export async function listarCotacoes() {
   return l.map((c) => ({ ...out(c), itens: (Array.isArray(c.itens) ? c.itens : []).map((i) => ({ ...i, previstoFpp: previsto(i) == null ? null : Math.round(previsto(i) * fatorComercial(i) * 10000) / 10000, origens: origens(i), alertasFpp: (i.picItemIds || []).flatMap((id) => pis.find((x) => x.id === id)?.info?.alertasFpp || []), categoria: categoria(i), artigoId: pis.find((x) => (i.picItemIds || []).includes(x.id))?.artigoId || null }))   /* v1069 — D da cotação dispensa só o artigo */, arquivos: arqs.filter((a) => a.cotacaoId === c.id), ocNumero: ocs[c.ocId] || null, ocForma: formaOc[c.ocId] || null, rota: rotasOc[c.ocId] || null, fornecedor: fs[c.fornecedorId] ? { id: c.fornecedorId, nome: fs[c.fornecedorId].nomeFantasia || fs[c.fornecedorId].nome, nomeFantasia: fs[c.fornecedorId].nomeFantasia, razaoSocial: fs[c.fornecedorId].razaoSocial, telefone: fs[c.fornecedorId].telefone, telefones: fs[c.fornecedorId].telefones } : { nome: c.fornecedorNome } }));
 }
 
+// v1400 — quantidade que aparece na cotação (embalagens comerciais ou a quantidade do item)
+export const qtdCotacao = (i) => (i?.comercial && Number(i.comercial.qtd) > 0 && Number(i.comercial.fator) > 0 ? Number(i.comercial.qtd) : Number(i?.quantidade) || 0);
+
 // resposta do fornecedor: { id, itens: [{ valorUnitario, prazo, obs }] (mesma ordem), condicao, prazoEntrega, obs }
 export async function responderCotacao(b) {
   const c = await prisma.cotacao.findUnique({ where: { id: Number(b.id) } });
@@ -113,7 +116,10 @@ export async function responderCotacao(b) {
   const its = (Array.isArray(c.itens) ? c.itens : []).map((i, k) => {
     const r = (b.itens || [])[k] || {};
     const naoTem = !!r.naoTem;   // v484 — fornecedor não tem o item
-    return { ...i, naoTem, valorUnitario: naoTem ? null : num(r.valorUnitario), prazo: !naoTem && /^\d{4}-\d{2}-\d{2}$/.test(String(r.prazo || "")) ? r.prazo : null, obs: String(r.obs || "").trim() || null };
+    // v1400 — atendimento parcial: o fornecedor atende só parte da quantidade (o restante volta para o PIC ao gerar a OC)
+    const qTot = qtdCotacao(i), qa = num(r.qtdAtende);
+    const parcial = !naoTem && !!r.parcial && qa > 0 && qa < qTot;
+    return { ...i, naoTem, parcial, qtdAtende: parcial ? qa : null, valorUnitario: naoTem ? null : num(r.valorUnitario), prazo: !naoTem && /^\d{4}-\d{2}-\d{2}$/.test(String(r.prazo || "")) ? r.prazo : null, obs: String(r.obs || "").trim() || null };
   });
   const algum = its.some((i) => i.valorUnitario != null || i.naoTem);
   const n = await prisma.cotacao.update({ where: { id: c.id }, data: { itens: its, condicao: String(b.condicao || "").trim() || null,
@@ -176,7 +182,30 @@ export async function gerarOcDaCotacao(b) {
     if (its.some((i) => !i.naoTem && !(i.valorNegociado > 0))) return { error: `Informe o valor negociado dos itens da ${c.numero}.` };
     novos.push({ c, its });
     // v1059 — unidade comercial: a OC sai com a quantidade comercial (ex.: 4 rolos × 100 m = 400 m); a diferença fica na 1ª linha do PIC
+    // v1400 — atendimento parcial: separa no PIC a parte atendida (vai para a OC) do restante (volta para o PIC, sem fornecedor)
     for (const i of its) {
+      if (i.naoTem || !i.parcial || !(i.qtdAtende > 0)) continue;
+      const fr = Math.min(1, i.qtdAtende / (qtdCotacao(i) || i.qtdAtende));
+      const pis = await prisma.picItem.findMany({ where: { id: { in: (i.picItemIds || []).map(Number) } }, orderBy: { id: "asc" }, include: { ocItens: { select: { id: true } } } });
+      const livres = pis.filter((p) => !p.ocItens.length);
+      let alvo = Math.round(livres.reduce((s0, p) => s0 + Number(p.quantidade), 0) * fr * 1000) / 1000;
+      const atendidos = [];
+      for (const p of livres) {
+        const q = Number(p.quantidade);
+        if (alvo <= 1e-9) continue;   // sobra inteira: fica no PIC
+        if (q <= alvo + 1e-9) { atendidos.push(p.id); alvo = Math.round((alvo - q) * 1000) / 1000; continue; }
+        // divide a linha: a parte atendida fica nesta, o restante vira uma linha nova no PIC
+        const resto = Math.round((q - alvo) * 1000) / 1000;
+        await prisma.picItem.update({ where: { id: p.id }, data: { quantidade: alvo } });
+        await prisma.picItem.create({ data: { picId: p.picId, artigoId: p.artigoId, ppItemId: p.ppItemId, quantidade: resto, info: { ...(p.info || {}), restanteDe: p.id, restanteCotacao: c.numero }, fornecedoresCotacao: p.fornecedoresCotacao ?? [] } });
+        atendidos.push(p.id); alvo = 0;
+      }
+      i.picItemIdsOriginais = i.picItemIds;
+      i.picItemIds = atendidos;
+      i.restanteNoPic = Math.round((qtdCotacao(i) - i.qtdAtende) * 1000) / 1000;
+    }
+    for (const i of its) {
+      if (i.parcial) continue;   // v1400 — parcial: a quantidade atendida já foi separada acima
       const base = i.naoTem ? null : baseComercial(i);
       if (!base) continue;
       const pis = await prisma.picItem.findMany({ where: { id: { in: (i.picItemIds || []).map(Number) } }, orderBy: { id: "asc" }, include: { ocItens: { select: { id: true } } } });

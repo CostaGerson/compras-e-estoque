@@ -2075,7 +2075,7 @@ function GerarOcCotacao({ cs, user, onClose, onOk }) {
   const vEmb = (i, ci, k) => lerNum(f.itens[ci][k]?.valorNegociado) || 0;   // v1102 — mesma unidade da cotação (sem escolher de novo)
   const [f, setF] = useState({ itens: cs.map((c) => c.itens.map((i) => ({ valorNegociado: numBR(i.valorNegociado ?? i.valorUnitario) }))), prazoEntrega: cs.map((c) => c.prazoEntrega).filter(Boolean).sort().pop() || "", forma: "", dias: "", condicao: cs.find((c) => c.condicao)?.condicao || "" });
   const [oc, setOc] = useState(false);
-  const tot = cs.reduce((s1, c, ci) => s1 + c.itens.reduce((s0, i, k) => s0 + (i.naoTem ? 0 : vEmb(i, ci, k)) * qPreco(i), 0), 0);   // v1059 · v1070 · v1101
+  const tot = cs.reduce((s1, c, ci) => s1 + c.itens.reduce((s0, i, k) => s0 + (i.naoTem ? 0 : vEmb(i, ci, k)) * (i.parcial && i.qtdAtende > 0 ? i.qtdAtende : qPreco(i)), 0), 0);   // v1400 — parcial: só a quantidade atendida   // v1059 · v1070 · v1101
   async function gerar() {
     if (!f.forma) return alerta("Escolha a forma de recebimento.");
     const jo = await perguntarJuntarOc([cs[0].fornecedorId]);   // v1072
@@ -2183,7 +2183,7 @@ export function Cotacoes({ user, fases, ir }) {
   const [abertos, setAbertos] = useState({});   // v509
   const carregar = () => fetch("/api/compras/cotacoes").then((r) => r.json()).then((x) => { setL(Array.isArray(x) ? x : []); setEd({}); }).catch(() => setL([]));
   useEffect(() => { carregar(); }, []);
-  const dados = (c) => ed[c.id] || { itens: c.itens.map((i) => ({ valorUnitario: valBR(i.valorUnitario), prazo: i.prazo || "", obs: i.obs || "", naoTem: !!i.naoTem })), condicao: c.condicao || "", prazoEntrega: c.prazoEntrega || "", obs: c.obs || "" };
+  const dados = (c) => ed[c.id] || { itens: c.itens.map((i) => ({ valorUnitario: valBR(i.valorUnitario), prazo: i.prazo || "", obs: i.obs || "", naoTem: !!i.naoTem, parcial: !!i.parcial, qtdAtende: i.qtdAtende != null ? String(i.qtdAtende).replace(".", ",") : "" })), condicao: c.condicao || "", prazoEntrega: c.prazoEntrega || "", obs: c.obs || "" };
   // v1102 — valor, data, condição etc. ficam salvos sozinhos (sem clicar em Salvar): grava ~1 s depois da última alteração
   const tmSalvar = useRef({});
   const [autoSt, setAutoSt] = useState({});   // cotId → "salvando" | "salvo" | "erro"
@@ -2197,7 +2197,7 @@ export function Cotacoes({ user, fases, ir }) {
         if (!r.ok) throw new Error(x.error || "Erro.");
         const n = x.cotacao || {};
         setL((ll) => (ll || []).map((c) => (c.id !== id ? c : { ...c, status: n.status ?? c.status, condicao: n.condicao, prazoEntrega: n.prazoEntrega, obs: n.obs,
-          itens: c.itens.map((i, k) => { const y = (n.itens || [])[k] || {}; return { ...i, valorUnitario: y.valorUnitario ?? null, prazo: y.prazo ?? null, obs: y.obs ?? null, naoTem: !!y.naoTem }; }) })));
+          itens: c.itens.map((i, k) => { const y = (n.itens || [])[k] || {}; return { ...i, valorUnitario: y.valorUnitario ?? null, prazo: y.prazo ?? null, obs: y.obs ?? null, naoTem: !!y.naoTem, parcial: !!y.parcial, qtdAtende: y.qtdAtende ?? null }; }) })));
         setAutoSt((s) => ({ ...s, [id]: "salvo" }));
       } catch { setAutoSt((s) => ({ ...s, [id]: "erro" })); }
     }, 900);
@@ -2226,7 +2226,7 @@ export function Cotacoes({ user, fases, ir }) {
       {vis.map((c) => {
         const d = dados(c), trav = false, comOc = ehOc(c);   // v487 — cotação sempre editável
         const [txt, cor, fundo] = ST_COT[c.status] || ST_COT.ENVIADA;
-        const tot = c.itens.reduce((s0, i, k) => s0 + (d.itens[k]?.naoTem ? 0 : (lerNum(d.itens[k]?.valorUnitario) || 0)) * qPreco(i), 0);   // v1059 · v1070 — nº de embalagens × valor da embalagem
+        const tot = c.itens.reduce((s0, i, k) => s0 + (d.itens[k]?.naoTem ? 0 : (lerNum(d.itens[k]?.valorUnitario) || 0)) * (d.itens[k]?.parcial && lerNum(d.itens[k]?.qtdAtende) > 0 ? lerNum(d.itens[k].qtdAtende) : qPreco(i)), 0);   // v1400   // v1059 · v1070 — nº de embalagens × valor da embalagem
         const aberto = abertos[c.id] ?? !comOc;   // v509 — com OC começa recolhida
         const resp = c.itens.filter((i, k) => d.itens[k]?.naoTem || lerNum(d.itens[k]?.valorUnitario) > 0).length;
         const lbl = "text-[10px] font-semibold uppercase tracking-wide";
@@ -2276,7 +2276,7 @@ export function Cotacoes({ user, fases, ir }) {
                             onBlur={(e) => aplicar(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") aplicar(e.currentTarget.value); if (e.key === "Escape") setPrazoU(null); }}
                             className={inp} style={{ border: `1px solid ${C.line}`, background: "#fff", fontSize: 12 }} /></div>}
                       </>; })()}
-                  </div><div className={`w-16 text-center ${lbl}`}>Não tem</div><div className={`w-28 text-right ${lbl}`}>Total</div>
+                  </div><div className={`w-16 text-center ${lbl}`}>Não tem</div><div className={`w-24 text-center ${lbl}`} title="O fornecedor atende só parte da quantidade: o restante volta para o PIC ao gerar a OC">Parcial</div><div className={`w-28 text-right ${lbl}`}>Total</div>
                 </div>
                 {c.itens.map((i, k) => {
                   const di = d.itens[k] || {}; const v = lerNum(di.valorUnitario);
@@ -2322,8 +2322,12 @@ export function Cotacoes({ user, fases, ir }) {
                             <button type="button" onClick={() => ir(true)} className="px-1.5 rounded font-semibold" style={pb ? { background: C.accent, color: "#fff" } : { color: C.accent, border: `1px solid ${C.accent}` }}>por {un}</button>
                           </div>; })()}</div>
                       <div className="w-36">{di.naoTem ? "" : <input type="date" value={di.prazo} onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, prazo: e.target.value } : y)) }))} className={`${inp} w-full`} style={{ border: `1px solid ${C.line}`, background: "#fff" }} />}</div>
-                      <div className="w-16 text-center">{/* v484 */}<input type="checkbox" checked={!!di.naoTem} title="O fornecedor não tem este item" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, naoTem: e.target.checked, ...(e.target.checked ? { valorUnitario: "", prazo: "" } : {}) } : y)) }))} /></div>
-                      <div className="w-28 text-right font-semibold" style={{ color: v && !di.naoTem ? C.navy : C.sub }}>{v && !di.naoTem ? brl(v * qPreco(i)) : "—"}</div>
+                      <div className="w-16 text-center">{/* v484 */}<input type="checkbox" checked={!!di.naoTem} title="O fornecedor não tem este item" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, naoTem: e.target.checked, ...(e.target.checked ? { valorUnitario: "", prazo: "", parcial: false, qtdAtende: "" } : {}) } : y)) }))} /></div>
+                      <div className="w-24 flex items-center justify-center gap-1">{/* v1400 — atendimento parcial */}
+                        {!di.naoTem && <input type="checkbox" checked={!!di.parcial} title="Atendimento parcial: informe a quantidade que o fornecedor atende" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, parcial: e.target.checked, qtdAtende: e.target.checked ? y.qtdAtende || "" : "" } : y)) }))} />}
+                        {!di.naoTem && di.parcial && <input value={di.qtdAtende ?? ""} inputMode="decimal" placeholder={`até ${qPreco(i)}`} title={`Quantidade atendida (de ${qPreco(i)}) · o restante volta para o PIC`} onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, qtdAtende: e.target.value } : y)) }))} className={`${inp} w-14 text-right`} />}
+                      </div>
+                      <div className="w-28 text-right font-semibold" style={{ color: v && !di.naoTem ? C.navy : C.sub }}>{v && !di.naoTem ? brl(v * (di.parcial && lerNum(di.qtdAtende) > 0 ? lerNum(di.qtdAtende) : qPreco(i))) : "—"}{di.parcial && lerNum(di.qtdAtende) > 0 && lerNum(di.qtdAtende) < qPreco(i) && <div className="text-[10px] font-normal" style={{ color: C.accent }}>{Math.round((qPreco(i) - lerNum(di.qtdAtende)) * 1000) / 1000} volta p/ PIC</div>}</div>
                     </div>
                     {edCom === `${c.id}|${k}` && <ComercialEditor i={i} onFechar={() => setEdCom(null)}
                       onSalvar={async (com) => { const x = await post({ acao: "comercial", id: c.id, k, comercial: com }); if (x) setEdCom(null); }}
