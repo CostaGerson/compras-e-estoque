@@ -346,7 +346,10 @@ export async function analisarDocumentos(docs) {
   }
   // recibos
   for (const d of docs.filter((x) => x.tipo === "RECIBO")) {
-    const comp = d.comp || (d.data ? mesDe(d.data) : null);
+    // v1393 — o recibo é pago no 5º dia útil junto com os salários: vai para a conta do mês do pagamento (pela data do recibo),
+    //   não para o mês de referência (a passagem é paga antecipada, referente ao mês seguinte)
+    const compPg = (() => { if (!d.data) return null; const m = mesDe(d.data); try { return d.data <= vencNoMes(m, 5, true, true).toISOString().slice(0, 10) ? m : somaMesDoc(m, 1); } catch { return m; } })();
+    const comp = compPg || d.comp || null;
     const opcoes = comp ? await contasDoMes(comp) : [];
     const pal = normRegra(d.nome).split(" ").filter((w) => w.length >= 3);
     const palavra = (t, w) => new RegExp(`(^| )${w}( |$)`).test(normRegra(`${t.titulo} ${t.parceiro}`));
@@ -701,3 +704,5 @@ export async function lancarFolhaPorPessoa(tituloId, it, quem) {
   await recalcular(tituloId);
   return { criados, mantidos: pagos.size, semPix };
 }
+
+function somaMesDoc(c, n) { const [a, m] = c.split("-").map(Number); const d = new Date(Date.UTC(a, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }

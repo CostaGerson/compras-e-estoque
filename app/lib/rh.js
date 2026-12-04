@@ -150,6 +150,7 @@ export async function salvarPessoa({ acao, pessoa, nomeCompleto }, u) {
 const diasUteisAntes = (dia, n) => { const d = new Date(`${dia}T12:00:00Z`); let k = 0; while (k < n) { d.setUTCDate(d.getUTCDate() - 1); if (ehDiaUtil(d.toISOString().slice(0, 10))) k++; } return d; };
 const iso = (d) => d.toISOString().slice(0, 10);
 export async function calendario(comp = mesAtual()) {
+  try { await corrigirReciboRaul(); } catch (e) { console.log("rh/recibo raul:", e.message); }   // v1393
   const envios = await prisma.rhEnvio.findMany({ where: { competencia: comp } });
   // documento que já entrou por outro caminho (contas a pagar, importação antiga…): a conta do mês tem anexo
   const CHAVES = {
@@ -205,7 +206,43 @@ export async function calendario(comp = mesAtual()) {
       });
     }
   }
+  // v1393 — estagiários (recorrência "ESTÁGIO …" da Matriz): recibo do mês (bolsa + passagem) no mesmo prazo da folha;
+  //   o arquivo entra na conta do estágio do mês (valor total do recibo + anexo)
+  const recsEst = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { startsWith: "MATRIZ|pessoal|ESTAGIO|" }, ativo: true }, select: { id: true, titulo: true, chaveOrigem: true } }).catch(() => []);
+  if (recsEst.length) {
+    const tEst = await prisma.finTitulo.findMany({ where: { recorrenciaId: { in: recsEst.map((r) => r.id) }, competencia: comp, status: { not: "CANCELADO" } }, select: { id: true, recorrenciaId: true, _count: { select: { anexos: true } } } });
+    const anexEst = tEst.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: tEst.map((t) => t.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, tituloId: true, nome: true, tamanho: true, criadoPorNome: true, createdAt: true } }) : [];
+    for (const r of recsEst) {
+      const t = tEst.find((x) => x.recorrenciaId === r.id);
+      if (!t) continue;
+      const emp = /^NORT\b/.test(String(r.titulo || "").toUpperCase()) ? "NORT" : "MERIDIAN";
+      const feito = (t._count?.anexos || 0) > 0 || envios.some((e) => e.tituloId === t.id);
+      const dias = Math.round((new Date(`${terceiro}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000);
+      out.push({ empresa: emp, obrigacao: `ESTAGIO|${r.id}`, descricao: `Recibo do ${String(r.titulo || "estágio").toLowerCase()} (bolsa + passagem) · pago no 5º dia útil`, prazo: terceiro, dias, feito, parcial: false,
+        faltam: feito ? [] : ["ESTAGIO"], status: feito ? "OK" : dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE",
+        enviados: envios.filter((e) => e.tituloId === t.id).map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anexEst.filter((x) => x.tituloId === t.id), tituloId: t.id });
+    }
+  }
   return { competencia: comp, ano: a, mes: mm, itens: out };
+}
+
+// v1393 — o recibo do Raul de dez/2026 (referência jan/2027, passagem antecipada) entrou na conta de janeiro: vai para a de dezembro (pago no 5º dia útil de dezembro)
+async function corrigirReciboRaul() {
+  const K = "FIX|v1393|RECIBO-RAUL-12-2026";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return;
+  const jan = await prisma.finTitulo.findUnique({ where: { id: 1138 }, select: { id: true, titulo: true, competencia: true, recorrenciaId: true, valor: true, recorrencia: { select: { valor: true } } } });
+  const dez = await prisma.finTitulo.findUnique({ where: { id: 1137 }, select: { id: true, titulo: true, competencia: true, recorrenciaId: true, status: true } });
+  if (jan?.competencia === "2027-01" && dez?.competencia === "2026-12" && jan.recorrenciaId === dez.recorrenciaId && dez.status === "ABERTO") {
+    const anx = await prisma.finTituloAnexo.findMany({ where: { tituloId: 1138, nome: { contains: "Recibo" } }, select: { id: true } });
+    if (anx.length) {
+      await prisma.finTituloAnexo.updateMany({ where: { id: { in: anx.map((a) => a.id) } }, data: { tituloId: 1137 } });
+      await prisma.finTitulo.update({ where: { id: 1137 }, data: { valor: 1003, previsao: false, valorConfirmado: true, pontual: true, atualizadoPorNome: "SISTEMA",
+        observacao: "Estagiário: bolsa + passagem pagas por recibo — vence junto com o salário (5º dia útil, sábado conta) · Recibo de RAUL NOLASCO COUTO GUIMARÃES (dez/2026; passagem de jan/2027) · R$ 1.003,00" } });
+      await prisma.finTitulo.update({ where: { id: 1138 }, data: { valor: Number(jan.recorrencia?.valor) || 1038, previsao: true, valorConfirmado: false, pontual: false, atualizadoPorNome: "SISTEMA" } });
+      await prisma.rhEnvio.updateMany({ where: { tituloId: 1138 }, data: { tituloId: 1137, competencia: "2026-12", categoria: "ESTAGIO" } });
+    }
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: new Date().toISOString() } }).catch(() => null);
 }
 
 // categoria do documento pela conta que recebeu (para o calendário)
