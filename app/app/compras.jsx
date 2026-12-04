@@ -587,7 +587,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
   useEffect(() => { carregar(); if (!_fornAv) fetch("/api/fornecedores").then((r) => r.json()).then((x) => { _fornAv = Array.isArray(x) ? x : []; setForns(_fornAv); }).catch(() => {}); }, []);
   const nomeF = (f) => f.nome || f.nomeFantasia || f.razaoSocial || "";
   async function salvar() {
-    const r = await fetch("/api/compras/avulsas", { method: ed.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...ed, quem: nomeUser(user) }) });
+    const r = await fetch("/api/compras/avulsas", { method: ed.id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...ed, quem: nomeUser(user), usuarioId: user?.id }) });
     const x = await r.json().catch(() => ({}));
     if (!r.ok) return alerta(x.error || "Erro ao salvar.");
     // v515 — anexos escolhidos antes do 1º salvar sobem agora, com o id da avulsa
@@ -607,15 +607,19 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
   }, [l]);
   async function bomPara(c, k, v) {   // v470
     setL((ll) => ll.map((x) => (x.id === c.id ? { ...x, itens: x.itens.map((i, j) => (j === k ? { ...i, bomPara: v } : i)) } : x)));
-    const r = await fetch("/api/compras/avulsas", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...c, itens: c.itens.map((i, j) => (j === k ? { ...i, bomPara: v } : i)), quem: nomeUser(user) }) });
+    const r = await fetch("/api/compras/avulsas", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...c, itens: c.itens.map((i, j) => (j === k ? { ...i, bomPara: v } : i)), quem: nomeUser(user), soBomPara: true }) });
     if (!r.ok) { const x = await r.json().catch(() => ({})); alerta(x.error || "Erro ao salvar."); }
     carregar();
   }
   async function status(c, st) {
     if (st === "CANCELADA" && !(await confirmar("Cancelar esta compra avulsa?"))) return;
-    await fetch("/api/compras/avulsas", { method: st === "CANCELADA" ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, status: st, usuarioId: user?.id }) });
+    const r = await fetch("/api/compras/avulsas", { method: st === "CANCELADA" ? "DELETE" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, status: st, usuarioId: user?.id, quem: nomeUser(user) }) });
+    if (!r.ok) { const x = await r.json().catch(() => ({})); return alerta(x.error || "Erro."); }   // v1434
     carregar(); window.dispatchEvent(new Event("ce:avulsasMudou"));
   }
+  // v1434 — alterar/excluir: só quem pediu (ou o master) e só no levantamento; do PIC em diante (cotação, OC, NF) trava
+  const travadaAv = (c) => (c.itens || []).some((i) => i?.etapa && !["LEVANTAMENTO", "ESTOQUE"].includes(String(i.etapa).toUpperCase()));
+  const podeMexerAv = (c) => !travadaAv(c) && (!!user?.isMaster || !c.criadoPorNome || String(c.criadoPorNome).toUpperCase().trim() === String(nomeUser(user) || "").toUpperCase().trim());
   const vis = (l || []).filter((c) => (aba === "arquivadas" ? c.status === "RECEBIDA" : c.status !== "RECEBIDA"));   // v472
   const BomPara = ({ iso }) => { const c = corBomPara(iso); return iso ? <span className="px-2 py-0.5 rounded text-xs font-semibold" style={{ color: c[0], background: c[1] }}>{dBR(iso)}</span> : <span className="text-xs" style={{ color: C.sub }}>—</span>; };
   const ST = { ABERTA: [C.accent, C.accentSoft, "aberta"], COMPRADA: [C.blue, C.blueSoft || C.panel2, "comprada"], RECEBIDA: [C.green, C.greenSoft, "recebida"] };
@@ -656,9 +660,10 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
               {c.status === "ABERTA" && <button onClick={() => status(c, "COMPRADA")} className="text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.blue }}>marcar comprada</button>}
               {c.status === "COMPRADA" && <button onClick={() => status(c, "RECEBIDA")} className="text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.green }}>marcar recebida</button>}
               {c.status !== "ABERTA" && <button onClick={() => status(c, c.status === "RECEBIDA" ? "COMPRADA" : "ABERTA")} title="Voltar para a fase anterior" className="text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.sub }}>voltar</button>}
-              <button onClick={() => setEd({ ...c, itens: (c.itens || []).map((i) => ({ ...i, quantidade: Number(i.quantidade) ? String(i.quantidade).replace(".", ",") : "", ...((c.itens || []).some((x) => x && Object.prototype.hasOwnProperty.call(x, "pedidoRef")) ? { pedidoRef: i.pedidoRef || "", pedidoCliente: i.pedidoCliente || "" } : { pedidoRef: c.destino === "PEDIDO" ? c.pedidoRef || "" : "", pedidoCliente: c.destino === "PEDIDO" ? c.pedidoCliente || "" : "" }) })) })} className="text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.text }}>editar</button>
+              {podeMexerAv(c) && <button onClick={() => setEd({ ...c, itens: (c.itens || []).map((i) => ({ ...i, quantidade: Number(i.quantidade) ? String(i.quantidade).replace(".", ",") : "", ...((c.itens || []).some((x) => x && Object.prototype.hasOwnProperty.call(x, "pedidoRef")) ? { pedidoRef: i.pedidoRef || "", pedidoCliente: i.pedidoCliente || "" } : { pedidoRef: c.destino === "PEDIDO" ? c.pedidoRef || "" : "", pedidoCliente: c.destino === "PEDIDO" ? c.pedidoCliente || "" : "" }) })) })} className="text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.text }}>editar</button>}
               <button onClick={() => clonar(c)} title="Criar uma nova compra avulsa com os mesmos itens" className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.text }}><Copy size={12} /> clonar</button>   {/* v587 */}
-              <button onClick={() => status(c, "CANCELADA")} title="Cancelar" style={{ color: C.sub }}><X size={15} /></button>
+              {podeMexerAv(c) ? <button onClick={() => status(c, "CANCELADA")} title="Excluir a solicitação" style={{ color: C.sub }}><X size={15} /></button>
+                : <span className="text-[11px]" style={{ color: C.sub }} title={travadaAv(c) ? "Do PIC em diante (cotação, OC, NF) a solicitação não muda mais" : `Só quem pediu (${c.criadoPorNome}) altera ou exclui`}>{travadaAv(c) ? "em PIC/OC · travada" : ""}</span>}
             </div>
             {(c.itens || []).map((i, k) => (
               <div key={k} className="grid gap-3 px-4 py-2 text-sm items-center" style={{ gridTemplateColumns: "minmax(0,1fr) 100px 200px 150px 190px", borderTop: k ? `1px solid ${C.line}` : "none" }}>

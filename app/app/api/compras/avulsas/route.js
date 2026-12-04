@@ -105,9 +105,21 @@ export async function POST(req) {
   await sincronizarAvulsa(c);
   return Response.json(c);
 }
+// v1434 — alterar/excluir a solicitação: só quem pediu (ou o master) e só enquanto todos os itens estão no levantamento; do PIC em diante (cotação, OC, NF) não muda mais
+async function podeMexer(id, b) {
+  const c = await prisma.compraAvulsa.findUnique({ where: { id }, select: { id: true, numero: true, criadoPorNome: true } });
+  if (!c) return "Compra avulsa não encontrada.";
+  const cis = await prisma.compraItem.findMany({ where: { pedidoNumero: `AV${id}` }, select: { status: true } });
+  if (cis.some((x) => ["PIC", "OC", "NF", "ENTREGUE"].includes(x.status))) return `A solicitação ${c.numero || `#${id}`} já está em PIC/cotação/OC: não dá mais para alterar nem excluir.`;
+  const u = b.usuarioId ? await prisma.usuario.findUnique({ where: { id: Number(b.usuarioId) || 0 }, select: { nome: true, sobrenome: true, isMaster: true } }) : null;
+  const quem = up(b.quem || (u ? [u.nome, u.sobrenome].filter(Boolean).join(" ") : ""));
+  if (!u?.isMaster && c.criadoPorNome && up(c.criadoPorNome) !== quem) return `Só quem pediu (${c.criadoPorNome}) altera ou exclui esta solicitação.`;
+  return null;
+}
 export async function PATCH(req) {
   const b = await req.json().catch(() => ({}));
   const id = Number(b.id);
+  if (b.itens && !b.soBomPara) { const e = await podeMexer(id, b); if (e) return Response.json({ error: e }, { status: 400 }); }
   const data = b.itens ? limpar(b) : {};
   if (STATUS.includes(b.status)) data.status = b.status;
   const ant = await prisma.compraAvulsa.findUnique({ where: { id }, select: { status: true } });
@@ -118,6 +130,7 @@ export async function PATCH(req) {
 }
 export async function DELETE(req) {
   const b = await req.json().catch(() => ({}));
+  { const e = await podeMexer(Number(b.id), b); if (e) return Response.json({ error: e }, { status: 400 }); }
   const c = await prisma.compraAvulsa.update({ where: { id: Number(b.id) }, data: { status: "CANCELADA" } });
   await sincronizarAvulsa(c);
   return Response.json({ ok: true });
