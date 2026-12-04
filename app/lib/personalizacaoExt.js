@@ -36,7 +36,7 @@ function canalDe(pp) {
   return "MERIDIAN";
 }
 // métodos do item: aplicações > texto de personalização > FPP
-function metodosDoItem(it, fpp) {
+export function metodosDoItem(it, fpp) {
   const ap = Array.isArray(it.aplicacoes) ? it.aplicacoes : [];
   const m = new Map();
   // v1385 — item de SERVIÇO (impressão / prensagem DTF ou sublimação): o tipo do serviço define o método

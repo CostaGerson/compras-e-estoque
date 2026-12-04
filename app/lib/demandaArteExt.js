@@ -25,6 +25,7 @@ export function montarDemandaArte(b) {
   const itens = (Array.isArray(b?.itens) ? b.itens : []).map((i) => ({
     pedido: txt(i.pedido), cliente: txt(i.cliente), produto: txt(i.produto), qtd: Number(i.qtd) || 0,
     detalhes: (Array.isArray(i.detalhes) ? i.detalhes : []).map(txt).filter(Boolean),
+    tipos: (Array.isArray(i.tipos) ? i.tipos : String(i.tipos || "").split(/[,;]/)).map(txt).filter(Boolean),   // v1432
   })).filter((i) => i.pedido || i.produto);
   const pedidos = [...new Set(itens.map((i) => i.pedido).filter(Boolean))];
   const clientes = [...new Set(itens.map((i) => i.cliente).filter(Boolean))];
@@ -33,6 +34,8 @@ export function montarDemandaArte(b) {
   const partes = [];
   if (dets.length) partes.push(dets.join("\n"));
   if (itens.length > 1) partes.push(`Itens (${itens.length}):\n` + itens.map((i) => `• ${[i.pedido, i.produto].filter(Boolean).join(" · ")}${i.qtd ? ` · ${i.qtd} pç` : ""}`).join("\n"));
+  const tipos = [...new Set(itens.flatMap((i) => i.tipos.map((x) => x.toUpperCase())))];
+  if (tipos.length) partes.push(`Personalização: ${tipos.join(", ")}`);   // v1432 — DTF/sublimação: a arte é aprovada pelo Gerson
   if (txt(b?.responsavel)) partes.push(`Responsável pela arte: ${txt(b.responsavel)}`);
   return { itens, titulo, descricao: partes.join("\n\n").slice(0, 8000) || null };
 }

@@ -38,6 +38,27 @@ export async function versoesAprovacao(t) {
     decididoPor: x.aprovacao?.decisao ? x.concluidaPorNome : null, arquivos: x.arquivos }));
 }
 
+// v1432 — artes de personalização DTF/SUBLIMAÇÃO (arte de produção para o sistema do Gerson) são aprovadas pelo GERSON,
+//   não por quem pediu. O layout do pedido continua com o vendedor (fluxo de layout, à parte).
+const semAc = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+export async function ehArteDtfSublimacao(t) {
+  const txt = semAc(`${t.titulo || ""} ${t.descricao || ""}`);
+  if (/\bDTF\b|SUBLIMA/.test(txt)) return true;
+  const nums = [...new Set((txt.match(/\b2\d{7}\b/g) || []))];
+  if (!nums.length) return false;
+  if (await prisma.personalizacaoDemanda.findFirst({ where: { pedidoNumero: { in: nums } }, select: { id: true } }).catch(() => null)) return true;
+  const { metodosDoItem } = await import("@/lib/personalizacaoExt");
+  const pps = await prisma.pp.findMany({ where: { numero: { in: nums } }, include: { itens: true } }).catch(() => []);
+  const fIds = [...new Set(pps.flatMap((p) => p.itens.map((i) => i.fppId)).filter(Boolean))];
+  const F = Object.fromEntries((fIds.length ? await prisma.fpp.findMany({ where: { id: { in: fIds } }, select: { id: true, numero: true, entradas: true } }).catch(() => []) : []).map((f) => [f.id, f]));
+  return pps.some((p) => p.itens.some((i) => { try { return metodosDoItem(i, i.fppId ? F[i.fppId] : null).size > 0 || [...metodosDoItem(i, i.fppId ? F[i.fppId] : null)].length > 0; } catch { return false; } }));
+}
+export async function aprovadorArte(t) {
+  if (!(await ehArteDtfSublimacao(t))) return null;
+  const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, ativo: true } });
+  return us.find((x) => semAc(x.nome).split(" ")[0] === "GERSON") || null;
+}
+
 export async function enviarParaAprovacao(t, u) {
   const A = t.aprovacao || {};
   if (A.etapa !== "EXECUCAO") return { error: "Esta demanda não está aguardando envio para aprovação." };
@@ -45,7 +66,7 @@ export async function enviarParaAprovacao(t, u) {
   await (await import("@/lib/arquivos")).garantirDiscoTarefa({ tarefaId: t.id });   // v1038 — a cópia leva só a marca arq:
   const arqs = await prisma.tarefaArquivo.findMany({ where: { tarefaId: t.id, id: { gt: Number(A.desdeArquivoId) || 0 }, criadoPorNome: t.responsavelNome || undefined }, orderBy: { id: "asc" } });   // só os do responsável
   if (!arqs.length) return { error: "Anexe os arquivos de resposta antes de enviar para aprovação." };
-  const sol = await prisma.usuario.findUnique({ where: { id: Number(A.solicitanteId) || 0 }, select: { id: true, nome: true, sobrenome: true, ativo: true } });
+  const sol = (await aprovadorArte(t).catch(() => null)) || await prisma.usuario.findUnique({ where: { id: Number(A.solicitanteId) || 0 }, select: { id: true, nome: true, sobrenome: true, ativo: true } });   // v1432 — DTF/sublimação: Gerson aprova
   if (!sol?.ativo) return { error: "Quem pediu a demanda não está mais ativo." };
   const rodada = Number(A.rodada) || 1;
   const ap = await prisma.tarefa.create({ data: {

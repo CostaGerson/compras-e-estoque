@@ -319,6 +319,9 @@ export async function editar(id, b, u) {
     await prisma.tarefa.updateMany({ where: { serieId: x.serieId, id: { not: x.id }, status: "ABERTA" }, data: comuns });
     if (data.projetoId !== x.projetoId) await prisma.tarefa.updateMany({ where: { serieId: x.serieId, id: { not: x.id }, status: "CONCLUIDA" }, data: { projetoId: data.projetoId } });
   }
+  // v1432 — demanda passada para o arte finalista (ex.: Maycon designa ao Ayrllon a DESENVOLVIMENTO DE ARTE): entra no fluxo de aprovação
+  if (resp && !x.aprovacao && !x.layout && !x.evento) { const r2 = await prisma.usuario.findUnique({ where: { id: t.responsavelId }, select: { setor: true } });
+    if (r2?.setor === "ARTE" && t.responsavelId !== u.id) up = await prisma.tarefa.update({ where: { id: x.id }, data: { aprovacao: { etapa: "EXECUCAO", solicitanteId: u.id, solicitanteNome: nome(u), rodada: 1, desdeArquivoId: 0 } } }); }
   if (resp) await avisar(u.id, t.responsavelId, `📌 DEMANDA PASSADA PARA VOCÊ por ${nome(u)}: ${t.titulo} — prazo ${t.prazo.split("-").reverse().join("/")}.`, { tarefaId: t.id });
   return { ok: true, tarefa: up };
 }
