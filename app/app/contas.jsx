@@ -2375,6 +2375,9 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
       } else if (pedResp === "NAO" || (!novo && pedCarregado.current && !pedResp)) pedidos = [];
       if (!novo && !pedCarregado.current) pedidos = undefined;   // não conseguiu ler a divisão gravada: não mexe
     }
+    // v1411 — conta a receber com boleto: trocar a forma de pagamento cancela o boleto no banco (baixa na próxima remessa)
+    if (!novo && tipo === "RECEBER" && item?.nossoNumero && String(item.formaPagamento || "BOLETO").toUpperCase() === "BOLETO" && f.formaPagamento && String(f.formaPagamento).toUpperCase() !== "BOLETO"
+      && !(await confirmar(`Tem certeza que deseja alterar a forma de pagamento para ${String(f.formaPagamento).toUpperCase()}?\n\nEsta conta tem boleto (nosso nº ${item.nossoNumero}). A alteração promoverá o CANCELAMENTO DO BOLETO NO BANCO: o pedido de baixa sai na próxima remessa ao Bradesco (se o boleto ainda não foi registrado, o registro é cancelado).`, { titulo: "Alterar forma de pagamento", okTexto: "Sim, alterar e cancelar o boleto", cancelar: "Não alterar" }))) return;
     setSalvando(true);
     try {
       if (novo) {
