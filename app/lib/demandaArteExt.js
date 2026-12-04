@@ -40,21 +40,38 @@ export function montarDemandaArte(b) {
   return { itens, titulo, descricao: partes.join("\n\n").slice(0, 8000) || null };
 }
 
+// v1433 — DTF/sublimação (aprovada pelo Gerson) e silk/bordado (aprovada pelo Maycon) viram demandas SEPARADAS
+const NORT_T = (x) => /\bDTF\b|SUBLIMA/.test(sem(x));
+export function separarPorAprovador(b) {
+  const itens = Array.isArray(b?.itens) ? b.itens : [];
+  const tiposDe = (i) => (Array.isArray(i.tipos) ? i.tipos : String(i.tipos || "").split(/[,;]/)).map(txt).filter(Boolean);
+  const temN = itens.some((i) => tiposDe(i).some(NORT_T)), temO = itens.some((i) => tiposDe(i).some((x) => !NORT_T(x)));
+  if (!(temN && temO)) return [{ sufixo: "", parte: temN ? "DTF/SUBLIMAÇÃO" : null, b }];
+  const so = (f) => itens.map((i) => ({ ...i, tipos: tiposDe(i).filter(f) })).filter((i) => i.tipos.length);
+  return [{ sufixo: "", parte: "DTF/SUBLIMAÇÃO", b: { ...b, itens: so(NORT_T) } }, { sufixo: "|SB", parte: "SILK/BORDADO", b: { ...b, itens: so((x) => !NORT_T(x)) } }];
+}
 export async function criarDemandaArte(b) {
-  const chave = txt(b?.chave).slice(0, 80);
+  const chave = txt(b?.chave).slice(0, 76);
   if (!chave) return { ok: false, error: "Falta a chave da solicitação." };
   const ja = await prisma.tarefa.findUnique({ where: { pcpChave: chave } });
   if (ja) return { ok: true, id: ja.id, jaExistia: true };
-  const d = montarDemandaArte(b);
-  if (!d.itens.length) return { ok: false, error: "Nenhum item na solicitação." };
   const m = await maycon();
   if (!m) return { ok: false, error: "Não achei o usuário Maycon ativo no ERP." };
   const proj = await projetoMeridian();
-  const t = await prisma.tarefa.create({ data: {
-    titulo: d.titulo, descricao: d.descricao, setor: "GESTAO",
-    responsavelId: m.id, responsavelNome: nome(m), criadoPorId: m.id, criadoPorNome: nome(m),
-    prazo: dUTC(hojeSP()), periodo: "MANHA", tipo: "PADRAO", publica: false, natureza: "FUNCIONAL",
-    projetoId: proj ? proj.id : null, pcpChave: chave,
-  } });
-  return { ok: true, id: t.id, jaExistia: false };
+  const ids = [];
+  for (const { sufixo, parte, b: bb } of separarPorAprovador(b)) {
+    const d = montarDemandaArte(bb);
+    if (!d.itens.length) continue;
+    const titulo = parte ? d.titulo.replace(/^DESENVOLVIMENTO DE ARTE/, `DESENVOLVIMENTO DE ARTE (${parte})`).slice(0, 200) : d.titulo;
+    const descricao = [d.descricao, parte === "DTF/SUBLIMAÇÃO" ? "Aprovação da arte: GERSON (DTF e sublimação)." : parte === "SILK/BORDADO" ? "Aprovação da arte: MAYCON (silk, bordado e demais)." : null].filter(Boolean).join("\n\n");
+    const t = await prisma.tarefa.create({ data: {
+      titulo, descricao, setor: "GESTAO",
+      responsavelId: m.id, responsavelNome: nome(m), criadoPorId: m.id, criadoPorNome: nome(m),
+      prazo: dUTC(hojeSP()), periodo: "MANHA", tipo: "PADRAO", publica: false, natureza: "FUNCIONAL",
+      projetoId: proj ? proj.id : null, pcpChave: `${chave}${sufixo}`,
+    } });
+    ids.push(t.id);
+  }
+  if (!ids.length) return { ok: false, error: "Nenhum item na solicitação." };
+  return { ok: true, id: ids[0], ids, jaExistia: false };
 }
