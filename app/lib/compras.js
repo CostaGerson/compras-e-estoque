@@ -934,12 +934,21 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
         grade: (p.itens || [])[k]?.grade || [], op: null, parametros: (p.itens || [])[k]?.parametros || [], origemMaterial: "SERVICO",   // v792c — serviço também manda grade e detalhes
         liberadoEm: p.createdAt, fppNumero: null, materiais: [], aviamentosPendentes: false, peca: pecas[k] || null })) };
   }
-  // v1430 — item sem FPP na compra (ex.: compras dispensadas): usa a FPP indexada no item do pedido
+  // v1430/v1431 — item sem FPP na compra (ex.: compras dispensadas): usa a FPP indexada no item do pedido
   const semFpp = Object.values(out).flatMap((p) => p.itens).filter((i) => !(Number(i.fppNumero) > 0) && i._fppId);
   if (semFpp.length) {
     const fpI = await db.fpp.findMany({ where: { id: { in: [...new Set(semFpp.map((i) => Number(i._fppId)))] } }, select: { id: true, numero: true } }).catch(() => []);
     const porId = Object.fromEntries(fpI.map((f) => [f.id, f.numero]));
     for (const i of semFpp) if (porId[Number(i._fppId)]) i.fppNumero = porId[Number(i._fppId)];
+  }
+  // v1431 — ainda sem FPP: usa a FPP do item padrão do cadastro (pelo código do item: código padrão ou código do KM)
+  const semFpp2 = Object.values(out).flatMap((p) => p.itens).filter((i) => !(Number(i.fppNumero) > 0) && String(i.codigo || "").trim());
+  if (semFpp2.length) {
+    const cods = [...new Set(semFpp2.map((i) => String(i.codigo).trim()))];
+    const ips = await db.itemPadrao.findMany({ where: { fppNumero: { not: null }, OR: [{ codigoPadrao: { in: cods } }, { codigo: { in: cods } }] }, select: { codigo: true, codigoPadrao: true, fppNumero: true } }).catch(() => []);
+    const porCod = {};
+    for (const x of ips) { if (x.codigoPadrao) porCod[x.codigoPadrao] = x.fppNumero; if (x.codigo && !porCod[x.codigo]) porCod[x.codigo] = x.fppNumero; }
+    for (const i of semFpp2) { const n = porCod[String(i.codigo).trim()]; if (n) i.fppNumero = n; }
   }
   // PCP: preço de facção sugerido na FPP do item (R$/peça), para vir pré-preenchido na OS de costura
   const nums = [...new Set(Object.values(out).flatMap((p) => p.itens.map((i) => Number(i.fppNumero)).filter((n) => n > 0)))];
