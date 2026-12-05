@@ -1,6 +1,7 @@
 // v171 — destinos da Transmissão de arquivos (usado no servidor e na tela)
 export const DESTINOS = {
   DOCUMENTO: { rotulo: "Documentos financeiros", desc: "Boletos, guias, folha, recibos, iFood, comprovantes (baixa das contas) e extratos/faturas parciais (lançamentos já identificáveis; o mensal entra pelo card da Importação)", perms: ["contasPagar", "contasReceber", "docsFinanceiros", "docsRH"] },
+  MULTIPAG: { rotulo: "Multipag Bradesco · salários", desc: "PDF do lote (comprovantes de inclusão): separa o comprovante de cada funcionário, baixa a conta dele e anexa. Retorno (.RET): anexa na conta de cada funcionário e marca o retorno do banco", perms: ["contasPagar", "docsRH"] },
   NF: { rotulo: "Notas fiscais", desc: "XML e DANFE/NFS-e: entradas viram contas a pagar e saídas contas a receber (Movimento fiscal)", perms: ["nfEntrada", "contasPagar", "contasReceber", "faturamento"] },
   RETORNO: { rotulo: "Retorno de cobrança (CNAB)", desc: "Registro, liquidação e tarifas dos boletos: baixa as contas a receber", perms: ["contasReceber"] },
   REMESSA: { rotulo: "Remessa de cobrança (CNAB)", desc: "Boletos enviados ao banco: confere se cada um existe no contas a receber (o que não existe vira crítica) e grava o nº da remessa nas contas", perms: ["contasReceber"] },

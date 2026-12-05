@@ -6,6 +6,7 @@ import { lerHistorico } from "@/lib/finHistorico";
 import { DESTINOS } from "@/lib/finTransmissaoDestinos";
 import { ehTrct } from "@/lib/rhRescisao";
 import { ehOsKm } from "@/lib/finOsKm";
+import { ehMultipagPdf, ehRetornoMultipag } from "@/lib/finMultipag";
 
 export { DESTINOS };
 
@@ -66,6 +67,7 @@ export function identificar(nome, buf, pdf = null, dica = null) {
     if (!pdf.ok && pdf.precisaSenha) return r("DOCUMENTO", { detalhe: "PDF com senha — digite a senha na próxima tela" });
     if (!pdf.ok) return r("DESCONHECIDO", { motivo: pdf.erro || "PDF inválido" });
     const t = pdf.texto || "";
+    if (ehMultipagPdf(t)) return r("MULTIPAG", { detalhe: "Comprovantes de inclusão (lote)" });   // v1437
     if (ehPonto(t)) return r("PONTO");
     if (ehTrct(t)) return r("RESCISAO", { detalhe: "TRCT" });   // v204
     if (ehOsKm(t)) { const nr = (t.match(/NR:\s*(\d+)/) || [])[1]; return r("OS", { detalhe: nr ? `OS ${nr}` : "OS" }); }   // v209
@@ -84,6 +86,7 @@ export function identificar(nome, buf, pdf = null, dica = null) {
     return r("OFX", { detalhe: [o.banco || `banco ${o.bankId || "?"}`, o.competencia].filter(Boolean).join(" · "), competencia: o.competencia, codigoTipo: o.codigoTipo });
   }
   if (["ret", "txt", "cnab", "rem"].includes(e) || /^cb\d+/i.test(nome)) {
+    if (ehRetornoMultipag(txt)) return r("MULTIPAG", { detalhe: "Retorno de pagamentos (CNAB 240)" });   // v1437
     if (ehRetornoCnab(txt)) return r("RETORNO");
     if (ehRemessaCnab(txt)) { const n = Number(String(txt).slice(110, 117).replace(/\D/g, "") || 0); return r("REMESSA", { detalhe: n ? `remessa nº ${n}` : null }); }
     const sp = lerSped(txt);

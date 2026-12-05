@@ -543,6 +543,19 @@ function FichaModal({ user, pessoa, onClose }) {
                 </label>
               ))}
             </div>
+            {/* v1437 — conta-salário Bradesco: o Multipag (PDF do lote e retorno) acha o funcionário por ela */}
+            {pessoa.empresa !== "NORT" && (
+              <div className="mt-3 p-3 rounded-lg" style={{ background: C.panel2 }}>
+                <div className="text-xs font-bold mb-1" style={{ color: C.navy }}>Conta-salário Bradesco <span className="font-normal" style={{ color: C.sub }}>· usada no pagamento pelo Multipag</span></div>
+                <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 2fr 1fr" }}>
+                  {[["csAgencia", "Agência", "1408"], ["csConta", "Conta", "63164"], ["csDigito", "Dígito", "07"]].map(([k, t, ph]) => (
+                    <label key={k} className="text-xs" style={{ color: C.sub }}>{t}
+                      <input value={dados[k] || ""} placeholder={ph} inputMode="numeric" onChange={(e) => setDados((x) => ({ ...x, [k]: e.target.value.replace(/[^\d]/g, "") }))} className={inp} style={inpS} />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             <HorarioTrabalho user={user} h={dados.horario} onChange={(h) => setDados((x) => ({ ...x, horario: h }))} />
             <Soltar onArquivos={subir} className="mt-4 p-3 rounded-lg" style={{ background: C.panel2 }} dica={`Solte para anexar como ${tipo}`}>
               <div className="flex items-center gap-2 mb-2">

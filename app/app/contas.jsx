@@ -843,6 +843,15 @@ export function MarcaR({ t }) {
     style={{ width: 15, height: 15, background: C.roxoSoft, color: C.roxo, border: `1px solid ${C.roxo}66` }}>R</span>;
 }
 
+/* v1437 — pago pelo Multipag (conta-salário Bradesco): M laranja = aguardando retorno · verde = retorno OK · vermelho = rejeitado */
+export function MarcaMultipag({ t }) {
+  const pb = t?.pgtoBanco;
+  if (!pb || pb.via !== "MULTIPAG") return null;
+  const rt = pb.retorno, cor = !rt ? C.accent : rt.situacao === "PAGO" ? C.green : rt.situacao === "AGENDADO" ? C.blue : C.red;
+  return <span title={!rt ? "Multipag: incluído, aguardando o retorno do banco" : `Retorno do Multipag: ${rt.descricao || rt.situacao}${rt.autenticacao ? ` · aut. ${rt.autenticacao}` : ""}`}
+    className="inline-flex items-center justify-center ml-1 rounded-full text-[9px] font-bold align-middle" style={{ width: 15, height: 15, background: "#fff", color: cor, border: `1px solid ${cor}` }}>M</span>;
+}
+
 /* v231 — boleto: nº da remessa; registrado pelo retorno (nº e data) */
 export function MarcaRemessa({ t }) {
   if (!t?.remessa && !t?.registradoEm) return null;
@@ -931,7 +940,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
               return (
                 <tr key={t.id} id={`tit-${t.id}`} style={{ borderBottom: `1px solid ${C.line}`, opacity: t.status === "CANCELADO" ? 0.5 : 1, background: t.id === _destaqueId ? "#FFE8D6" : sel?.has(t.id) ? C.accentSoft : pendT(t) ? C.yellowSoft : t.critica ? C.redSoft : undefined, boxShadow: t.id === _destaqueId ? `inset 4px 0 0 ${C.accent}` : pendT(t) ? `inset 4px 0 0 ${C.yellow}` : t.critica ? `inset 3px 0 0 ${C.red}` : undefined }} className="hover:bg-gray-50">
                   {sel && <td className="pl-3 py-2">{t.status === "ABERTO" && <input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} />}</td>}
-                  <td className="px-3 py-2 whitespace-nowrap font-semibold" style={{ color: s.k === "VENC" ? C.red : C.text }}>{dBR(t.vencimento)}<AltInfo t={t} campo="vencimento" /><MarcaR t={t} />{t.emissao && <div className="text-[10px] font-normal" style={{ color: C.sub }} title="Emissão da NF">emissão {dBR(t.emissao)}</div>}
+                  <td className="px-3 py-2 whitespace-nowrap font-semibold" style={{ color: s.k === "VENC" ? C.red : C.text }}>{dBR(t.vencimento)}<AltInfo t={t} campo="vencimento" /><MarcaR t={t} /><MarcaMultipag t={t} />{t.emissao && <div className="text-[10px] font-normal" style={{ color: C.sub }} title="Emissão da NF">emissão {dBR(t.emissao)}</div>}
                     {/* v887 — celular: valor e situação embaixo da data (as colunas ficam ocultas) */}
                     <div className="ce-tab-cel text-[13px] font-bold tabular-nums mt-0.5" style={{ color: C.text }}>{brl(t.valor)}</div>
                     <div className="ce-tab-cel"><span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold" style={{ color: s.c, background: s.bg }}>{s.t}</span></div></td>
@@ -2833,6 +2842,15 @@ function SemanaModal({ user, tituloId, onClose, onMudou }) {
                     )}
                     {it.excepcional && <div style={{ color: C.red }}>pagamento excepcional · {it.justificativa || "sem justificativa"}</div>}
                     {it.observacao && <div>{it.observacao}</div>}
+                    {/* v1437 — Multipag: comprovante e retorno do banco da pessoa */}
+                    {it.pgtoBanco?.via === "MULTIPAG" && (() => {
+                      const rt = it.pgtoBanco.retorno;
+                      const [bg, fg, tx] = !rt ? [C.accentSoft, C.accent, "MULTIPAG · AGUARDANDO RETORNO"]
+                        : rt.situacao === "PAGO" ? [C.greenSoft, C.green, `RETORNO OK ${dBR(rt.dataReal)}`] : rt.situacao === "AGENDADO" ? [C.blueSoft, C.blue, "RETORNO: AGENDADO"] : [C.redSoft, C.red, "RETORNO: REJEITADO"];
+                      return <div className="mt-1"><span className="inline-block px-1.5 rounded text-[10px] font-bold" style={{ background: bg, color: fg }} title={rt ? `${rt.descricao || ""}${rt.autenticacao ? ` · aut. ${rt.autenticacao}` : ""}` : `incluído no Multipag · conta-salário ${it.pgtoBanco.agencia}/${it.pgtoBanco.conta}`}>{tx}</span>
+                        {rt && rt.situacao !== "PAGO" && <span className="ml-1" style={{ color: C.red }}>{rt.descricao}</span>}</div>;
+                    })()}
+                    {(it.anexos || []).map((a) => <div key={a.id}><a href={`/api/fin/titulos/${tituloId}/anexos?u=${user.id}&anexo=${a.id}`} target="_blank" rel="noreferrer" className="underline" style={{ color: C.blue }}>{a.nome}</a></div>)}
                   </td>
                   <td className="px-2 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap">{moeda(it.valor)}</td>
                   <td className="px-2 py-2 whitespace-nowrap">

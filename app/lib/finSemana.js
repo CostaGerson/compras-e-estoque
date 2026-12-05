@@ -228,8 +228,11 @@ export async function recalcular(tituloId) {
 export async function listarItens(tituloId) {
   // v273 — em aberto primeiro, pagos embaixo
   const itens = await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId) }, orderBy: [{ pago: "asc" }, { grupo: "asc" }, { nome: "asc" }, { id: "asc" }] });
+  // v1437 — anexos de cada pessoa (comprovante e retorno do Multipag)
+  const anx = await prisma.finTituloAnexo.findMany({ where: { tituloId: Number(tituloId), semanaItemId: { not: null } }, orderBy: { createdAt: "asc" }, select: { id: true, nome: true, semanaItemId: true } }).catch(() => []);
   return itens.map((i) => ({
     ...i,
+    anexos: anx.filter((a) => a.semanaItemId === i.id).map(({ id, nome }) => ({ id, nome })),
     valor: Number(i.valor),
     diaria: i.diaria == null ? null : Number(i.diaria),
     transporte: i.transporte == null ? null : Number(i.transporte),

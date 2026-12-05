@@ -1190,6 +1190,7 @@ model FinTitulo {
   perdaData        DateTime? @db.Date
   perdaPorNome     String?
   perdaLancamentoId Int?                        // lançamento que leva a perda à DRE do mês
+  pgtoBanco        Json?                         // v1437 — pagamento pelo Multipag (conta-salário Bradesco) e o retorno do banco
   protesto         Json?                         // v1065 — título a pagar protestado: { cartorio, prazo, total, principal, taxas, rateioOrig, valorOrig, em, por }
   criadoPorId      Int?
   criadoPorNome    String?
@@ -1231,11 +1232,13 @@ model FinTituloAnexo {
   tamanho       Int       @default(0)
   conteudo      String    // base64
   hash          String?   // sha-256 do arquivo — evita importar o mesmo documento duas vezes
+  semanaItemId  Int?      // v1437 — anexo de UMA pessoa da conta (comprovante / retorno do Multipag do salário dela)
   criadoPorNome String?
   createdAt     DateTime  @default(now())
 
   @@index([tituloId])
   @@index([hash])
+  @@index([semanaItemId])
 }
 
 // v1027 — comprovantes enviados pelo celular (atalho "Enviar ao ERP" do iPhone)
@@ -1747,6 +1750,7 @@ model FinSemanaItem {
   pago          Boolean  @default(false)
   dataPagamento DateTime? @db.Date
   lancamentoId  Int?
+  pgtoBanco     Json?    // v1437 — pagamento pelo Multipag (conta-salário Bradesco): { via, agencia, conta, valor, dataDebito, finalidade, retorno: { situacao, ocorrencias, autenticacao… } }
   valor         Decimal  @db.Decimal(14, 2)
   observacao    String?
   criadoPorNome String?
