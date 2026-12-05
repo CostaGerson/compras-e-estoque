@@ -1,6 +1,8 @@
 // v618 — KPIs da Gestão calculados pelo sistema (a partir de KPI_AUTO_DESDE; antes disso valem os números lançados/importados):
 //   vendas (R$ e peças)      → pedidos lançados no mês (emissão), sem os internos e cancelados; serviço entra no R$, não nas peças
 //   faturamento (R$ e peças) → NFs de saída de venda emitidas no mês (sem remessa, devolução, retorno e canceladas)
+//   v1439 — NF com XML: só os itens com CFOP de venda (5/6/7.1xx e 5/6/7.401–405) contam; remessa para facção/industrialização
+//           (5/6.901…), conserto, amostra etc. ficam fora. Peças faturadas = NF de venda + pedidos faturados SEM NOTA (no mês da marcação)
 //   peças produzidas         → = peças faturadas (um indicador só, como já era) · ticket médio = faturamento ÷ peças
 //   receitas                 → continuam da DRE do período (total e por canal), em lib/kpi.js
 import { prisma } from "@/lib/prisma";
@@ -21,7 +23,31 @@ const pecasDoPedido = (p) => {
   return (Array.isArray(p.itens) ? p.itens : []).reduce((s, i) => s + (Number(i.qtd) || (i.grade || []).reduce((a, g) => a + (Number(g.qtd) || 0), 0)), 0);
 };
 const pedidoConta = (p) => !p.interno && p.status !== "CANCELADO" && !CLIENTE_REMESSA.test(sem(p.cliente));
-const nfDeVenda = (n) => !NAO_VENDA.test(sem(n.natureza)) && !NAO_VENDA.test(sem(n.motivo));
+const nfDeVenda0 = (n) => !NAO_VENDA.test(sem(n.natureza)) && !NAO_VENDA.test(sem(n.motivo));
+export const cfopVenda = (c) => /^[567](1\d\d|40[1-5])$/.test(String(c || "").replace(/\D/g, ""));
+// v1439 — parte de venda da NF: { valor, pecas } (null = não é venda). Com XML manda o CFOP de cada item; sem XML, a natureza.
+export function vendaDaNf(n) {
+  if (!nfDeVenda0(n)) return null;
+  if (!(n.temXml && n.xml)) return { valor: Number(n.valor || 0), pecas: 0 };
+  const its = lerNfItens(n.xml).itens;
+  const venda = its.filter((i) => cfopVenda(i.cfop));
+  if (its.length && !venda.length) return null;
+  const tudo = venda.length === its.length;
+  return { valor: tudo ? Number(n.valor || 0) : r2(venda.reduce((a, i) => a + i.valor, 0)), pecas: Math.round(venda.reduce((a, i) => a + (Number(i.qtd) || 0), 0)) };
+}
+const nfDeVenda = (n) => vendaDaNf(n) !== null;
+// v1439 — peças faturadas sem nota: o pedido marcado "sem nota" no mês da marcação (o que já saiu em NF não conta de novo)
+const pecasSemNota = (p) => {
+  const tot = pecasDoPedido(p);
+  const jaNf = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, x) => a + (Number(x.pecas) || 0), 0);
+  return Math.max(0, tot - jaNf);
+};
+async function semNotaDoAno(ano) {
+  const de = new Date(`${ano}-01-01T00:00:00Z`), ate = new Date(`${ano + 1}-01-01T00:00:00Z`);
+  return (await prisma.pedidoVenda.findMany({ where: { semNota: true, status: { not: "CANCELADO" }, OR: [{ semNotaEm: { gte: de, lt: ate } }, { semNotaEm: null, faturadoEm: { gte: de, lt: ate } }] },
+    select: { numero: true, cliente: true, qtd: true, itens: true, interno: true, status: true, tipoPedido: true, nfsFaturadas: true, semNotaEm: true, faturadoEm: true } }).catch(() => []))
+    .filter((p) => !p.interno && !CLIENTE_REMESSA.test(sem(p.cliente)));
+}
 
 // pedidos do ano emitidos a partir do início da automação
 async function pedidosDoAno(ano) {
@@ -35,7 +61,7 @@ async function pedidosDoAno(ano) {
 async function nfsDoAno(ano) {
   const de = new Date(`${ano}-01-01T00:00:00Z`), ate = new Date(`${ano + 1}-01-01T00:00:00Z`);
   return (await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: de, lt: ate } },
-    select: { emissao: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true, chaveRegistro: true } })).filter(nfDeVenda);
+    select: { emissao: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true, chaveRegistro: true } })).filter(nfDeVenda0);
 }
 
 // { [mes]: { vendasValor, vendasPecas, faturamentoValor, pecasFaturadas } } — só os meses automáticos
@@ -52,8 +78,17 @@ export async function kpiAutomatico(ano) {
   }
   for (const n of nfs) {
     const m = Number(compDe(n.emissao).slice(5, 7)); if (!out[m]) continue;
-    out[m].faturamentoValor = r2(out[m].faturamentoValor + Number(n.valor || 0));
-    if (n.temXml && n.xml) out[m].pecasFaturadas += Math.round(lerNfItens(n.xml).itens.reduce((a, i) => a + (Number(i.qtd) || 0), 0));
+    const v = vendaDaNf(n); if (!v) continue;
+    out[m].faturamentoValor = r2(out[m].faturamentoValor + v.valor);
+    out[m].pecasFaturadas += v.pecas;
+    out[m].pecasNf = (out[m].pecasNf || 0) + v.pecas;
+  }
+  for (const p of await semNotaDoAno(ano)) {   // v1439 — faturamento sem NF
+    const d = p.semNotaEm || p.faturadoEm; if (!d) continue;
+    const m = Number(compDe(d).slice(5, 7)); if (!out[m]) continue;
+    const pc = pecasSemNota(p);
+    out[m].pecasFaturadas += pc;
+    out[m].pecasSemNota = (out[m].pecasSemNota || 0) + pc;
   }
   return out;
 }
@@ -79,6 +114,6 @@ export async function rankingVendasPedidos(ano, mes, kpi) {
 // v674 — ranking de faturamento por cliente nos meses automáticos (Movimento fiscal, NFs de saída de venda)
 export async function rankingFaturamentoNfs(ano, mes) {
   const de = new Date(Date.UTC(ano, mes - 1, 1)), ate = new Date(Date.UTC(ano, mes, 1));
-  const nfs = (await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: de, lt: ate } }, select: { parceiro: true, documento: true, valor: true, natureza: true, motivo: true } })).filter(nfDeVenda);
-  return nfs.map((n) => ({ cliente: n.parceiro, cnpj: n.documento || null, v: Number(n.valor || 0) }));
+  const nfs = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: de, lt: ate } }, select: { parceiro: true, documento: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true } });
+  return nfs.map((n) => ({ n, v: vendaDaNf(n) })).filter((x) => x.v).map(({ n, v }) => ({ cliente: n.parceiro, cnpj: n.documento || null, v: v.valor }));
 }

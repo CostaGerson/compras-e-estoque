@@ -365,7 +365,7 @@ export async function painel(ano, mes) {
       auto: l.auto, chave: "pecasFaturadas", rotulo: "Peças faturadas", unidade: "peças",
       valor: l.faturamento.pecas, meta: metaMes(l.faturamento.metaPecas, r.metas.pecasFaturadas),
       serie: serie((x) => x.faturamento.pecas), metaSerie: serie((x) => metaMes(x.faturamento.metaPecas, r.metas.pecasFaturadas)),
-      fonte: l.auto ? "Peças das NFs de saída de venda do mês (peças produzidas = faturadas)" : "Lançamento manual (peças produzidas = faturadas) — virá das NFs de saída",
+      fonte: l.auto ? "Peças das NFs de venda do mês (CFOP de venda) + pedidos faturados sem nota (peças produzidas = faturadas)" : "Lançamento manual (peças produzidas = faturadas) — virá das NFs de saída",
     },
     {
       auto: l.receita.fonte === "DRE", chave: "receitaValor", rotulo: "Receita", unidade: "R$",
