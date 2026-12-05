@@ -254,7 +254,9 @@ function Rosca({ p, cor, trilho, tamanho = 96, espessura = 11 }) {
 function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
   const [hover, setHover] = useState(null);
   const [ranking, setRanking] = useState(null);   // mês aberto no ranking de clientes
+  const [verSemNota, setVerSemNota] = useState(false);   // v1440 — pedidos faturados sem NF no card
   const esconder = k.unidade === "R$" && !master;
+  const semNota = !acumulado && Array.isArray(k.semNota) && k.semNota.length ? k.semNota : null;
   const comRanking = !acumulado && !!user && ["vendasPecas", "vendasValor", "faturamentoValor", "receitaValor"].includes(k.chave) && !esconder;
   const temValor = k.valor !== null && k.valor !== undefined;
   const p = temValor && k.meta ? k.valor / k.meta : null;
@@ -268,6 +270,8 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs font-semibold" style={{ color: C.sub }}>
           {k.rotulo} <span style={{ fontWeight: 400 }}>({k.unidade === "R$" ? "R$" : "peças"})</span>
+          {semNota && <button onClick={() => setVerSemNota(!verSemNota)} title="Inclui faturamento sem nota — clique para ver os pedidos"
+            className="ml-1 inline-flex items-center justify-center rounded-full font-bold align-middle" style={{ width: 15, height: 15, fontSize: 10, background: C.yellowSoft, color: C.yellow, border: `1px solid ${C.yellow}` }}>!</button>}
         </div>
         <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0"
           style={{ background: k.auto ? C.greenSoft || "#E7F6EE" : k.derivado ? C.blueSoft : C.panel2, color: k.auto ? C.green || "#12A150" : k.derivado ? C.blue : C.sub }} title={k.fonte}>
@@ -313,6 +317,25 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
             : `${MESES[i]}: ${vSerie == null ? "sem lançamento" : esconder ? "•••••" : valorCheio(vSerie, k.unidade)}${mSerie ? ` · meta ${esconder ? "•••••" : valorCheio(mSerie, k.unidade)}` : ""}${comRanking && vSerie != null ? " · clique para ver os clientes" : ""}`}
         </div>
       </div>
+      {semNota && verSemNota && (
+        <div className="absolute left-3 right-3 top-9 z-20 rounded-lg p-3 text-xs shadow-lg" style={{ background: C.panel, border: `1px solid ${C.yellow}` }}>
+          <div className="flex items-center mb-1.5">
+            <b style={{ color: C.yellow }}>Faturado sem nota neste {k.unidade === "R$" ? "valor" : "total de peças"}</b>
+            <button onClick={() => setVerSemNota(false)} className="ml-auto" style={{ color: C.sub }}>✕</button>
+          </div>
+          <table className="w-full"><tbody>
+            {semNota.map((x) => (
+              <tr key={x.numero} style={{ borderTop: `1px solid ${C.line}` }}>
+                <td className="py-1 pr-2"><b>{x.numero}</b><div style={{ color: C.sub }}>{x.cliente}{x.nfs?.length ? ` · além das NFs ${x.nfs.join(", ")}` : ""}</div></td>
+                <td className="py-1 text-right whitespace-nowrap">{inteiro(x.pecas)} pç</td>
+                <td className="py-1 pl-2 text-right whitespace-nowrap">{esconder || !master ? "•••••" : valorCheio(x.valor, "R$")}</td>
+              </tr>))}
+            <tr style={{ borderTop: `1px solid ${C.line}` }}><td className="py-1 font-semibold">Total sem nota</td>
+              <td className="py-1 text-right font-semibold">{inteiro(semNota.reduce((a, x) => a + (x.pecas || 0), 0))} pç</td>
+              <td className="py-1 pl-2 text-right font-semibold">{esconder || !master ? "•••••" : valorCheio(semNota.reduce((a, x) => a + (x.valor || 0), 0), "R$")}</td></tr>
+          </tbody></table>
+        </div>
+      )}
       {ranking && <RankingClientes user={user} ano={ano} mes={ranking} kpi={k.chave} rotulo={`${k.rotulo}${k.unidade === "R$" ? "" : " (peças)"}`} onClose={() => setRanking(null)} />}
     </div>
   );

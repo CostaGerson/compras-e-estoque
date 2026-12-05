@@ -36,16 +36,10 @@ export function vendaDaNf(n) {
   return { valor: tudo ? Number(n.valor || 0) : r2(venda.reduce((a, i) => a + i.valor, 0)), pecas: Math.round(venda.reduce((a, i) => a + (Number(i.qtd) || 0), 0)) };
 }
 const nfDeVenda = (n) => vendaDaNf(n) !== null;
-// v1439 — peças faturadas sem nota: o pedido marcado "sem nota" no mês da marcação (o que já saiu em NF não conta de novo)
-const pecasSemNota = (p) => {
-  const tot = pecasDoPedido(p);
-  const jaNf = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, x) => a + (Number(x.pecas) || 0), 0);
-  return Math.max(0, tot - jaNf);
-};
 async function semNotaDoAno(ano) {
   const de = new Date(`${ano}-01-01T00:00:00Z`), ate = new Date(`${ano + 1}-01-01T00:00:00Z`);
   return (await prisma.pedidoVenda.findMany({ where: { semNota: true, status: { not: "CANCELADO" }, OR: [{ semNotaEm: { gte: de, lt: ate } }, { semNotaEm: null, faturadoEm: { gte: de, lt: ate } }] },
-    select: { numero: true, cliente: true, qtd: true, itens: true, interno: true, status: true, tipoPedido: true, nfsFaturadas: true, semNotaEm: true, faturadoEm: true } }).catch(() => []))
+    select: { numero: true, cliente: true, total: true, qtd: true, itens: true, interno: true, status: true, tipoPedido: true, nfsFaturadas: true, semNotaEm: true, faturadoEm: true } }).catch(() => []))
     .filter((p) => !p.interno && !CLIENTE_REMESSA.test(sem(p.cliente)));
 }
 
@@ -61,7 +55,7 @@ async function pedidosDoAno(ano) {
 async function nfsDoAno(ano) {
   const de = new Date(`${ano}-01-01T00:00:00Z`), ate = new Date(`${ano + 1}-01-01T00:00:00Z`);
   return (await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: de, lt: ate } },
-    select: { emissao: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true, chaveRegistro: true } })).filter(nfDeVenda0);
+    select: { numero: true, emissao: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true, chaveRegistro: true, pedidoNumero: true } })).filter(nfDeVenda0);
 }
 
 // { [mes]: { vendasValor, vendasPecas, faturamentoValor, pecasFaturadas } } — só os meses automáticos
@@ -76,19 +70,37 @@ export async function kpiAutomatico(ano) {
     out[m].vendasValor = r2(out[m].vendasValor + Number(p.total || 0));
     out[m].vendasPecas += pecasDoPedido(p);
   }
-  for (const n of nfs) {
+  // v1440 — NFs ligadas a um pedido não passam das peças do pedido (ex.: pedido faturado em duas NFs para CNPJs diferentes, cada uma com a grade inteira)
+  const nfsOrd = [...nfs].sort((a, b) => +new Date(a.emissao) - +new Date(b.emissao));
+  const semZ = (x) => String(x || "").replace(/^0+(?=\d)/, "");
+  const doPedido = {};   // nº da NF → nº do pedido
+  for (const n of nfsOrd) if (n.pedidoNumero) doPedido[semZ(n.numero)] = String(n.pedidoNumero);
+  const sn = await semNotaDoAno(ano);
+  for (const p of sn) for (const x of Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []) if (x?.numero) doPedido[semZ(x.numero)] = String(p.numero);
+  const numsPed = [...new Set(Object.values(doPedido))];
+  const pedsTeto = numsPed.length ? await prisma.pedidoVenda.findMany({ where: { numero: { in: numsPed } }, select: { numero: true, qtd: true, itens: true, tipoPedido: true } }).catch(() => []) : [];
+  const teto = Object.fromEntries(pedsTeto.map((p) => [p.numero, pecasDoPedido(p)]));
+  const usado = {};
+  for (const n of nfsOrd) {
     const m = Number(compDe(n.emissao).slice(5, 7)); if (!out[m]) continue;
     const v = vendaDaNf(n); if (!v) continue;
+    let pc = v.pecas;
+    const ped = doPedido[semZ(n.numero)];
+    if (ped && teto[ped] > 0) { pc = Math.max(0, Math.min(pc, teto[ped] - (usado[ped] || 0))); usado[ped] = (usado[ped] || 0) + pc; }
     out[m].faturamentoValor = r2(out[m].faturamentoValor + v.valor);
-    out[m].pecasFaturadas += v.pecas;
-    out[m].pecasNf = (out[m].pecasNf || 0) + v.pecas;
+    out[m].pecasFaturadas += pc;
   }
-  for (const p of await semNotaDoAno(ano)) {   // v1439 — faturamento sem NF
+  // v1439/v1440 — faturamento sem NF: peças e valor que faltam do pedido além das NFs dele, no mês da marcação "sem nota"
+  for (const p of sn) {
     const d = p.semNotaEm || p.faturadoEm; if (!d) continue;
     const m = Number(compDe(d).slice(5, 7)); if (!out[m]) continue;
-    const pc = pecasSemNota(p);
+    const nfsP = Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : [];
+    const pc = Math.max(0, pecasDoPedido(p) - nfsP.reduce((a, x) => a + (Number(x.pecas) || 0), 0));
+    const vl = r2(Math.max(0, Number(p.total || 0) - nfsP.reduce((a, x) => a + (Number(x.valor) || 0), 0)));
+    if (!pc && !vl) continue;
     out[m].pecasFaturadas += pc;
-    out[m].pecasSemNota = (out[m].pecasSemNota || 0) + pc;
+    out[m].faturamentoValor = r2(out[m].faturamentoValor + vl);
+    (out[m].semNota ||= []).push({ numero: p.numero, cliente: p.cliente, pecas: pc, valor: vl, nfs: nfsP.map((x) => x.numero).filter(Boolean), em: new Date(d).toISOString().slice(0, 10) });
   }
   return out;
 }
@@ -98,7 +110,7 @@ export function aplicarAutomatico(ano, meses, auto) {
   const porMes = Object.fromEntries(meses.map((x) => [x.mes, x]));
   for (const [m, a] of Object.entries(auto)) {
     const x = porMes[m] || { ano, mes: Number(m) };
-    porMes[m] = { ...x, vendasValor: a.vendasValor, vendasPecas: a.vendasPecas, faturamentoValor: a.faturamentoValor || null, pecasFaturadas: a.pecasFaturadas || null, automatico: true };
+    porMes[m] = { ...x, vendasValor: a.vendasValor, vendasPecas: a.vendasPecas, faturamentoValor: a.faturamentoValor || null, pecasFaturadas: a.pecasFaturadas || null, semNota: a.semNota || null, automatico: true };
   }
   return Object.values(porMes).sort((a, b) => a.mes - b.mes);
 }

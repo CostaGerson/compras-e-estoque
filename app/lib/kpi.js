@@ -235,6 +235,7 @@ export async function relatorio(ano) {
         atual: fAtual, anterior: fAnt, pecas: n(c.pecasFaturadas), pecasAnterior: n(a.pecasFaturadas),
         metaValor: n(c.metaFaturamentoValor), metaPecas: n(c.metaFaturamentoPecas),
         mom: div(fAtual, fAnt), acumulado: div(acFat, acFatAnt),
+        semNota: Array.isArray(c.semNota) && c.semNota.length ? c.semNota : null,   // v1440 — pedidos faturados sem NF que entram no mês
       },
       receita: { segmentos: cur.dre[mes] != null ? cur.dreCanais[mes] || {} : rc, segmentosManual: rc, total: rcTot || null, anterior: raTot || null, pop: div(rcTot, raTot),
         fonte: cur.dre[mes] != null ? "DRE" : rcMan ? "MANUAL" : null, manual: rcMan || null },
@@ -352,7 +353,8 @@ export async function painel(ano, mes) {
       auto: l.auto, chave: "faturamentoValor", rotulo: "Faturamento", unidade: "R$",
       valor: l.faturamento.atual, meta: metaMes(l.faturamento.metaValor, r.metas.faturamento),
       serie: serie((x) => x.faturamento.atual), metaSerie: serie((x) => metaMes(x.faturamento.metaValor, r.metas.faturamento)),
-      fonte: l.auto ? "NFs de saída de venda emitidas no mês" : "Lançamento manual — virá das NFs de saída emitidas",
+      fonte: l.auto ? "NFs de venda emitidas no mês + pedidos faturados sem nota" : "Lançamento manual — virá das NFs de saída emitidas",
+      semNota: l.faturamento.semNota,
     },
     {
       // v214 — ticket médio do mês = faturamento ÷ peças faturadas; meta = a de METAS (ano), ou a implícita nas metas do mês
@@ -366,6 +368,7 @@ export async function painel(ano, mes) {
       valor: l.faturamento.pecas, meta: metaMes(l.faturamento.metaPecas, r.metas.pecasFaturadas),
       serie: serie((x) => x.faturamento.pecas), metaSerie: serie((x) => metaMes(x.faturamento.metaPecas, r.metas.pecasFaturadas)),
       fonte: l.auto ? "Peças das NFs de venda do mês (CFOP de venda) + pedidos faturados sem nota (peças produzidas = faturadas)" : "Lançamento manual (peças produzidas = faturadas) — virá das NFs de saída",
+      semNota: l.faturamento.semNota,
     },
     {
       auto: l.receita.fonte === "DRE", chave: "receitaValor", rotulo: "Receita", unidade: "R$",

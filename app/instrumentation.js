@@ -29,6 +29,7 @@ export async function register() {
     agendarPendenciasClientes();
     const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
     agendarVigiaBoletos();
+    setTimeout(async () => { try { const { regularizarHiperativa } = await import("./lib/fixV1440"); await regularizarHiperativa(); } catch (e) { console.error("[v1440]", e.message); } }, 35 * 1000);   // v1440 — Hiperativa: NFs 2100/2104 + sem nota em nov
     const { agendarApiBradesco } = await import("./lib/bradescoApi");   // v1438 — fila de instruções pela API de Cobrança (quando ligada)
     agendarApiBradesco();
     const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade
