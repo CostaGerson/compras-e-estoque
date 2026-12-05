@@ -29,6 +29,8 @@ export async function register() {
     agendarPendenciasClientes();
     const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
     agendarVigiaBoletos();
+    const { agendarApiBradesco } = await import("./lib/bradescoApi");   // v1438 — fila de instruções pela API de Cobrança (quando ligada)
+    agendarApiBradesco();
     const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade
     agendarPacoteContab();
     // v1255 — NFS-e de produção autorizadas com o pedido ainda "a faturar": fatura e acerta o vencimento pela condição (idempotente)

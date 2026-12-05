@@ -3390,3 +3390,36 @@ model NortContabDoc {
 
   @@index([competencia])
 }
+
+// v1438 — API de Cobrança Bradesco: log de cada chamada (token, registro, alteração, baixa…)
+model BancoApiLog {
+  id          Int      @id @default(autoincrement())
+  banco       String   @default("237")
+  operacao    String   // TOKEN | REGISTRO | VENCIMENTO | VALOR | BAIXA | …
+  tituloId    Int?
+  instrucaoId Int?
+  ok          Boolean  @default(false)
+  status      Int?
+  ms          Int?
+  req         String?
+  resp        String?
+  erro        String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([tituloId])
+}
+
+// v1438 — avisos recebidos do banco pelo webhook (liquidação, baixa…) — guardados como vieram
+model BancoEvento {
+  id          Int       @id @default(autoincrement())
+  banco       String    @default("237")
+  origem      String    // COBRANCA
+  dados       Json
+  cabecalhos  Json?
+  processado  Boolean   @default(false)
+  processadoEm DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([processado])
+}

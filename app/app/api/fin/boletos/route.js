@@ -26,6 +26,7 @@ export async function GET(req) {
     if (!h) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
     return new Response(h, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  if (sp.get("api")) return Response.json(await (await import("@/lib/bradescoApi")).configApi());   // v1438
   return Response.json(await painelCobranca());
 }
 export async function POST(req) {
@@ -39,6 +40,7 @@ export async function POST(req) {
       const res = [];
       for (const id of ids) res.push({ id, ...(await solicitar(id, b.tipo, b.dados || {}, quem)) });
       const erros = res.filter((x) => x.error).map((x) => `conta ${x.id}: ${x.error}`);
+      (await import("@/lib/bradescoApi")).enviarPendentes({ quem }).catch(() => null);   // v1438 — API ligada: sai na hora
       return Response.json({ ok: res.some((x) => x.ok), feitas: res.filter((x) => x.ok).length, erros }, { status: res.some((x) => x.ok) ? 200 : 400 });
     }
     if (b.acao === "cancelar") return Response.json(await cancelarInstrucao(b.id));
@@ -46,6 +48,9 @@ export async function POST(req) {
     if (b.acao === "reprocessar") { const r = await (await import("@/lib/boletos")).reprocessarBoletos({ executar: !!b.executar, seq: b.seq, incluirIds: b.incluirIds || [], excluirIds: b.excluirIds || [], quem }); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1325
     if (b.acao === "vistar") { const r = await (await import("@/lib/boletos")).vistar({ instrucaoId: b.instrucaoId, remessaId: b.remessaId }, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1420
     if (b.acao === "refazerRemessa") { const r = await (await import("@/lib/boletos")).refazerRemessa(b.id, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1324
+    // v1438 — API de Cobrança Bradesco
+    if (b.acao === "apiConfig") { const r = await (await import("@/lib/bradescoApi")).salvarConfigApi(b.dados || {}, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    if (b.acao === "apiTestar") return Response.json(await (await import("@/lib/bradescoApi")).testarConexao(quem));
     if (b.acao === "config") { const r = await salvarConfig(b.dados || {}); return Response.json(r, { status: r.error ? 400 : 200 }); }
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
