@@ -247,6 +247,7 @@ export async function aplicarRegras(competencia, ids) {
   let n = 0;
   const usos = {};
   for (const l of ls) {
+    if (/^(PAGAMENTO NÃO LOCALIZADO NO EXTRATO|DIFERENÇA ENTRE O PAGAMENTO E O DOCUMENTO) ·/.test(l.historico)) continue;   // v1457 — linhas de compensação ficam em "a identificar"
     const r = acharRegra(regras, l);
     if (!r) continue;
     await prisma.finLancamento.update({ where: { id: l.id }, data: { contaId: r.contaId, regraId: r.id, identificadoPor: "REGRA" } });
@@ -391,6 +392,54 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
       }),
       prisma.finLancamento.updateMany({ where: { id: { in: r.vinculos } }, data: { substituido: true, substGrupo: r.chave } }),
     ]);
+  }
+
+  // 2b) v1457 — documento enviado = despesa que aconteceu: o que não bateu com o extrato entra na DRE assim mesmo (decisão do Igor, 08/12/2026)
+  //   - há pagamento desse documento no extrato com valor diferente (ex.: falta uma das faturas): troca o pagamento pelos itens
+  //     e lança a diferença numa linha própria (o caixa do mês continua igual ao extrato);
+  //   - não há pagamento no extrato (pago por conta cujo extrato não veio): os itens entram e uma linha "pagamento não localizado"
+  //     compensa o caixa, sem conta-caixa (fica em "a identificar" até o extrato do pagador chegar e a conciliação refazer).
+  {
+    const { PADROES } = await import("@/lib/finConcilia");
+    const usadosExt = new Set(res.flatMap((r) => r.vinculos || []));
+    const r2x = (n) => Math.round(n * 100) / 100;
+    for (const r of res) {
+      if (r.ok || r.aviso || r.proximoMes) continue;
+      const g = grupos.find((x) => x.chave === r.chave);
+      if (!g || !g.itens?.length || g.modo === "PAGAMENTOS") continue;
+      const P = PADROES[g.codigo];
+      const sinal = g.total >= 0 ? 1 : -1;
+      const dd = (a, b) => Math.round((new Date(a + "T00:00:00Z") - new Date(b + "T00:00:00Z")) / 86400000);
+      const cand = P && g.dataRef ? extrato.filter((x) => !usadosExt.has(x.id) && P.re.test(x.historico) && Math.sign(x.valor) === sinal
+        && dd(x.data, g.dataRef) >= P.ini - 5 && dd(x.data, g.dataRef) <= P.fim + 25).sort((a, b) => Math.abs(a.valor - g.total) - Math.abs(b.valor - g.total)) : [];
+      const pag = cand[0] || null;
+      const rot = String(g.rotulo || "").toUpperCase();
+      const dataPag = pag ? pag.data : null;
+      const itens = g.itens.map((it, i) => ({
+        competencia, arquivoId: g.arquivoIds[0], banco: g.bancoItens || pag?.banco || it.banco || "DETALHAMENTO",
+        data: new Date(((pag && (g.modo === "FATURA" || g.modo === "IFOOD" || g.modo === "COBRANCA")) ? dataPag : it.data) + "T00:00:00Z"),
+        historico: String(it.historico).toUpperCase(), identificacao: it.identificacao ? String(it.identificacao).toUpperCase() : null,
+        valor: it.valor, origem: "DETALHE", grupo: g.chave, ordem: i,
+      }));
+      if (pag) {
+        usadosExt.add(pag.id);
+        const dif = r2x(pag.valor - g.total);
+        if (Math.abs(dif) >= 0.005) itens.push({ competencia, arquivoId: g.arquivoIds[0], banco: pag.banco, data: new Date(dataPag + "T00:00:00Z"),
+          historico: `DIFERENÇA ENTRE O PAGAMENTO E O DOCUMENTO · ${rot}`.slice(0, 190), identificacao: "FALTA DOCUMENTO DESTA PARTE?", valor: dif, origem: "DETALHE", grupo: g.chave, ordem: itens.length });
+        await prisma.$transaction([
+          prisma.finLancamento.createMany({ data: itens }),
+          prisma.finLancamento.update({ where: { id: pag.id }, data: { substituido: true, substGrupo: g.chave } }),
+        ]);
+        Object.assign(r, { ok: true, aviso: true, msg: `Lançado na DRE pelo documento. Pagamento de ${pag.banco} em ${dataPag.split("-").reverse().join("/")} (R$ ${Math.abs(pag.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })})${Math.abs(dif) >= 0.005 ? ` · diferença de R$ ${Math.abs(dif).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} lançada à parte (falta enviar parte do documento?)` : ""}.` });
+      } else {
+        const ult = g.itens.map((it) => it.data).filter(Boolean).sort().pop() || `${competencia}-01`;
+        itens.push({ competencia, arquivoId: g.arquivoIds[0], banco: g.bancoItens || "DETALHAMENTO", data: new Date(ult + "T00:00:00Z"),
+          historico: `PAGAMENTO NÃO LOCALIZADO NO EXTRATO · ${rot}`.slice(0, 190), identificacao: "ENVIE O EXTRATO DA CONTA PAGADORA", valor: r2x(-g.total), origem: "DETALHE", grupo: `SOLTO|${g.chave}`, ordem: itens.length });
+        for (const it of itens) it.grupo = `SOLTO|${g.chave}`;
+        await prisma.finLancamento.createMany({ data: itens });
+        Object.assign(r, { ok: true, aviso: true, msg: `Lançado na DRE pelo documento (R$ ${Math.abs(g.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}). O pagamento não está nos extratos do mês: a linha "pagamento não localizado" fica em a identificar até o extrato da conta pagadora chegar.` });
+      }
+    }
   }
 
   // 3) grava o resultado em cada arquivo de detalhamento
