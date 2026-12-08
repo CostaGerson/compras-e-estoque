@@ -4,6 +4,9 @@
 //   (entrada, parcelas da emissão e, depois do faturamento, as parcelas da NF / entrega — cada fatura leva a sua parte).
 //   SPOT: uma conta a pagar no vencimento de cada conta a receber.
 //   MENSAL: todas as partes com vencimento no mês M viram uma só conta a pagar no dia 10 do mês M+1.
+//   v1442 — #111: comissão condicionada ao recebimento — só a conta a receber PAGA gera a parte da comissão, na data do
+//   recebimento (SPOT: no dia em que o cliente pagou · MENSAL: recebidas no mês M → dia 10 de M+1). Conta a receber em
+//   aberto não gera comissão; a conta a pagar de comissão ainda não paga some até o cliente pagar.
 import { prisma } from "@/lib/prisma";
 import { valorDesconto } from "@/lib/pedidoLanc";
 
@@ -13,7 +16,7 @@ const up = (s) => (s == null ? null : String(s).trim().toUpperCase() || null);
 const iso = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const dUTC = (s) => new Date(String(s).slice(0, 10) + "T00:00:00Z");
 const num = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const s = String(v).trim().replace(/\s|R\$|%/g, ""); return Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s) || 0; };
-export const FECHAMENTOS = { SPOT: "Spot — no vencimento de cada conta a receber", MENSAL: "Mensal — uma conta no dia 10 do mês seguinte" };
+export const FECHAMENTOS = { SPOT: "Spot — quando o cliente paga cada conta a receber", MENSAL: "Mensal — recebidas no mês, uma conta no dia 10 do mês seguinte" };
 export const PIX_TIPOS = ["CPF", "CNPJ", "EMAIL", "TELEFONE", "ALEATORIA"];
 const CONTA_COMISSAO = ["2119000", "COMISSÃO DE VENDAS"];
 
@@ -105,9 +108,10 @@ export async function sincronizarComissoes(numero, quem = null) {
     const valorItens = r2(brutoItens - valorDesconto(pp.desconto, brutoItens));   // v750 — comissão sobre o valor com desconto
     const totalPedido = Number(pp.valorTotal) || valorItens;
     const receber = (await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", chaveImport: { startsWith: `PED|${numero}|` }, status: { not: "CANCELADO" } }, orderBy: { vencimento: "asc" },
-      select: { chaveImport: true, valor: true, vencimento: true, titulo: true } }));
+      select: { chaveImport: true, valor: true, vencimento: true, titulo: true, status: true, dataPagamento: true } }));
     const total = comissaoTotal(com, valorItens);
-    novas = partesComissao(total, totalPedido, receber.map((t) => ({ chave: t.chaveImport, valor: Number(t.valor), venc: t.vencimento, titulo: t.titulo })))
+    novas = partesComissao(total, totalPedido, receber.map((t) => ({ chave: t.chaveImport, valor: Number(t.valor), venc: t.dataPagamento || t.vencimento, titulo: t.titulo, pago: t.status === "PAGO" })))
+      .filter((p) => p.pago)   // v1442 — #111: só o que o cliente já pagou
       .map((p) => ({ ...p, chavePagar: vend.fechamento === "MENSAL" ? chaveMensal(vend.id, p.venc) : chaveSpot(p.chave) }));
   }
   // grava as partes (e tira as que não valem mais)
@@ -132,4 +136,29 @@ export async function sincronizarComissoes(numero, quem = null) {
   }
   for (const k of mensais) { const [vid, mes] = k.split("|"); const v = await getV(Number(vid)); if (v) await refazerMensal(v, mes, quem); }
   return { ok: true, partes: novas.length, total: r2(novas.reduce((s, p) => s + p.valor, 0)) };
+}
+
+// v1442 — #111: refaz a comissão dos pedidos cujas contas a receber mudaram (baixa, estorno, cancelamento) desde a última passada.
+//   Chamado ao abrir o contas a pagar (no máximo a cada 5 min). A primeira passada refaz todos os pedidos com comissão.
+export async function comissoesPorRecebimento() {
+  const agora = Date.now();
+  if (globalThis.__comRec && agora - globalThis.__comRec < 5 * 60 * 1000) return { pulou: true };
+  globalThis.__comRec = agora;
+  const K = "COMISSAO|RECEBIMENTO_SYNC";
+  const cfg = await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null);
+  const desde = cfg ? new Date(JSON.parse(cfg.valor || "{}").em || 0) : null;
+  const inicio = new Date();
+  const nums = new Set();
+  if (!desde) for (const c of await prisma.vendaComissao.findMany({ select: { pedidoNumero: true }, distinct: ["pedidoNumero"] })) nums.add(c.pedidoNumero);
+  const mud = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", chaveImport: { startsWith: "PED|" }, ...(desde ? { updatedAt: { gte: new Date(desde.getTime() - 60000) } } : { status: "PAGO" }) }, select: { chaveImport: true } });
+  for (const t of mud) { const n = String(t.chaveImport).split("|")[1]; if (n) nums.add(n); }
+  let feitos = 0;
+  if (nums.size) {
+    const comCom = await prisma.pp.findMany({ where: { numero: { in: [...nums] } }, select: { numero: true, comissao: true } });
+    const alvo = new Set([...comCom.filter((p) => p.comissao && p.comissao.vendedorId).map((p) => p.numero), ...(!desde ? nums : [])]);
+    for (const n of alvo) { try { await sincronizarComissoes(n, "SISTEMA"); feitos++; } catch (e) { console.log("comissão/recebimento", n, e.message); } }
+  }
+  const valor = JSON.stringify({ em: inicio.toISOString(), feitos });
+  await prisma.finConfig.upsert({ where: { chave: K }, update: { valor }, create: { chave: K, valor } }).catch(() => null);
+  return { feitos };
 }

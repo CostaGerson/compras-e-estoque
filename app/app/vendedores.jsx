@@ -51,8 +51,8 @@ export function VendedorModal({ user, vendedor, pixTipos = [], onClose, onSalvo 
           <div className="col-span-2">
             <div className="text-[11px] font-semibold mb-1" style={{ color: C.sub }}>Condição de fechamento da comissão</div>
             <div className="grid grid-cols-2 gap-2">
-              {[["SPOT", Zap, "Spot", "No vencimento de cada conta a receber do pedido entra a comissão (parcelado: proporcional em cada fatura)."],
-                ["MENSAL", CalendarClock, "Mensal", "Junta as comissões das contas a receber que vencem no mês numa só conta a pagar, no dia 10 do mês seguinte."]].map(([k, Ico, t, d]) => (
+              {[["SPOT", Zap, "Spot", "Quando o cliente paga cada conta a receber do pedido, entra a comissão daquela parte (parcelado: proporcional em cada fatura). Conta não paga não gera comissão."],
+                ["MENSAL", CalendarClock, "Mensal", "Junta as comissões das contas a receber pagas pelo cliente no mês numa só conta a pagar, no dia 10 do mês seguinte."]].map(([k, Ico, t, d]) => (
                 <button key={k} type="button" onClick={() => set("fechamento", k)} className="text-left rounded-lg p-3" style={{ border: `2px solid ${f.fechamento === k ? C.accent : C.line}`, background: f.fechamento === k ? C.accentSoft : "#fff" }}>
                   <div className="text-sm font-semibold flex items-center gap-1.5" style={{ color: C.text }}><Ico size={14} style={{ color: C.accent }} /> {t}</div>
                   <div className="text-xs mt-0.5" style={{ color: C.sub }}>{d}</div>
