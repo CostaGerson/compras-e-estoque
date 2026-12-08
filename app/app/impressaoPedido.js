@@ -161,6 +161,7 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
     const extras = Object.keys(it.parametros || {}).filter((k) => !comps.includes(k));
     const temApl = (it.aplicacoes || []).length > 0;
     const ehPers = (c) => String(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim() === "PERSONALIZACAO";
+    const persTxt = temApl && [...comps, ...extras].some((c) => ehPers(c) && String(it.parametros?.[c] || "").trim());   // v1442 — #114: personalização escrita no item vale; não repete as estampas
     const params = [...comps, ...extras].filter((c) => !(temApl && ehPers(c) && !String(it.parametros?.[c] || "").trim())).map((c) => {   // v816 — sem a linha PERSONALIZAÇÃO vazia quando há estampas
       const v = it.parametros?.[c];
       if (/ESTAMP/.test(String(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase())) {   // v801 — #71: estampa com no mínimo 5 linhas
@@ -169,7 +170,7 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
         return `<tr><td class="pk">${esc(c)}</td><td style="padding:0">${ls.map((x, j) => `<div style="min-height:18px;padding:2px 6px;${j < ls.length - 1 ? "border-bottom:1px solid #D0D5DD;" : ""}">${x ? esc(x) : "&nbsp;"}</div>`).join("")}</td></tr>`;
       }
       return `<tr><td class="pk">${esc(c)}</td><td style="white-space:pre-line">${c === "TECIDO" ? tecidoTxt(v) || "—" : esc(v || "—")}</td></tr>`;
-    }).join("") + ((it.aplicacoes || []).length ? `<tr><td class="pk">PERSONALIZAÇÃO</td><td>${it.aplicacoes.map((a, k) => `<div>${k + 1}. ${esc(rotuloAplicacao(a))}${a.obs ? ` — ${esc(a.obs)}` : ""}</div>`).join("")}</td></tr>` : "");   // v806 — estampas com medidas
+    }).join("") + ((it.aplicacoes || []).length && !persTxt ? `<tr><td class="pk">PERSONALIZAÇÃO</td><td>${it.aplicacoes.map((a, k) => `<div>${k + 1}. ${esc(rotuloAplicacao(a))}${a.obs ? ` — ${esc(a.obs)}` : ""}</div>`).join("")}</td></tr>` : "");   // v806 — estampas com medidas
     const grade = (it.grade || []).filter((g) => n(g.qtd) > 0);
     // v816 — arquivos de personalização (estampas e "detalhes de personalização") não saem na OP impressa: ficam no sistema e vão para o PCP
     const pessoais = (it.anexos || []).filter((a) => a.categoria !== "LAYOUT" && a.categoria !== "PERSONALIZACAO" && !a.aplicacao);

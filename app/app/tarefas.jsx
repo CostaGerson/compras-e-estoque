@@ -421,6 +421,10 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
       rodape={<>
         {erro ? <span className="text-xs mr-auto" style={{ color: C.red }}>{erro}</span>
           : faltando.length > 0 && <span className="text-xs mr-auto" style={{ color: C.sub }}>Para criar, preencha: <b style={{ color: C.text }}>{faltando.join(", ")}</b></span>}
+        {ed && !onRascunho && inicial?.status !== "CONCLUIDA" && <button disabled={st} onClick={async () => {   // v1442 — #113: concluir direto do Editar demanda
+          if (!(await confirmar("Concluir esta demanda?"))) return;
+          setSt(true); try { await api(`/api/tarefas/${inicial.id}`, "PATCH", { usuarioId: user.id, acao: "concluir", retorno: "" }); onOk(); } catch (e) { setSt(false); setErro(e.message); } }}
+          className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.green, color: "#fff", opacity: st ? 0.5 : 1 }}><CheckCircle2 size={14} /> Concluir</button>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
         <button onClick={salvar} disabled={st || faltando.length > 0} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: st || !f.titulo.trim() || !f.responsavelId ? 0.5 : 1 }}>
           {st && <Loader2 size={14} className="animate-spin" />} {onRascunho ? "Guardar na reunião" : ed ? "Salvar" : "Criar demanda"}

@@ -2322,7 +2322,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
   const contaNova = (() => { const r = (f.rateio || []).filter((x) => x.contaId && Number(x.pct) > 0); return r.length === 1 ? r[0].contaId : null; })();
   const contaAntes = (item?.rateio || []).length === 1 ? item.rateio[0].contaId : null;
   const ofereceRegra = !!contaNova && contaNova !== contaAntes && !ehSemana(item || {}) && !!String(f.parceiro || f.titulo || "").trim();
-  const [regra, setRegra] = useState({ usar: true, salvar: true, termo: "" });
+  const [regra, setRegra] = useState({ usar: false, salvar: false, termo: "" });   // v1442 — #127: opção desmarcada (mudava todas as contas sem querer)
   const termoRegra = regra.termo || String(f.parceiro || "").toUpperCase();
   const [previa, setPrevia] = useState(null);
   useEffect(() => {
