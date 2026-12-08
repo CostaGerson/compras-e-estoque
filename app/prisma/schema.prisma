@@ -3424,3 +3424,26 @@ model BancoEvento {
 
   @@index([processado])
 }
+
+// v1446 — sugestão #118: NFs emitidas contra a empresa (Distribuição DF-e do Ambiente Nacional) — o movimento fiscal pergunta se importa
+model NfeDistDoc {
+  id            Int       @id @default(autoincrement())
+  empresa       String                        // MERIDIAN | NORT
+  chave         String
+  nsu           String?
+  schema        String?
+  tipo          String                        // RESUMO (resNFe) | NFE (procNFe completo)
+  cnpjEmit      String?
+  emitente      String?
+  numero        String?
+  valor         Decimal?  @db.Decimal(14, 2)
+  emissao       DateTime?
+  situacaoSefaz String?                       // cSitNFe: 1 autorizada · 2 denegada · 3 cancelada
+  situacao      String    @default("NOVA")    // NOVA | CIENCIA | IMPORTADA | IGNORADA
+  xml           String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([empresa, chave])
+  @@index([situacao])
+}

@@ -286,6 +286,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         </Soltar>}
       </div>
 
+      {empFis === "MERIDIAN" && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <NfsContraMeridian user={user} onImportar={(arqs) => setImportar(arqs)} />}   {/* v1446 — #118 */}
       <Soltar onArquivos={(f) => { if (podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")) setImportar([...f]); }} dica="Solte os XMLs/PDFs para importar">
         <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           {[
@@ -1189,6 +1190,59 @@ function NfDevolucaoInfo({ dm }) {
       <div className="text-sm font-bold text-right mt-1" style={{ color: C.navy }}>Total da devolução {brl(d.total)}</div>
       <div className="text-xs mt-2" style={{ color: C.text }}><b>Motivo:</b> {d.motivo}</div>
       <div className="text-xs mt-1" style={{ color: C.sub }}>{d.ocNumero} · ao concluir, escreva no retorno o número da NF de devolução emitida.</div>
+    </div>
+  );
+}
+
+// v1446 — sugestão #118: NFs emitidas contra a Meridian na SEFAZ (Distribuição DF-e) — pergunta se importa cada uma
+function NfsContraMeridian({ user, onImportar }) {
+  const [d, setD] = useState(null);
+  const [st, setSt] = useState("");
+  const [aberto, setAberto] = useState(false);
+  const ler = () => fetch(`/api/fiscal/dfe?u=${user.id}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch(() => setD({ docs: [], erro: true }));
+  useEffect(() => { ler(); }, []);
+  const post = (corpo) => fetch("/api/fiscal/dfe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((r) => r.json());
+  const buscar = async () => { setSt("Consultando a SEFAZ…"); const r = await post({ acao: "buscar" }).catch((e) => ({ error: e.message })); setSt(""); if (r.error) return alerta(r.error); setD(r);
+    const b = r.busca || {}; alerta(b.pulou ? (b.motivo || "Consulta recente: nada novo.") : b.ok ? `${b.novas || 0} NF(s) nova(s).` : `A SEFAZ não respondeu como esperado: ${b.erro || [b.cStat, b.xMotivo].filter(Boolean).join(" · ")}`); };
+  const importar = async (x) => {
+    setSt(`Baixando o XML da NF ${x.numero || ""}…`);
+    const r = await post({ acao: "importar", id: x.id }).catch((e) => ({ error: e.message })); setSt("");
+    if (r.error) return alerta(r.error);
+    if (r.aguardar) { ler(); return alerta(r.msg); }
+    onImportar([new File([r.xml], r.nome, { type: "text/xml" })]);
+  };
+  const ignorarNf = async (x) => { if (!(await confirmar(`Ignorar a NF ${x.numero || ""} de ${x.emitente || x.cnpjEmit}? Ela sai desta lista (não entra no movimento fiscal).`))) return; await post({ acao: "ignorar", id: x.id }); ler(); };
+  const docs = d?.docs || [];
+  const cfg = d?.config;
+  return (
+    <div className="rounded-xl mb-4" style={{ border: `1px solid ${docs.length ? C.accent : C.line}`, background: "#fff" }}>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+        <b className="text-sm" style={{ color: C.navy }}>NFs emitidas contra a Meridian (SEFAZ)</b>
+        {d == null ? <Loader2 size={13} className="animate-spin" style={{ color: C.sub }} />
+          : <span className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ background: docs.length ? C.accent : "#F1F3F6", color: docs.length ? "#fff" : C.sub }}>{docs.length} para decidir</span>}
+        <span className="text-[11px]" style={{ color: C.sub }}>{cfg?.em ? `consultado ${new Date(cfg.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "ainda não consultado"}{cfg?.erro ? ` · erro: ${cfg.erro}` : ""} · consulta sozinho 1x por dia</span>
+        <div className="flex-1" />
+        {st && <span className="text-xs flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={12} className="animate-spin" /> {st}</span>}
+        <button onClick={buscar} disabled={!!st} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Buscar agora</button>
+        {docs.length > 0 && <button onClick={() => setAberto((x) => !x)} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{aberto ? "Fechar" : "Ver e importar"}</button>}
+      </div>
+      {aberto && docs.length > 0 && <div className="overflow-x-auto" style={{ borderTop: `1px solid ${C.line}` }}>
+        <table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}><th className="px-3 py-2 text-left">Emissão</th><th className="px-3 py-2 text-left">NF</th><th className="px-3 py-2 text-left">Emitente</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2 text-left">Situação</th><th /></tr></thead>
+          <tbody>{docs.map((x) => (
+            <tr key={x.id} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="px-3 py-1.5 whitespace-nowrap">{x.emissao ? new Date(x.emissao).toLocaleDateString("pt-BR") : "—"}</td>
+              <td className="px-3 py-1.5 whitespace-nowrap font-semibold">{x.numero || "—"}</td>
+              <td className="px-3 py-1.5">{x.emitente || "—"} <span style={{ color: C.sub }}>{x.cnpjEmit || ""}</span></td>
+              <td className="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">{x.valor != null ? moeda(x.valor) : "—"}</td>
+              <td className="px-3 py-1.5 whitespace-nowrap" style={{ color: x.situacaoSefaz === "3" ? C.red : C.sub }}>{x.situacaoSefaz === "3" ? "cancelada na SEFAZ" : x.situacaoSefaz === "2" ? "denegada" : x.situacao === "CIENCIA" ? "ciência dada · aguardando XML" : x.tipo === "NFE" ? "XML completo" : "resumo"}</td>
+              <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                <button onClick={() => importar(x)} disabled={!!st || x.situacaoSefaz === "3"} className="px-2 py-0.5 rounded font-semibold mr-1" style={{ background: C.accent, color: "#fff", opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Importar</button>
+                <button onClick={() => ignorarNf(x)} disabled={!!st} className="px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Ignorar</button>
+              </td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
     </div>
   );
 }
