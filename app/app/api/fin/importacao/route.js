@@ -10,6 +10,7 @@ export async function GET(req) {
   if (!competenciaValida(competencia)) return Response.json({ error: "Competência inválida." }, { status: 400 });
 
   await garantirTipos();
+  try { await (await import("@/lib/rhLancamentos")).sincronizarIfoodImplantacao(competencia); } catch (e) { console.log("ifood/implantação:", e.message); }   // v1454 — recargas do iFood enviadas pelo RH
   const [tipos, arquivos, justificativas] = await Promise.all([
     prisma.finDocTipo.findMany({ where: { ativo: true }, orderBy: { ordem: "asc" } }),
     prisma.finArquivo.findMany({

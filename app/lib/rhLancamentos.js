@@ -61,6 +61,7 @@ export async function lancarIfood(b, u) {
   const anexos = await anexar(t.id, arqs, quem);
   await prisma.rhEnvio.create({ data: { competencia: mesAtual(), empresa: nort ? "NORT" : "MERIDIAN", categoria: "IFOOD", arquivo: b.relatorio.nome || "relatorio-ifood.pdf",
     tituloId: t.id, valor, hash: hashes[0], criadoPorNome: quem } });
+  if (!nort) await ifoodParaImplantacao({ nome: b.relatorio.nome, conteudo: b.relatorio.conteudo, competencia: comp, u }).catch((e) => console.log("ifood/implantação:", e.message));   // v1454
   await notificarFinanceiro(`RH · iFood ${nort ? "NORT" : "MERIDIAN"}: recargas de R$ ${brl(valor)}, vencimento ${dBR(b.vencimento)}. `
     + `${pix ? `PIX copia e cola: ${pix}` : "Boleto em PDF anexado"} · conta "${t.titulo}". Por ${quem}.`, u.id);
   return { ok: true, tituloId: t.id, titulo: t.titulo, anexos };
@@ -89,4 +90,35 @@ export async function lancarContaRH(b, u) {
   await notificarFinanceiro(`RH · conta a pagar lançada: "${t.titulo}" · ${t.parceiro} · R$ ${brl(valor)} · vence ${dBR(b.vencimento)}${anexos ? ` · ${anexos} anexo(s)` : ""}. `
     + `Falta a conta-caixa (rateio). Por ${quem}.`, u.id);
   return { ok: true, tituloId: t.id, titulo: t.titulo };
+}
+
+// v1454 — o relatório de recarga do iFood enviado pelo RH entra sozinho no card "IFOOD BENEFÍCIOS · Relatórios de recarga"
+//   da implantação do mês (Financeiro › Importação), como se o financeiro tivesse subido o PDF lá
+async function ifoodParaImplantacao({ nome, conteudo, competencia, u }) {
+  if (!conteudo || Buffer.from(String(conteudo), "base64").slice(0, 5).toString() !== "%PDF-") return { pulou: "não é PDF" };
+  const { garantirTipos, abrirPdf, classificarTexto } = await import("@/lib/fin");
+  const lido = await abrirPdf(Buffer.from(String(conteudo), "base64"), []).catch(() => null);
+  if (!lido?.ok || classificarTexto(lido.texto).codigo !== "IFOOD_RECARGA") return { pulou: "não é o relatório de recarga" };   // boleto/PIX do mesmo envio ficam de fora
+  await garantirTipos();
+  const tipo = await prisma.finDocTipo.findUnique({ where: { codigo: "IFOOD_RECARGA" } });
+  if (!tipo) return { pulou: "sem o documento IFOOD_RECARGA" };
+  const { importarArquivoAnalise } = await import("@/lib/finImportArquivo");
+  return importarArquivoAnalise({ u, competencia, tipoId: tipo.id, nome: nome || "relatorio-ifood.pdf", conteudo, senha: null });
+}
+// relatórios já enviados pelo RH (antes da v1454 ou que falharam): leva para a implantação do mês do vencimento da conta
+export async function sincronizarIfoodImplantacao(competencia) {
+  const ini = new Date(`${competencia}-01T00:00:00Z`), fim = new Date(ini.getTime()); fim.setUTCMonth(fim.getUTCMonth() + 1);
+  const envs = await prisma.rhEnvio.findMany({ where: { categoria: "IFOOD", empresa: "MERIDIAN", tituloId: { not: null }, hash: { not: null } }, orderBy: { id: "desc" }, take: 60 });
+  let n = 0;
+  for (const e of envs) {
+    if (await prisma.finArquivo.findUnique({ where: { hash: e.hash }, select: { id: true } })) continue;
+    const t = await prisma.finTitulo.findUnique({ where: { id: e.tituloId }, select: { vencimento: true } });
+    if (!t?.vencimento || t.vencimento < ini || t.vencimento >= fim) continue;
+    const a = await prisma.finTituloAnexo.findFirst({ where: { tituloId: e.tituloId, OR: [{ hash: e.hash }, { nome: e.arquivo }] }, select: { nome: true, conteudo: true } });
+    if (!a) continue;
+    const quem = String(e.criadoPorNome || "RH");
+    const r = await ifoodParaImplantacao({ nome: a.nome, conteudo: a.conteudo, competencia, u: { id: null, nome: quem, sobrenome: "" } }).catch((x) => ({ erro: x.message }));
+    if (r && !r.erro && !r.pulou) n++;
+  }
+  return n;
 }
