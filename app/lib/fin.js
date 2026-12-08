@@ -403,9 +403,11 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
     const { PADROES } = await import("@/lib/finConcilia");
     const usadosExt = new Set(res.flatMap((r) => r.vinculos || []));
     const r2x = (n) => Math.round(n * 100) / 100;
-    for (const r of res) {
+    // v1459 — também o do mês anterior que ficou para este mês e não achou pagamento aqui (ex.: recarga de 01/11 subida em outubro)
+    const antSem = res0.filter((r) => !r.ok && gruposAnt.some((g) => g.chave === r.chave) && !vieram.some((g) => g.chave === r.chave));
+    for (const r of [...res, ...antSem]) {
       if (r.ok || r.aviso || r.proximoMes) continue;
-      const g = grupos.find((x) => x.chave === r.chave);
+      const g = grupos.find((x) => x.chave === r.chave) || gruposAnt.find((x) => x.chave === r.chave);
       if (!g || !g.itens?.length) continue;
       const P = PADROES[g.codigo];
       // v1458 — o mesmo valor já foi detalhado por outro documento (arquivo repetido, ex.: a recarga subida em out e em nov): não lança de novo
