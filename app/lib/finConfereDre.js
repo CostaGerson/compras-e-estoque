@@ -39,8 +39,15 @@ export async function conferirComDre(arquivoId) {
     const somaPartes = {}; for (const p of partes) somaPartes[p.paiId] = r2((somaPartes[p.paiId] || 0) + Number(p.valor));
     pool = ls.map((l) => ({ data: iso(l.data), valor: r2(l.valor), ok: !l.desmembrado || Math.abs((somaPartes[l.id] ?? 0) - r2(l.valor)) < 0.01, usado: false }));
   } else {
-    const ls = await prisma.finLancamento.findMany({ where: { competencia: a.competencia, origem: "DETALHE" }, select: { data: true, valor: true, historico: true, desmembrado: true } });
+    // v1458 — o que só caiu no extrato do mês seguinte (boletos do último dia, recarga do dia 1º) é detalhado lá: conta também
+    const [y, m] = a.competencia.split("-").map(Number); const prox = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}`;
+    const ls = await prisma.finLancamento.findMany({ where: { competencia: { in: [a.competencia, prox] }, origem: "DETALHE" }, select: { data: true, valor: true, historico: true, desmembrado: true } });
     pool = ls.map((l) => ({ data: iso(l.data), valor: r2(l.valor), historico: norm(l.historico), ok: true, usado: false }));
+    // pagamentos do Itaú que já aparecem um a um no extrato (não há consolidado para trocar)
+    if (a.tipo.codigo === "ITAU_PAGAMENTOS") {
+      const ex = await prisma.finLancamento.findMany({ where: { competencia: a.competencia, origem: "EXTRATO", substituido: false, desmembrado: false }, select: { data: true, valor: true, historico: true } });
+      pool.push(...ex.map((l) => ({ data: iso(l.data), valor: r2(l.valor), historico: norm(l.historico), ok: true, usado: false })));
+    }
   }
   const faltando = [], sinal = [], partesErradas = [];
   for (const l of doc.linhas) {

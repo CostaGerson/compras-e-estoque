@@ -406,13 +406,22 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
     for (const r of res) {
       if (r.ok || r.aviso || r.proximoMes) continue;
       const g = grupos.find((x) => x.chave === r.chave);
-      if (!g || !g.itens?.length || g.modo === "PAGAMENTOS") continue;
+      if (!g || !g.itens?.length) continue;
       const P = PADROES[g.codigo];
+      // v1458 — o mesmo valor já foi detalhado por outro documento (arquivo repetido, ex.: a recarga subida em out e em nov): não lança de novo
+      const prox = mesMais(competencia, 1);
+      const ja = await prisma.finLancamento.findFirst({ where: { competencia: { in: [competencia, prox] }, origem: "EXTRATO", substituido: true, substGrupo: { not: g.chave },
+        valor: { gte: r2x(g.total) - 0.005, lte: r2x(g.total) + 0.005 } }, select: { id: true, substGrupo: true, competencia: true } });
+      if (ja && !String(ja.substGrupo || "").startsWith("PAGFAT|")) {
+        Object.assign(r, { ok: false, aviso: true, msg: `O mesmo valor (R$ ${Math.abs(g.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}) já está na DRE por outro documento (${ja.competencia.split("-").reverse().join("/")}) — arquivo repetido? Não foi lançado de novo.` });
+        continue;
+      }
       const sinal = g.total >= 0 ? 1 : -1;
       const dd = (a, b) => Math.round((new Date(a + "T00:00:00Z") - new Date(b + "T00:00:00Z")) / 86400000);
-      const cand = P && g.dataRef ? extrato.filter((x) => !usadosExt.has(x.id) && P.re.test(x.historico) && Math.sign(x.valor) === sinal
+      const cand = P && g.dataRef && g.modo !== "PAGAMENTOS" ? extrato.filter((x) => !usadosExt.has(x.id) && P.re.test(x.historico) && Math.sign(x.valor) === sinal
         && dd(x.data, g.dataRef) >= P.ini - 5 && dd(x.data, g.dataRef) <= P.fim + 25).sort((a, b) => Math.abs(a.valor - g.total) - Math.abs(b.valor - g.total)) : [];
-      const pag = cand[0] || null;
+      // só troca um pagamento que cobre o documento inteiro (o que falta é outro documento); pagamento menor não é deste documento
+      const pag = cand.find((x) => Math.abs(x.valor) >= Math.abs(g.total) - 0.005) || null;
       const rot = String(g.rotulo || "").toUpperCase();
       const dataPag = pag ? pag.data : null;
       const itens = g.itens.map((it, i) => ({
