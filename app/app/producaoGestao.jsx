@@ -274,7 +274,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     if (!d) return [];
     const termos = sem(q).split(/\s+/).filter(Boolean);
     let l = [...d.pedidos, ...(!filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (p.emAndamento === false ? false : filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
-    if (fFase.length) l = l.filter((p) => fFase.includes(p.fase));
+    if (fFase.length) l = l.filter((p) => fFase.includes(p.fase) || (fFase.includes("FPD") && p.prontos?.length > 0));   // v1441 — FPD independe do status PCP
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
     if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
     if (termos.length) l = l.filter((p) => { const hay = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt} ${p.total.toFixed(2)} ${p.total.toFixed(2).replace(".", ",")}`); return termos.every((t) => hay.includes(t)); });
@@ -320,7 +320,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     );
   };
   const conta = (fn) => (d ? d.pedidos.filter(fn).length : 0);
-  const opFase = [...FASES_UI, "FORA"].map((f) => [f, <ChipFase f={f} />, conta((p) => p.fase === f)]).filter(([f, , n]) => n > 0 || fFase.includes(f));
+  const opFase = [...FASES_UI, "FORA"].map((f) => [f, <ChipFase f={f} />, conta((p) => p.fase === f)]).filter(([f, , n]) => n > 0 || fFase.includes(f))
+    .concat([["FPD", <span className="inline-block text-[10px] px-2 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</span>, conta((p) => p.prontos?.length > 0)]]);   // v1441
   const opEnt = [...ENT_OPC.map(([v, t, c]) => [v, <Chip cor={c}>{t}</Chip>, conta((p) => etapaEnt(p.entrega) === v)]), ["SEM", <span className="text-xs" style={{ color: C.sub }}>Sem entrega ainda</span>, conta((p) => !p.entrega)]].filter(([v, , n]) => n > 0 || fEnt.includes(v));
   const opStatus = STATUS_OPC.map(([v]) => [v, <ChipStatusOpc v={v} />, conta((p) => statusDe(p).includes(v))]).filter(([v, , n]) => n > 0 || fStatus.includes(v));
   useEffect(() => { if (!menu) return; const f = () => setMenu(null); window.addEventListener("click", f); return () => window.removeEventListener("click", f); }, [menu]);
@@ -414,7 +415,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, valor ou item…" className="py-1.5 text-sm outline-none w-72" />
               {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
             </div>
-            <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · status PCP: ${fFase.map((x) => FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · posição comercial: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{fEnt.length ? ` · entrega: ${fEnt.map((x) => ENT_OPC.find((o) => o[0] === x)?.[1] || "sem entrega").join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
+            <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · status PCP: ${fFase.map((x) => x === "FPD" ? "FPD" : FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · posição comercial: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{fEnt.length ? ` · entrega: ${fEnt.map((x) => ENT_OPC.find((o) => o[0] === x)?.[1] || "sem entrega").join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
             {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
             {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
             {(() => { const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero)); return ps.some(comNf) ? <>
@@ -1360,7 +1361,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
       .sort((a, b) => (a.faturar === "A_FATURAR" ? 0 : 1) - (b.faturar === "A_FATURAR" ? 0 : 1) || String(a.previsto || a.prazo || "9").localeCompare(String(b.previsto || b.prazo || "9")));
   }, [d, q]);
   const fechar = () => { setAcao(null); recarregar?.(); avisarFaturamento(); };
-  const th = "px-3 py-2 font-semibold text-left whitespace-nowrap";
+  const th = "px-3 py-2 font-semibold whitespace-nowrap";
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
@@ -1377,8 +1378,8 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
       {d && <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead><tr style={{ color: C.sub }}>
-            <th className={th}>Pedido</th><th className={th}>Cliente</th><th className={`${th} text-center`}>Disponível</th><th className={`${th} text-right`}>Valor</th>
-            <th className={`${th} text-center`}>Previsto</th><th className={`${th} text-center`}>Situação</th><th className={`${th} text-center`}>NFs</th><th className={th} />
+            <th className={`${th} text-left`}>Pedido</th><th className={`${th} text-left`}>Cliente</th><th className={`${th} text-left`}>Disponível</th><th className={`${th} text-right`}>Valor</th>
+            <th className={`${th} text-left`}>Previsto</th><th className={`${th} text-left`}>Situação</th><th className={`${th} text-left`}>NFs</th><th className={th} />
           </tr></thead>
           <tbody>
             {lista.map((p) => {
@@ -1389,13 +1390,13 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
                 <tr key={p.numero} style={{ borderTop: `1px solid ${C.line}` }} className="hover:bg-gray-50">
                   <td className="px-3 py-2 font-semibold whitespace-nowrap"><button onClick={() => setAberto(p.numero)} style={{ color: C.navy }} title="Abrir o pedido">{p.numero}</button></td>
                   <td className="px-3 py-2">{p.cliente}<div className="text-[11px]" style={{ color: C.sub }}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
-                  <td className="px-3 py-2 text-center whitespace-nowrap">{fpd
+                  <td className="px-3 py-2 text-left whitespace-nowrap">{fpd
                     ? <span title={(p.prontos || []).map((x) => `${x.pecas} pç · ${x.produto || x.itemCode || ""}`).join("\n")}><b>{p.pecasSemNf}</b> de {p.pecas} pç <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold ml-1" style={{ color: "#fff", background: C.green }}>FPD</span></span>
                     : <span><b>{Math.max(0, (Number(p.pecas) || 0) - (Number(p.pecasFaturadas) || 0))}</b> pç · tudo concluído</span>}</td>
                   <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{brl(valorDisponivel(p))}{fpd && <div className="text-[10px]" style={{ color: C.sub }}>proporcional às peças prontas</div>}</td>
-                  <td className="px-3 py-2 text-center whitespace-nowrap">{dBR(p.previsto || p.prazo)}</td>
-                  <td className="px-3 py-2 text-center"><span className="inline-flex items-center gap-1 whitespace-nowrap"><ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
-                  <td className="px-3 py-2 text-center"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
+                  <td className="px-3 py-2 text-left whitespace-nowrap">{dBR(p.previsto || p.prazo)}</td>
+                  <td className="px-3 py-2 text-left"><span className="inline-flex items-center gap-1 whitespace-nowrap"><ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
+                  <td className="px-3 py-2 text-left"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                   <td className="px-3 py-2 text-right"><div className="inline-flex"><MenuFaturar destaque opcoes={[
                     !servico && podeEmitir && [fpd ? "Emitir NF-e das peças prontas" : "Emitir NF-e", fpd ? `${p.pecasSemNf} peça(s) concluída(s) sem NF · SEFAZ-MG` : "Direto na SEFAZ-MG", () => ab("NFE", fpd ? { numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos } : null)],
                     servico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional", () => ab("NFS")],
