@@ -10,7 +10,7 @@ const somaV = (xs) => r2(xs.reduce((a, x) => a + x.valor, 0));
 // Onde procurar o pagamento/recebimento consolidado de cada documento
 export const PADROES = {
   BRADESCO_FATURA: { re: /BANCO BRADESCO S\.?A|BRADESCO CART|FATURA CART/i, ini: -3, fim: 12 },
-  ITAU_FATURA: { re: /ITAU UNIBANCO|ITAU CART|FATURA CART|PAGAMENTO FATURA/i, ini: -3, fim: 12 },
+  ITAU_FATURA: { re: /ITAU UNIBANCO|ITAU CART|CARTAO ITAU|FATURA CART|PAGAMENTO FATURA/i, ini: -3, fim: 12 },
   INTER_FATURA: { re: /FATURA|CART[AÃ]O INTER|BANCO INTER|DEBITO AUTOMATICO/i, ini: -3, fim: 12 },
   C6_FATURA: { re: /C6|FATURA/i, ini: -3, fim: 12 },
   BB_FATURA: { re: /PAGTO CART[AÃ]O CR[EÉ]DITO|PAGTO CARTAO|OUROCARD/i, ini: -3, fim: 15 },
