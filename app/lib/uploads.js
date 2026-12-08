@@ -172,7 +172,7 @@ export async function excluirUpload(id) {
     }
   } else if (origem === "RHDOC") await prisma.rhDocumento.delete({ where: { id: n } });
   else if (origem === "RET") await prisma.finRetorno.delete({ where: { id: n } });
-  else if (origem === "REM") await prisma.finRemessa.delete({ where: { id: n } });
+  else if (origem === "REM") { await (await import("@/lib/boletos")).remessaParaLixeira(n, null); await prisma.finRemessa.delete({ where: { id: n } }); }   // v1448 — lixeira de 30 dias
   else if (origem === "EXEC") await prisma.finExecucaoAnexo.delete({ where: { id: n } });
   else if (origem === "ANTEC") throw new Error("Contrato de desconto não se exclui por aqui: as baixas e os encargos já foram lançados.");
   else if (origem === "NFPDF") await prisma.notaFiscal.update({ where: { id: n }, data: { arquivoPdf: null, temPdf: false } });

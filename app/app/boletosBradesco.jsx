@@ -201,7 +201,7 @@ export function RemessaBradesco({ user }) {
     setSel([]); carregar();
   };
   const desfazer = async (i) => {
-    if (!(await confirmar(`Tirar "${i.nome}" de ${i.conta?.parceiro || ""} da remessa?`))) return;
+    if (!(await confirmar(`Tirar "${i.nome}" de ${i.conta?.parceiro || ""} da remessa?\n\nFica 30 dias na lixeira da remessa (dá para restaurar).`))) return;
     const r = await post({ acao: "cancelar", id: i.id }); if (r.error) return alerta(r.error); if (r.aviso) alerta(r.aviso); carregar();
   };
   const detalhe = (i) => i.tipo === "VENCIMENTO" ? `vencimento ${dBR(i.dados?.de)} → ${dBR(i.dados?.vencimento)}` : i.tipo === "VALOR" ? `valor ${brl(i.dados?.de)} → ${brl(i.dados?.valor)}`
@@ -259,6 +259,27 @@ export function RemessaBradesco({ user }) {
             const x = await post({ acao: "refazerRemessa", id: r.id }); if (x.error) return alerta(x.error); carregar();
           }} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.red }}>recusada pelo banco</button></>}</div>)}</div>}
       </div>
+      <LixeiraRemessa user={user} post={post} onMudou={carregar} />   {/* v1448 */}
+    </div>
+  );
+}
+
+// v1448 — lixeira da remessa: o que foi tirado da fila, as remessas vistadas e os arquivos de remessa excluídos ficam 30 dias
+function LixeiraRemessa({ user, post, onMudou }) {
+  const [l, setL] = useState(null), [ab, setAb] = useState(false);
+  const ler = () => fetch(`/api/fin/boletos?u=${user.id}&lista=lixeira`).then((r) => r.json()).then((x) => setL(x.itens || [])).catch(() => setL([]));
+  useEffect(() => { if (ab) ler(); }, [ab]);
+  const restaurar = async (x) => { const r = await post({ acao: "restaurarLixeira", tipo: x.tipo, id: x.id }); if (r.error) return alerta(r.error); ler(); onMudou?.(); };
+  return (
+    <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      <button onClick={() => setAb((v) => !v)} className="font-semibold flex items-center gap-1.5" style={{ color: C.navy }}><Trash2 size={14} /> Lixeira da remessa (30 dias){l ? ` · ${l.length}` : ""}</button>
+      {ab && (l == null ? <div className="mt-2"><Loader2 size={14} className="animate-spin" /></div> : !l.length ? <div className="text-xs mt-2" style={{ color: C.sub }}>Lixeira vazia.</div> :
+        <table className="w-full text-xs mt-2"><tbody>{l.map((x) => (
+          <tr key={`${x.tipo}-${x.id}`} style={{ borderTop: `1px solid ${C.line}` }}>
+            <td className="py-1.5 pr-2">{x.nome}{x.valor != null ? ` · ${brl(x.valor)}` : ""}</td>
+            <td className="py-1.5 pr-2 whitespace-nowrap" style={{ color: C.sub }}>excluído {new Date(x.em).toLocaleDateString("pt-BR")}{x.por ? ` por ${x.por}` : ""} · some em {new Date(x.expira).toLocaleDateString("pt-BR")}</td>
+            <td className="py-1.5 text-right"><button onClick={() => restaurar(x)} className="px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Restaurar</button></td>
+          </tr>))}</tbody></table>)}
     </div>
   );
 }

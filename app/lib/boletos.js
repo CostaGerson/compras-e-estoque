@@ -135,10 +135,11 @@ export async function solicitar(tituloId, tipo, dados = {}, quem) {
   return { ok: true, instrucao: i };
 }
 
-export async function cancelarInstrucao(id) {
+export async function cancelarInstrucao(id, quem = null) {
   const i = await prisma.boletoInstrucao.findUnique({ where: { id: Number(id) || 0 } });
   if (!i || i.status !== "PENDENTE") return { error: "Só dá para desfazer instrução que ainda não foi para a remessa." };
-  await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: "CANCELADA" } });
+  // v1448 — vai para a lixeira da remessa (30 dias para restaurar)
+  await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: "CANCELADA", dados: { ...(i.dados && typeof i.dados === "object" ? i.dados : {}), _lixeira: { em: new Date().toISOString(), por: quem || null } } } });
   return { ok: true, aviso: i.tipo === "REGISTRO" ? null : "A conta mantém o que foi alterado; ajuste-a se precisar." };
 }
 
@@ -446,4 +447,56 @@ export async function reprocessarBoletos({ executar = false, seq = null, incluir
   if (!ids.length) return { error: `Nada a enviar. ${erros.join(" · ")}` };
   const r = await gerarRemessaPendentes(quem, ids);
   return { ...r, erros: [...erros, ...(r.erros || [])], candidatos: cand.length };
+}
+
+// ---------- v1448 — lixeira da remessa (30 dias): instruções tiradas da fila, remessas vistadas e arquivos de remessa excluídos ----------
+const DIAS_LIX = 30;
+export async function lixeiraRemessa() {
+  const lim = new Date(Date.now() - DIAS_LIX * 86400000);
+  const ins = (await prisma.boletoInstrucao.findMany({ where: { status: "CANCELADA", updatedAt: { gte: lim } }, orderBy: { updatedAt: "desc" }, take: 300 }))
+    .filter((i) => i.dados?._lixeira);
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: [...new Set(ins.map((i) => i.tituloId))] } }, select: { id: true, titulo: true, parceiro: true, valor: true, valorBruto: true } });
+  const T = Object.fromEntries(ts.map((t) => [t.id, t]));
+  const rems = await prisma.boletoRemessa.findMany({ where: { vistaEm: { gte: lim } }, orderBy: { vistaEm: "desc" }, select: { id: true, sequencial: true, arquivo: true, qtd: true, vistaEm: true, vistaPor: true } });
+  const arqs = await prisma.finConfig.findMany({ where: { chave: { startsWith: "LIXEIRA|REM|" } } });
+  const arquivos = [];
+  for (const a of arqs) { let v = {}; try { v = JSON.parse(a.valor); } catch {} if (new Date(v.em || 0) < lim) { await prisma.finConfig.delete({ where: { chave: a.chave } }).catch(() => null); continue; } arquivos.push({ chave: a.chave, nome: v.dados?.nome, em: v.em, por: v.por }); }
+  const expira = (em) => new Date(new Date(em).getTime() + DIAS_LIX * 86400000).toISOString();
+  return { itens: [
+    ...ins.map((i) => ({ tipo: "INSTRUCAO", id: i.id, nome: `${TIPOS[i.tipo]?.nome || i.tipo} · ${T[i.tituloId]?.titulo || `conta ${i.tituloId}`} · ${T[i.tituloId]?.parceiro || ""}`, valor: T[i.tituloId] ? Number(T[i.tituloId].valorBruto || T[i.tituloId].valor) : null, em: i.dados._lixeira.em, por: i.dados._lixeira.por, expira: expira(i.dados._lixeira.em) })),
+    ...rems.map((r) => ({ tipo: "REMESSA", id: r.id, nome: `Remessa ${r.sequencial} · ${r.arquivo} · ${r.qtd} instrução(ões)`, em: r.vistaEm, por: r.vistaPor, expira: expira(r.vistaEm) })),
+    ...arquivos.map((a) => ({ tipo: "ARQUIVO", id: a.chave, nome: `Arquivo de remessa ${a.nome || ""}`, em: a.em, por: a.por, expira: expira(a.em) })),
+  ].sort((a, b) => String(b.em).localeCompare(String(a.em))) };
+}
+export async function restaurarLixeiraRemessa(tipo, id) {
+  if (tipo === "INSTRUCAO") {
+    const i = await prisma.boletoInstrucao.findUnique({ where: { id: Number(id) || 0 } });
+    if (!i || i.status !== "CANCELADA") return { error: "Instrução não está na lixeira." };
+    const t = await prisma.finTitulo.findUnique({ where: { id: i.tituloId } });
+    if (!t || !["ABERTO", "EXECUCAO"].includes(t.status)) return { error: `A conta está ${String(t?.status || "excluída").toLowerCase()}: não dá para voltar a instrução.` };
+    if (i.tipo === "REGISTRO" && entreEmpresas(t)) return { error: "Conta entre NORT e Meridian é sempre PIX — o boleto não volta." };
+    if (await prisma.boletoInstrucao.findFirst({ where: { tituloId: i.tituloId, tipo: i.tipo, status: "PENDENTE" } })) return { error: "Já existe a mesma instrução esperando a remessa." };
+    const { _lixeira, ...dados } = i.dados || {};
+    await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: "PENDENTE", dados } });
+    if (i.tipo === "REGISTRO") await prisma.finTitulo.update({ where: { id: t.id }, data: { formaPagamento: "BOLETO" } }).catch(() => null);
+    return { ok: true };
+  }
+  if (tipo === "REMESSA") { await prisma.boletoRemessa.update({ where: { id: Number(id) }, data: { vistaEm: null, vistaPor: null } }); return { ok: true }; }
+  if (tipo === "ARQUIVO") {
+    const a = await prisma.finConfig.findUnique({ where: { chave: String(id) } });
+    if (!a) return { error: "Arquivo não está mais na lixeira." };
+    const v = JSON.parse(a.valor);
+    const d = { ...v.dados }; delete d.id;
+    for (const k of ["dataArquivo", "createdAt"]) if (d[k]) d[k] = new Date(d[k]);
+    if (!(await prisma.finRemessa.findUnique({ where: { hash: d.hash } }))) await prisma.finRemessa.create({ data: d });
+    await prisma.finConfig.delete({ where: { chave: a.chave } });
+    return { ok: true };
+  }
+  return { error: "Item inválido." };
+}
+// arquivo de remessa (do KM) excluído: guarda a cópia por 30 dias
+export async function remessaParaLixeira(id, quem) {
+  const r = await prisma.finRemessa.findUnique({ where: { id: Number(id) } });
+  if (!r) return;
+  await prisma.finConfig.create({ data: { chave: `LIXEIRA|REM|${r.id}|${Date.now()}`, valor: JSON.stringify({ em: new Date().toISOString(), por: quem || null, dados: r }) } });
 }

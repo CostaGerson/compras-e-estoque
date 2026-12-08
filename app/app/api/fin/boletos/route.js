@@ -20,7 +20,8 @@ export async function GET(req) {
     const ascii = nome.normalize("NFD").replace(/[^\x20-\x7E]/g, "");
     return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${ascii}.pdf"; filename*=UTF-8''${encodeURIComponent(nome)}.pdf` } });
   }
-  if (sp.get("lista") === "remessa") return Response.json(await listaRemessa());   // v1275 — guia Remessa
+  if (sp.get("lista") === "remessa") return Response.json(await listaRemessa());
+  if (sp.get("lista") === "lixeira") return Response.json(await (await import("@/lib/boletos")).lixeiraRemessa());   // v1448   // v1275 — guia Remessa
   if (sp.get("boletos")) {
     const h = await boletosHtml(sp.get("boletos").split(","));
     if (!h) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
@@ -43,7 +44,8 @@ export async function POST(req) {
       (await import("@/lib/bradescoApi")).enviarPendentes({ quem }).catch(() => null);   // v1438 — API ligada: sai na hora
       return Response.json({ ok: res.some((x) => x.ok), feitas: res.filter((x) => x.ok).length, erros }, { status: res.some((x) => x.ok) ? 200 : 400 });
     }
-    if (b.acao === "cancelar") return Response.json(await cancelarInstrucao(b.id));
+    if (b.acao === "cancelar") return Response.json(await cancelarInstrucao(b.id, quem));
+    if (b.acao === "restaurarLixeira") { const r = await (await import("@/lib/boletos")).restaurarLixeiraRemessa(b.tipo, b.id); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1448
     if (b.acao === "remessa") { const r = await gerarRemessaPendentes(quem, b.ids); return Response.json(r, { status: r.error ? 400 : 200 }); }
     if (b.acao === "reprocessar") { const r = await (await import("@/lib/boletos")).reprocessarBoletos({ executar: !!b.executar, seq: b.seq, incluirIds: b.incluirIds || [], excluirIds: b.excluirIds || [], quem }); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1325
     if (b.acao === "vistar") { const r = await (await import("@/lib/boletos")).vistar({ instrucaoId: b.instrucaoId, remessaId: b.remessaId }, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1420
