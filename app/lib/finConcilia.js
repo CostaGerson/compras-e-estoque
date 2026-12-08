@@ -102,6 +102,13 @@ export function conciliar(grupos, extrato, jaFeitos = new Set()) {
     // 1) um lançamento com o valor exato (o mais próximo da data)
     const um = cand.filter((x) => igual(x.valor, g.total)).sort((a, b) => Math.abs(dias(a.data, g.dataRef)) - Math.abs(dias(b.data, g.dataRef)))[0];
     if (um) vinc = [um];
+    // 1b) v1455 — mesmo valor exato e mesmo pagador, pago fora da janela (ex.: fatura Caixa de venc. 16/11 paga em 30/11)
+    if (!vinc && g.dataRef) {
+      const longe = extrato.filter((x) => !usados.has(x.id) && P.re.test(x.historico) && igual(x.valor, g.total)
+        && dias(x.data, g.dataRef) >= P.ini - 5 && dias(x.data, g.dataRef) <= P.fim + 25)
+        .sort((a, b) => Math.abs(dias(a.data, g.dataRef)) - Math.abs(dias(b.data, g.dataRef)))[0];
+      if (longe) vinc = [longe];
+    }
     // 2) pagamento dividido com o mesmo nº de documento (ex.: BB 882,61 + 3.012,58)
     if (!vinc) {
       const porDoc = {};
