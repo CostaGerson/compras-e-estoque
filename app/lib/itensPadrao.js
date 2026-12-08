@@ -24,6 +24,8 @@ export function criticaPreco(preco, fppValor) {
   return { fpp: f, preco: p, dif: r2(p - f), pct: pct == null ? null : Math.round(pct * 10) / 10 };
 }
 
+// v1442 — #92: códigos do cliente (OS/OC) — lista sem repetição, maiúsculas, sem espaços
+export const refsDe = (v) => { const l = (Array.isArray(v) ? v : String(v || "").split(/[,;\n]+/)).map((x) => String(x || "").trim().toUpperCase().replace(/\s+/g, "")).filter(Boolean); return l.length ? [...new Set(l)] : null; };
 export async function dadosItemPadrao(b) {
   const nomeInterno = up(b.nomeInterno), nomeNf = up(b.nomeNf);
   if (b.codigoPadrao && !/^[A-Z]{2,4}\.\d{3}\.\d{4}$/.test(String(b.codigoPadrao).trim().toUpperCase())) return { error: "Código padrão no formato SIGLA.000.0000 (ex.: CL.001.0001)." };
@@ -41,6 +43,7 @@ export async function dadosItemPadrao(b) {
     codigoPadrao: up(b.codigoPadrao),   // v682
     fotoBase64: b.fotoBase64 || null, precoAtual: num(b.precoAtual), ncm: so(b.ncm).slice(0, 8) || null, gtin: so(b.gtin).slice(0, 14) || null,
     obs: b.obs ? String(b.obs).trim().slice(0, 2000) : null,
+    refsCliente: refsDe(b.refsCliente),   // v1442 — #92
   };
 }
 
@@ -66,7 +69,7 @@ const montar = (i, { F, Cl }) => {
 
 export async function listarItensPadrao({ q, cliente } = {}) {
   const itens = await prisma.itemPadrao.findMany({ where: { ativo: true }, orderBy: { nomeInterno: "asc" },
-    select: { id: true, codigoPadrao: true, nomeInterno: true, nomeNf: true, clienteIds: true, fppId: true, fppNumero: true, tipoPecaNome: true, codigo: true, precoAtual: true, ncm: true, gtin: true,
+    select: { id: true, codigoPadrao: true, nomeInterno: true, nomeNf: true, clienteIds: true, fppId: true, fppNumero: true, tipoPecaNome: true, codigo: true, precoAtual: true, ncm: true, gtin: true, refsCliente: true,
       parametros: true, updatedAt: true, atualizadoPorNome: true, fotoBase64: !!q, anexos: { select: { id: true, tipo: true, nome: true } } } });
   const ctx = await contexto(itens);
   let l = itens.map((i) => montar(i, ctx));
@@ -80,7 +83,7 @@ export async function listarItensPadrao({ q, cliente } = {}) {
   if (q) {
     const n = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
     const pal = n(q).split(/\s+/).filter(Boolean);
-    l = l.filter((i) => pal.every((w) => n([i.codigoPadrao, i.nomeInterno, i.nomeNf, i.codigo, i.tipoPecaNome, ...i.clientes.map((c) => c.nome)].join(" ")).includes(w))).slice(0, 15);
+    l = l.filter((i) => pal.every((w) => n([i.codigoPadrao, i.nomeInterno, i.nomeNf, i.codigo, i.tipoPecaNome, ...(i.refsCliente || []), ...i.clientes.map((c) => c.nome)].join(" ")).includes(w))).slice(0, 15);
   }
   return l;
 }
@@ -196,4 +199,43 @@ export async function registrarItensDoPedido(ppId, quem = null) {
     if (n) { novos++; await prisma.ppItem.update({ where: { id: it.id }, data: { itemPadraoId: n.id, ...(!codigo && n.codigoPadrao ? { codigo: n.codigoPadrao } : {}) } }).catch(() => null); }
   }
   return { novos, atualizados };
+}
+
+// v1442 — #92: lê a OS/OC do cliente (texto do PDF ou colado) e acha os itens do cadastro pelos códigos do cliente
+//   De–para inicial passado pelo Leandro (01/12/2026) para o grupo GPS; os demais se cadastram no item (Códigos do cliente).
+const DEPARA_GPS = { "CL.001.0006": "GERES85977", "CM.001.0001": "GRBEN00844", "JQ.001.0001": "GERES70542", "JQ.001.0004": "GERES85905", "JT.01.001.0001": "GERES79188" };
+async function garantirDeparaGps() {
+  if (globalThis.__deparaGps) return; globalThis.__deparaGps = true;
+  const K = "ITENS|DEPARA_GPS";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } }).catch(() => null)) return;
+  const feitos = [];
+  for (const [cod, ref] of Object.entries(DEPARA_GPS)) {
+    const it = await prisma.itemPadrao.findFirst({ where: { OR: [{ codigoPadrao: cod }, { codigo: cod }] }, select: { id: true, refsCliente: true } }).catch(() => null);
+    if (!it) continue;
+    await prisma.itemPadrao.update({ where: { id: it.id }, data: { refsCliente: refsDe([...(it.refsCliente || []), ref]) } }).catch(() => null);
+    feitos.push(cod);
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: JSON.stringify({ feitos }) } }).catch(() => null);
+}
+export async function lerOsCliente(texto) {
+  await garantirDeparaGps();
+  const T = String(texto || "").toUpperCase();
+  const itens = await prisma.itemPadrao.findMany({ where: { ativo: true }, select: { id: true, refsCliente: true, codigo: true, codigoPadrao: true } });
+  const porRef = new Map();
+  for (const i of itens) for (const r of i.refsCliente || []) porRef.set(String(r).toUpperCase(), i.id);
+  // códigos no texto: letras + números (GERES85977, GRBEN00844…); também acha um código cadastrado colado no meio do texto
+  const achados = [];
+  const ja = new Set();
+  const re = /\b([A-Z]{2,8}\d{3,8})\b/g; let m;
+  while ((m = re.exec(T))) {
+    const ref = m[1]; if (ja.has(ref)) continue; ja.add(ref);
+    // descrição: o que vem depois do código até o próximo código
+    const resto = T.slice(m.index + ref.length, m.index + ref.length + 160).split(/\b\d{4}\s+[A-Z]{2,8}\d{3,8}\b|\b[A-Z]{2,8}\d{3,8}\b/)[0];
+    achados.push({ ref, descricao: resto.replace(/\s+/g, " ").trim().slice(0, 100), itemId: porRef.get(ref) || null });
+  }
+  for (const [r, id] of porRef) if (!ja.has(r) && T.includes(r)) achados.push({ ref: r, descricao: "", itemId: id });
+  const ids = [...new Set(achados.map((a) => a.itemId).filter(Boolean))];
+  const det = ids.length ? (await listarItensPadrao()).filter((i) => ids.includes(i.id)) : [];
+  const D = Object.fromEntries(det.map((i) => [i.id, i]));
+  return { achados: achados.filter((a) => a.itemId || /^[A-Z]{3,8}\d{4,8}$/.test(a.ref)).map((a) => ({ ...a, item: a.itemId ? D[a.itemId] || null : null })) };
 }

@@ -630,6 +630,20 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
     if (!clienteIdSel) { setPadroes([]); return; }
     fetch(`/api/itens-padrao?cliente=${clienteIdSel}`).then((r) => r.json()).then((d) => setPadroes(Array.isArray(d) ? d : [])).catch(() => setPadroes([]));
   }, [clienteIdSel]);
+  // v1442 — #92: OS/OC do cliente → itens do cadastro pelos códigos do cliente (Códigos do cliente no cadastro do item)
+  const [lendoOs, setLendoOs] = useState(false);
+  const lerOs = async (corpo) => {
+    setLendoOs(true);
+    try {
+      const r = await fetch("/api/itens-padrao/os", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || "Não consegui ler a OS.");
+      const ok = (d.achados || []).filter((x) => x.item), sem = (d.achados || []).filter((x) => !x.item);
+      for (const x of ok) await usarPadrao(x.item);
+      alerta([ok.length ? `${ok.length} item(ns) incluído(s) pela OS:\n${ok.map((x) => `• ${x.ref} → ${x.item.codigoPadrao || x.item.codigo || ""} ${x.item.nomeInterno}`).join("\n")}\n\nPreencha a grade de cada item.` : "Nenhum código da OS está ligado a um item do cadastro.",
+        sem.length ? `\nSem item no cadastro (cadastre o código em Itens › Códigos do cliente):\n${sem.map((x) => `• ${x.ref}${x.descricao ? ` · ${x.descricao}` : ""}`).join("\n")}` : ""].filter(Boolean).join("\n"));
+    } catch (e) { alerta(e.message); }
+    setLendoOs(false);
+  };
   const usarPadrao = async (p, alvo = null) => {
     const d = await fetch(`/api/itens-padrao/${p.id}`).then((r) => r.json()).catch(() => null);
     if (!d || d.error) return alerta("Não consegui ler o item padrão.");
@@ -1203,7 +1217,12 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       {!f.servico && podeLancar && (
         <div className="rounded-lg p-4 mb-4" style={{ background: C.accentSoft, border: `2px solid ${C.accent}` }}>
           <div className="flex items-center gap-2 mb-2"><Search size={16} style={{ color: C.accent }} /><span className="font-bold text-sm" style={{ color: C.accent }}>Buscar item cadastrado{padroes.length ? ` · ${padroes.length} de ${f.clienteNome || "este cliente"}` : ""}</span>
-            <span className="text-xs" style={{ color: C.sub }}>· código, descrição, nome interno, cliente ou FPP: os dados entram preenchidos (nome da NF, preço, parâmetros, layout e FPP)</span></div>
+            <span className="text-xs" style={{ color: C.sub }}>· código, descrição, nome interno, cliente ou FPP: os dados entram preenchidos (nome da NF, preço, parâmetros, layout e FPP)</span>
+            <span className="ml-auto flex items-center gap-1">   {/* v1442 — #92: ler a OS/OC do cliente */}
+              <label title="Lê o PDF da OS/OC do cliente e já inclui os itens cadastrados com os códigos dele — falta só a grade" className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap" style={{ background: C.accent, color: "#fff" }}>
+                {lendoOs ? "Lendo a OS…" : "Ler OS do cliente (PDF)"}<input type="file" accept="application/pdf" className="hidden" disabled={lendoOs} onChange={async (e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) lerOs({ pdfBase64: await readB64(a) }); }} /></label>
+              <button type="button" disabled={lendoOs} onClick={async () => { const t = await perguntar("Cole o texto da OS/OC do cliente (os códigos dos produtos):", ""); if (t) lerOs({ texto: t }); }} className="px-2 py-1 rounded text-xs font-semibold whitespace-nowrap" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>colar texto</button>
+            </span></div>
           <div style={{ position: "relative" }}>
             <input value={buscaPadrao} onChange={(e) => setBuscaPadrao(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (opPadrao[0] || opFpp[0])) { e.preventDefault(); opPadrao[0] ? usarPadrao(opPadrao[0]) : usarFppBusca(opFpp[0]); } }}
  placeholder="código, descrição, nome interno ou cliente…" className="w-full px-3 py-2.5 rounded outline-none text-base font-semibold" style={{ background: C.panel, border: `1px solid ${C.accent}`, textTransform: "uppercase" }} />

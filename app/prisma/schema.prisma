@@ -2701,6 +2701,7 @@ model ItemPadrao {
   precoAtual        Decimal? @db.Decimal(14, 2)   // preço praticado hoje
   ncm               String?
   gtin              String?             // GTIN/EAN (opcional)
+  refsCliente       Json?               // v1442 — #92: códigos do item na OS/OC do cliente (ex.: GERES85977 do GPS) — ler a OS já escolhe o item
   obs               String?
   ativo             Boolean  @default(true)
   criadoPorNome     String?

@@ -409,6 +409,7 @@ export function ItemPadraoModal({ id, user, componentes, clientes: clientes0, on
           </div>;
         })()}</Campo>
         <Campo l="GTIN/EAN (opcional)"><input value={f.gtin || ""} onChange={(e) => set("gtin", e.target.value)} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={inpS} /></Campo>
+        <Campo l="Códigos do cliente (OS/OC) — separe por vírgula"><input value={Array.isArray(f.refsCliente) ? f.refsCliente.join(", ") : f.refsCliente || ""} onChange={(e) => set("refsCliente", e.target.value)} placeholder="ex.: GERES85977" title="Ao ler a OS do cliente no lançamento do pedido, este item entra sozinho" className="w-full px-2 py-1.5 rounded outline-none text-sm uppercase" style={inpS} /></Campo>   {/* v1442 — #92 */}
       </div>
       <GtinTamanhos codigo={f.codigo} descricao={f.nomeNf || f.nomeInterno} user={user} />   {/* v1353 */}
 
