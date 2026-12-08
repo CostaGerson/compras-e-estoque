@@ -613,7 +613,7 @@ function ContasMeridian({ user, inicial = null }) {
       {tipo === "REMESSA" && <RemessaBradesco user={user} />}
       {tipo !== "RECORRENTES" && !ABAS_FORA.includes(tipo) && <>
       {/* NFs lançadas pelo Compras */}
-      {P && d && d.nfsPendentes > 0 && (
+      {false && P && d && d.nfsPendentes > 0 && (   /* v1452 — card removido: as contas das NFs do Compras são lançadas sozinhas */
         <button onClick={() => setModal({ t: "nfs" })} className="w-full flex items-center gap-2 px-4 py-3 mb-3 rounded-xl text-sm text-left" style={{ background: C.blueSoft, border: `1px solid ${C.blue}55`, color: C.text }}>
           <Inbox size={18} style={{ color: C.blue }} />
           <span className="flex-1"><b>{d.nfsPendentes} nota(s) fiscal(is)</b> lançada(s) pelo Compras aguardando virar conta a pagar.</span>

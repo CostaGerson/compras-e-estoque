@@ -147,6 +147,8 @@ export async function darEntrada(id, { itens: editados = [], dispensar: _d = fal
   const nota = jaEstoque || await prisma.notaFiscal.create({ data: {
     numero: nf.numero || n.numero, chave: nf.chave || null, fornecedorId: fornAuto, status: "LANCADA", arquivoXml: n.xml, temXml: true,
     dataEmissao: nf.dataEmissao ? new Date(nf.dataEmissao) : n.emissao, valorTotal: nf.valorTotal ?? n.valor } });
+  { const ids = (Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean);   // v1452 — contas do movimento fiscal ficam ligadas à NF do estoque
+    if (ids.length) await prisma.finTitulo.updateMany({ where: { id: { in: ids }, nfId: null }, data: { nfId: nota.id } }).catch(() => null); }
   const porIdx = Object.fromEntries((editados || []).map((x) => [Number(x.idx), x.dados || {}]));
   const sug = (await itensParaParametrizar(id)).itens;
   const dataCompra = nf.dataEmissao ? new Date(nf.dataEmissao) : n.emissao;
