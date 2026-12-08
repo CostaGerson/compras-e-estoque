@@ -39,6 +39,7 @@ export async function GET(req) {
   { const { sincronizarAntecipados } = await import("@/lib/finAntecipados"); await sincronizarAntecipados().catch(() => null); }   // v186: antecipados não pagos viram conta a pagar   // sáb/dom → segunda; folha e adiantamento → sexta
   const de0 = sp.get("de") || mesAtual();
   if (tipo === "PAGAR") await limparSemanasAntigas().catch(() => null);
+  { const { pixEntreEmpresas } = await import("@/lib/boletos"); await pixEntreEmpresas().catch((e) => console.log("pix NORT×Meridian:", e.message)); }   // v1447
   if (tipo === "PAGAR") { const { comissoesPorRecebimento } = await import("@/lib/comissoes"); await comissoesPorRecebimento().catch((e) => console.log("comissão/recebimento:", e.message)); }   // v1442 — #111
   { const { padronizarNort } = await import("@/lib/finNort"); await padronizarNort().catch(() => null); }   // "NORT - NOME DA CONTA"
   if (tipo === "PAGAR") { const { separarProLabore } = await import("@/lib/finMatrizRecDb"); await separarProLabore().catch(() => null); }

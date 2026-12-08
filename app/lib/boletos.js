@@ -55,6 +55,23 @@ function seuNumero(t) {
 }
 const nossoBase = (t) => { const d = String(t.nossoNumero || "").replace(/\D/g, ""); return d.length >= 12 ? d.slice(0, 11) : d.padStart(11, "0").slice(-11); };
 
+// v1447 — conta entre NORT e Meridian é sempre PIX, nunca boleto (decisão do Igor, 08/12/2026)
+const CNPJS_GRUPO = ["48011287000181", "55116246000115"];
+export const entreEmpresas = (t) => CNPJS_GRUPO.includes(so(t?.documento)) || /^(NORT SPORTS|MERIDIAN LTDA)\b/i.test(String(t?.parceiro || "").trim());
+export async function pixEntreEmpresas() {
+  if (globalThis.__pixGrupo && Date.now() - globalThis.__pixGrupo < 5 * 60 * 1000) return { pulou: true };
+  globalThis.__pixGrupo = Date.now();
+  const ts = await prisma.finTitulo.findMany({ where: { tipo: { in: ["RECEBER", "PAGAR"] }, status: { in: ["ABERTO", "EXECUCAO"] }, OR: [{ documento: { in: CNPJS_GRUPO } }, { parceiro: { startsWith: "NORT SPORTS" } }, { parceiro: { startsWith: "MERIDIAN LTDA" } }] },
+    select: { id: true, formaPagamento: true, documento: true, parceiro: true } });
+  let contas = 0, instr = 0;
+  for (const t of ts.filter(entreEmpresas)) {
+    if (t.formaPagamento !== "PIX") { await prisma.finTitulo.update({ where: { id: t.id }, data: { formaPagamento: "PIX" } }).catch(() => null); contas++; }
+    const r = await prisma.boletoInstrucao.updateMany({ where: { tituloId: t.id, status: "PENDENTE", tipo: "REGISTRO" }, data: { status: "CANCELADA" } }).catch(() => ({ count: 0 }));
+    instr += r.count || 0;
+  }
+  return { contas, instrucoes: instr };
+}
+
 export async function solicitar(tituloId, tipo, dados = {}, quem) {
   const T = TIPOS[tipo];
   if (!T) return { error: "Instrução inválida." };
@@ -69,6 +86,7 @@ export async function solicitar(tituloId, tipo, dados = {}, quem) {
   const data = {};
   let d = {};
   if (tipo === "REGISTRO") {
+    if (entreEmpresas(t)) { if (t.formaPagamento !== "PIX") await prisma.finTitulo.update({ where: { id: t.id }, data: { formaPagamento: "PIX" } }).catch(() => null); return { error: "Conta entre NORT e Meridian é sempre PIX — não emite boleto." }; }   // v1447
     if (t.nossoNumero && t.registradoEm) return { error: "Esse título já tem boleto registrado no banco." };
     if (!t.documento || ![11, 14].includes(so(t.documento).length)) return { error: "A conta não tem CNPJ/CPF do cliente." };
     const cfg = await configCobranca();
@@ -141,6 +159,7 @@ const boletoDe = async (t) => ({ controle: String(t.id), nossoNumero: nossoBase(
   emissao: dISO(t.emissao) || hoje(), pagador: await pagadorDe(t), referencia: referenciaBoleto(t) });
 
 export async function painelCobranca() {
+  await pixEntreEmpresas().catch(() => null);   // v1447
   const pend = await prisma.boletoInstrucao.findMany({ where: { status: { in: ["PENDENTE", "ENVIADA", "REJEITADA"] } }, orderBy: { id: "desc" }, take: 300 });
   const tits = await prisma.finTitulo.findMany({ where: { id: { in: [...new Set(pend.map((x) => x.tituloId))] } }, select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, nossoNumero: true, numeroDoc: true } });
   const porT = Object.fromEntries(tits.map((t) => [t.id, t]));
@@ -152,12 +171,15 @@ export async function painelCobranca() {
 // v1275 — ids: só as instruções escolhidas na guia Remessa (vazio = todas as pendentes)
 export async function gerarRemessaPendentes(quem, ids = null) {
   const sel = Array.isArray(ids) && ids.length ? ids.map(Number).filter(Boolean) : null;
+  await pixEntreEmpresas().catch(() => null);   // v1447 — registro de boleto NORT × Meridian sai da fila
+  globalThis.__pixGrupo = 0;
   const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE", ...(sel ? { id: { in: sel } } : {}) }, orderBy: { id: "asc" } });
   if (!pend.length) return { error: "Nenhuma instrução esperando remessa." };
   const cfg = await configCobranca();
   const titulos = [], usados = [], erros = [];
   for (const i of pend) {
     const t = await prisma.finTitulo.findUnique({ where: { id: i.tituloId } });
+    if (i.tipo === "REGISTRO" && entreEmpresas(t)) { await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: "CANCELADA" } }).catch(() => null); erros.push(`${t.titulo}: NORT × Meridian é PIX (registro cancelado)`); continue; }   // v1447
     if (!t?.nossoNumero) { erros.push(`conta ${i.tituloId}: sem nosso número`); continue; }
     const b = await boletoDe(t);
     if (i.tipo === "REGISTRO" && (!b.pagador.logradouro || b.pagador.cep.length !== 8)) { erros.push(`${t.titulo} (${t.parceiro}): cliente sem endereço/CEP no cadastro`); continue; }
@@ -294,6 +316,7 @@ export async function instrucoesPorEdicao(antes, depois, quem) {
 
 // guia Remessa: instruções esperando remessa com a conta e o cliente
 export async function listaRemessa() {
+  globalThis.__pixGrupo = 0; await pixEntreEmpresas().catch(() => null);   // v1447 — NORT × Meridian não vai para a remessa
   const pend = await prisma.boletoInstrucao.findMany({ where: { status: "PENDENTE" }, orderBy: { id: "asc" } });
   const ts = await prisma.finTitulo.findMany({ where: { id: { in: [...new Set(pend.map((x) => x.tituloId))] } },
     select: { id: true, titulo: true, parceiro: true, documento: true, valor: true, valorBruto: true, vencimento: true, nossoNumero: true, numeroDoc: true } });
