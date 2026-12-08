@@ -8,6 +8,7 @@ export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioMaster(sp.get("u")))) return negado();
   const ign = sp.get("ver") === "ignoradas";
+  if (sp.get("diag")) { const d = []; await (await import("@/lib/finNfsCompras")).ligarNfsComprasAoFiscal(true, d); return Response.json(d); }   // v1453 — diagnóstico
   try { await (await import("@/lib/finNfsCompras")).ligarNfsComprasAoFiscal(true); } catch (e) { console.log("nfs compras/fiscal:", e.message); }   // v1393
   const l = await prisma.notaFiscal.findMany({
     where: { finIgnorada: ign, titulos: { none: {} } },

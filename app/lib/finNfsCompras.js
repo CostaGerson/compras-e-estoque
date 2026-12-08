@@ -19,7 +19,7 @@ async function contasDoFiscal(nf) {
   return { achou: !!fn, ids: (Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean) };
 }
 
-export async function ligarNfsComprasAoFiscal(forcar = false) {
+export async function ligarNfsComprasAoFiscal(forcar = false, diag = null) {
   if (!forcar && Date.now() - _em < 3 * 60 * 1000) return 0;
   _em = Date.now();
   const pend = await prisma.notaFiscal.findMany({ where: { finIgnorada: false, titulos: { none: {} } },
@@ -28,6 +28,7 @@ export async function ligarNfsComprasAoFiscal(forcar = false) {
   for (const nf of pend) {
     try {
       const f = await contasDoFiscal(nf);
+      if (diag) diag.push({ nf: nf.numero, chave: nf.chave, achou: f.achou, ids: f.ids });
       if (f.ids.length) {
         const r = await prisma.finTitulo.updateMany({ where: { id: { in: f.ids }, nfId: null }, data: { nfId: nf.id } });
         if (r.count) { n++; continue; }
@@ -40,7 +41,7 @@ export async function ligarNfsComprasAoFiscal(forcar = false) {
         // parcela que já existia por outro caminho (mesma chave): liga a conta à NF
         if (!r.criadas && r.jaExistiam && nf.chave) await prisma.finTitulo.updateMany({ where: { chaveImport: { startsWith: `NFE|${nf.chave}|` }, nfId: null, status: { not: "CANCELADO" } }, data: { nfId: nf.id } });
       }
-    } catch (e) { console.log("nfs compras:", nf.id, e.message); }
+    } catch (e) { console.log("nfs compras:", nf.id, e.message); if (diag) diag.push({ nf: nf.numero, erro: e.message }); }
   }
   return n;
 }
