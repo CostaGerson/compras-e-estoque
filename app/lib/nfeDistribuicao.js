@@ -80,7 +80,10 @@ export async function buscarNovas(emp = "MERIDIAN", { forcar = false } = {}) {
     for (let i = 0; i < 20; i++) {
       const r = await chamarDist(emp, `<distNSU><ultNSU>${String(ult).padStart(15, "0")}</ultNSU></distNSU>`);
       ultimo = r;
-      if (r.cStat === "656") { cfg.bloqueadoAte = new Date(agora + UMA_HORA).toISOString(); break; }
+      if (r.cStat === "656") {   // consumo indevido: a SEFAZ devolve o ultNSU a usar (outro sistema — ex.: o KM — já consultou)
+        if (r.ultNSU && Number(r.ultNSU) > Number(ult)) ult = r.ultNSU;
+        cfg.bloqueadoAte = new Date(agora + UMA_HORA).toISOString(); break;
+      }
       if (r.cStat !== "138" && r.cStat !== "137") break;
       for (const d of r.docs) if (await gravarDoc(emp, d)) novas++;
       if (r.ultNSU) ult = r.ultNSU;
