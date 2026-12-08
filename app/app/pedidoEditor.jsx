@@ -950,12 +950,16 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   };
   const precisaEntrega = (f.pagamento?.parcelas || []).some((x) => x.base === "ENTREGA");
 
-  const imprimirAgora = (tipo) => imprimirPedido(tipo, {
+  const imprimirAgora = async (tipo) => {   // v1442 — #112: PV com ou sem valores
+    let semValores = false;
+    if (tipo === "PV") { const r = await escolher("Imprimir a PV com os valores?", [{ valor: "COM", texto: "Com valores" }, { valor: "SEM", texto: "Sem valores (expedição)" }]); if (!r) return; semValores = r === "SEM"; }
+    return imprimirPedido(tipo, {
     ...f, clienteFinal, numero: numeroExib, valorTotal: totalGeral, dtDespacho: dataBR(despacho), prazoEntrega: f.entregaPorItem ? "por item" : f.prazoDias !== "" ? `${f.prazoDias} dias ${f.prazoTipo === "UTEIS" ? "úteis" : "corridos"}` : "",
     condicaoPagamento: f.interno ? "INTERNO" : veVal ? textoCondicao(f.pagamento, totalGeral) : "", tipoPedido: f.servico ? "SERVIÇO" : f.interno ? "INTERNO" : "VENDA NORMAL", obsNfTexto: obsNf,
     entregasTexto: f.entregaModo === "UNICA" ? "" : f.entregas.map((e, k) => `${k + 1}. ${e.local || "—"} · ${e.endereco || "—"} · resp. ${e.responsavel || "—"} ${e.contato || ""} · ${DOCS_ENTREGA[e.documento] || "—"}`).join("\n"),
   }, f.servico ? itens.map((it) => ({ ...it, grade: [{ tam: "UN", qtd: it.quantidade }] })) : itens, { componentes, alerta,
-    anexos: anexos.map((a) => ({ nome: a.nome, mime: a.tipo, categoria: a.categoria || null, src: a.base64 || (a.id && ppId ? `/api/pp/${ppId}?anexo=${a.id}&_u=${uid}` : "") })) });   // v650
+    anexos: anexos.map((a) => ({ nome: a.nome, mime: a.tipo, categoria: a.categoria || null, src: a.base64 || (a.id && ppId ? `/api/pp/${ppId}?anexo=${a.id}&_u=${uid}` : "") })), semValores });   // v650
+  };
 
   if (!carregado) return <div style={{ color: C.sub }}>Carregando…</div>;
 

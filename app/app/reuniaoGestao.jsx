@@ -42,6 +42,9 @@ function Reuniao({ user, irMatriz, mesInicial }) {
   const [D, setD] = useState(null);
   const [i, setI] = useState(0);
   const [tela, setTela] = useState(false);
+  const [notasAb, setNotasAb] = useState(false);   // v1442 — #95: notas da apresentação (só para quem apresenta)
+  const [notasTela, setNotasTela] = useState(false);
+  const [notaTxt, setNotaTxt] = useState("");
   const textos = useRef({});
   const pend = useRef({}), timer = useRef(null);
   // v1008 — estrutura da apresentação (ordem, duplicados, excluídos), versão salva e dados congelados por slide
@@ -253,6 +256,13 @@ function Reuniao({ user, irMatriz, mesInicial }) {
       <div className="flex gap-3 items-start">
         <div className="flex-1 min-w-0">
           <Palco>{S && <S.C key={S.id} {...ctxDe(S)} />}</Palco>
+          {S && <div className="mt-2">   {/* v1442 — #95: notas da apresentação por slide (não aparecem no slide) */}
+            <button onClick={() => { setNotaTxt(textos.current[`notas.${S.id}`] || ""); setNotasAb((x) => !x); }} className="flex items-center gap-1 text-xs font-semibold" style={{ color: N }}>
+              <FilePen size={12} /> Notas da apresentação{String(textos.current[`notas.${S.id}`] || "").trim() ? " ●" : ""}</button>
+            {notasAb && <textarea key={S.id} defaultValue={textos.current[`notas.${S.id}`] || ""} onChange={(e) => { setNotaTxt(e.target.value); salvar(`notas.${S.id}`, e.target.value); }} rows={3}
+              placeholder="O que falar neste slide (só você vê, inclusive ao apresentar — botão Notas no canto)…" className="w-full mt-1 text-sm rounded-md px-2 py-1.5 outline-none"
+              style={{ border: `1px dashed ${LN}`, background: "#FAFBFC", resize: "vertical" }} />}
+          </div>}
           <div className="flex items-center gap-2 mt-2">
             <button onClick={() => setI((x) => Math.max(0, x - 1))} className="p-1.5 rounded" style={{ border: `1px solid ${LN}` }}><ChevronLeft size={16} /></button>
             <span className="text-xs" style={{ color: CZ }}>{ii + 1} / {slides.length} · {S?.t}{S?.dup ? " (cópia)" : ""}{S && snap[S.id] ? " · números da versão salva" : ""}</span>
@@ -285,6 +295,9 @@ function Reuniao({ user, irMatriz, mesInicial }) {
         <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: "#000" }} onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))}>
           <div style={{ width: "100vw", maxWidth: "calc(100vh * 16 / 9)" }}><Palco>{S && <S.C key={S.id} {...ctxDe(S)} editavel={false} />}</Palco></div>
           <button onClick={(e) => { e.stopPropagation(); setTela(false); }} className="absolute top-3 right-3 p-2 rounded-full" style={{ background: "rgba(255,255,255,.15)", color: "#fff" }}><X size={18} /></button>
+          <button onClick={(e) => { e.stopPropagation(); setNotasTela((x) => !x); }} title="Mostrar/ocultar as notas deste slide" className="absolute top-3 right-14 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ background: notasTela ? L : "rgba(255,255,255,.15)", color: "#fff" }}>Notas</button>
+          {notasTela && S && <div onClick={(e) => e.stopPropagation()} className="absolute left-4 bottom-10 max-w-xl rounded-lg px-4 py-3 text-sm whitespace-pre-wrap" style={{ background: "rgba(20,20,20,.92)", color: "#F5F5F5", border: "1px solid rgba(255,255,255,.2)", maxHeight: "40vh", overflowY: "auto" }}>
+            {String(textos.current[`notas.${S.id}`] || "").trim() || <span style={{ opacity: 0.6 }}>Sem notas neste slide.</span>}</div>}
           <div className="absolute bottom-3 right-20 text-xs" style={{ color: "rgba(255,255,255,.6)" }}>{ii + 1} / {slides.length} · ← → para navegar · Esc para sair</div>
           <BotaoTarefa onClick={(e) => { e.stopPropagation(); abrirTarefa(); }} n={(R.tarefa.rascunhos || []).filter((x) => !x.tarefaId).length} />
         </div>

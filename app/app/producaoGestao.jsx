@@ -821,19 +821,21 @@ function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nf
   // v638 — Imprimir PV / OP: lançamento do sistema → mesmo layout do editor; veio do KM → PDF do KM; sem nada → dados do pedido
   async function imprimir(tipo) {
     if (!p) return;
+    let semValores = false;   // v1442 — #112: PV com ou sem valores
+    if (tipo === "PV") { const r = await escolher("Imprimir a PV com os valores?", [{ valor: "COM", texto: "Com valores" }, { valor: "SEM", texto: "Sem valores (expedição)" }]); if (!r) return; semValores = r === "SEM"; }
     const arq = tipo === "PV" ? "arquivoPedidoPdf" : "arquivoOpPdf";
     const temPdf = tipo === "PV" ? p.pp?.temPv : p.pp?.temOp;
-    if (p.pp && p.pp.origem === "PEDIDOS" && temPdf) { window.open(`/api/pp/${p.pp.id}?arquivo=${arq}&_u=${user?.id}`, "_blank"); return; }
+    if (p.pp && p.pp.origem === "PEDIDOS" && temPdf && !semValores) { window.open(`/api/pp/${p.pp.id}?arquivo=${arq}&_u=${user?.id}`, "_blank"); return; }
     setImprimindo(tipo);
     try {
       if (p.pp && p.pp.origem !== "PEDIDOS") {
         const d = await fetch(`/api/pp/${p.pp.id}`, { cache: "no-store", headers: { "x-usuario-id": String(user?.id || "") } }).then(async (r) => { const x = await r.json(); if (!r.ok) throw new Error(x.error || "erro"); return x; });
         const { f, itens } = dadosImpressaoPp(d, veVal);
         const anexos = (d.anexos || []).filter((a) => a.categoria !== "NF_CLIENTE").map((a) => ({ nome: a.nome, mime: a.tipo, categoria: a.categoria || null, src: `/api/pp/${p.pp.id}?anexo=${a.id}&_u=${user?.id}` }));   // v650
-        imprimirPedido(tipo, f, itens, { componentes, alerta, anexos });
+        imprimirPedido(tipo, f, itens, { componentes, alerta, anexos, semValores });
       } else {
         const { f, itens } = dadosImpressaoPedido(p);
-        imprimirPedido(tipo, f, itens, { componentes, alerta });
+        imprimirPedido(tipo, f, itens, { componentes, alerta, semValores });
       }
     } catch (e) { alerta(e.message); }
     setImprimindo("");

@@ -152,15 +152,26 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   // v1264 — cancelar NF-e / NFS-e e carta de correção (NF-e) emitidas pelo ERP, direto do movimento fiscal
   const postTrib = (corpo) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
   const [eventoSt, setEventoSt] = useState("");
+  const ultChave = useRef("");
+  const copiarChave = async (k, quieto = false) => {   // v1442 — #119: copiar a chave da NF
+    let ok = false;
+    try { await navigator.clipboard.writeText(k); ok = true; } catch { try { const t = document.createElement("textarea"); t.value = k; document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch {} }
+    if (!quieto) alerta(ok ? `Chave copiada:\n${k}` : `Não consegui copiar. Chave:\n${k}`);
+  };
   const fimEv = (r, oque) => {
     setEventoSt("");
     if (r.error) return alerta(r.error);
+    if (!r.ok && oque === "Cancelamento" && (String(r.evento?.cStat) === "501" || /prazo de cancelamento/i.test(String(r.evento?.xMotivo || r.erro || "")))) {   // v1442 — #119: fora das 24 h a SEFAZ-MG não cancela pelo webservice
+      if (ultChave.current) copiarChave(ultChave.current, true);
+      return alerta(`A SEFAZ recusou: passou o prazo de 24 h do cancelamento.\n\nEm MG o cancelamento fora do prazo (extemporâneo) é pedido no SIARE (Fale Conosco › NF-e › cancelamento extemporâneo), com multa. A chave da nota já foi copiada para colar lá.\n\nDepois de deferido, importe o XML do cancelamento no movimento fiscal.`);
+    }
     if (!r.ok) return alerta(`${oque} recusado: ${r.erro || [r.evento?.cStat, r.evento?.xMotivo].filter(Boolean).join(" · ") || "sem detalhe"}`);
     const d = r.desfeito;
     alerta(`${oque} registrado${r.evento?.protocolo ? ` (protocolo ${r.evento.protocolo})` : ""}.${d ? `\n\n${[...(d.feito || []), ...(d.avisos || []).map((a) => `⚠ ${a}`)].join("\n")}` : ""}`);
     carregar();
   };
   const cancelarNota = async (n) => {
+    ultChave.current = n.chave || "";
     const nfse = n.erp.tipo === "NFS-e";
     let cMotivo = 1;
     if (nfse) { const m = await escolher(`Motivo do cancelamento da NFS-e ${n.numero}:`, [{ valor: "1", texto: "Erro na emissão" }, { valor: "2", texto: "Serviço não prestado" }, { valor: "9", texto: "Outros" }]); if (!m) return; cMotivo = Number(m); }
@@ -429,6 +440,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download onClick={(e) => abrirPdf(e, `/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`)} className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.boletos?.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${n.boletos.join(",")}&baixar=1&nome=${encodeURIComponent(`Boletos NF ${n.numero}`)}`} download title={`${n.boletos.length} boleto(s) Bradesco desta nota`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><FileText size={13} /> Boleto{n.boletos.length > 1 ? `s (${n.boletos.length})` : ""}</a>}
+                      {/^\d{44}$/.test(String(n.chave || "")) && <button onClick={() => copiarChave(n.chave)} title={`Copiar a chave de acesso: ${n.chave}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FileCode2 size={13} /> Chave</button>}
                       {n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <>
                         {n.erp.tipo === "NFS-e" && <span title="A NFS-e (padrão nacional) não tem carta de correção: para corrigir, cancele e emita outra" className="inline-flex items-center gap-0.5 ml-2 font-semibold cursor-help" style={{ color: C.sub, opacity: 0.5 }}><FilePen size={13} /> CC-e</span>}
                         {n.erp.tipo === "NF-e" && <button onClick={() => cceNota(n)} title="Carta de correção (CC-e)" className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e</button>}

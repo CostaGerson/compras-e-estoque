@@ -90,8 +90,9 @@ function cfHtml(c) {
   return `<div class="sec">Cliente final e envio</div><table class="pag">${l.map(([k, v]) => `<tr><td class="b" style="width:130px">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
 }
 
-export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexos = [], previa = null, janela = null } = {}) {   // v1089 — janela: aberta antes (nova guia sem bloqueio de pop-up)   // v755 — previa: faixa de aviso (não é a OP oficial)
+export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexos = [], previa = null, janela = null, semValores = false } = {}) {   // v1089 — janela: aberta antes (nova guia sem bloqueio de pop-up)   // v755 — previa: faixa de aviso (não é a OP oficial)
   const PV = tipo === "PV";
+  const VAL = PV && !semValores;   // v1442 — #112: PV sem valores (agrupamento vai para a expedição sem preço)
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const servico = !!f.servico || f.tipoPedido === "SERVIÇO";
   const qtdDe = (it) => (it.grade || []).reduce((s, g) => s + n(g.qtd), 0);
@@ -122,7 +123,7 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
       <td><div class="it">${esc(it.descricao || cap(it.tipoPecaNome) || "—")}</div>${it.entregaData ? `<div class="sub"><b>entrega ${esc(it.entregaData.split("-").reverse().join("/"))}</b></div>` : ""}${det ? `<div class="sub">${det}</div>` : ""}${layHtml}</td>
       <td class="tam">${tams}</td>
       <td class="r">${q.toLocaleString("pt-BR")}</td>
-      ${PV ? `<td class="r">${money(vu)}</td><td class="r b">${money(q * vu)}</td>` : ""}
+      ${VAL ? `<td class="r">${money(vu)}</td><td class="r b">${money(q * vu)}</td>` : ""}
     </tr>`;
   }).join("");
 
@@ -198,7 +199,7 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
 
   // ---------- PV: condição de pagamento ----------
   let pagHtml = "";
-  if (PV && !f.interno) {
+  if (VAL && !f.interno) {
     const c = parcelasCalc(f.pagamento, totalGeral, { emissao: f.emissao });
     const ls = [];
     if (c.entrada) ls.push(`<tr><td>Entrada</td><td>${dBR(c.entrada.data) || "—"}</td><td class="r">${money(c.entrada.valor)}</td></tr>`);
@@ -274,14 +275,14 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
 </style></head><body>${previa ? `<div style="background:#FFF4E5;border:2px dashed #FF6B1A;color:#B54708;font-weight:700;text-align:center;padding:8px;margin-bottom:10px;font-size:13px">${previa}</div>` : ""}
   ${cabecalho}
   ${opPorItem ? "" : `<table class="itens">
-    <tr><th>#</th><th>${servico ? "Serviço" : "Item"}</th><th>${servico ? "" : "Tamanhos"}</th><th class="r">Qtd</th>${PV ? `<th class="r">${servico ? "Valor unit." : "Preço/pç"}</th><th class="r">Subtotal</th>` : ""}</tr>
+    <tr><th>#</th><th>${servico ? "Serviço" : "Item"}</th><th>${servico ? "" : "Tamanhos"}</th><th class="r">Qtd</th>${VAL ? `<th class="r">${servico ? "Valor unit." : "Preço/pç"}</th><th class="r">Subtotal</th>` : ""}</tr>
     ${linhas || `<tr><td colspan="6" class="mut">Nenhum item.</td></tr>`}
   </table>
 
   <div class="tot"><table>
     <tr><td class="mut">${servico ? "Quantidade total" : "Total de peças"}</td><td class="r b">${totalPecas.toLocaleString("pt-BR")}</td></tr>
-    ${PV && (freteImp > 0 || descImp > 0) ? `<tr><td class="mut">Itens</td><td class="r">${money(totalItensImp)}</td></tr>${descImp > 0 ? `<tr><td class="mut">Desconto</td><td class="r">− ${money(descImp)}</td></tr>` : ""}${freteImp > 0 ? `<tr><td class="mut">Frete</td><td class="r">${money(freteImp)}</td></tr>` : ""}` : ""}
-    ${PV ? `<tr class="g"><td class="b">Total</td><td class="r v">${money(totalGeral)}</td></tr>` : ""}
+    ${VAL && (freteImp > 0 || descImp > 0) ? `<tr><td class="mut">Itens</td><td class="r">${money(totalItensImp)}</td></tr>${descImp > 0 ? `<tr><td class="mut">Desconto</td><td class="r">− ${money(descImp)}</td></tr>` : ""}${freteImp > 0 ? `<tr><td class="mut">Frete</td><td class="r">${money(freteImp)}</td></tr>` : ""}` : ""}
+    ${VAL ? `<tr class="g"><td class="b">Total</td><td class="r v">${money(totalGeral)}</td></tr>` : ""}
   </table></div>`}
 
   ${pagHtml}
@@ -296,7 +297,7 @@ export function imprimirPedido(tipo, f, itens, { componentes = {}, alerta, anexo
 
   ${!PV && (anexos || []).length ? `<div class="sec">Anexos do pedido</div>${anexosHtml(anexos)}` : ""}
 
-  <div class="rod"><span>${PV ? "Pedido de venda" : "Ordem de produção — documento interno, sem valores"} · Meridian</span><span>Impresso em ${agora}</span></div>
+  <div class="rod"><span>${PV ? (VAL ? "Pedido de venda" : "Pedido de venda — sem valores") : "Ordem de produção — documento interno, sem valores"} · Meridian</span><span>Impresso em ${agora}</span></div>
   <style>
     .anx-bloco { margin-top: 8px; } .anx-t { font-weight: 700; font-size: 10px; text-transform: uppercase; color: #667085; margin: 6px 0 4px; letter-spacing: .4px; }
     figure.anx { margin: 0 0 8px; break-inside: avoid; page-break-inside: avoid; } figure.anx img { max-width: 100%; max-height: 250mm; display: block; border: 1px solid #E4E7EC; }
