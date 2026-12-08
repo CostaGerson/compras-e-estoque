@@ -264,7 +264,14 @@ function lerSessao() {
 function sessaoId() { return lerSessao()?.id || null; }
 
 let _ultimoTitulo = null;   // v835 — título da guia do navegador definido pela tela (as guias internas refinam)
+// v1451 — a tela só monta no navegador: o HTML do servidor (sem sessão, fuso UTC) divergia do primeiro desenho do cliente
+//   e o React acusava erro de hidratação (#418/#423/#425) a cada carga
 export default function Home() {
+  const [montado, setMontado] = useState(false);
+  useEffect(() => { setMontado(true); }, []);
+  return montado ? <HomeApp /> : null;
+}
+function HomeApp() {
   useEffect(() => { instalarAtualizacaoAuto(); instalarAvisoVersao(); }, []);   // v1412 aviso de versão nova   // v1376
   const [user, setUser] = useState(null);
   const [carregouSessao, setCarregouSessao] = useState(false);

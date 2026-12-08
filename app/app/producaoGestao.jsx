@@ -195,6 +195,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [q, setQ] = useState("");
   const [ord, setOrd] = useState({ k: "fase", dir: 1 });
   const [aberto, setAberto] = useState(null);
+  useEffect(() => { const f = (e) => { if (e.detail?.v !== "pedido") setAberto(null); }; window.addEventListener("ce:ir", f); return () => window.removeEventListener("ce:ir", f); }, []);   // v1451 — ir para outra tela (lançar/editar pedido) fecha o card aberto
   const [lixeira, setLixeira] = useState(false);   // v552
   const [fechAb, setFechAb] = useState(false);   // v1319
   const [casar, setCasar] = useState(null);   // v555 — nº do pedido para casar com NF
@@ -1352,6 +1353,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
   const [q, setQ] = useState("");
   const [acao, setAcao] = useState(null);   // { numero, direto, nfAuto }
   const [aberto, setAberto] = useState(null);
+  useEffect(() => { const f = (e) => { if (e.detail?.v !== "pedido") { setAberto(null); setAcao(null); } }; window.addEventListener("ce:ir", f); return () => window.removeEventListener("ce:ir", f); }, []);   // v1451
   const [casar, setCasar] = useState(null);
   const [docsAb, setDocsAb] = useState(null);
   useEffect(() => { if (!docsAb) return; const f = () => setDocsAb(null); const t = setTimeout(() => window.addEventListener("click", f), 0); return () => { clearTimeout(t); window.removeEventListener("click", f); }; }, [docsAb]);
