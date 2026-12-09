@@ -60,6 +60,11 @@ export async function aplicarComprovantes(arquivoId, { quem = "COMPROVANTE BRADE
     const an = await analisarComprovantes(p1);
     for (const [i, c] of p1.entries()) {
       const x = an[i];
+      // v1486 — boleto do cartório: casa com a conta protestada de mesmo valor total (o CNPJ é do cartório, não do fornecedor)
+      if (x?.alvo && x.alvo.confianca !== "ALTA" && /TABELIONATO|CARTORIO|PROTESTO|TABELIAO/i.test(`${c.favorecido} ${c.final} ${c.descricao || ""}`)) {
+        const tp = await prisma.finTitulo.findUnique({ where: { id: x.alvo.id }, select: { protesto: true, valor: true } });
+        if (tp?.protesto && Math.abs(Number(tp.protesto.total || tp.valor) - Number(c.valor)) <= 0.01) x.alvo.confianca = "ALTA";
+      }
       if (x?.alvo && x.alvo.confianca === "ALTA") {
         const r = await baixarComprovantes([{ ...c, k: x.k, tituloId: x.alvo.id, arquivo: a.nome }], [{ nome: a.nome, conteudo: await pdf(), mime: "application/pdf" }], { quem });
         if (r.baixadas) { c.status = "BAIXADO"; c.tituloId = r.ids?.[r.ids.length - 1] || x.alvo.id; c.em = new Date().toISOString(); continue; }

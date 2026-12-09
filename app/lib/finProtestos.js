@@ -12,7 +12,7 @@ export async function identificarCartorios(competencia, { quem = "PROTESTO (AUTO
   const ls = (await prisma.finLancamento.findMany({
     where: { competencia, contaId: null, substituido: false, desmembrado: false, paiId: null, valor: { lt: 0 } },
     select: { id: true, competencia: true, arquivoId: true, banco: true, data: true, historico: true, documento: true, identificacao: true, valor: true, ordem: true },
-  })).filter((l) => RX_CARTORIO.test(`${l.historico} ${l.identificacao || ""}`));
+  })).filter((l) => RX_CARTORIO.test(`${l.historico} ${l.identificacao || ""}`) || /COBRANCA|BOLETO/i.test(l.historico));   // boleto do cartório costuma vir como "PAG COBRANCA NET"
   if (!ls.length) return { identificados: 0 };
   const tits = (await prisma.finTitulo.findMany({
     where: { tipo: "PAGAR", status: { in: ["ABERTO", "PAGO"] }, protesto: { not: Prisma.DbNull } },
