@@ -1406,6 +1406,25 @@ function PainelPrevisao({ user, comp, setComp }) {
     setSalvando(false);
   };
 
+  // v1516 — o que é digitado (saldos e limites dos bancos, antecipação disponível, prioridades…) grava sozinho em 1 s:
+  //   continua salvo ao recarregar a página até ser alterado de novo
+  useEffect(() => {
+    if (!Object.keys(rasc).length || !comp) return;
+    const t = setTimeout(async () => {
+      const enviado = rasc;
+      try {
+        const r = await fetch("/api/fin/painel", { method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ usuarioId: user.id, competencia: comp, dados: enviado, retrato: false }) });
+        const j = await r.json();
+        if (!r.ok) { setErro(j.error || "Não gravou."); return; }
+        setP(j);
+        setRasc((cur) => { const n = { ...cur }; for (const k of Object.keys(enviado)) if (cur[k] === enviado[k]) delete n[k]; return n; });
+        setOk("Gravado.");
+      } catch { setErro("Falha de conexão ao gravar."); }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [rasc]);
+
   // v337 — Atualizar: contas ao vivo + pedidos do PCP/KM (mantém o que foi digitado nos demais campos)
   const [atualizando, setAtualizando] = useState(false);
   const atualizar = async () => {
