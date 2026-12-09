@@ -742,6 +742,8 @@ function montarSlides(R) {
                   { c: ["Custo ÷ mercado", pct(c.mercadoUnid ? c.custoUnid / c.mercadoUnid : 0, 0)], _fg: [null, c.custoUnid > c.mercadoUnid ? VM : VD] },
                   { c: ["Impacto no resultado", brl(c.economiaTerc)], _fg: [null, c.economiaTerc < 0 ? VM : VD], _b: 1 }] : [
                   { c: [grade ? "Peças personalizadas" : "Peças processadas", num(c.pecas)] },
+                  ...(c.pecasEstimadas ? [{ c: ["Peças estimadas", num(c.pecasEstimadas)] },   // v1495 — estimado × realizado
+                    { c: ["Realizado ÷ estimado", pct(c.pecas / c.pecasEstimadas, 0)], _fg: [null, c.pecas < c.pecasEstimadas ? VM : VD] }] : []),
                   { c: ["Custo incorrido / pç", brl(c.incorrido)], _b: 1 }, { c: ["Estimado / pç", brl(c.estimado)] },
                   { c: ["Terceirizado / pç", brl(c.mediaTerc)] }, { c: ["Resultado", pct(c.resultado, 0)], _fg: [null, c.resultado > 1 ? VM : VD] },
                   { c: ["Impacto no resultado", brl(c.impacto)], _fg: [null, c.impacto < 0 ? VM : VD], _b: 1 }])]} />
