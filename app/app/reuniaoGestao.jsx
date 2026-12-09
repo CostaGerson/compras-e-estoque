@@ -293,12 +293,15 @@ function Reuniao({ user, irMatriz, mesInicial }) {
       </div>
       {tela && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: "#000" }} onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))}>
-          <div style={{ width: "100vw", maxWidth: "calc(100vh * 16 / 9)" }}><Palco>{S && <S.C key={S.id} {...ctxDe(S)} editavel={false} />}</Palco></div>
-          <button onClick={(e) => { e.stopPropagation(); setTela(false); }} className="absolute top-3 right-3 p-2 rounded-full" style={{ background: "rgba(255,255,255,.15)", color: "#fff" }}><X size={18} /></button>
-          <button onClick={(e) => { e.stopPropagation(); setNotasTela((x) => !x); }} title="Mostrar/ocultar as notas deste slide" className="absolute top-3 right-14 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ background: notasTela ? L : "rgba(255,255,255,.15)", color: "#fff" }}>Notas</button>
-          {notasTela && S && <div onClick={(e) => e.stopPropagation()} className="absolute left-4 bottom-10 max-w-xl rounded-lg px-4 py-3 text-sm whitespace-pre-wrap" style={{ background: "rgba(20,20,20,.92)", color: "#F5F5F5", border: "1px solid rgba(255,255,255,.2)", maxHeight: "40vh", overflowY: "auto" }}>
+          <div style={{ width: "100vw", maxWidth: "calc(100vh * 16 / 9)", position: "relative", zIndex: 0 }}><Palco>{S && <S.C key={S.id} {...ctxDe(S)} editavel={false} />}</Palco></div>
+          {/* v1476 — botões sempre por cima do slide (antes o slide cobria Notas e Sair) */}
+          <div className="absolute top-3 right-3 flex items-center gap-2" style={{ zIndex: 70 }}>
+            <button onClick={(e) => { e.stopPropagation(); setNotasTela((x) => !x); }} title="Mostrar/ocultar as notas deste slide" className="px-3 py-1.5 rounded-full text-xs font-semibold shadow" style={{ background: notasTela ? L : "rgba(0,30,65,.85)", color: "#fff" }}>Notas</button>
+            <button onClick={(e) => { e.stopPropagation(); setTela(false); }} title="Sair da apresentação (Esc)" className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold shadow" style={{ background: "rgba(0,30,65,.85)", color: "#fff" }}><X size={14} /> Sair</button>
+          </div>
+          {notasTela && S && <div onClick={(e) => e.stopPropagation()} className="absolute left-4 bottom-10 max-w-xl rounded-lg px-4 py-3 text-sm whitespace-pre-wrap" style={{ zIndex: 70, background: "rgba(20,20,20,.92)", color: "#F5F5F5", border: "1px solid rgba(255,255,255,.2)", maxHeight: "40vh", overflowY: "auto" }}>
             {String(textos.current[`notas.${S.id}`] || "").trim() || <span style={{ opacity: 0.6 }}>Sem notas neste slide.</span>}</div>}
-          <div className="absolute bottom-3 right-20 text-xs" style={{ color: "rgba(255,255,255,.6)" }}>{ii + 1} / {slides.length} · ← → para navegar · Esc para sair</div>
+          <div className="absolute bottom-3 right-20 text-xs px-2 py-0.5 rounded" style={{ zIndex: 70, color: "#fff", background: "rgba(0,30,65,.7)" }}>{ii + 1} / {slides.length} · ← → para navegar · Esc para sair</div>
           <BotaoTarefa onClick={(e) => { e.stopPropagation(); abrirTarefa(); }} n={(R.tarefa.rascunhos || []).filter((x) => !x.tarefaId).length} />
         </div>
       )}
