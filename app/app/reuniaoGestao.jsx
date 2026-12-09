@@ -902,6 +902,7 @@ function montarSlides(R) {
     const gs = (a.grupos || []).filter((g) => grupos.includes(g.grupo));
     const itens = gs.flatMap((g) => g.itens || []);
     const total = gs.reduce((s, g) => s + (g.compromisso || 0), 0);
+    const saldoCap = gs.reduce((s, g) => s + (g.saldo ?? g.compromisso ?? 0), 0);   // v1503 — card principal: saldo de capital; capital + juros vai no subtítulo
     return (
       <>
         <Cab g="KPIS" t={titulo} />
@@ -918,7 +919,7 @@ function montarSlides(R) {
           {!itens.length && <div style={{ color: CZ }}>Nenhum contrato neste grupo.</div>}
         </div></Caber>
         <div style={{ position: "absolute", right: 40, top: 100, width: 230, display: "flex", flexDirection: "column", gap: 12 }}>
-          <Caixa t={`TOTAL ${titulo.split(" - ")[1] || ""}`} v={brl(total)} cor={N} sub={`${itens.length} contrato(s)`} />
+          <Caixa t={`TOTAL ${titulo.split(" - ")[1] || ""}`} v={brl(saldoCap)} cor={N} sub={`${itens.length} contrato(s)${Math.abs(total - saldoCap) > 0.5 ? ` · capital + juros até o vencimento ${brl(total)}` : ""}`} />
           <Caixa t="PARCELAS POR MÊS" v={brl(itens.reduce((s0, c) => s0 + (Number(c.parcela ?? c.mensal) || 0), 0))} cor={AZ} />
           <Caixa t="ALAVANCAGEM TOTAL" v={brl(a.totais?.alavancagem)} cor={L} sub="todos os grupos" />
         </div>
