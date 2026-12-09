@@ -749,7 +749,7 @@ function montarSlides(R) {
               </> : <Tab cols={[{ t: "PEÇA" }, { t: "QTD", r: 1 }, { t: "CONCENTRAÇÃO", r: 1 }, { t: "MERCADO", r: 1 }, { t: "VALOR INTERNO", r: 1 }]}
                 linhas={(c.categorias || []).filter((k) => k.qtd).map((k) => ({ c: [k.n, num(k.qtd), pct(k.concentracao, 0), brl(k.mercado), brl(k.valorInterno)] }))}
                 rodape={[["TOTAL", num(c.pecas), "100%", "", ""]]} />}
-              <div style={{ fontSize: 12, color: CZ }}>Histórico: {(x.serie || []).map((s) => `${s.competencia.slice(5)}/${s.competencia.slice(2, 4)} ${s.custoUnid ? `${brl(s.custoUnid)}/${c.unidadeNome || "cor"}` : `${brl(s.incorrido)}/pç`}`).join(" · ")}</div>
+              <div style={{ fontSize: 12, color: CZ }}>Histórico: {(x.serie || []).filter((s) => s.competencia <= R.ref).map((s) => `${s.competencia.slice(5)}/${s.competencia.slice(2, 4)} ${s.custoUnid ? `${brl(s.custoUnid)}/${c.unidadeNome || "cor"}` : `${brl(s.incorrido)}/pç`}`).join(" · ")}</div>
             </div>
             <div style={{ flex: "0 0 auto", minWidth: 330, display: "flex", flexDirection: "column", gap: 10 }}>
               <Tab cols={[{ t: "CUSTO INTERNO" }, { t: "", r: 1 }]} linhas={[
@@ -787,7 +787,7 @@ function montarSlides(R) {
               <Tab cols={[{ t: "CONTA" }, { t: "VALOR", r: 1 }, { t: "R$ / PÇ", r: 1 }, { t: "ENTRA NO CUSTO" }]}
                 linhas={(x.contas || []).filter((k) => m.valores?.[k.k]).map((k) => ({ c: [k.n, brl(m.valores[k.k]), m.pecas ? brl(m.valores[k.k] / m.pecas) : "—", k.entra ? "sim" : "não (informativo)"] }))}
                 rodape={[["CUSTO (sem frete entrega)", brl(m.outros), m.pecas ? brl(m.outros / m.pecas) : "—", ""]]} />
-              <div style={{ fontSize: 12, color: CZ }}>Histórico: {(x.meses || []).filter((k) => k.pecas).map((k) => `${k.comp.slice(5)}/${k.comp.slice(2, 4)} ${brl(k.porPeca)}/pç`).join(" · ")}</div>
+              <div style={{ fontSize: 12, color: CZ }}>Histórico: {(x.meses || []).filter((k) => k.pecas && k.comp <= R.ref).map((k) => `${k.comp.slice(5)}/${k.comp.slice(2, 4)} ${brl(k.porPeca)}/pç`).join(" · ")}</div>
             </div>
             <div style={{ flex: "0 0 auto", minWidth: 330, display: "flex", flexDirection: "column", gap: 10 }}>
               <Tab cols={[{ t: "CUSTO LOGÍSTICO" }, { t: "", r: 1 }]} linhas={[
