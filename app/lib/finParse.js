@@ -211,7 +211,51 @@ function lerC6(paginas) {
 }
 
 // ======================== BANCO DO BRASIL ==========================
+// v1462 — extrato BB no layout novo (11/2026): "Dt. balancete | Ag. origem | Lote | Histórico | Documento | Valor R$ | Saldo".
+//   O valor e o saldo vêm na mesma linha ("173,85 C 1.000,00 D"); o leitor antigo juntava os dois e lia lixo (o saldo virava o
+//   valor do lançamento e o "Saldo Anterior" entrava como lançamento).
+const RE_BB2 = /^(\d{2}\/\d{2}\/\d{4})(?:\s+\d{2}\/\d{2}\/\d{4})?\s+(\d{4})\s+(\d{5})\s+(\d{3})\s+(.+?)(?:\s+([\d.]{3,}))?\s+([\d.]+,\d{2})\s*([DC])(?:\s+([\d.]+,\d{2})\s*([DC]))?\s*$/;
+function lerBB2(paginas) {
+  let saldoAnterior = null, saldoFinal = null;
+  const grupos = [];
+  for (const linhas of paginas) {
+    const ancoras = [];
+    for (const l of linhas) {
+      const m = txt(l).match(RE_BB2);
+      if (m) ancoras.push({ l, m, extras: [] });
+    }
+    for (const l of linhas) {
+      if (RE_BB2.test(txt(l)) || /^\d{2}\/\d{2}\/\d{4}/.test(txt(l))) continue;
+      if (/bb\.com\.br|Consultas|Cliente|Agência|Período|Lançamentos|Dt\. balancete|Ag\. origem|Histórico|MERIDIAN LTDA|Conta corrente/i.test(txt(l))) continue;
+      let melhor = null, dist = Infinity;
+      for (const a of ancoras) { const d = a.l.y - l.y; if (d > 0 && d < dist) { dist = d; melhor = a; } }   // continuação logo abaixo
+      if (melhor && dist <= 14) melhor.extras.push(l);
+    }
+    grupos.push(...ancoras);
+  }
+  let ls = [];
+  for (const g of grupos) {
+    const [, data, , , lote, hist, doc, v, dc, sv, sdc] = g.m;
+    const valor = r2(valorBR(v) * (dc === "D" ? -1 : 1));
+    if (/^Saldo Anterior/i.test(hist)) { saldoAnterior = valor; continue; }
+    if (/^S ?A ?L ?D ?O\b/i.test(hist) || /^Saldo/i.test(hist)) { saldoFinal = valor; continue; }
+    if (sv) saldoFinal = r2(valorBR(sv) * (sdc === "D" ? -1 : 1));
+    ls.push({ data: dataBR(data), historico: [hist, ...g.extras.map((e) => txt(e))].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(),
+      documento: doc || null, identificacao: null, valor, lote });
+  }
+  // débito + "Estorno de Débito" (mesmo documento, valor e dia) se anulam — o BB tenta debitar a fatura e devolve sem saldo
+  const usados = new Set();
+  ls.forEach((e, i) => {
+    if (!/^Estorno de D/i.test(e.historico) || usados.has(i)) return;
+    const j = ls.findIndex((x, k) => !usados.has(k) && k !== i && x.data === e.data && x.documento === e.documento && Math.abs(x.valor + e.valor) < 0.005 && x.valor < 0);
+    if (j >= 0) { usados.add(i); usados.add(j); }
+  });
+  ls = ls.filter((_, i) => !usados.has(i)).map(({ lote, ...x }) => x);
+  return { saldoAnterior, lancamentos: ls, declarado: saldoFinal !== null ? { saldoFinal } : {} };
+}
+
 function lerBB(paginas) {
+  if (paginas.some((ls) => ls.some((l) => RE_BB2.test(txt(l))))) return lerBB2(paginas);   // v1462 — layout novo
   let saldoAnterior = null;
   const saldosDia = [];
   const declarado = {};
