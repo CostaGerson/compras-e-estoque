@@ -1138,17 +1138,24 @@ function montarSlides(R) {
       <>
         <Cab g="FINANCEIRO" t={`PAINEL MES SUBSEQUENTE · ${R.mes.slice(5)}/${R.mes.slice(0, 4)}`} />
         <div style={{ position: "absolute", left: 40, right: 40, top: 100, display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
-          <B t="A RECEBER NO MÊS" v={r.mes?.real} cor={VD} s={`${r.mes?.qtd || 0} títulos`} /><B t="A RECEBER · POSIÇÃO GERAL" v={r.geral?.real} cor={VD} s={`antecipados ${brl(r.geral?.antecipados)}`} />
-          {(() => {   // v1507 — atrasado sem duplicar: o que venceu dentro do mês já está no "a receber no mês"
-            const cbAnt = Math.max(0, (r.atrasado?.cobranca || 0) - (r.mes?.cobranca || 0)), tot = cbAnt + (r.atrasado?.execucao || 0);
-            return <B t="RECEBER EM ATRASO" v={tot} cor={L} s={`cobrança de meses anteriores ${brl(cbAnt)} · execução ${brl(r.atrasado?.execucao)}${r.mes?.cobranca ? ` · vencidos no mês (${brl(r.mes.cobranca)}) estão no a receber do mês` : ""}`} />;
-          })()}{(() => {   // v1512 — antecipação disponível = o valor digitado no painel (nem todo título é antecipável)
-            const ad = x.manual?.antecipacaoDisp;
-            const tem = ad !== null && ad !== undefined && ad !== "";
-            return <B t="ANTECIPAÇÃO DISPONÍVEL" v={tem ? Number(ad) : null} s={tem ? "informada no painel financeiro" : "preencha “Antecipação disponível” no painel financeiro"} />;
+          {(() => {   // v1517 — mesmos cards e números do painel financeiro (Posição automática)
+            const m = c.memoria || {}, V = pg.virtual || {};
+            const recGeral = (r.geral?.real || 0) + (r.atrasado?.execucao || 0), atr = (r.atrasado?.cobranca || 0) + (r.atrasado?.execucao || 0);
+            const aVencerMes = (r.mes?.real || 0) - (r.mes?.cobranca || 0), depois = x.pos?.receber?.foraMes?.real || 0;
+            const pagarGeral = (V.real || 0) + (V.quitacao?.total || 0);
+            const ad = x.manual?.antecipacaoDisp, temAd = ad !== null && ad !== undefined && ad !== "";
+            const subRec = [`no mês ${brl(r.mes?.real)}`, m.quitacao ? `quitação provável ${brl(m.quitacao)}` : null, m.recebimentoEntregas ? `pedidos em andamento (previsto) ${brl(m.recebimentoEntregas)}` : null, m.antecipacao ? `antecipação ${brl(m.antecipacao)}` : null].filter(Boolean).join(" + ");
+            return <>
+              <B t="A RECEBER NO MÊS" v={m.entradasMes ?? r.mes?.real} cor={VD} s={subRec} />
+              <B t="A RECEBER GERAL" v={recGeral} cor={VD} s={`atrasado ${brl(atr)} + a vencer no mês ${brl(aVencerMes)} + depois ${brl(depois)}`} />
+              <B t="A RECEBER ATRASADO" v={atr} cor={L} s={`cobrança ${brl(r.atrasado?.cobranca)} · execução ${brl(r.atrasado?.execucao)}`} />
+              <B t="ANTECIPAÇÃO DISPONÍVEL" v={temAd ? Number(ad) : null} s={temAd ? "informada no painel financeiro" : "preencha “Antecipação disponível” no painel financeiro"} />
+              <B t="A PAGAR NO MÊS" v={m.saidasMes ?? pg.mes} cor={VM} s={`no mês ${brl(pg.mes)}${pg.mesPrevisoes ? ` (inclui ${brl(pg.mesPrevisoes)} em previsões)` : ""}`} />
+              <B t="CONTAS ATRASADAS" v={pg.atrasadas} cor={VM} s={`${pg.qtdAtrasadas || 0} contas`} />
+              <B t="A PAGAR GERAL" v={pagarGeral} cor={VM} s={`a vencer ${brl(V.real)} + dívidas ${brl(V.quitacao?.total)}`} />
+              <B t="CAIXA · LIMITE DISPONÍVEL" v={x.caixa?.disponivelTotal} s={`saldo ${brl(x.caixa?.saldoGeral)}`} />
+            </>;
           })()}
-          <B t="A PAGAR NO MÊS" v={pg.mes} cor={VM} s={`${pg.qtdMes || 0} contas · previsões ${brl(pg.mesPrevisoes)}`} /><B t="CONTAS ATRASADAS" v={pg.atrasadas} cor={VM} s={`${pg.qtdAtrasadas || 0} contas`} />
-          <B t="A PAGAR · TOTAL SEM PREVISÃO" v={pg.totalSemPrevisao} cor={VM} /><B t="CAIXA · LIMITE DISPONÍVEL" v={x.caixa?.disponivelTotal} s={`saldo ${brl(x.caixa?.saldoGeral)}`} />
           <B t="CENÁRIO DO MÊS" v={c.mes} cor={c.mes < 0 ? VM : VD} s="receber − pagar no mês" /><B t="CENÁRIO GERAL" v={c.geral} cor={c.geral < 0 ? VM : VD} /><B t="QUITAÇÃO DAS DÍVIDAS HOJE" v={pg.dividasLB?.quitacaoHoje} /><B t="CENÁRIO LB" v={c.lb} cor={c.lb < 0 ? VM : VD} />
         </div>
         <div style={{ position: "absolute", left: 40, right: 40, top: 430 }}>
