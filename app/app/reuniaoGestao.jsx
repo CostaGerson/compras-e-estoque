@@ -850,7 +850,9 @@ function montarSlides(R) {
     const SET = [["corte", "Corte"], ["silk", "Silk"], ["bordado", "Bordado"], ["costura", "Costura"], ["exp", "Expedição"]];
     const ls = [];
     for (const [k, n] of SET) { const c = p.D?.[k]?.calc; if (!c || !p.D?.[k]?.analise) { ls.push({ n, sem: true }); continue; }
-      ls.push({ n, ref: c.terceirizado, custo: c.custoTotal, res: (c.terceirizado || 0) - (c.custoTotal || 0), pecas: c.pecas }); }
+      // v1509 — mesmo número do slide do setor: corte/expedição/costura contra a meta (mercado + 10%); silk/bordado contra o mercado
+      const ref = c.metaMercado ? Math.round(c.estimado * c.pecas * 100) / 100 : c.terceirizado;
+      ls.push({ n, ref, custo: c.custoTotal, res: c.metaMercado ? c.impacto : (c.terceirizado || 0) - (c.custoTotal || 0), pecas: c.pecas, meta: !!c.metaMercado }); }
     { const x = p.D?.log, m = (x?.meses || []).find((k) => k.comp === R.ref), md = x?.media || {};
       if (m && md.porPeca != null && m.pecas) ls.push({ n: "Logística", ref: md.porPeca * m.pecas, custo: m.custo, res: md.porPeca * m.pecas - (m.custo || 0), pecas: m.pecas }); else ls.push({ n: "Logística", sem: true }); }
     const ok = ls.filter((l) => !l.sem), tot = ok.reduce((a2, l) => a2 + l.res, 0), totRef = ok.reduce((a2, l) => a2 + (l.ref || 0), 0), totCusto = ok.reduce((a2, l) => a2 + (l.custo || 0), 0);
@@ -863,7 +865,7 @@ function montarSlides(R) {
         {!p.D ? <Sem x={null} /> : (
           <Caber maxH={500} style={{ position: "absolute", left: 40, right: 40, top: 96 }}><div style={{ display: "flex", gap: 28, alignItems: "flex-start" }}>
             <div style={{ flex: "0 0 auto", border: `1px solid ${LN}`, borderRadius: 10, padding: "14px 16px", background: "#fff" }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: N, letterSpacing: 0.3, marginBottom: 8 }}>RESULTADO POR SETOR (MERCADO / COBRADO − CUSTO)</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: N, letterSpacing: 0.3, marginBottom: 8 }}>RESULTADO POR SETOR (META / MERCADO / COBRADO − CUSTO)</div>
               <svg width={W + 120} height={barras.length * hb + 10}>
                 <line x1={meio} x2={meio} y1={0} y2={barras.length * hb} stroke="#C9D2DE" />
                 {barras.map((b, i) => { const y = i * hb + 6, w = b.sem ? 0 : Math.abs(b.res) * esc, neg = !b.sem && b.res < 0;
@@ -877,14 +879,14 @@ function montarSlides(R) {
               </svg>
             </div>
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-              <Tab fs={13} cols={[{ t: "SETOR" }, { t: "MERCADO / COBRADO", r: 1 }, { t: "CUSTO", r: 1 }, { t: "RESULTADO", r: 1 }]}
+              <Tab fs={13} cols={[{ t: "SETOR" }, { t: "META / MERCADO", r: 1 }, { t: "CUSTO", r: 1 }, { t: "RESULTADO", r: 1 }]}
                 linhas={ls.map((l) => (l.sem ? { c: [l.n, "—", "—", "sem análise"] } : { c: [l.n, brl(l.ref, 0), brl(l.custo, 0), brl(l.res, 0)], _fg: [null, null, null, l.res < 0 ? VM : VD] }))}
                 rodape={[["RESULTADO OPERACIONAL", brl(totRef, 0), brl(totCusto, 0), brl(tot, 0)]]} />
               <div style={{ display: "flex", gap: 12 }}>
                 <Caixa t="RESULTADO OPERACIONAL" v={brl(tot, 0)} cor={tot < 0 ? VM : VD} sub={`${ok.length} de ${ls.length} setores com análise`} />
                 <Caixa t="RETORNO SOBRE O CUSTO" v={totCusto ? pct(tot / totCusto, 0) : "—"} cor={N} sub="resultado ÷ custo dos setores" />
               </div>
-              <div style={{ fontSize: 11, color: CZ }}>Corte, silk, bordado, costura e expedição: valor de mercado do que foi feito dentro − custo do setor (pessoal, freelancers e insumos). Logística: cobrado na FPP (média 6 meses × peças) − custo do mês.</div>
+              <div style={{ fontSize: 11, color: CZ }}>Corte, expedição e costura: meta (valor terceirizado + 10%) − custo do setor, o mesmo impacto do slide de cada setor. Silk e bordado: valor de mercado do que foi feito dentro − custo (pessoal, freelancers e insumos). Logística: cobrado na FPP (média 6 meses × peças) − custo do mês.</div>
             </div>
           </div></Caber>)}
         <Obs {...p} chave="op.resultado" />
