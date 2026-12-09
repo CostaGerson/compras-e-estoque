@@ -89,6 +89,22 @@ export async function POST(req) {
   const numero = String(b.numero || "");
   const p = await prisma.pedidoVenda.findFirst({ where: { numero }, select: { id: true, numero: true, cliente: true } });
   if (!p) return Response.json({ error: "Pedido não encontrado." }, { status: 404 });
+  // v1515 — valor que vai ser faturado (NF) diferente da soma dos itens (ex.: mix de produtos): total e saldo a faturar passam a ser esse valor
+  if (b.acao === "valorFaturar") {
+    const { usuarioGerencial } = await import("@/lib/fin");
+    const u = await usuarioGerencial(b.usuarioId);
+    if (!u) return Response.json({ error: "Só master e diretoria." }, { status: 403 });
+    const v = Math.round(Number(b.valor) * 100) / 100;
+    if (!(v > 0)) return Response.json({ error: "Valor inválido." }, { status: 400 });
+    const pv = await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { total: true, vlEntregar: true, obs: true } });
+    const fat = Math.max(0, Number(pv.total) - Number(pv.vlEntregar ?? pv.total));
+    const quem = [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase();
+    const brl = (x) => Number(x).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    await prisma.pedidoVenda.update({ where: { id: p.id }, data: { total: v, vlEntregar: Math.max(0, Math.round((v - fat) * 100) / 100), atualizadoPorNome: quem,
+      obs: [pv.obs, `VALOR A FATURAR ${brl(v)} (ITENS SOMAVAM ${brl(pv.total)} — MIX DE PRODUTOS) · ${quem} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join(" · ").slice(0, 1000) } });
+    try { const { operacaoAtual } = await import("@/lib/finAndamento"); await operacaoAtual(0); } catch {}
+    return Response.json({ ok: true, total: v });
+  }
   // v819 — pedido a faturar "sem nota" (ou desfazer): sai do a faturar e a demanda FATURAR em aberto é concluída
   if (b.acao === "semNota") {
     const v = !!b.valor;
