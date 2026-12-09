@@ -5,3 +5,6 @@
 - `conciliarCompetencia`:
   - recarga sem débito igual fica como crítica ("aguardando no extrato um débito do iFood com o mesmo valor"), sem lançamento. Saiu da regra v1457 de lançar pelo documento;
   - grupos iFood já lançados por aproximação (débito de outro valor, mais de um débito ou "pagamento não localizado") são desfeitos e refeitos na próxima conciliação.
+
+## v1480
+- Recarga sem débito de mesmo valor no mês fica marcada para o mês seguinte (`proximoMes`). Quando o débito aparece no extrato do mês seguinte, o relatório passa para esse mês e os itens entram lá, na data do débito.

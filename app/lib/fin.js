@@ -453,7 +453,8 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
       // v1479 — recarga iFood: o relatório sozinho não comprova o débito. Só entra na DRE quando aparecer no extrato um débito
       //   com o mesmo valor da recarga (passo 2, acima); até lá fica como crítica, sem lançamento.
       if (g.modo === "IFOOD") {
-        Object.assign(r, { ok: false, aviso: true, msg: `Recarga de R$ ${Math.abs(g.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}: aguardando no extrato um débito do iFood com o mesmo valor. O relatório sozinho não gera lançamento.` });
+        // débito que só sai no mês seguinte (recarga de nov paga em dez): fica marcada para o próximo mês e entra lá, na data do débito
+        Object.assign(r, { ok: false, aviso: true, proximoMes: true, msg: `Recarga de R$ ${Math.abs(g.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}: aguardando no extrato um débito do iFood com o mesmo valor (neste mês ou no seguinte — se o débito for no mês seguinte, o lançamento entra lá). O relatório sozinho não gera lançamento.` });
         continue;
       }
       const P = PADROES[g.codigo];
