@@ -560,12 +560,16 @@ function Tab({ cols: cols0, linhas, rodape, larg, fs = 12, colW }) {
     const vs = linhas.map((l) => l.c[q]).filter((v) => v != null && String(v).trim() !== "" && String(v).trim() !== "—");
     return vs.length && vs.filter(ehNum).length / vs.length >= 0.6 ? { ...c, r: 1 } : c;
   });
-  const th = (c) => ({ background: "#EEF2F8", color: c.cor || N, padding: "7px 10px", textAlign: c.r ? "right" : "left", fontWeight: 700, whiteSpace: "nowrap", fontSize: fs - 1, letterSpacing: 0.3, textTransform: "uppercase", borderBottom: `1px solid #DCE3EE` });
+  const th = (c) => ({ background: "#EEF2F8", color: c.cor || N, padding: "7px 10px", textAlign: "center", fontWeight: 700, whiteSpace: "nowrap", fontSize: fs - 1, letterSpacing: 0.3, textTransform: "uppercase", borderBottom: `1px solid #DCE3EE` });
   return (
     <div style={{ border: `1px solid ${LN}`, borderRadius: 10, overflow: "hidden", width: larg || (colW ? "100%" : "max-content"), minWidth: larg || colW ? undefined : "100%", background: "#fff" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", fontSize: fs, tableLayout: colW ? "fixed" : "auto" }}>
         {colW && <colgroup>{colW.map((w, k) => <col key={k} style={{ width: w }} />)}</colgroup>}
-        <thead><tr>{cols.map((c, k) => <th key={k} style={th(c)}>{c.t}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, k) => {   // v1494 — título seguido de coluna sem título ocupa as duas (fica centralizado no conjunto)
+          if (k > 0 && !c.t && cols[k - 1].t) return null;
+          let span = 1; while (c.t && cols[k + span] && !cols[k + span].t) span++;
+          return <th key={k} colSpan={span} style={th(c)}>{c.t}</th>;
+        })}</tr></thead>
         <tbody>{linhas.map((l, k) => <tr key={k} style={{ background: l._cor || (l._b ? "#F3F6FB" : k % 2 ? "#FAFBFD" : "#fff") }}>{l.c.map((v, q) => <td key={q} style={{ padding: "5px 10px", borderBottom: `1px solid #EEF1F5`, textAlign: cols[q]?.r ? "right" : "left", fontWeight: l._b ? 700 : 400, whiteSpace: "nowrap", color: l._fg?.[q] || (q === 0 ? N : "#1F2733"), fontVariantNumeric: "tabular-nums" }}>{v}</td>)}</tr>)}</tbody>
         {rodape && <tfoot>{rodape.map((l, k) => <tr key={k} style={{ background: "#EEF2F8", fontWeight: 700, color: N }}>{l.map((v, q) => <td key={q} style={{ padding: "6px 10px", textAlign: cols[q]?.r ? "right" : "left", whiteSpace: "nowrap", borderTop: k ? "none" : `1px solid #DCE3EE`, fontVariantNumeric: "tabular-nums" }}>{v}</td>)}</tr>)}</tfoot>}
       </table>
