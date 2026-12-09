@@ -1211,6 +1211,22 @@ function NfsContraMeridian({ user, onImportar }) {
     if (r.aguardar) { ler(); return alerta(r.msg); }
     onImportar([new File([r.xml], r.nome, { type: "text/xml" })]);
   };
+  // v1524 — rejeitar na SEFAZ (manifestação do destinatário)
+  const rejeitarNf = async (x) => {
+    const tipo = await escolher(`Rejeitar na SEFAZ a NF ${x.numero || ""} de ${x.emitente || x.cnpjEmit} (${x.valor != null ? moeda(x.valor) : ""})? Fica registrado no Ambiente Nacional em nome da Meridian e não dá para desfazer.`,
+      [{ valor: "DESCONHECIMENTO", texto: "Desconhecimento da operação — não reconheço essa compra" }, { valor: "NAO_REALIZADA", texto: "Operação não realizada — compra cancelada, devolvida ou mercadoria não recebida" }]);
+    if (!tipo) return;
+    let justificativa = null;
+    if (tipo === "NAO_REALIZADA") {
+      justificativa = await perguntar("Justificativa (mínimo 15 caracteres), vai para a SEFAZ:", "MERCADORIA NAO RECEBIDA");
+      if (justificativa == null) return;
+      if (String(justificativa).trim().length < 15) return alerta("A justificativa precisa ter pelo menos 15 caracteres.");
+    }
+    setSt(`Registrando na SEFAZ a rejeição da NF ${x.numero || ""}…`);
+    const r = await post({ acao: "rejeitar", id: x.id, tipo, justificativa }).catch((e) => ({ error: e.message })); setSt("");
+    if (r.error) return alerta(r.error);
+    alerta(r.msg); ler();
+  };
   const ignorarNf = async (x) => { if (!(await confirmar(`Ignorar a NF ${x.numero || ""} de ${x.emitente || x.cnpjEmit}? Ela sai desta lista (não entra no movimento fiscal).`))) return; await post({ acao: "ignorar", id: x.id }); ler(); };
   const docs = d?.docs || [];
   const cfg = d?.config;
@@ -1238,7 +1254,8 @@ function NfsContraMeridian({ user, onImportar }) {
               <td className="px-3 py-1.5 whitespace-nowrap" style={{ color: x.situacaoSefaz === "3" ? C.red : C.sub }}>{x.situacaoSefaz === "3" ? "cancelada na SEFAZ" : x.situacaoSefaz === "2" ? "denegada" : x.situacao === "CIENCIA" ? "ciência dada · aguardando XML" : x.tipo === "NFE" ? "XML completo" : "resumo"}</td>
               <td className="px-3 py-1.5 text-right whitespace-nowrap">
                 <button onClick={() => importar(x)} disabled={!!st || x.situacaoSefaz === "3"} className="px-2 py-0.5 rounded font-semibold mr-1" style={{ background: C.accent, color: "#fff", opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Importar</button>
-                <button onClick={() => ignorarNf(x)} disabled={!!st} className="px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Ignorar</button>
+                <button onClick={() => ignorarNf(x)} disabled={!!st} className="px-2 py-0.5 rounded font-semibold mr-1" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Ignorar</button>
+                <button onClick={() => rejeitarNf(x)} disabled={!!st || x.situacaoSefaz === "3"} title="Manifestação do destinatário na SEFAZ: desconhecimento ou operação não realizada" className="px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Rejeitar</button>
               </td>
             </tr>))}</tbody>
         </table>

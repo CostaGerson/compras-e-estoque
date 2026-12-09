@@ -99,12 +99,29 @@ export async function buscarNovas(emp = "MERIDIAN", { forcar = false } = {}) {
 }
 const salvarCfg = (emp, v) => prisma.finConfig.upsert({ where: { chave: K(emp) }, update: { valor: JSON.stringify(v) }, create: { chave: K(emp), valor: JSON.stringify(v) } }).catch(() => null);
 
-// NF que já entrou no movimento fiscal (por qualquer caminho) sai da pergunta
+// NF que já entrou no sistema (por qualquer caminho) sai da pergunta.
+// v1524 — além da chave no movimento fiscal: chave na NF do Compras, mesmo emitente + nº no movimento fiscal
+//   e conta a pagar do mesmo fornecedor (CNPJ) com o nº da NF.
+const nNum = (x) => String(x || "").replace(/\D/g, "").replace(/^0+/, "");
 async function marcarJaImportadas(emp) {
-  const ab = await prisma.nfeDistDoc.findMany({ where: { empresa: emp, situacao: { in: ["NOVA", "CIENCIA"] } }, select: { id: true, chave: true } });
+  const ab = await prisma.nfeDistDoc.findMany({ where: { empresa: emp, situacao: { in: ["NOVA", "CIENCIA"] } }, select: { id: true, chave: true, cnpjEmit: true, numero: true } });
   if (!ab.length) return;
-  const tem = new Set((await prisma.fiscalNota.findMany({ where: { chaveRegistro: { in: ab.map((d) => `NFE|${d.chave}`) } }, select: { chaveRegistro: true } })).map((n) => n.chaveRegistro.slice(4)));
-  const ids = ab.filter((d) => tem.has(d.chave)).map((d) => d.id);
+  const chaves = ab.map((d) => d.chave);
+  const tem = new Set();
+  for (const n of await prisma.fiscalNota.findMany({ where: { OR: [{ chaveRegistro: { in: chaves.map((c) => `NFE|${c}`) } }, { chave: { in: chaves } }] }, select: { chave: true, chaveRegistro: true } }))
+    tem.add(n.chave || n.chaveRegistro.slice(4));
+  for (const n of await prisma.notaFiscal.findMany({ where: { chave: { in: chaves } }, select: { chave: true } }).catch(() => [])) tem.add(n.chave);
+  const cnpjs = [...new Set(ab.map((d) => d.cnpjEmit).filter(Boolean))];
+  const porEmit = new Set();
+  if (cnpjs.length) {
+    for (const n of await prisma.fiscalNota.findMany({ where: { tipo: "ENTRADA", documento: { in: cnpjs } }, select: { documento: true, numero: true } })) porEmit.add(`${n.documento}|${nNum(n.numero)}`);
+    for (const t of await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: { not: "CANCELADO" }, documento: { in: cnpjs } }, select: { documento: true, numeroDoc: true, titulo: true } })) {
+      const doc = String(t.numeroDoc || "").split(/[-\/ ]/)[0];
+      if (nNum(doc)) porEmit.add(`${t.documento}|${nNum(doc)}`);
+      for (const m of String(t.titulo || "").matchAll(/\bNF[\s.:Ee-]*(\d{2,})/gi)) porEmit.add(`${t.documento}|${nNum(m[1])}`);
+    }
+  }
+  const ids = ab.filter((d) => tem.has(d.chave) || (d.cnpjEmit && nNum(d.numero) && porEmit.has(`${d.cnpjEmit}|${nNum(d.numero)}`))).map((d) => d.id);
   if (ids.length) await prisma.nfeDistDoc.updateMany({ where: { id: { in: ids } }, data: { situacao: "IMPORTADA" } });
 }
 
@@ -116,19 +133,35 @@ export async function listarDist(emp = "MERIDIAN") {
   return { docs: docs.map((d) => ({ ...d, valor: d.valor != null ? Number(d.valor) : null })), config: cfg0 ? JSON.parse(cfg0.valor || "{}") : null };
 }
 
-// Ciência da Operação (210210) no Ambiente Nacional: libera o XML completo da NF
-async function ciencia(emp, chave) {
+// Manifestação do destinatário no Ambiente Nacional:
+//   210210 Ciência da Operação (libera o XML completo) · 210220 Desconhecimento da Operação · 210240 Operação não Realizada (com justificativa)
+const DESC_EVENTO = { 210210: "Ciencia da Operacao", 210220: "Desconhecimento da Operacao", 210240: "Operacao nao Realizada" };
+async function manifestar(emp, chave, tp, xJust = null) {
   const c = await certificado(emp);
-  const id = `ID210210${chave}01`;
+  const id = `ID${tp}${chave}01`;
+  const just = xJust ? `<xJust>${String(xJust).replace(/[<>&"']/g, " ").replace(/\s+/g, " ").trim().slice(0, 255)}</xJust>` : "";
   const inf = `<infEvento Id="${id}"><cOrgao>91</cOrgao><tpAmb>1</tpAmb><CNPJ>${EMPRESAS_NFE[emp]}</CNPJ><chNFe>${chave}</chNFe><dhEvento>${dhBrasil()}</dhEvento>`
-    + `<tpEvento>210210</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao="1.00"><descEvento>Ciencia da Operacao</descEvento></detEvento></infEvento>`;
+    + `<tpEvento>${tp}</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao="1.00"><descEvento>${DESC_EVENTO[tp]}</descEvento>${just}</detEvento></infEvento>`;
   const ev = `<evento xmlns="${NS}" versao="1.00">${inf}${assinatura(inf, "infEvento", id, c)}</evento>`;
   const corpo = `<envEvento xmlns="${NS}" versao="1.00"><idLote>${String(Date.now()).slice(-15)}</idLote>${ev}</envEvento>`;
   const env = `<?xml version="1.0" encoding="utf-8"?><soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">${corpo}</nfeDadosMsg></soap12:Body></soap12:Envelope>`;
   const r = await post(URL_EVENTO_AN, env, c);
   const ret = (String(r.xml).match(/<(?:\w+:)?retEvento[\s\S]*?<\/(?:\w+:)?retEvento>/) || [""])[0];
   const cStat = tag(ret, "cStat") || tag(r.xml, "cStat");
-  return { ok: ["135", "136", "573"].includes(cStat), cStat, xMotivo: tag(ret, "xMotivo") || tag(r.xml, "xMotivo") };   // 573 = evento já registrado
+  return { ok: ["135", "136", "573"].includes(cStat), cStat, xMotivo: tag(ret, "xMotivo") || tag(r.xml, "xMotivo"), protocolo: tag(ret, "nProt") };   // 573 = evento já registrado
+}
+const ciencia = (emp, chave) => manifestar(emp, chave, 210210);
+
+// v1524 — Rejeitar: registra na SEFAZ o desconhecimento (210220) ou a operação não realizada (210240, justificativa de 15 a 255 caracteres)
+export async function rejeitar(id, { tipo, justificativa, quem } = {}) {
+  const d = await prisma.nfeDistDoc.findUnique({ where: { id: Number(id) } });
+  if (!d) return { error: "NF não encontrada." };
+  const tp = tipo === "NAO_REALIZADA" ? 210240 : 210220;
+  if (tp === 210240 && String(justificativa || "").trim().length < 15) return { error: "A justificativa precisa ter pelo menos 15 caracteres." };
+  const r = await manifestar(d.empresa, d.chave, tp, tp === 210240 ? justificativa : null).catch((e) => ({ ok: false, xMotivo: e.message }));
+  if (!r.ok) return { error: `A SEFAZ recusou: ${[r.cStat, r.xMotivo].filter(Boolean).join(" · ")}` };
+  await prisma.nfeDistDoc.update({ where: { id: d.id }, data: { situacao: "REJEITADA" } });
+  return { ok: true, protocolo: r.protocolo, msg: `${tp === 210240 ? "Operação não realizada" : "Desconhecimento da operação"} registrado na SEFAZ${r.protocolo ? ` · protocolo ${r.protocolo}` : ""}.` };
 }
 
 // Importar: devolve o XML completo (registra a ciência e baixa pela chave quando só havia o resumo)
