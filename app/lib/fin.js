@@ -417,6 +417,30 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
     const { PADROES } = await import("@/lib/finConcilia");
     const usadosExt = new Set(res.flatMap((r) => r.vinculos || []));
     const r2x = (n) => Math.round(n * 100) / 100;
+    // v1463 — várias faturas do mesmo cartão pagas em vários pedaços (BB: 3 faturas = 6 pagamentos no mês): se a soma de todos
+    //   os pagamentos do cartão bate com a soma das faturas, todos os pagamentos dão lugar aos itens das faturas
+    {
+      const dd2 = (a, b) => Math.round((new Date(a + "T00:00:00Z") - new Date(b + "T00:00:00Z")) / 86400000);
+      const pend = res.filter((r) => !r.ok && !r.aviso && !r.proximoMes).map((r) => grupos.find((g) => g.chave === r.chave)).filter((g) => g && g.modo === "FATURA" && g.dataRef);
+      for (const cod of [...new Set(pend.map((g) => g.codigo))]) {
+        const gs = pend.filter((g) => g.codigo === cod), P = PADROES[cod];
+        if (!P || gs.length < 2) continue;
+        const soma = r2x(gs.reduce((t, g) => t + g.total, 0));
+        const refs = gs.map((g) => g.dataRef).sort();
+        const pags = extrato.filter((x) => !usadosExt.has(x.id) && P.re.test(x.historico) && x.valor < 0 && dd2(x.data, refs[0]) >= P.ini - 5 && dd2(x.data, refs[refs.length - 1]) <= P.fim + 25);
+        if (!pags.length || Math.abs(r2x(pags.reduce((t, x) => t + x.valor, 0)) - soma) >= 0.01) continue;
+        const chaveM = `MULTI|${cod}|${competencia}`;
+        const ult = pags.map((x) => x.data).sort().pop();
+        const itens = gs.flatMap((g) => g.itens.map((it, i) => ({ competencia, arquivoId: g.arquivoIds[0], banco: g.bancoItens || pags[0].banco, data: new Date(ult + "T00:00:00Z"),
+          historico: String(it.historico).toUpperCase(), identificacao: it.identificacao ? String(it.identificacao).toUpperCase() : null, valor: it.valor, origem: "DETALHE", grupo: chaveM, ordem: i })));
+        await prisma.$transaction([
+          prisma.finLancamento.createMany({ data: itens }),
+          prisma.finLancamento.updateMany({ where: { id: { in: pags.map((x) => x.id) } }, data: { substituido: true, substGrupo: chaveM } }),
+        ]);
+        pags.forEach((x) => usadosExt.add(x.id));
+        for (const g of gs) Object.assign(res.find((r) => r.chave === g.chave), { ok: true, msg: `Bateu com ${pags.length} pagamentos de ${pags[0].banco} no mês (R$ ${Math.abs(soma).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} = ${gs.length} faturas juntas).` });
+      }
+    }
     // v1459 — também o do mês anterior que ficou para este mês e não achou pagamento aqui (ex.: recarga de 01/11 subida em outubro)
     const antSem = res0.filter((r) => !r.ok && gruposAnt.some((g) => g.chave === r.chave) && !vieram.some((g) => g.chave === r.chave));
     for (const r of [...res, ...antSem]) {
