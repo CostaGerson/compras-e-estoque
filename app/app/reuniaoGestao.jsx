@@ -809,27 +809,27 @@ function montarSlides(R) {
     const ls = k.linhas || [];
     const ate = (m) => m <= rm;
     const ant = ra - 1;
-    let cols, linhas, rod, metaTot, gap;
+    let cols, linhas, rod, metaTot, gap, metaMes = null, realMes = null;   // v1502 — cards: meta e realizado do mês
     if (tipo === "vendas") {
       cols = [{ t: "Mês" }, { t: String(ant), r: 1 }, { t: String(ra), r: 1 }, { t: "MoM", r: 1 }, { t: "Acumulado", r: 1 }, { t: "Meta", r: 1 }, { t: "Peças", r: 1 }];
       linhas = ls.map((l) => ({ c: [M3[l.mes - 1], brl(l.vendas?.anterior), ate(l.mes) ? brl(l.vendas?.atual) : "", ate(l.mes) ? pct(l.vendas?.mom) : "", ate(l.mes) ? pct(l.vendas?.acumulado) : "", brl(l.metaVendasValor), ate(l.mes) ? num(l.vendas?.pecas) : ""], _b: l.mes === rm }));
       const A = acumulado(k, "vendas", rm);
       rod = [["TOTAL", brl(ls.reduce((s, l) => s + (l.vendas?.anterior || 0), 0)), brl(A.real), "", "", brl(k.metas?.vendas), ""], ["MÉDIA MENSAL", "", brl(A.media), "", "", "", ""]];
-      metaTot = k.metas?.vendas; gap = A;
+      metaTot = k.metas?.vendas; gap = A; { const lm = ls.find((l) => l.mes === rm); metaMes = lm?.metaVendasValor; realMes = lm?.vendas?.atual; }
     } else if (tipo === "fat") {
       cols = [{ t: "Mês" }, { t: String(ant), r: 1 }, { t: String(ra), r: 1 }, { t: "Meta (R$)", r: 1 }, { t: "Meta (pç)", r: 1 }, { t: "MoM", r: 1 }, { t: "Acumulado", r: 1 }, { t: "Peças fat.", r: 1 }];
       linhas = ls.map((l) => ({ c: [M3[l.mes - 1], brl(l.faturamento?.anterior), ate(l.mes) ? brl(l.faturamento?.atual) : "", brl(l.faturamento?.metaValor), num(l.faturamento?.metaPecas), ate(l.mes) ? pct(l.faturamento?.mom) : "", ate(l.mes) ? pct(l.faturamento?.acumulado) : "", ate(l.mes) ? num(l.faturamento?.pecas) : ""], _b: l.mes === rm }));
       const A = acumulado(k, "faturamento", rm);
       const pcs = ls.filter((l) => l.mes <= rm).reduce((s0, l) => s0 + (Number(l.faturamento?.pecas) || 0), 0);
       rod = [["TOTAL", brl(ls.reduce((s, l) => s + (l.faturamento?.anterior || 0), 0)), brl(A.real), brl(k.metas?.faturamento), "", "", "", num(pcs)], ["MÉDIA MENSAL", "", brl(A.media), "", "", "", "", num(A.meses ? Math.round(pcs / A.meses) : 0)], ["TICKET MÉDIO", "", brl(pcs ? A.real / pcs : null), "", "", "", "", ""]];
-      metaTot = k.metas?.faturamento; gap = A;
+      metaTot = k.metas?.faturamento; gap = A; { const lm = ls.find((l) => l.mes === rm); metaMes = lm?.faturamento?.metaValor; realMes = lm?.faturamento?.atual; }
     } else {
       const segs = k.segmentos || [];
       cols = [{ t: "Mês" }, ...segs.map((s) => ({ t: s, r: 1 })), { t: String(ra), r: 1 }, { t: String(ant), r: 1 }, { t: "PoP", r: 1 }, { t: "Meta", r: 1 }];
       linhas = ls.map((l) => ({ c: [M3[l.mes - 1], ...segs.map((s) => (ate(l.mes) ? brl(l.receita?.segmentos?.[s] || 0) : "")), ate(l.mes) ? brl(l.receita?.total) : "", brl(l.receita?.anterior), ate(l.mes) ? pct(l.receita?.pop) : "", brl(l.metaReceitaValor)], _b: l.mes === rm }));
       const A = acumulado(k, "receita", rm);
       rod = [["TOTAL", ...segs.map(() => ""), brl(A.real), "", "", brl(k.metas?.receita)]];
-      metaTot = k.metas?.receita; gap = A;
+      metaTot = k.metas?.receita; gap = A; { const lm = ls.find((l) => l.mes === rm); metaMes = lm?.metaReceitaValor; realMes = lm?.receita?.total; }
     }
     return (
       <>
@@ -837,7 +837,8 @@ function montarSlides(R) {
         <Caber maxH={530} style={{ position: "absolute", left: 40, top: 96, right: 250 }}><Tab cols={cols} linhas={linhas} rodape={rod} fs={tipo === "rec" ? 11 : 12}
           colW={tipo === "fat" ? ["6%", "15%", "15%", "15%", "10%", "10%", "13%", "16%"] : undefined} /></Caber>
         <div style={{ position: "absolute", right: 40, top: 96, width: 190, display: "flex", flexDirection: "column", gap: 12 }}>
-          <Caixa t="META" v={brl(metaTot, 0)} /><Caixa t="REALIZADO" v={brl(gap?.real, 0)} cor={VD} sub={metaTot ? `${pct(gap.real / metaTot, 1)} da meta · até ${M3[rm - 1]}` : `até ${M3[rm - 1]}`} />
+          <Caixa t={`META ${M3[rm - 1]}`} v={brl(metaMes, 0)} sub={`ano: ${brl(metaTot, 0)}`} />
+          <Caixa t={`REALIZADO ${M3[rm - 1]}`} v={brl(realMes, 0)} cor={metaMes && realMes >= metaMes ? VD : VM} sub={metaMes ? `${pct((realMes || 0) / metaMes, 1)} da meta do mês · ano ${brl(gap?.real, 0)}` : `ano ${brl(gap?.real, 0)}`} />
           <Caixa t="GAP" v={brl(gap?.gap, 0)} cor={N} /><Caixa t="MTG" v={gap?.rest ? brl(gap?.mtg, 0) : "—"} sub={gap?.rest ? `por mês nos ${gap.rest} mês(es) em aberto` : "ano fechado"} />
         </div>
         <Obs {...p} chave={`kpi.${tipo}`} />
