@@ -306,10 +306,10 @@ export default function AnaliseCorte({ user, setor = "CORTE" }) {
             <Kpi t={T.manual || d.grade ? "Peças feitas internamente" : "Peças processadas"} v={int(c.pecas)} sub={d.analise.semCategoria ? `${int(d.analise.semCategoria)} sem categoria fora da análise` : d.analise.arquivoNome || ""} />
             <Kpi t="Custo total do setor" v={brl(c.custoTotal)} sub={`pessoal ${brl(c.pessoal)} + freelancers ${brl(c.freelancer)}${INS ? ` + insumos ${brl(c.insumo)}` : ""}`} />
             <Kpi t="Custo incorrido / peça" v={brl(c.incorrido)} cor={bom ? C.green : C.red} sub={c.mediaTerc ? `mercado ${brl(c.mediaTerc)} / peça` : "preencha o valor de mercado"} />
-            {G && <Kpi t={`Custo incorrido / ${T.cor}`} v={brl(c.custoUnid)} cor={c.custoUnid <= c.mercadoUnid ? C.green : C.red} sub={`${int(c.unidades)} ${T.cores} · mercado ${brl(c.mercadoUnid)}`} />}
+            {(G || (setor === "BORDADO" && c.unidades)) && <Kpi t={`Custo incorrido / ${setor === "BORDADO" ? "milheiro" : T.cor}`} v={brl(c.custoUnid)} cor={c.custoUnid <= c.mercadoUnid ? C.green : C.red} sub={`${int(c.unidades)} ${setor === "BORDADO" ? "milheiros bordados (mil pontos)" : T.cores} · mercado ${brl(c.mercadoUnid)}`} />}
               {/* v262 — costura/silk/bordado: o valor de mercado é o que se cobra da operação; é o que volta para o setor */}
               {T.volta && <Kpi t="Contribuição bruta à operação" v={brl(c.terceirizado)} cor={C.navy}
-                sub={`${brl(c.mediaTerc)} por peça${G && c.unidades ? ` · ${brl(c.mercadoUnid)} por ${T.cor}` : ""} — ${T.volta}`} />}
+                sub={`${brl(c.mediaTerc)} por peça${c.unidades ? ` · ${brl(c.mercadoUnid)} por ${setor === "BORDADO" ? "milheiro" : T.cor}` : ""} — ${T.volta}`} />}
               <Kpi t="Retorno interno" v={brl(c.economiaTerc)} cor={c.economiaTerc >= 0 ? C.green : C.red} sub={`${pct(c.retornoPct)} do terceirizado (${brl(c.terceirizado)})`} />
               {/* v285 — retorno à operação e valor cobrado na FPP (média dos últimos 6 meses) */}
               {rf && <KpiDestaque t="Retorno à operação / peça" cor={C.navy}

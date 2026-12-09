@@ -351,7 +351,9 @@ export function calcularCorte(a0, pessoal, freelancer) {
   const custoTotal = r2(maoDeObra + insumo);
   const incorrido = pecas ? custoTotal / pecas : 0;                                   // custo incorrido por peça
   const estimado = a.custoMeta != null ? Number(a.custoMeta) : (a.pecasEstimadas ? custoTotal / a.pecasEstimadas : 0);   // custo estimado por peça
-  const terceirizado = r2(cats.reduce((s, c) => s + c.qtd * c.mercado, 0));          // quanto custaria terceirizar
+  // v1497 — bordado em milheiros: terceirizar = milheiros bordados × R$ de mercado por milheiro (a análise do PCP)
+  const mil = a.setor === "BORDADO" ? Number(a.extra?.milheiros) || 0 : 0, vmMil = mil ? Number(a.extra?.vmMilheiro) || 0 : 0;
+  const terceirizado = mil && vmMil ? r2(mil * vmMil) : r2(cats.reduce((s, c) => s + c.qtd * c.mercado, 0));          // quanto custaria terceirizar
   const mediaTerc = pecas ? terceirizado / pecas : 0;
   return {
     pessoal: r2(pessoal), freelancer: r2(freelancer), maoDeObra, insumo, grade, custoTotal, pecas, incorrido, pecasEstimadas: a.pecasEstimadas, estimado,
@@ -361,6 +363,7 @@ export function calcularCorte(a0, pessoal, freelancer) {
     terceirizado, mediaTerc, economiaTerc: r2(terceirizado - custoTotal),
     retornoPct: terceirizado ? (terceirizado - custoTotal) / terceirizado : 0,          // v257 — retorno interno ÷ terceirizado
     // v255 — silk/bordado importados: custo por unidade (cor×peça) e terceirizado do mês
+    ...(mil ? { unidades: mil, unidadeNome: "milheiro", custoUnid: custoTotal / mil, mercadoUnid: vmMil || (terceirizado / mil) } : {}),
     ...(grade ? { unidades, custoUnid: unidades ? custoTotal / unidades : 0, mercadoUnid: unidades - (Number(a.extra?.unidSemCat) || 0) > 0 ? terceirizado / (unidades - (Number(a.extra?.unidSemCat) || 0)) : 0 } : {}),
     ...(a.extra ? { extra: a.extra } : {}),
     categorias: cats.map((c) => ({ ...c, concentracao: pecas ? c.qtd / pecas : 0, fator: mediaTerc ? c.mercado / mediaTerc : 0, valorInterno: mediaTerc ? (c.mercado / mediaTerc) * incorrido : 0 })),

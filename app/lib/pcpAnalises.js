@@ -91,7 +91,8 @@ export function paraErp(tipo, a, mes) {
     const pecas = int.reduce((s, i) => s + num(i.pecas), 0) || num(T.pecas);
     const valor = int.reduce((s, i) => s + num(i.valor), 0) || num(K.custoMercado);
     return { ...base, qtds: pecas ? { PECA: pecas } : {}, semCategoria: 0, total: pecas, mercado: pecas ? { PECA: valor / pecas } : null,
-      extra: { valorTabela: r2(valor), terceirizado: { pecas: num(T.pecasTerceirizadas), valor: K.custoTerceirizacao != null ? r2(K.custoTerceirizacao) : null, fornecedores: {} }, fonte: "PCP" },
+      // v1497 — bordado medido em milheiros (mil pontos), como a análise do PCP: milheiros bordados dentro e R$ de mercado por milheiro
+      extra: { milheiros: num(K.base) || (num(K.u) ? num(K.u) / 1000 : null), vmMilheiro: num(K.vm) || null, valorTabela: r2(valor), terceirizado: { pecas: num(T.pecasTerceirizadas), valor: K.custoTerceirizacao != null ? r2(K.custoTerceirizacao) : null, fornecedores: {} }, fonte: "PCP" },
       detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: "PECA", qtde: num(i.pecas), preco: r2(i.vUnit ?? i.porPeca), valor: r2(i.valor), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
   }
   if (setor === "COSTURA") {   // peças INTERNAS por tipo da tabela de facção do PCP → categorias da costura do ERP; valor de mercado = valor de facção médio
