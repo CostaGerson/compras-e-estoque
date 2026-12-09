@@ -41,6 +41,7 @@ function catCostura(chave, label) {
   const com = /FAIXA|RECORTE/.test(x) ? "_COM" : "_SEM";
   if (/POLO/.test(x)) return /RECORTE/.test(x) ? "POLO_RECORTE" : "POLO_COMUM";
   if (/MOLETOM/.test(x)) return `MOLETOM_${/COLEGIAL/.test(x) ? "COLEGIAL" : "NORMAL"}${com}`;
+  if (/CAMISETA/.test(x) && /GOLA_V|(^|_)GV(_|$)/.test(x)) return /(^|_)ML(_|$)|MANGA_LONGA/.test(x) ? "CAMISETA_GOLA_V_ML" : "CAMISETA_GOLA_V";   // v1506
   if (/CAMISETA/.test(x)) return `CAMISETA_${/(^|_)ML(_|$)|MANGA_LONGA/.test(x) ? "ML" : "MC"}${com}`;
   return catErp("COSTURA", label) || catErp("COSTURA", chave);
 }
@@ -104,7 +105,8 @@ export function paraErp(tipo, a, mes) {
       const k = (chave === "_sem" ? null : catCostura(chave, t?.label)) || "SEM_TIPO";
       qtds[k] = (qtds[k] || 0) + pecas; soma[k] = (soma[k] || 0) + valor;
     }
-    const mercado = Object.fromEntries(Object.keys(soma).filter((k) => qtds[k]).map((k) => [k, r2(soma[k] / qtds[k])]));
+    // v1506 — valor de facção por peça sem arredondar: o terceirizado do ERP fecha com a "facção equivalente" do PCP
+    const mercado = Object.fromEntries(Object.keys(soma).filter((k) => qtds[k]).map((k) => [k, Math.round((soma[k] / qtds[k]) * 1e6) / 1e6]));
     return { ...base, qtds, semCategoria: Math.round(fora), total: Object.values(qtds).reduce((s, v) => s + v, 0), mercado: Object.keys(mercado).length ? mercado : null,
       detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: catCostura(i.tipo, i.tipoLabel) || "SEM_TIPO", tipoPcp: i.tipoLabel || i.tipo, qtde: num(i.pecas), valor: r2(i.valor), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
   }

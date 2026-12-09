@@ -36,6 +36,7 @@ export const CATEGORIAS_COSTURA = [
   ["PILOTO", "Piloto", 0],
   ["SEM_TIPO", "Sem tipo definido no PCP", 0],   // v1491 — peças internas sem tipo de facção no PCP: entram no total (valor de mercado = o que o PCP atribui)
   ...COM_SEM("CAMISETA_MC", "Camiseta MC"), ...COM_SEM("CAMISETA_ML", "Camiseta ML"),
+  ["CAMISETA_GOLA_V", "Camiseta gola V", 0], ["CAMISETA_GOLA_V_ML", "Camiseta gola V manga longa", 0],   // v1506 — tipos da tabela de facção do PCP
   ["POLO_COMUM", "Polo comum", 0], ["POLO_RECORTE", "Polo com recorte", 0],
   ...COM_SEM("MOLETOM_NORMAL", "Moletom normal"), ...COM_SEM("MOLETOM_COLEGIAL", "Moletom colegial"),
   ["JAQUETA", "Jaqueta", 0], ["CAMISA_SOCIAL", "Camisa social", 0],
