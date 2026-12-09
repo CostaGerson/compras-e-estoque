@@ -1247,9 +1247,9 @@ function LinhaClique({ titulo, sub, valor, cor, onClick }) {
 }
 function LinhaVal({ rotulo, valor, cor, forte, sub }) {
   return (
-    <div className="flex items-center justify-between py-1.5 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
-      <span style={{ color: C.sub }}>{rotulo}{sub && <span className="text-[11px]"> · {sub}</span>}</span>
-      <span className={`${forte ? "font-bold" : "font-semibold"} whitespace-nowrap tabular-nums pl-2`} style={{ color: cor || C.text }}>{moeda(valor)}</span>
+    <div className="flex items-center justify-between py-2" style={{ borderTop: `1px solid ${C.line}`, fontSize: 13 }}>   {/* v1514 — mesmo tamanho em rótulo e valor; detalhe embaixo */}
+      <span className="min-w-0" style={{ color: C.text }}>{String(rotulo).trim()}{sub && <span className="block" style={{ fontSize: 11, color: C.sub }}>{sub}</span>}</span>
+      <span className={`${forte ? "font-bold" : "font-semibold"} whitespace-nowrap tabular-nums pl-3`} style={{ color: cor || C.text, fontSize: 13 }}>{moeda(valor)}</span>
     </div>
   );
 }
@@ -1347,8 +1347,8 @@ function DetalheReceber({ titulo, b, onClose }) {
     <Modal titulo={titulo} icone={Search} onClose={onClose} largura={520}>
       <LinhaVal rotulo="Real" sub={`${b.qtd} título(s) em aberto, sem antecipados`} valor={b.real} cor={C.blue} forte />
       <LinhaVal rotulo="Virtual" sub={`real + ${b.qtdAntecipados} antecipado(s) ainda não liquidado(s)`} valor={b.virtual} cor={C.blue} />
-      <LinhaVal rotulo="  · antecipados não liquidados" valor={b.antecipados} cor={C.sub} />
-      <div className="text-[11px] font-bold uppercase mt-3 mb-1" style={{ color: C.navy }}>Atrasados por modalidade</div>
+      <LinhaVal rotulo="Antecipados não liquidados" sub="já incluídos no virtual" valor={b.antecipados} cor={C.sub} />
+      <div className="font-bold uppercase mt-4 mb-1" style={{ color: C.navy, fontSize: 11 }}>Atrasados por modalidade</div>
       <LinhaVal rotulo="Em cobrança" sub={`${b.qtdCobranca} título(s)`} valor={b.cobranca} cor={b.cobranca ? C.yellow : C.sub} />
       <LinhaVal rotulo="Em execução" sub={`${b.qtdExecucao} título(s)`} valor={b.execucao} cor={b.execucao ? C.red : C.sub} />
     </Modal>
