@@ -855,7 +855,7 @@ function montarSlides(R) {
       if (m && md.porPeca != null && m.pecas) ls.push({ n: "Logística", ref: md.porPeca * m.pecas, custo: m.custo, res: md.porPeca * m.pecas - (m.custo || 0), pecas: m.pecas }); else ls.push({ n: "Logística", sem: true }); }
     const ok = ls.filter((l) => !l.sem), tot = ok.reduce((a2, l) => a2 + l.res, 0), totRef = ok.reduce((a2, l) => a2 + (l.ref || 0), 0), totCusto = ok.reduce((a2, l) => a2 + (l.custo || 0), 0);
     const mx = Math.max(1, ...ok.map((l) => Math.abs(l.res)), Math.abs(tot));
-    const W = 560, x0 = 140, meio = x0 + (W - x0) / 2, esc = (W - x0) / 2 / mx, hb = 34;
+    const W = 610, x0 = 190, meio = x0 + (W - x0) / 2, esc = (W - x0) / 2 / mx, hb = 34;
     const barras = [...ls, { n: "Resultado operacional", res: tot, total: true }];
     return (
       <>
