@@ -148,7 +148,12 @@ async function prefill(c) {
   }
   // conta-caixa: última conta a pagar do mesmo CNPJ (beneficiário ou final) → mesmo nome → lançamento do extrato já identificado
   let contaId = null, contaFonte = null;
-  for (const d of docs) {
+  // v1519 — primeiro: o próprio pagamento no extrato, se já foi identificado (é a conta-caixa daquele pagamento)
+  {
+    const l = await prisma.finLancamento.findFirst({ where: { data: new Date(`${c.data}T00:00:00Z`), valor: -Number(c.valor), contaId: { not: null }, substituido: false, desmembrado: false }, select: { contaId: true } });
+    if (l) { contaId = l.contaId; contaFonte = "pagamento já identificado no extrato"; }
+  }
+  for (const d of (contaId ? [] : docs)) {
     const t = await prisma.finTitulo.findFirst({ where: { tipo: "PAGAR", documento: d, status: { not: "CANCELADO" } }, orderBy: { vencimento: "desc" }, select: { rateio: true, titulo: true } });
     const k = t && contaDoRateio(t.rateio);
     if (k) { contaId = k; contaFonte = `última conta do CNPJ (${t.titulo})`; break; }
@@ -159,10 +164,7 @@ async function prefill(c) {
     const k = t && contaDoRateio(t.rateio);
     if (k) { contaId = k; contaFonte = `conta parecida (${t.titulo})`; }
   }
-  if (!contaId) {
-    const l = await prisma.finLancamento.findFirst({ where: { banco: "BRADESCO PJ", data: new Date(`${c.data}T00:00:00Z`), valor: -Number(c.valor), contaId: { not: null }, substituido: false }, select: { contaId: true } });
-    if (l) { contaId = l.contaId; contaFonte = "lançamento do extrato já identificado"; }
-  }
+
   const nome = String(forn?.nome || forn?.nomeFantasia || forn?.razaoSocial || (c.final && c.final !== c.favorecido ? c.final : c.favorecido) || "").toUpperCase().trim();
   const principal = Number(c.principal) || Number(c.valor);
   return {
