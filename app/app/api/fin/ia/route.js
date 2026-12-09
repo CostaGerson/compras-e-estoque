@@ -164,7 +164,7 @@ export async function POST(req) {
     const v = Number(l.valor), it = m.item, t = it.titulo || {};
     const dt = (d) => (d ? new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/") : "");
     sugTitulos.push({
-      g: `S${it.id}`, ids: [l.id], historico: l.historico, banco: l.banco, sinal: "D", total: r2(v), qtd: 1,
+      g: `S${it.id}`, ids: [l.id], historico: l.historico, banco: l.banco, sinal: "D", total: r2(v), qtd: 1, data: new Date(l.data).toISOString().slice(0, 10),
       contaId: it.contaId, confianca: m.dif <= 0.001 && !m.varios ? "ALTA" : "MEDIA",
       motivo: `Contas a pagar · ${t.titulo || "contas da semana"} de ${dt(t.dataPagamento || t.vencimento)}: ${it.nome} (${it.setor}) R$ ${Number(it.valor).toFixed(2).replace(".", ",")}` +
         `${m.dif > 0.0001 ? ` (diferença ${(m.dif * 100).toFixed(1).replace(".", ",")}%)` : ""} · ${m.pixOk ? "chave PIX igual" : `nome: ${m.comuns.join(" ")}`}${m.varios ? " · havia outro item possível" : ""}`,
@@ -181,7 +181,7 @@ export async function POST(req) {
     const v = Number(l.valor), t = m.titulo;
     const dp = t.dataPagamento ? t.dataPagamento.toISOString().slice(0, 10).split("-").reverse().join("/") : "";
     sugTitulos.push({
-      g: `T${t.id}`, ids: [l.id], historico: l.historico, banco: l.banco, sinal: v > 0 ? "C" : "D", total: r2(v), qtd: 1,
+      g: `T${t.id}`, ids: [l.id], historico: l.historico, banco: l.banco, sinal: v > 0 ? "C" : "D", total: r2(v), qtd: 1, data: new Date(l.data).toISOString().slice(0, 10),
       contaId: cr.contaId, confianca: m.dif <= 0.01 && !m.varios ? "ALTA" : "MEDIA",
       motivo: `Conta a ${t.tipo === "PAGAR" ? "pagar" : "receber"} "${t.titulo}" (${t.parceiro}) ${t.tipo === "PAGAR" ? "paga" : "recebida"} em ${dp} · R$ ${Number(t.valorPago ?? t.valor).toFixed(2).replace(".", ",")}` +
         `${m.dif > 0.0001 ? ` (diferença ${(m.dif * 100).toFixed(1).replace(".", ",")}%)` : ""} · em comum: ${m.comuns.join(", ")}${cr.rateado ? " · título rateado: usei a conta de maior %" : ""}${m.varios ? " · havia mais de um título possível" : ""}`,
@@ -308,12 +308,17 @@ export async function POST(req) {
     if (falhas.length) aviso = `IA: ${falhas[0].reason?.message || "falha"}${ia ? " (parte da análise ficou só com o histórico)" : " — usei só o histórico."}`;
   } else if (usarIA && !iaDisponivel()) aviso = "Chave da IA não configurada na VPS — sugestões feitas só com o histórico.";
 
-  const sugestoes = grupos.map((g) => {
-    const r = respSug[g.g];
+  // v1484 — uma linha por lançamento: a mesma pessoa pode receber salário e freelancer (contas diferentes) no mês.
+  //   O agrupamento por histórico continua só para consultar histórico/IA/internet uma vez por nome.
+  const lPor = new Map(aIdent.map((l) => [l.id, l]));
+  const sugestoes = grupos.flatMap((g) => g.ids.map((id, k) => ({ g, id, k }))).map(({ g, id, k }) => {
+    const r = respSug[g.g], l = lPor.get(id);
     const conta = r && r.contaCodigo ? cCod[r.contaCodigo] : null;
     const contaId = conta ? conta.id : r ? null : g.sistema?.contaId || null;
     return {
-      g: g.g, ids: g.ids, historico: g.historico, banco: g.banco, sinal: g.sinal, total: g.total, qtd: g.ids.length,
+      g: g.ids.length > 1 ? `${g.g}.${k + 1}` : g.g, ids: [id], historico: l?.historico || g.historico, banco: l?.banco || g.banco, sinal: g.sinal,
+      total: r2(Number(l?.valor ?? g.total)), qtd: 1, data: l?.data ? new Date(l.data).toISOString().slice(0, 10) : null,
+      grupoTotal: g.ids.length > 1 ? g.total : null, grupoQtd: g.ids.length > 1 ? g.ids.length : null, grupoChave: g.ids.length > 1 ? g.g : null,
       contaId, confianca: r ? r.confianca : g.sistema?.confianca || null,
       motivo: (g.prest && !(r?.motivo || "").toUpperCase().includes(g.prest.pal[0] || "#") ? `Cadastro: ${descPrestador(g.prest)} · ` : "") + (r ? r.motivo : g.sistema?.motivo || "Sem histórico parecido."),
       termo: g.prest ? g.prest.nome.toUpperCase() : r ? r.termo || null : g.sistema ? sugerirTermo(g.historico) : null,   // v798
@@ -324,7 +329,10 @@ export async function POST(req) {
   });
   // v944 — contas a pagar/receber primeiro; depois as com conta; maior valor primeiro
   sugestoes.unshift(...sugTitulos);
-  sugestoes.sort((a, b) => (b.tituloId ? 1 : 0) - (a.tituloId ? 1 : 0) || (b.contaId ? 1 : 0) - (a.contaId ? 1 : 0) || Math.abs(b.total) - Math.abs(a.total));
+  // v1484 — lançamentos da mesma pessoa ficam juntos (ordem pelo total dela), por data
+  const ordV = (x) => Math.abs(x.grupoTotal ?? x.total);
+  sugestoes.sort((a, b) => (b.tituloId ? 1 : 0) - (a.tituloId ? 1 : 0) || (b.contaId ? 1 : 0) - (a.contaId ? 1 : 0) || ordV(b) - ordV(a)
+    || String(a.grupoChave ?? a.g).localeCompare(String(b.grupoChave ?? b.g)) || String(a.data || "").localeCompare(String(b.data || "")));
 
   const incongruencias = susp.map((s) => {
     const r = respInc[s.i];

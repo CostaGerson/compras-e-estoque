@@ -3292,7 +3292,7 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
                         <td className="px-2 py-1.5"><input type="checkbox" checked={!!s.marcado} disabled={!s.contaId} onChange={(e) => muda(s.g, "marcado", e.target.checked)} /></td>
                         <td className="px-2 py-1.5" style={{ maxWidth: 260 }}>
                           <div className="font-semibold">{s.historico}</div>
-                          <div style={{ color: C.sub }}>{s.banco} · {s.sinal === "C" ? "entrada" : "saída"}</div>
+                          <div style={{ color: C.sub }}>{s.data ? `${s.data.slice(8, 10)}/${s.data.slice(5, 7)} · ` : ""}{s.banco} · {s.sinal === "C" ? "entrada" : "saída"}{s.grupoQtd ? ` · ${s.grupoQtd} lanç. deste histórico no mês (${brl(s.grupoTotal)})` : ""}</div>
                         </td>
                         <td className="px-2 py-1.5">{s.qtd}</td>
                         <td className="px-2 py-1.5 font-semibold whitespace-nowrap" style={{ color: s.total >= 0 ? C.blue : C.red }}>{brl(s.total)}</td>
