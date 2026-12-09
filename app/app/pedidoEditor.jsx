@@ -890,6 +890,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const sair = async () => {
     if (efetivado || !podeLancar) return onVoltar(f.numero || null);
     if (f.status === "RASCUNHO") return onVoltar();   // v777 — rascunho fica salvo
+    if (f.status === "AGUARDANDO_ENTRADA" || f.status === "AGUARDANDO_APROVACAO") return onVoltar(f.numero || null);   // v1471 — gerado, esperando o financeiro: nunca descarta
     if (ppId0) return onVoltar();   // pedido que já existia (ex.: do portal aguardando efetivação): fica como está
     const preenchido = !!(ppId || f.clienteNome || itens.some((it) => it.descricao || qtdGrade(it.grade) > 0));
     if (preenchido && !(await confirmar("Sair sem gerar o pedido? O que foi lançado não fica salvo. Para continuar depois, use \"Salvar rascunho\"."))) return;

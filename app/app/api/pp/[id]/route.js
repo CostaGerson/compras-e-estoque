@@ -113,6 +113,9 @@ export async function DELETE(req, { params }) {
   // v793 — pedido com número nunca é apagado: rascunho numerado vai para a lixeira (Produção › Excluídos); só a tentativa sem número é descartada
   if (pp?.numero) {
     const motivo = new URL(req.url).searchParams.get("motivo") || "";
+    // v1471 — pedido gerado esperando o financeiro (entrada/desconto) só sai pelo "Cancelar pedido", com justificativa
+    const st = (await prisma.pp.findUnique({ where: { id }, select: { status: true } }))?.status;
+    if (!motivo.trim() && (st === "AGUARDANDO_ENTRADA" || st === "AGUARDANDO_APROVACAO")) return Response.json({ error: "Pedido aguardando o financeiro: para excluir, use Cancelar pedido (com a justificativa)." }, { status: 400 });
     const { excluirPpNumerado } = await import("@/lib/pedidoLixeira");
     const r = await excluirPpNumerado(id, { motivo, quem: nomeQuem(u) });
     if (r.error) return Response.json(r, { status: 400 });
