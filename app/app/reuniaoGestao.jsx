@@ -5,7 +5,7 @@
 //   lidos na hora do sistema (KPIs, análises de corte/expedição, endividamento, DRE, fluxo e painel). Textos e observações
 //   são editados direto na tela e ficam salvos na reunião.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, X, Plus, Loader2, Landmark, Eye, EyeOff, ExternalLink, Type, Heading1, Heading2, Link2, ImagePlus, Trash2, GripVertical, FilePlus2, Save, Copy, CalendarDays, FilePen } from "lucide-react";
+import { RefreshCw, ChevronLeft, ChevronRight, Maximize2, X, Plus, Loader2, Landmark, Eye, EyeOff, ExternalLink, Type, Heading1, Heading2, Link2, ImagePlus, Trash2, GripVertical, FilePlus2, Save, Copy, CalendarDays, FilePen } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
 import { Acervo } from "./acervo";
 import { TarefaForm } from "./tarefas";   // v1026 — tarefa gerencial em rascunho durante a reunião
@@ -80,12 +80,17 @@ function Reuniao({ user, irMatriz, mesInicial }) {
   // v1496 — relê as origens a cada 5 min e ao voltar para a aba (sem piscar a tela)
   const [tickD, setTickD] = useState(0);
   const refLido = useRef(null);
-  useEffect(() => {
-    const t = setInterval(() => setTickD((x) => x + 1), 5 * 60 * 1000);
-    const f = () => { if (document.visibilityState === "visible") setTickD((x) => x + 1); };
-    document.addEventListener("visibilitychange", f);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", f); };
-  }, []);
+  // v1511 — atualização comandada pelo botão "Atualizar dados" (sem releitura automática): recalcula o painel financeiro,
+  //   relê as análises do PCP do mês de referência e busca de novo todas as origens
+  const [atualizandoD, setAtualizandoD] = useState(false);
+  const atualizarDados = async () => {
+    if (!R) return;
+    setAtualizandoD(true);
+    const pj = (url, method, body) => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...body }) }).catch(() => null);
+    await Promise.all([pj("/api/fin/painel", "PUT", { acao: "atualizar", competencia: R.ref }), pj("/api/producao/analises", "POST", { acao: "lerPcp", competencia: R.ref })]);
+    setTickD((x) => x + 1);
+    setAtualizandoD(false);
+  };
   useEffect(() => {
     if (!R) return;
     if (refLido.current !== R.ref) setD(null);
@@ -261,6 +266,7 @@ function Reuniao({ user, irMatriz, mesInicial }) {
         <div className="text-base font-bold" style={{ color: N }}>{R.tarefa.titulo}</div>
         <span className="text-xs" style={{ color: CZ }}>· {dBR(R.dataReuniao)} {R.tarefa.hora || ""} · apresenta os números de <b>{MESES[rm - 1].toLowerCase()}/{ra}</b></span>
         <div className="flex-1" />
+        <button onClick={atualizarDados} disabled={atualizandoD || !D} title="Busca de novo os números de todas as origens (contas, DRE, KPIs, painel financeiro e análises do PCP)" className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold" style={{ border: `1px solid ${N}`, color: N, background: "#fff", opacity: atualizandoD ? 0.6 : 1 }}>{atualizandoD ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {atualizandoD ? "Atualizando…" : "Atualizar dados"}</button>
         <button onClick={() => setMes(null)} title="Voltar aos cards dos meses" className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold" style={{ border: `1px solid ${LN}`, color: N, background: "#fff" }}><CalendarDays size={14} /> Todos os meses</button>
         <span className="text-[11px]" style={{ color: CZ }}>{salvoEm ? `versão salva ${new Date(salvoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "ainda não salva"}</span>
         <button onClick={salvarVersao} disabled={salvando} title="Salva a apresentação e congela os números de cada slide (depois o sistema avisa o que mudou)" className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold" style={{ background: L, color: "#fff", opacity: salvando ? 0.6 : 1 }}>{salvando ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar</button>
