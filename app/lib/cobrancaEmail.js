@@ -40,9 +40,11 @@ export async function conteudo(a) {
 }
 
 // v1436 — cobrança na identidade visual da Meridian: o texto digitado vira o corpo; o fecho "Atenciosamente…" dá lugar à assinatura do Igor
-async function html(corpo, linhas) {
+async function html(corpo, linhas, comCard = false) {
   const blocos = String(corpo || "").split(/\n{2,}/).filter((p) => p.trim() && !/^\s*atenciosamente/i.test(p));
-  const corpoHtml = blocos.map((p) => `<p style="margin:0 0 12px 0">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")
+  const corpoHtml = blocos.map((p) => /^\s*\[CARD\]\s*$/.test(p)
+      ? (comCard ? `<p style="margin:4px 0 16px 0"><img src="cid:cardcobranca" alt="Títulos em aberto" style="width:100%;max-width:560px;height:auto;border-radius:10px;display:block"></p>` : "")
+      : `<p style="margin:0 0 12px 0">${esc(p).replace(/\n/g, "<br>")}</p>`).join("")
     + (linhas.length ? `<p style="margin:14px 0 0 0;color:#5B6472;font-size:12px">NFs em anexo: ${esc(linhas.join(", "))}.</p>` : "");
   return (await import("@/lib/emailMeridian")).emailMeridian({ titulo: "Títulos em aberto", corpoHtml });
 }
@@ -53,7 +55,7 @@ function htmlAntigo(corpo, linhas, total) {
 }
 
 // { para, assunto, corpo, tituloIds, cc? } → envia com as NFs em PDF anexadas
-export async function enviarCobranca({ para, assunto, corpo, tituloIds, cc }, u) {
+export async function enviarCobranca({ para, assunto, corpo, tituloIds, cc, cardPng }, u) {
   if (!(await emailDisponivel())) return { error: "Envio de e-mail não configurado (Dados › Integrações › E-mail)." };
   const dest = String(para || "").split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
   if (!dest.length) return { error: "Informe um e-mail válido em Para." };
@@ -78,7 +80,10 @@ export async function enviarCobranca({ para, assunto, corpo, tituloIds, cc }, u)
   const responder = (await prisma.usuario.findUnique({ where: { id: u?.id || 0 }, select: { email: true } }).catch(() => null))?.email || undefined;
   const { EMAIL_EMPRESA } = await import("@/lib/email");
   const copia = [EMAIL_EMPRESA.MERIDIAN, ...String(cc || "").split(/[;,\s]+/).filter((e) => /@/.test(e))];   // v1285 — emissor em cópia
-  const r = await enviarEmail({ para: dest, cc: copia, assunto: String(assunto).trim(), html: await html(corpo, nomes), texto: String(corpo), anexos, responderPara: responder || EMAIL_EMPRESA.MERIDIAN });
+  // v1520 — card de cobrança (PNG gerado na tela) no corpo do e-mail, no lugar da linha [CARD]
+  const card = String(cardPng || "").replace(/^data:image\/png;base64,/, "");
+  if (card) anexos.unshift({ filename: "card-cobranca-meridian.png", content: card, contentId: "cardcobranca" });
+  const r = await enviarEmail({ para: dest, cc: copia, assunto: String(assunto).trim(), html: await html(corpo, nomes, !!card), texto: String(corpo).replace(/^\s*\[CARD\]\s*$/m, "(card de cobrança em anexo)"), anexos, responderPara: responder || EMAIL_EMPRESA.MERIDIAN });
   // registro na observação de cada conta
   const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
   for (const id of tituloIds || []) {

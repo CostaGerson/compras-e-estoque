@@ -2,8 +2,9 @@
 // v135 — Contas a receber atrasadas: em cobrança → execução judicial ou perda reconhecida
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { MarcaA, BotaoExcel, exportarExcel } from "./antecipacoes";
-import { CardCobrancaModal, EmailCobrancaModal, BotaoNfs } from "./cobranca";   // v205
+import { CardCobrancaModal, EmailCobrancaModal, DispararCardModal, BotaoNfs } from "./cobranca";   // v205
 import { Mail, Image as ImageIcon } from "lucide-react";
+import { Send } from "lucide-react";
 import { Loader2, Search, Gavel, Ban, Undo2, CheckCircle2, X, Paperclip, Upload, Trash2, Download, Plus, ChevronRight, AlertTriangle, ArrowLeft, Pencil } from "lucide-react";
 import { confirmar } from "./dialogo";   // v424 — popups do sistema
 
@@ -172,6 +173,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
         {escolhidas.length > 0 && <BotaoNfs user={user} ids={escolhidas.map((t) => t.id)} />}   {/* v903 */}
         <BtnA cor={C.blue} disabled={!escolhidas.length} onClick={() => setModal("email")} title="Rascunho do e-mail de cobrança por cliente"><Mail size={14} /> E-mail de cobrança</BtnA>
         <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("card")} title="Card em PNG por cliente com os títulos em aberto"><ImageIcon size={14} /> Gerar card cobrança</BtnA>
+        <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("disparar")} title="Envia por e-mail, a cada cliente, o card de cobrança no corpo e as NFs anexadas"><Send size={14} /> Disparar card de cobrança</BtnA>
         <BtnA cor={C.green} disabled={!escAbertas.length} onClick={() => setModal("baixar")} title={soAnt ? tAnt : "Baixar como recebida (justificativa ou arquivo obrigatório)"}><CheckCircle2 size={14} /> Baixar</BtnA>
         <BtnA cor={C.navy} disabled={!escAbertas.length} onClick={() => setModal("execucao")} title={soAnt ? tAnt : undefined}><Gavel size={14} /> Mover para execução</BtnA>
         <BtnA cor={C.red} disabled={!escAbertas.length} onClick={() => setModal("perda")} title={soAnt ? tAnt : undefined}><Ban size={14} /> Reconhecer perda</BtnA>
@@ -211,6 +213,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
       {modal === "execucao" && <MoverExecucao user={user} contas={escAbertas} execucoes={d.execucoes.filter((e) => e.status === "ATIVA")}
         onClose={() => setModal(null)} onFeito={(r) => { setModal(null); setSel(new Set()); ok(`${r.movidas} conta(s) movida(s) para a execução.`); irExecucao(r.execucaoId); }} />}
       {modal === "card" && <CardCobrancaModal contas={escolhidas} onClose={() => setModal(null)} />}
+      {modal === "disparar" && <DispararCardModal user={user} contas={escolhidas} onClose={() => setModal(null)} />}
       {modal === "email" && <EmailCobrancaModal user={user} contas={escolhidas} onClose={() => setModal(null)} />}
       {modal === "baixar" && <BaixarAtrasadas user={user} contas={escAbertas}
         onClose={() => setModal(null)} onFeito={(r) => { setModal(null); setSel(new Set()); ok(`${r.baixadas} conta(s) baixada(s) · ${moeda(r.valor)} recebido(s) em ${dBR(r.data)}.`); }} />}

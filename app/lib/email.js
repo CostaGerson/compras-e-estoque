@@ -49,7 +49,7 @@ export async function enviarEmail({ para, assunto, html, texto, anexos = [], res
     subject: assunto,
     html: html || undefined,
     text: texto || undefined,
-    attachments: anexos.map((a) => ({ filename: a.filename, content: a.content })),
+    attachments: anexos.map((a) => ({ filename: a.filename, content: a.content, ...(a.contentId ? { content_id: a.contentId } : {}) })),   // v1520 — imagem no corpo (cid:)
   };
   if (responderPara) body.reply_to = responderPara;
   { const to = new Set(body.to.map((e) => String(e).toLowerCase())); const l = [...new Set((Array.isArray(cc) ? cc : cc ? [cc] : []).map((e) => String(e).trim().toLowerCase()).filter((e) => e && !to.has(e)))]; if (l.length) body.cc = l; }

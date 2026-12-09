@@ -349,3 +349,95 @@ export function BotaoNfs({ user, ids, estilo, rotulo = "Baixar NFs" }) {
   return <button onClick={ir} disabled={!!st || !ids.length} title="Baixa o PDF de cada NF e um ZIP com todas" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={estilo || { border: `1px solid ${C.line}`, color: C.navy }}>
     {st ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} {st || rotulo}</button>;
 }
+
+// ---------------- v1520 — disparar card de cobrança por e-mail (texto aprovado pelo Igor em 09/12/2026) ----------------
+function textoDisparo(g) {
+  const nome = g.contato?.preposto || g.contato?.nome || g.cliente;
+  const n = g.contas.length;
+  return [
+    `Olá, ${nome}, tudo bem?`, "",
+    `Identificamos em nosso sistema ${n} título(s) em aberto com a MERIDIAN, no total de ${moeda(g.total)}, com vencimento mais antigo em ${dBR(g.de)}. O resumo está no card abaixo e as notas fiscais seguem em anexo.`, "",
+    "[CARD]", "",
+    "Se o pagamento já foi realizado, pedimos a gentileza de responder este e-mail com o comprovante para darmos baixa.", "",
+    "Caso precise da 2ª via do boleto ou queira combinar uma nova data, é só responder que ajustamos.", "",
+    "Atenciosamente,\nFinanceiro MERIDIAN",
+  ].join("\n");
+}
+export function DispararCardModal({ user, contas, onClose }) {
+  const grupos = useMemo(() => porCliente(contas), [contas]);
+  const [imgs, setImgs] = useState({});
+  const [ed, setEd] = useState(() => Object.fromEntries(grupos.map((g) => [g.chave, { para: g.contato?.email || "", assunto: `Títulos em aberto · MERIDIAN · ${g.cliente}`, corpo: textoDisparo(g) }])));
+  const [envio, setEnvio] = useState({});
+  const [todos, setTodos] = useState(false);
+  useEffect(() => { (async () => {
+    const o = {};
+    for (const g of grupos) o[g.chave] = await desenharCard(g, { mensagem: lsGet("cobranca.mensagem", MSG_PADRAO), contato: lsGet("cobranca.contato", "") });
+    setImgs(o);
+  })(); }, []);
+  const set = (k, campo, v) => setEd((x) => ({ ...x, [k]: { ...x[k], [campo]: v } }));
+  const enviar = async (g) => {
+    const e = ed[g.chave];
+    if (!imgs[g.chave]) return;
+    setEnvio((x) => ({ ...x, [g.chave]: "enviando" }));
+    try {
+      const r = await fetch("/api/fin/cobranca", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usuarioId: user.id, para: e.para, assunto: e.assunto, corpo: e.corpo, tituloIds: g.contas.map((t) => t.id), cardPng: imgs[g.chave] }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Não enviou.");
+      setEnvio((x) => ({ ...x, [g.chave]: j }));
+    } catch (err) { setEnvio((x) => ({ ...x, [g.chave]: { erro: err.message } })); }
+  };
+  const enviarTodos = async () => {
+    setTodos(true);
+    for (const g of grupos) if (!(envio[g.chave]?.ok) && ed[g.chave].para) await enviar(g);
+    setTodos(false);
+  };
+  const prontos = Object.keys(imgs).length === grupos.length;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
+      <div className="rounded-xl w-full max-h-[94vh] flex flex-col" style={{ background: C.panel, maxWidth: 980 }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <b className="flex items-center gap-2" style={{ color: C.navy }}><Send size={18} style={{ color: C.accent }} /> Disparar card de cobrança · {grupos.length} cliente(s)</b>
+          <div className="flex items-center gap-2">
+            <button onClick={enviarTodos} disabled={!prontos || todos} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: prontos && !todos ? C.accent : C.line }}>
+              {todos ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Enviar para todos com e-mail</button>
+            <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
+          </div>
+        </div>
+        <div className="p-5 overflow-auto">
+          <div className="p-2.5 rounded-lg mb-3 text-xs" style={{ background: C.panel2, color: C.sub }}>
+            Um e-mail por cliente, com o <b style={{ color: C.text }}>card no corpo</b> (no lugar de [CARD]) e o PDF das NFs anexado. O envio fica registrado na observação de cada conta; respostas vão para o seu e-mail do cadastro e o financeiro vai em cópia.
+          </div>
+          {!prontos && <div className="text-sm py-4 flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Gerando os cards…</div>}
+          {grupos.map((g) => {
+            const e = ed[g.chave], st = envio[g.chave];
+            return (
+              <div key={g.chave} className="rounded-xl p-3 mb-3 grid gap-3" style={{ border: `1px solid ${C.line}`, gridTemplateColumns: "1fr 300px" }}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 mb-2">
+                    <b className="flex-1 truncate" style={{ color: C.navy }}>{g.cliente}</b>
+                    <span className="text-xs" style={{ color: C.sub }}>{g.contas.length} título(s) · {moeda(g.total)}</span>
+                  </div>
+                  <label className="text-xs block mb-1.5" style={{ color: C.sub }}>Para
+                    <input value={e.para} onChange={(x) => set(g.chave, "para", x.target.value)} placeholder="email@cliente.com.br" className="w-full rounded-lg px-2 py-1 text-sm mt-0.5" style={{ border: `1px solid ${e.para ? C.line : C.red}` }} /></label>
+                  <label className="text-xs block mb-1.5" style={{ color: C.sub }}>Assunto
+                    <input value={e.assunto} onChange={(x) => set(g.chave, "assunto", x.target.value)} className="w-full rounded-lg px-2 py-1 text-sm mt-0.5" style={{ border: `1px solid ${C.line}` }} /></label>
+                  <textarea value={e.corpo} onChange={(x) => set(g.chave, "corpo", x.target.value)} rows={9} className="w-full rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${C.line}` }} />
+                  <div className="flex items-center gap-2 mt-2">
+                    <button onClick={() => enviar(g)} disabled={!imgs[g.chave] || !e.para || st === "enviando" || st?.ok} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                      style={{ background: st?.ok ? C.green : (!imgs[g.chave] || !e.para) ? C.line : C.navy }}>
+                      {st === "enviando" ? <Loader2 size={13} className="animate-spin" /> : st?.ok ? <CheckCircle2 size={13} /> : <Send size={13} />} {st?.ok ? "Enviado" : "Enviar"}</button>
+                    {st?.ok && <span className="text-xs" style={{ color: C.green }}>para {st.para?.join(", ")}{st.anexos?.length ? ` · ${st.anexos.length} NF(s) anexada(s)` : ""}{st.semNf ? ` · ${st.semNf} título(s) sem NF` : ""}</span>}
+                    {st?.erro && <span className="text-xs" style={{ color: C.red }}>{st.erro}</span>}
+                    {!e.para && <span className="text-xs" style={{ color: C.red }}>sem e-mail no cadastro do cliente</span>}
+                  </div>
+                </div>
+                <div>{imgs[g.chave] ? <img src={imgs[g.chave]} alt="card" style={{ width: "100%", borderRadius: 8, border: `1px solid ${C.line}` }} /> : <div className="text-xs" style={{ color: C.sub }}>gerando…</div>}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
