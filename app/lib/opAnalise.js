@@ -61,6 +61,7 @@ export const NIVEIS_OP = {
 // v292 — conta FLAT: o bordado não muda por tipo de peça, então tudo vai numa categoria só (valor = terceirizado médio do mês)
 export const CATEGORIAS_BORDADO = [["PECA", "Peça bordada", 0]];
 export const CONTA_INSUMO_BORDADO = "2112700";
+export const CONTA_INSUMO_SILK = "2112600";   // v1490
 const gradeCats = (setor) => PECAS_PERS.flatMap(([k, n]) => NIVEIS_OP[setor].niveis.map(([nk, nn]) => [`${k}__${nk}`, `${n} · ${nn}`, 0]));
 export const CATEGORIAS_OP = { CORTE: CATEGORIAS_CORTE, COSTURA: CATEGORIAS_COSTURA, SILK: gradeCats("SILK"), BORDADO: CATEGORIAS_BORDADO, EXPEDICAO: CATEGORIAS_EXPEDICAO };
 export const SETORES_ANALISE = Object.keys(CATEGORIAS_OP);
@@ -341,7 +342,8 @@ export function calcularCorte(a0, pessoal, freelancer) {
   const grade = !!NIVEIS_OP[a.setor];
   const unidades = grade ? (a.extra?.unidades || cats.reduce((s, c) => s + c.qtd * (Number(String(nivelDe(c.k) || "").slice(1)) || 1), 0)) : 0;
   // v291 — bordado: insumo informado ou o da DRE do mês (conta 2112700), passado em a._insumoAuto
-  const insumo = grade ? r2(a.insumoManual ?? insumoAuto(a, unidades)) : a.setor === "BORDADO" ? r2(a.insumoManual ?? a._insumoAuto ?? 0) : 0;
+  // v1490 — silk: insumo do mês = saídas identificadas na conta INSUMO SILK (2112600) da DRE; sem nada lá, a tinta calculada (PCP/planilha)
+  const insumo = grade ? r2(a.insumoManual ?? (a.setor === "SILK" && Number(a._insumoAuto) > 0 ? a._insumoAuto : insumoAuto(a, unidades))) : a.setor === "BORDADO" ? r2(a.insumoManual ?? a._insumoAuto ?? 0) : 0;
   const maoDeObra = r2(pessoal + freelancer);
   const custoTotal = r2(maoDeObra + insumo);
   const incorrido = pecas ? custoTotal / pecas : 0;                                   // custo incorrido por peça
@@ -388,6 +390,7 @@ export async function custoDoSetor(setor, competencia) {
   // v268 — freelancers exclusivamente do extrato identificado (sem previsão pelas contas da semana)
   const out = { pessoal: l?.folha || 0, freelancer: l?.freeExtrato || 0, fonteFree: l?.freeExtrato ? "EXTRATO IDENTIFICADO" : "nada identificado no extrato", pessoas: l?.pessoas || 0 };
   if (setor === "BORDADO") out.insumo = await insumoDre(CONTA_INSUMO_BORDADO, competencia).catch(() => 0);   // v291
+  if (setor === "SILK") out.insumo = await insumoDre(CONTA_INSUMO_SILK, competencia).catch(() => 0);   // v1490
   return out;
 }
 // v291 — saídas do mês numa conta da DRE (extrato identificado), em valor positivo

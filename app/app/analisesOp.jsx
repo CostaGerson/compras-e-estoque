@@ -334,7 +334,7 @@ export default function AnaliseCorte({ user, setor = "CORTE" }) {
               <table className="w-full text-xs"><tbody>
                 {[["pessoalManual", "Pessoal (custo total da folha)", d.auto?.pessoal, "Matriz"],
                   ["freelancerManual", `Freelancers ${T.de}`, d.auto?.freelancer, String(d.auto?.fonteFree || "—").toLowerCase()],
-                  ...(INS ? [["insumoManual", `Insumos (${T.insumo})`, d.auto?.insumo, setor === "BORDADO" ? "DRE do mês" : c.extra?.tintaUnit != null ? `planilha: ${brl(c.extra.tintaUnit)}/${T.unid}` : "planilha"]] : [])].map(([k, rot, auto, fonte]) => {
+                  ...(INS ? [["insumoManual", `Insumos (${T.insumo})`, d.auto?.insumo, setor === "BORDADO" || (setor === "SILK" && Number(d.auto?.insumo) > 0) ? "DRE do mês (INSUMO SILK)" : c.extra?.tintaUnit != null ? `planilha: ${brl(c.extra.tintaUnit)}/${T.unid}` : "planilha"]] : [])].map(([k, rot, auto, fonte]) => {
                   const ed = !!f._man?.[k] && editado(f[k], auto);
                   return (
                     <tr key={k}><td className="py-1">{rot}
