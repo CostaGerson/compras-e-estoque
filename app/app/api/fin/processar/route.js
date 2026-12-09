@@ -18,6 +18,8 @@ export async function POST(req) {
     catch (e) { res.push({ nome: a.nome, ok: false, erro: e.message }); }
   }
   const conferencia = await conciliarCompetencia(b.competencia);
+  // v1486 — cartório: lançamento com o valor total de uma conta protestada é identificado (desmembrado no rateio)
+  try { const { identificarCartorios } = await import("@/lib/finProtestos"); await identificarCartorios(b.competencia); } catch (e) { console.error("[v1486]", e.message); }
   // v1485 — comprovantes de boletos do mês: casa de novo (contas criadas depois, extrato que chegou depois)
   try { const { reaplicarCompetencia } = await import("@/lib/finComprovantesMes"); await reaplicarCompetencia(b.competencia); } catch (e) { console.error("[v1485]", e.message); }
   return Response.json({ arquivos: res, conferencia });

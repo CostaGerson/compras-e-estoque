@@ -162,8 +162,9 @@ async function prefill(c) {
 async function identificarExtrato(lista, competencia, quem) {
   const comConta = lista.filter((c) => c.tituloId && !c.lancamentoId && ["BAIXADO", "ANEXADO", "JA"].includes(c.status));
   if (!comConta.length) return 0;
-  const tits = await prisma.finTitulo.findMany({ where: { id: { in: comConta.map((c) => c.tituloId) } }, select: { id: true, rateio: true } });
-  const contaDe = Object.fromEntries(tits.map((t) => [t.id, contaDoRateio(t.rateio)]));
+  const tits = await prisma.finTitulo.findMany({ where: { id: { in: comConta.map((c) => c.tituloId) } }, select: { id: true, rateio: true, protesto: true } });
+  // v1486 — conta protestada (principal + taxas): quem identifica é lib/finProtestos (desmembra no rateio)
+  const contaDe = Object.fromEntries(tits.map((t) => [t.id, t.protesto ? null : contaDoRateio(t.rateio)]));
   const datas = [...new Set(comConta.map((c) => c.data))];
   const ls = await prisma.finLancamento.findMany({
     where: { banco: "BRADESCO PJ", contaId: null, substituido: false, desmembrado: false, data: { in: datas.map((d) => new Date(`${d}T00:00:00Z`)) }, valor: { lt: 0 } },
