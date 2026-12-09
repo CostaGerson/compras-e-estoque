@@ -74,6 +74,7 @@ export async function DELETE(req) {
   if (!(await usuarioMaster(b?.usuarioId))) return negado();
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter((x) => x > 0);
   if (!ids.length) return Response.json({ error: "Nenhuma linha selecionada." }, { status: 400 });
-  const r = await prisma.finRecebimento.deleteMany({ where: { id: { in: ids } } });
-  return Response.json({ ok: true, excluidas: r.count });
+  const u = await usuarioMaster(b?.usuarioId);
+  const { excluirRecebimentos } = await import("@/lib/finRecebimentos");   // v1523 — vai para a lixeira (30 dias)
+  return Response.json(await excluirRecebimentos(ids, u?.nome || null));
 }

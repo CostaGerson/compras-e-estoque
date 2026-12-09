@@ -259,7 +259,8 @@ export async function gerar(competencia) {
     (n.lancamentoId && t.lancamentoId === n.lancamentoId) ||
     (!n.lancamentoId && cent(t.valor) === cent(n.valor) && String(t.nf || "") === String(n.nf || "") && t.bloco === n.bloco));
 
-  const criar = novas.filter((n) => !jaTem(n));
+  const exc = await excluidasDoMes(competencia);   // v1523 — o que foi para a lixeira não volta na próxima geração
+  const criar = novas.filter((n) => !jaTem(n) && !(n.lancamentoId && exc.lanc.has(n.lancamentoId)) && !exc.chaves.has(chaveLinha(n)));
   if (criar.length) {
     await prisma.finRecebimento.createMany({
       data: criar.map((n) => ({ ...n, competencia, valor: n.valor })),
@@ -575,4 +576,40 @@ export async function normalizarNaturezas(competencia) {
     if (dg.length === 12 || dg.length === 13) data.cnpj = formatarCnpj(dg.padStart(14, "0"));
     if (Object.keys(data).length) await prisma.finRecebimento.update({ where: { id: l.id }, data });
   }
+}
+
+
+// ---------------- v1523 — lixeira dos recebimentos (30 dias) ----------------
+export const LIXEIRA_DIAS = 30;
+const chaveLinha = (l) => `${l.bloco}|${cent(l.valor)}|${l.data ? new Date(l.data).toISOString().slice(0, 10) : ""}|${String(l.nomePagador || "").trim()}`;
+export async function excluirRecebimentos(ids, quem) {
+  const ls = await prisma.finRecebimento.findMany({ where: { id: { in: ids.map(Number).filter((x) => x > 0) } } });
+  if (!ls.length) return { ok: true, excluidas: 0 };
+  await prisma.$transaction([
+    prisma.finRecebimentoLixeira.createMany({ data: ls.map((l) => ({ competencia: l.competencia, recebimentoId: l.id, lancamentoId: l.lancamentoId, chave: chaveLinha(l),
+      dados: { ...l, valor: Number(l.valor), data: l.data ? l.data.toISOString() : null, createdAt: undefined, updatedAt: undefined }, excluidoPor: quem || null })) }),
+    prisma.finRecebimento.deleteMany({ where: { id: { in: ls.map((l) => l.id) } } }),
+  ]);
+  return { ok: true, excluidas: ls.length };
+}
+export async function listarLixeira(competencia) {
+  const lim = new Date(Date.now() - LIXEIRA_DIAS * 864e5);
+  const ls = await prisma.finRecebimentoLixeira.findMany({ where: { competencia, restauradoEm: null, excluidoEm: { gte: lim } }, orderBy: { excluidoEm: "desc" } });
+  return ls.map((x) => ({ id: x.id, excluidoEm: x.excluidoEm, excluidoPor: x.excluidoPor, diasRestantes: Math.max(0, Math.ceil((+x.excluidoEm + LIXEIRA_DIAS * 864e5 - Date.now()) / 864e5)),
+    data: x.dados?.data || null, valor: x.dados?.valor, titulo: x.dados?.titulo, nomePagador: x.dados?.nomePagador, nf: x.dados?.nf, obs: x.dados?.obs, bloco: x.dados?.bloco }));
+}
+export async function restaurarLixeira(id) {
+  const x = await prisma.finRecebimentoLixeira.findUnique({ where: { id: Number(id) || 0 } });
+  if (!x || x.restauradoEm) return { error: "Item não está mais na lixeira." };
+  if (+x.excluidoEm < Date.now() - LIXEIRA_DIAS * 864e5) return { error: `Passou dos ${LIXEIRA_DIAS} dias: não dá mais para restaurar.` };
+  const d = x.dados || {};
+  const campos = ["competencia", "bloco", "ordem", "titulo", "nf", "nomePagador", "cnpj", "obs", "tipoReceb", "nfSugerida", "origem", "lancamentoId"];
+  const data = Object.fromEntries(campos.filter((k) => d[k] !== undefined).map((k) => [k, d[k]]));
+  const nova = await prisma.finRecebimento.create({ data: { ...data, competencia: x.competencia, valor: d.valor, data: d.data ? new Date(d.data) : null, editado: true } });
+  await prisma.finRecebimentoLixeira.update({ where: { id: x.id }, data: { restauradoEm: new Date() } });
+  return { ok: true, id: nova.id };
+}
+async function excluidasDoMes(competencia) {
+  const ls = await prisma.finRecebimentoLixeira.findMany({ where: { competencia, restauradoEm: null }, select: { lancamentoId: true, chave: true } });
+  return { lanc: new Set(ls.map((x) => x.lancamentoId).filter(Boolean)), chaves: new Set(ls.map((x) => x.chave)) };
 }

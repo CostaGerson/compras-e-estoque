@@ -1511,6 +1511,22 @@ model FinRecebimento {
   @@index([competencia])
 }
 
+// v1523 — lixeira dos recebimentos: a linha excluída fica 30 dias para restaurar; depois some da lista,
+// mas o registro continua como "não gerar de novo" (o extrato não recria o que foi excluído)
+model FinRecebimentoLixeira {
+  id            Int      @id @default(autoincrement())
+  competencia   String
+  recebimentoId Int
+  lancamentoId  Int?
+  chave         String
+  dados         Json
+  excluidoEm    DateTime @default(now())
+  excluidoPor   String?
+  restauradoEm  DateTime?
+
+  @@index([competencia])
+}
+
 // ---------------- GESTÃO · KPIs ----------------
 // Um registro por mês. Hoje os números são lançados à mão (ou importados do Excel);
 // conforme os módulos de pedidos/NF de saída/chão de fábrica nascerem, cada campo passa a ser calculado.

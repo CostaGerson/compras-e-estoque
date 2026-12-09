@@ -4258,12 +4258,19 @@ function Cel({ valor, tipo = "texto", largura, onSalvar, placeholder, fundo, tit
   const [salvando, setSalvando] = useState(false);
   useEffect(() => { setV(valor ?? ""); }, [valor]);
   const mudou = String(v ?? "") !== String(valor ?? "");
+  const gravando = useRef(false);
   const gravar = async () => {
-    if (!mudou) return;
-    setSalvando(true);
+    if (!mudou || gravando.current) return;
+    gravando.current = true; setSalvando(true);
     await onSalvar(v);
-    setSalvando(false);
+    gravando.current = false; setSalvando(false);
   };
+  // v1523 — salva sozinho 1,2 s depois de parar de digitar (data: assim que muda)
+  useEffect(() => {
+    if (!mudou) return;
+    const t = setTimeout(gravar, tipo === "data" ? 300 : 1200);
+    return () => clearTimeout(t);
+  }, [v]);
   return (
     <input
       value={v} onChange={(e) => setV(e.target.value)} onBlur={gravar}
@@ -4378,6 +4385,59 @@ function TipoReceb({ valor, boleto, onSalvar }) {
   );
 }
 
+// v1523 — lixeira dos recebimentos: o que foi excluído fica 30 dias e não volta sozinho na geração do extrato
+function LixeiraRecebimentos({ user, comp, onClose, onRestaurou }) {
+  const [itens, setItens] = useState(null);
+  const [erro, setErro] = useState("");
+  const [rest, setRest] = useState(null);
+  const ler = () => fetch(`/api/fin/recebimentos/lixeira?u=${user.id}&competencia=${comp}`).then((r) => r.json()).then((j) => (j.error ? setErro(j.error) : setItens(j.itens || []))).catch(() => setErro("Falha de conexão."));
+  useEffect(() => { ler(); }, [comp]);
+  const restaurar = async (x) => {
+    setRest(x.id);
+    const r = await fetch("/api/fin/recebimentos/lixeira", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, id: x.id }) });
+    const j = await r.json().catch(() => ({}));
+    setRest(null);
+    if (!r.ok) { setErro(j.error || "Erro ao restaurar."); return; }
+    onRestaurou(); ler();
+  };
+  const dBr = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "—");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
+      <div className="rounded-xl w-full max-h-[90vh] flex flex-col" style={{ background: C.panel, maxWidth: 900 }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <b className="flex items-center gap-2" style={{ color: C.navy }}><Trash2 size={17} /> Lixeira dos recebimentos · {comp.split("-").reverse().join("/")}</b>
+          <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
+        </div>
+        <div className="p-5 overflow-auto">
+          <div className="text-xs mb-3" style={{ color: C.sub }}>Linhas excluídas ficam aqui por 30 dias e não voltam quando o extrato é relido. Restaurar devolve a linha como estava.</div>
+          {erro && <div className="text-sm mb-2" style={{ color: C.red }}>{erro}</div>}
+          {!itens ? <div className="text-sm flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Carregando…</div>
+            : !itens.length ? <div className="text-sm" style={{ color: C.sub }}>Nenhuma linha excluída neste mês nos últimos 30 dias.</div> : (
+            <table className="w-full text-xs">
+              <thead><tr style={{ color: C.sub }}>{["Data", "Natureza", "Valor", "NF", "Pagador", "Excluída em", "Por", "Restam", ""].map((h) => <th key={h} className="text-left py-1.5 px-1">{h}</th>)}</tr></thead>
+              <tbody>{itens.map((x) => (
+                <tr key={x.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <td className="py-1.5 px-1">{dBr(x.data)}</td>
+                  <td className="px-1">{x.titulo || "—"}</td>
+                  <td className="px-1 text-right font-semibold">{brl(x.valor)}</td>
+                  <td className="px-1">{x.nf || "—"}</td>
+                  <td className="px-1 truncate" style={{ maxWidth: 240 }} title={x.obs || ""}>{x.nomePagador || "—"}</td>
+                  <td className="px-1">{new Date(x.excluidoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
+                  <td className="px-1">{x.excluidoPor || "—"}</td>
+                  <td className="px-1">{x.diasRestantes} dia(s)</td>
+                  <td className="px-1 text-right">
+                    <button onClick={() => restaurar(x)} disabled={rest === x.id} className="flex items-center gap-1 px-2 py-1 rounded-lg font-semibold text-white" style={{ background: C.navy }}>
+                      {rest === x.id ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />} Restaurar</button>
+                  </td>
+                </tr>))}
+              </tbody>
+            </table>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Recebimentos({ user, comp, setComp }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
@@ -4385,12 +4445,13 @@ function Recebimentos({ user, comp, setComp }) {
   const [ocupado, setOcupado] = useState("");
   const [ia, setIa] = useState(null);
   const [sel, setSel] = useState(() => new Set());   // v362 — linhas marcadas para excluir juntas
+  const [lixeira, setLixeira] = useState(false);   // v1523
   const marcar = (ids, on) => setSel((s0) => { const n = new Set(s0); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
   const excluirSel = async () => {
-    if (!sel.size || !(await confirmar(`Excluir ${sel.size} linha(s) selecionada(s)?`))) return;
+    if (!sel.size || !(await confirmar(`Excluir ${sel.size} linha(s) selecionada(s)? Elas ficam 30 dias na Lixeira.`))) return;
     const r = await fetch("/api/fin/recebimentos", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ids: [...sel] }) });
     const j = await r.json().catch(() => ({}));
-    setAviso(r.ok ? { tipo: "ok", texto: `${j.excluidas} linha(s) excluída(s).` } : { tipo: "erro", texto: j.error || "Erro ao excluir." });
+    setAviso(r.ok ? { tipo: "ok", texto: `${j.excluidas} linha(s) movida(s) para a Lixeira (30 dias para restaurar).` } : { tipo: "erro", texto: j.error || "Erro ao excluir." });
     setSel(new Set()); carregar();
   };
 
@@ -4462,7 +4523,7 @@ function Recebimentos({ user, comp, setComp }) {
   };
 
   const excluir = async (l) => {
-    if (!(await confirmar(`Excluir a linha de ${brl(l.valor)}?`))) return;
+    if (!(await confirmar(`Excluir a linha de ${brl(l.valor)}? Ela fica 30 dias na Lixeira.`))) return;
     await fetch(`/api/fin/recebimentos/${l.id}?u=${user.id}`, { method: "DELETE" });
     carregar();
   };
@@ -4539,7 +4600,13 @@ function Recebimentos({ user, comp, setComp }) {
           style={{ background: C.panel2, color: C.navy, opacity: !d?.linhas?.length || ocupado ? 0.4 : 1 }}>
           {ocupado === "guardar" ? <Loader2 size={15} className="animate-spin" /> : <Building2 size={15} />} Guardar na contabilidade
         </button>
+        <button onClick={() => setLixeira(true)} title="Linhas excluídas nos últimos 30 dias: restaure com um clique"
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel2, color: C.navy }}>
+          <Trash2 size={15} /> Lixeira
+        </button>
+        <span className="text-xs" style={{ color: C.sub }}>As alterações salvam sozinhas</span>
       </div>
+      {lixeira && <LixeiraRecebimentos user={user} comp={comp} onClose={() => setLixeira(false)} onRestaurou={() => carregar()} />}
 
       {d && (
         <div className="flex flex-wrap gap-2 mb-4">

@@ -52,8 +52,10 @@ export async function PATCH(req, { params }) {
 // DELETE ?u=
 export async function DELETE(req, { params }) {
   const sp = new URL(req.url).searchParams;
-  if (!(await usuarioMaster(sp.get("u")))) return negado();
-  await prisma.finRecebimento.delete({ where: { id: Number(params.id) } }).catch(() => null);
+  const u = await usuarioMaster(sp.get("u"));
+  if (!u) return negado();
+  const { excluirRecebimentos } = await import("@/lib/finRecebimentos");   // v1523 — vai para a lixeira (30 dias)
+  await excluirRecebimentos([params.id], u?.nome || null).catch(() => null);
   return Response.json({ ok: true });
 }
 
