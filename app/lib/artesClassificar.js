@@ -93,16 +93,17 @@ export async function classificarArtes() {
   const excl = new Set([...(await prisma.pedidoExcluido.findMany({ select: { numero: true } }).catch(() => [])).map((x) => x.numero),
     ...(await prisma.pp.findMany({ where: { status: "EXCLUIDO", numero: { not: null } }, select: { numero: true } }).catch(() => [])).map((x) => x.numero)]);
   // v1472 — o registro aponta para um item que foi recriado (pedido salvo de novo): religa ao item atual do mesmo pedido com a mesma imagem
-  mud += await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "ppItemId" = x."iid", "chave" = 'PP_ITEM|' || x."iid" || '|' || a."hash" FROM (
-      SELECT DISTINCT ON (r."id") r."id", i."id" AS iid FROM "ArteArquivo" r JOIN "Pp" p ON p."numero" = r."pedidoNumero" JOIN "PpItem" i ON i."ppId" = p."id" AND md5(i."fotoBase64") = r."hash"
+  // v1473 — vínculo do layout com o item atual: mesma imagem (conteúdo ou texto completo) no mesmo pedido
+  const { HC } = await import("@/lib/artesDrive");
+  const vale = (al, r) => `${r}."hash" IN (${HC(al)}, md5(${al}."fotoBase64"))`;
+  mud += await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "ppItemId" = x."iid" FROM (
+      SELECT DISTINCT ON (r."id") r."id", i."id" AS iid FROM "ArteArquivo" r JOIN "Pp" p ON p."numero" = r."pedidoNumero" JOIN "PpItem" i ON i."ppId" = p."id" AND ${vale("i", "r")}
       WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL AND r."hash" IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM "PpItem" j WHERE j."id" = r."ppItemId" AND md5(j."fotoBase64") = r."hash")
-        AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" z WHERE z."chave" = 'PP_ITEM|' || i."id" || '|' || r."hash")
+        AND NOT EXISTS (SELECT 1 FROM "PpItem" j WHERE j."id" = r."ppItemId" AND ${vale("j", "r")})
       ORDER BY r."id", i."id" DESC) x
     WHERE a."id" = x."id"`).catch((e) => { console.log("artes/religar itens:", e.message); return 0; });
-  // 1) layouts dos itens: final = imagem atual do item
   mud += await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "versao" = x.v FROM (
-      SELECT r."id", CASE WHEN EXISTS (SELECT 1 FROM "PpItem" i WHERE i."id" = r."ppItemId" AND md5(i."fotoBase64") = r."hash") THEN 'FINAL' ELSE 'HISTORICO' END AS v
+      SELECT r."id", CASE WHEN EXISTS (SELECT 1 FROM "PpItem" i WHERE i."id" = r."ppItemId" AND ${vale("i", "r")}) THEN 'FINAL' ELSE 'HISTORICO' END AS v
       FROM "ArteArquivo" r WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL) x
     WHERE a."id" = x."id" AND a."versao" IS DISTINCT FROM x.v`).catch((e) => { console.log("artes/classificar itens:", e.message); return 0; });
   if (excl.size) mud += (await prisma.arteArquivo.updateMany({ where: { origem: "PP_ITEM", excluidoEm: null, versao: "FINAL", pedidoNumero: { in: [...excl] } }, data: { versao: "HISTORICO" } })).count;

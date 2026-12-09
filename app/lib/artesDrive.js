@@ -96,6 +96,7 @@ export async function lerDoDrive(id) {
 }
 
 // ---------- registro: o que é arte/layout ----------
+export const HC = (al) => `md5(regexp_replace(${al}."fotoBase64", '^data:[^,]*,', ''))`;   // v1473 — hash do conteúdo da imagem do item
 const tipoPeloNome = (n, titulo = "") => { const s = `${n} ${titulo}`.toUpperCase(); return /MOCK/.test(s) ? "MOCKUP" : /LAYOUT/.test(s) ? "LAYOUT" : "ARTE"; };
 export async function registrar() {
   let n = 0;
@@ -116,27 +117,23 @@ export async function registrar() {
     n++;
   }
   // 2) layout (imagem) de cada item dos pedidos lançados no sistema — uma cópia por versão do layout
-  const its = await prisma.$queryRawUnsafe(`SELECT i."id", i."descricao", i."codigo", p."numero", p."clienteNome", md5(i."fotoBase64") AS h, length(i."fotoBase64") AS len
+  // v1473 — a "impressão digital" da imagem é o conteúdo (sem o cabeçalho data:…;base64,): salvar o pedido pode trocar só o cabeçalho
+  //   (image/jpg × image/jpeg) e a mesma imagem virava outro registro / perdia o vínculo. Item coberto = já existe registro ativo do
+  //   mesmo pedido com a mesma imagem (o vínculo com o item atual é refeito em classificarArtes).
+  const its = await prisma.$queryRawUnsafe(`SELECT i."id", i."descricao", i."codigo", p."numero", p."clienteNome", ${HC("i")} AS h, length(i."fotoBase64") AS len
     FROM "PpItem" i JOIN "Pp" p ON p."id" = i."ppId"
-    WHERE COALESCE(i."fotoBase64", '') <> '' AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" r WHERE r."chave" = 'PP_ITEM|' || i."id" || '|' || md5(i."fotoBase64"))
-      -- v1468 — mesma imagem no mesmo pedido já registrada por um item que ainda existe: não repete
-      AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" r JOIN "PpItem" j ON j."id" = r."ppItemId" WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL
-        AND r."hash" = md5(i."fotoBase64") AND r."pedidoNumero" IS NOT DISTINCT FROM p."numero")
-    ORDER BY i."id" LIMIT 500`).catch((e) => { console.log("artes/registrar itens:", e.message); return []; });
+    WHERE COALESCE(i."fotoBase64", '') <> ''
+      AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" r WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL AND r."pedidoNumero" IS NOT DISTINCT FROM p."numero"
+        AND r."hash" IN (${HC("i")}, md5(i."fotoBase64")))
+    ORDER BY i."id" DESC LIMIT 1500`).catch((e) => { console.log("artes/registrar itens:", e.message); return []; });
   const vistos = new Set();
   for (const i of its) {
-    const kh = `${i.numero || ""}|${i.h}`;   // v1468 — a mesma imagem em dois itens do mesmo lote também entra uma vez só
+    const kh = `${i.numero || ""}|${i.h}`;   // a mesma imagem em dois itens do mesmo pedido entra uma vez só
     if (vistos.has(kh)) continue;
     vistos.add(kh);
     const nome = `${i.numero || "PEDIDO"} · ${[i.codigo, i.descricao].filter(Boolean).join(" ") || `item ${i.id}`}`.replace(/[\\/:*?"<>|]/g, "-").slice(0, 180);
-    // v1468 — salvar o pedido recria os itens (id novo): a mesma imagem no mesmo pedido atualiza o registro que já existe
-    const ja = await prisma.arteArquivo.findFirst({ where: { origem: "PP_ITEM", excluidoEm: null, hash: i.h, pedidoNumero: i.numero || null }, orderBy: { createdAt: "desc" }, select: { id: true } });
-    if (ja) {
-      await prisma.arteArquivo.update({ where: { id: ja.id }, data: { chave: `PP_ITEM|${i.id}|${i.h}`, nome, cliente: i.clienteNome || null, item: [i.codigo, i.descricao].filter(Boolean).join(" · ") || null, ppItemId: i.id } }).catch(() => null);
-      continue;
-    }
-    await prisma.arteArquivo.create({ data: { chave: `PP_ITEM|${i.id}|${i.h}`, origem: "PP_ITEM", tipo: "LAYOUT", nome, mime: null, tamanho: Math.floor((Number(i.len) || 0) * 0.75),
-      pedidoNumero: i.numero || null, cliente: i.clienteNome || null, item: [i.codigo, i.descricao].filter(Boolean).join(" · ") || null, ppItemId: i.id, hash: i.h } }).catch(() => null);
+    await prisma.arteArquivo.create({ data: { chave: `PP_ITEM|${i.id}|${i.h}|${Date.now()}`, origem: "PP_ITEM", tipo: "LAYOUT", nome, mime: null, tamanho: Math.floor((Number(i.len) || 0) * 0.75),
+      pedidoNumero: i.numero || null, cliente: i.clienteNome || null, item: [i.codigo, i.descricao].filter(Boolean).join(" · ") || null, ppItemId: i.id, hash: i.h } }).catch((e) => console.log("artes/registrar item:", i.id, e.message));
     n++;
   }
   n += await limparDuplicados();
