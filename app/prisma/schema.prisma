@@ -2916,6 +2916,7 @@ model ArteArquivo {
   excluidoEm    DateTime?
   versao        String    @default("FINAL")       // v1469 — FINAL (layout atual do item / arte aprovada / envio manual) | HISTORICO
   rotulo        String?                           // v1469 — nome da arte: método + local + item (ex.: SILK PEITO ESQ. · CAMISA POLO)
+  pedidoManual  Boolean   @default(false)         // v1472 — pedido corrigido à mão (arte aberta com o nº errado)
   rotuloManual  Boolean   @default(false)         // v1469 — corrigido à mão: a classificação não sobrescreve
   aprovadoEm    DateTime?
   aprovadoPor   String?

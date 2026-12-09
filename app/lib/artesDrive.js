@@ -150,6 +150,8 @@ export async function limparDuplicados() {
       AND EXISTS (SELECT 1 FROM "ArteArquivo" b WHERE b."origem" = 'PP_ITEM' AND b."excluidoEm" IS NULL AND b."hash" = a."hash"
         AND b."pedidoNumero" IS NOT DISTINCT FROM a."pedidoNumero" AND (b."createdAt" > a."createdAt" OR (b."createdAt" = a."createdAt" AND b."id" > a."id")))`).catch((e) => { console.log("artes/duplicados:", e.message); return 0; });
   if (r) console.log(`[artes] ${r} layout(s) repetido(s) retirados da lista`);
+  // v1472 — a chave do repetido retirado fica livre (o item atual pode ser religado ao registro que ficou)
+  await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" SET "chave" = "chave" || '|X' || "id" WHERE "origem" = 'PP_ITEM' AND "excluidoEm" IS NOT NULL AND "chave" NOT LIKE '%|X%'`).catch(() => 0);
   return 0;
 }
 
@@ -254,10 +256,18 @@ export async function listarArtes({ q, tipo, origem, versao = "FINAL" } = {}) {
   const where = { excluidoEm: null, ...(tipo ? { tipo } : {}), ...(origem ? { origem } : {}), ...(versao ? { versao } : {}) };   // v1469 — padrão: só as versões finais
   const l = await prisma.arteArquivo.findMany({ where, orderBy: { createdAt: "desc" }, take: 3000, select: { id: true, origem: true, tipo: true, nome: true, mime: true, tamanho: true, pedidoNumero: true, cliente: true, item: true,
     tarefaId: true, driveLink: true, status: true, erro: true, criadoPorNome: true, createdAt: true, enviadoEm: true,
-    versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true } });
+    versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true, pedidoManual: true } });
   const s = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
   const b = s(q).trim();
   return b ? l.filter((x) => s(`${x.nome} ${x.pedidoNumero} ${x.cliente} ${x.item} ${x.rotulo} ${x.criadoPorNome}`).includes(b)) : l;
+}
+// v1472 — pedido corrigido à mão (arte aberta com o nº errado): vazio = volta ao do título da tarefa
+export async function repedidoArte(id, numero, quem) {
+  const n = String(numero || "").replace(/\D/g, "");
+  if (n && !(await prisma.pp.findFirst({ where: { numero: n }, select: { id: true } }))) return { error: `Pedido ${n} não encontrado.` };
+  await prisma.arteArquivo.update({ where: { id: Number(id) || 0 }, data: n ? { pedidoNumero: n, pedidoManual: true, cliente: null } : { pedidoNumero: null, pedidoManual: false, cliente: null } });
+  try { await (await import("@/lib/artesClassificar")).classificarArtes(); } catch (e) { console.log("artes/repedido:", e.message); }
+  return { ok: true, por: quem };
 }
 // v1469 — nome da arte corrigido à mão (vazio = volta ao automático)
 export async function renomearArte(id, rotulo, quem) {

@@ -31,6 +31,11 @@ export default function ArtesLayouts({ user }) {
     if (r === null || r === undefined || r === false) return;
     try { await post({ acao: "rotulo", id: x.id, rotulo: r }); carregar(); } catch (e) { alerta(e.message); }
   };
+  const repedir = async (x) => {   // v1472
+    const r = await perguntar(`A que pedido pertence ${x.nome}? (número do pedido; vazio = volta ao do título da tarefa)`, x.pedidoNumero || "", { titulo: "Pedido da arte" });
+    if (r === null || r === undefined || r === false) return;
+    try { await post({ acao: "pedido", id: x.id, pedido: r }); carregar(); } catch (e) { alerta(e.message); }
+  };
   const sincronizar = async () => { setOcup("sinc"); try { const j = await post({ acao: "sincronizar" }); if (j.semConfig) alerta("Configure o Google Drive primeiro."); } catch (e) { alerta(e.message); } setOcup(""); carregar(); };
   const enviar = async (fs) => {
     fs = [...(fs || [])]; if (!fs.length) return;
@@ -102,7 +107,9 @@ export default function ArtesLayouts({ user }) {
                 <td className="px-3 py-2 text-xs whitespace-nowrap">{(TIPOS.find((t) => t[0] === x.tipo) || [, x.tipo])[1]}</td>
                 <td className="px-3 py-2" style={{ maxWidth: 320 }}><a href={url(x, true)} target="_blank" rel="noreferrer" className="block truncate font-semibold" style={{ color: C.navy }} title={x.nome}>{x.nome}</a>
                   {x.criadoPorNome && <div className="text-[11px]" style={{ color: C.sub }}>{x.criadoPorNome}</div>}</td>
-                <td className="px-3 py-2 text-xs whitespace-nowrap tabular-nums font-semibold">{x.pedidoNumero || "—"}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap tabular-nums font-semibold">{x.pedidoNumero || "—"}
+                  {x.origem !== "PP_ITEM" && <button title="Corrigir o pedido desta arte" onClick={() => repedir(x)} className="ml-1 p-0.5 align-middle" style={{ color: C.sub }}><Pencil size={11} /></button>}
+                  {x.pedidoManual && <div className="text-[10px] font-normal" style={{ color: C.sub }}>corrigido</div>}</td>
                 <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 220 }}><div className="truncate" title={x.cliente || ""}>{x.cliente || "—"}</div></td>
                 <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 300 }}>
                   <div className="flex items-start gap-1"><div className="truncate font-semibold" style={{ color: x.rotulo ? C.text : C.sub }} title={[x.rotulo, x.item].filter(Boolean).join("\n")}>{x.rotulo || x.item || "—"}</div>

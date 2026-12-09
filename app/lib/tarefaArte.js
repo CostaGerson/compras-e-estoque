@@ -19,7 +19,8 @@ export function listaAplicacoes(titulo, itens) {
   const seqDe = {}, base = [];
   for (const it of itens) { const k = (seqDe[it.numero] = (seqDe[it.numero] ?? 0) + 1); if (!mItem || k === Number(mItem[1])) base.push({ it, seq: k }); }
   const todas = base.flatMap(({ it, seq }) => (Array.isArray(it.aplicacoes) ? it.aplicacoes : []).filter((a) => a && a.metodo).map((a, k) => ({ it, seq, a, k })));
-  const filtradas = mets.size && todas.some((x) => mets.has(x.a.metodo)) ? todas.filter((x) => mets.has(x.a.metodo)) : todas;
+  // v1472 — método da demanda que o pedido não registra: lista vazia (não troca pelo método do pedido); a descrição avisa
+  const filtradas = mets.size ? todas.filter((x) => mets.has(x.a.metodo)) : todas;
   const desc = (it) => [it.codigo, it.descricao].filter(Boolean).join(" ").trim();
   return filtradas.map(({ it, seq, a, k }) => ({ id: `${it.id}|${a.uid || k}`, ppItemId: it.id, numero: it.numero, seq, metodo: a.metodo, local: a.local || null,
     curto: curto(a), rotulo: `${curto(a)}${desc(it) ? ` · ${desc(it)}` : ""}`, ...(a.largura && a.altura ? { medida: `${a.largura} × ${a.altura} cm` } : {}), ...(a.cores ? { cores: a.cores } : {}) }));
@@ -35,7 +36,7 @@ export function palpite(nomeArq, aps) {
 
 function descricaoCom(descricao, aps, pedidos) {
   const base = String(descricao || "").replace(new RegExp(`\\n*${MARCA}[\\s\\S]*$`), "").trimEnd();
-  if (!aps.length) return base || null;
+  if (!aps.length) return base || null;   // (o aviso de método divergente vai em vincularArte)
   const multi = pedidos.length > 1;
   const linhas = aps.map((x) => `• ${x.rotulo}${x.medida ? ` · ${x.medida}` : ""}${x.metodo === "SILK" && x.cores ? ` · ${x.cores} cor${x.cores > 1 ? "es" : ""}` : ""} (${multi ? `pedido ${x.numero} · ` : ""}item ${x.seq})`);
   return `${base ? `${base}\n\n` : ""}${MARCA} (do pedido):\n${linhas.join("\n")}\nAo anexar, confira em cada arquivo a arte a que ele se refere.`.slice(0, 8000);
@@ -48,8 +49,13 @@ export async function vincularArte(tarefaOuId) {
   const ns = nums(t.titulo);
   const { itens } = await itensDosPedidos(ns);
   const aps = listaAplicacoes(t.titulo, itens.filter((i) => ns.includes(i.numero)));
-  const arte = { titulo: t.titulo, pedidos: ns, aplicacoes: aps, em: new Date().toISOString() };
-  await prisma.tarefa.update({ where: { id: t.id }, data: { arte, descricao: descricaoCom(t.descricao, aps, ns) } });
+  const arte = { v: 2, titulo: t.titulo, pedidos: ns, aplicacoes: aps, em: new Date().toISOString() };
+  let descricao = descricaoCom(t.descricao, aps, ns);
+  if (!aps.length) {   // v1472 — a demanda pede um método que o pedido não registra (ex.: SILK no título, DTF no pedido)
+    const todas = listaAplicacoes(t.titulo.replace(/SERIGRAF\w*|\bSILK\b|BORDAD\w*|\bDTF\b|SUBLIMA\w*/gi, ""), itens.filter((i) => ns.includes(i.numero)));
+    if (todas.length) descricao = `${descricao ? `${descricao}\n\n` : ""}${MARCA} (do pedido):\n⚠ O título pede ${[...metodosDoTitulo(tituloOrigem(t.titulo))].join(" + ")}, mas o pedido registra: ${[...new Set(todas.map((x) => x.curto))].join(" + ")}. Confira o pedido ou o título da demanda.`;
+  }
+  await prisma.tarefa.update({ where: { id: t.id }, data: { arte, descricao } });
   // arquivos ainda sem marcação
   const arqs = await prisma.tarefaArquivo.findMany({ where: { tarefaId: t.id, aplicacao: null, NOT: { criadoPorNome: "ERP" } }, select: { id: true, nome: true } });
   for (const a of arqs) { const p = palpite(a.nome, aps); if (p) await prisma.tarefaArquivo.update({ where: { id: a.id }, data: { aplicacao: p } }); }
@@ -72,7 +78,7 @@ export async function varrerTarefasArte(max = 300) {
   for (const t of ts) {
     if (n >= max) break;
     if (!ehTarefaArte(t)) continue;
-    if (t.arte && t.arte.titulo === t.titulo && Array.isArray(t.arte.aplicacoes)) continue;
+    if (t.arte && t.arte.v === 2 && t.arte.titulo === t.titulo && Array.isArray(t.arte.aplicacoes)) continue;   // v1472 — v2: regra do método divergente
     try { await vincularArte(t); n++; } catch (e) { console.log("tarefaArte/varrer:", t.id, e.message); }
   }
   return n;

@@ -55,7 +55,15 @@ export function rotuloArte(nomeArq, titulo, itens) {
   let base = itens;
   if (mItem) { const k = Number(mItem[1]) - 1; const porPed = {}; base = itens.filter((it) => { const i = (porPed[it.numero] = (porPed[it.numero] ?? -1) + 1); return i === k; }); }
   let grupos = base.map((item) => ({ item, aps: (Array.isArray(item.aplicacoes) ? item.aplicacoes : []).filter((a) => a && a.metodo) }));
-  if (mets.size) { const f = grupos.map((g) => ({ ...g, aps: g.aps.filter((a) => mets.has(a.metodo)) })); if (f.some((g) => g.aps.length)) grupos = f; }
+  if (mets.size) {
+    const f = grupos.map((g) => ({ ...g, aps: g.aps.filter((a) => mets.has(a.metodo)) }));
+    if (f.some((g) => g.aps.length)) grupos = f;
+    else {   // v1472 — a demanda é de um método que o pedido não registra: não troca pelo método do pedido (ex.: SILK × DTF)
+      const desc = (it) => [it.codigo, it.descricao].filter(Boolean).join(" ").trim();
+      const reg = [...new Set(grupos.flatMap((g) => g.aps.map(curto)))];
+      return `${[...mets].map((m) => (NOME_METODO[m] || m).toUpperCase()).join(" + ")}${reg.length ? ` (o pedido registra ${reg.join(" + ")})` : ""}${base[0] && desc(base[0]) ? ` · ${desc(base[0])}` : ""}`.slice(0, 400);
+    }
+  }
   // casar pelo nome do arquivo
   const todas = grupos.flatMap((g) => g.aps.map((a) => ({ g, a, p: pontuar(nomeArq, a) })));
   const max = Math.max(0, ...todas.map((x) => x.p));
@@ -81,11 +89,23 @@ export async function itensDosPedidos(lista) {
 
 export async function classificarArtes() {
   let mud = 0;
+  // v1472 — pedidos na lixeira: os materiais deles saem dos finais
+  const excl = new Set([...(await prisma.pedidoExcluido.findMany({ select: { numero: true } }).catch(() => [])).map((x) => x.numero),
+    ...(await prisma.pp.findMany({ where: { status: "EXCLUIDO", numero: { not: null } }, select: { numero: true } }).catch(() => [])).map((x) => x.numero)]);
+  // v1472 — o registro aponta para um item que foi recriado (pedido salvo de novo): religa ao item atual do mesmo pedido com a mesma imagem
+  mud += await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "ppItemId" = x."iid", "chave" = 'PP_ITEM|' || x."iid" || '|' || a."hash" FROM (
+      SELECT DISTINCT ON (r."id") r."id", i."id" AS iid FROM "ArteArquivo" r JOIN "Pp" p ON p."numero" = r."pedidoNumero" JOIN "PpItem" i ON i."ppId" = p."id" AND md5(i."fotoBase64") = r."hash"
+      WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL AND r."hash" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "PpItem" j WHERE j."id" = r."ppItemId" AND md5(j."fotoBase64") = r."hash")
+        AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" z WHERE z."chave" = 'PP_ITEM|' || i."id" || '|' || r."hash")
+      ORDER BY r."id", i."id" DESC) x
+    WHERE a."id" = x."id"`).catch((e) => { console.log("artes/religar itens:", e.message); return 0; });
   // 1) layouts dos itens: final = imagem atual do item
   mud += await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "versao" = x.v FROM (
       SELECT r."id", CASE WHEN EXISTS (SELECT 1 FROM "PpItem" i WHERE i."id" = r."ppItemId" AND md5(i."fotoBase64") = r."hash") THEN 'FINAL' ELSE 'HISTORICO' END AS v
       FROM "ArteArquivo" r WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL) x
     WHERE a."id" = x."id" AND a."versao" IS DISTINCT FROM x.v`).catch((e) => { console.log("artes/classificar itens:", e.message); return 0; });
+  if (excl.size) mud += (await prisma.arteArquivo.updateMany({ where: { origem: "PP_ITEM", excluidoEm: null, versao: "FINAL", pedidoNumero: { in: [...excl] } }, data: { versao: "HISTORICO" } })).count;
   const fin = await prisma.arteArquivo.findMany({ where: { origem: "PP_ITEM", excluidoEm: null, versao: "FINAL", rotuloManual: false }, select: { id: true, ppItemId: true, rotulo: true } });
   if (fin.length) {
     const its = await prisma.ppItem.findMany({ where: { id: { in: fin.map((r) => r.ppItemId).filter(Boolean) } }, select: { id: true, descricao: true, codigo: true, aplicacoes: true } }).catch(() => []);
@@ -99,7 +119,7 @@ export async function classificarArtes() {
   }
   // 2) arquivos das tarefas
   const rs = await prisma.arteArquivo.findMany({ where: { origem: "TAREFA", excluidoEm: null }, orderBy: { id: "asc" },
-    select: { id: true, tarefaId: true, arquivoId: true, nome: true, tamanho: true, versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true, pedidoNumero: true, cliente: true } });
+    select: { id: true, tarefaId: true, arquivoId: true, nome: true, tamanho: true, versao: true, pedidoManual: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true, pedidoNumero: true, cliente: true } });
   const ts = await prisma.tarefa.findMany({ where: { id: { in: [...new Set(rs.map((r) => r.tarefaId).filter(Boolean))] } },
     select: { id: true, titulo: true, layout: true, aprovacao: true, concluidaEm: true, concluidaPorNome: true, arte: true } });
   const T = Object.fromEntries(ts.map((t) => [t.id, t]));
@@ -111,19 +131,20 @@ export async function classificarArtes() {
     let v = "HISTORICO";
     if (t && !ehLayout(t) && t.aprovacao?.etapa === "APROVACAO" && t.aprovacao?.decisao === "APROVADO") {
       const k = `${t.aprovacao.origemId || t.id}|${t.aprovacao.rodada || 1}|${r.nome}|${r.tamanho}`;
-      if (!vistos.has(k)) { vistos.add(k); v = "FINAL"; finais.push({ r, t }); }
+      const ped = r.pedidoManual ? r.pedidoNumero : nums(t.titulo)[0];
+      if (!vistos.has(k) && !(ped && excl.has(ped) && !r.pedidoManual)) { vistos.add(k); v = "FINAL"; finais.push({ r, t }); }   // v1472 — pedido excluído: histórico (a não ser que alguém reatribua)
     }
     if (v !== r.versao) { await prisma.arteArquivo.update({ where: { id: r.id }, data: { versao: v } }); mud++; }
   }
   // rótulo, cliente e aprovação das artes finais
-  const { itens, pps } = await itensDosPedidos(finais.flatMap(({ t }) => nums(t.titulo)));
+  const { itens, pps } = await itensDosPedidos(finais.flatMap(({ r, t }) => (r.pedidoManual ? [r.pedidoNumero] : nums(t.titulo))));
   const marc = finais.length ? Object.fromEntries((await prisma.tarefaArquivo.findMany({ where: { id: { in: finais.map(({ r }) => r.arquivoId).filter(Boolean) } }, select: { id: true, aplicacao: true } }).catch(() => [])).map((a) => [a.id, a.aplicacao])) : {};
   for (const { r, t } of finais) {
-    const ns = nums(t.titulo);
+    const ns = r.pedidoManual && r.pedidoNumero ? [r.pedidoNumero] : nums(t.titulo);   // v1472 — pedido corrigido à mão manda
     const data = {};
     if (!r.rotuloManual) {
       // v1470 — a arte marcada no arquivo (tarefa ligada às aplicações do pedido) manda; sem marcação, o palpite pelo nome
-      const aps = Array.isArray(t.arte?.aplicacoes) ? t.arte.aplicacoes : [];
+      const aps = !r.pedidoManual && Array.isArray(t.arte?.aplicacoes) ? t.arte.aplicacoes : [];
       const m = marc[r.arquivoId];
       let rot = null;
       if (aps.length) {
@@ -135,7 +156,7 @@ export async function classificarArtes() {
     }
     if (!r.pedidoNumero && ns[0]) data.pedidoNumero = ns[0];
     const pp = pps[r.pedidoNumero || ns[0]];
-    if (!r.cliente && pp) data.cliente = clienteRotulo(pp) || null;
+    if (pp && (!r.cliente || r.pedidoManual)) { const c = clienteRotulo(pp) || null; if (c !== r.cliente) data.cliente = c; }
     const quando = t.concluidaEm || null;
     if (quando && (!r.aprovadoEm || +r.aprovadoEm !== +quando)) { data.aprovadoEm = quando; data.aprovadoPor = t.concluidaPorNome || null; }
     if (Object.keys(data).length) { await prisma.arteArquivo.update({ where: { id: r.id }, data }); mud++; }

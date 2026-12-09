@@ -1,7 +1,7 @@
 // v1003 — Dados › Artes e layouts (Google Drive)
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
-import { listarArtes, configDrive, salvarConfig, testar, sincronizarArtes, enviarManual, baixarArte, excluirArte, scriptApps, renomearArte } from "@/lib/artesDrive";
+import { listarArtes, configDrive, salvarConfig, testar, sincronizarArtes, enviarManual, baixarArte, excluirArte, scriptApps, renomearArte, repedidoArte } from "@/lib/artesDrive";
 
 const usuario = async (id) => { const u = await prisma.usuario.findUnique({ where: { id: Number(id) || 0 }, select: { id: true, nome: true, sobrenome: true, ativo: true, isMaster: true } }).catch(() => null); return u?.ativo ? u : null; };
 const nome = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase();
@@ -37,6 +37,7 @@ export async function POST(req) {
     if (b.acao === "enviar") return r(await enviarManual(b, nome(u)));
     if (b.acao === "excluir") return r(await excluirArte(b.id, nome(u)));
     if (b.acao === "rotulo") return r(await renomearArte(b.id, b.rotulo, nome(u)));   // v1469
+    if (b.acao === "pedido") return r(await repedidoArte(b.id, b.pedido, nome(u)));   // v1472
     return r({ error: "Ação?" });
   } catch (e) { return r({ error: e.message }, 500); }
 }
