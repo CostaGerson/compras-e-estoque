@@ -118,6 +118,8 @@ model Usuario {
   pessoaId         String?                   // v169 — funcionário da Matriz (férias → status inativo)   // v167 — chave Diretoria: contas, pedidos e valores (financeiro e gestão)
   resetHash        String?                   // v167 — redefinição de senha por e-mail (sha-256 do token)
   resetExpira      DateTime?
+  mcpTokenHash     String?  @unique          // v1466 — conector do Claude: sha-256 do link secreto
+  mcpCriadoEm      DateTime?
   portalClienteId  Int?                      // v699 — usuário do portal do cliente: Cliente.id que ele representa
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

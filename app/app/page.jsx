@@ -5016,6 +5016,54 @@ function Usuarios({ master }) {
   );
 }
 
+// v1466 — conector do Claude: link secreto para usar as tarefas e a caixa de entrada pelo app do Claude (voz, celular)
+function ConectorClaude() {
+  const [st, setSt] = useState(null);
+  const [url, setUrl] = useState("");
+  const [msg, setMsg] = useState("");
+  const carregar = () => fetch(`/api/mcp/link?u=${sessaoId()}`).then((r) => r.json()).then(setSt).catch(() => setSt({ ativo: false }));
+  useEffect(() => { carregar(); }, []);
+  const gerar = async () => {
+    if (st?.ativo && !(await confirmar("Gerar um novo link desativa o anterior (o conector no Claude precisa ser atualizado). Continuar?"))) return;
+    const r = await fetch("/api/mcp/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId() }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.url) { setUrl(r.url); setMsg(""); carregar(); } else setMsg(r.error || "Não consegui gerar o link.");
+  };
+  const desativar = async () => {
+    if (!(await confirmar("Desativar o conector do Claude?"))) return;
+    await fetch("/api/mcp/link", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId() }) }).catch(() => {});
+    setUrl(""); carregar();
+  };
+  const copiar = async () => { try { await navigator.clipboard.writeText(url); setMsg("Link copiado."); } catch { setMsg("Copie o link manualmente."); } };
+  return (
+    <div className="mb-4 p-3 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-semibold" style={{ color: C.text }}>Conector do Claude</div>
+          <div className="text-[11px]" style={{ color: C.sub }}>Use suas tarefas e a caixa de entrada pelo app do Claude (inclusive por voz, no celular).</div>
+        </div>
+        <span className="text-[10px] px-2 py-0.5 rounded font-semibold" style={{ background: st?.ativo ? "#E3F5EA" : C.panel, color: st?.ativo ? "#1E7A45" : C.sub }}>{st?.ativo ? "ATIVO" : "DESLIGADO"}</span>
+      </div>
+      {url && (
+        <div className="mt-2">
+          <div className="flex gap-2">
+            <input readOnly value={url} onFocus={(e) => e.target.select()} className="flex-1 px-2 py-1 rounded text-xs outline-none" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }} />
+            <button onClick={copiar} className="px-2 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Copiar</button>
+          </div>
+          <div className="text-[11px] mt-1.5" style={{ color: C.sub }}>
+            No Claude (claude.ai no navegador): Configurações › Conectores › Adicionar conector personalizado › cole este link. Depois ele aparece também no app do celular.
+            <b> O link é como uma senha: não compartilhe.</b> Ele só aparece agora — se perder, gere outro.
+          </div>
+        </div>
+      )}
+      {msg && <div className="text-[11px] mt-1" style={{ color: C.sub }}>{msg}</div>}
+      <div className="flex gap-2 mt-2">
+        <button onClick={gerar} className="px-2 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}>{st?.ativo ? "Gerar novo link" : "Gerar link do conector"}</button>
+        {st?.ativo && <button onClick={desativar} className="px-2 py-1 rounded text-xs" style={{ color: "#C33" }}>Desativar</button>}
+      </div>
+    </div>
+  );
+}
+
 function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
   const ed = !!usuario;
   const [f, setF] = useState({
@@ -5138,6 +5186,7 @@ function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
             </div>
           </div>
 
+          {self && <ConectorClaude />}
           {!self && (
             <div className="mb-4">
               <Sel label="Funcionário da folha (Matriz) — liga o usuário ao motorista, ao ponto e ao RH" value={f.pessoaId} onChange={(e) => set("pessoaId", e.target.value)}>
