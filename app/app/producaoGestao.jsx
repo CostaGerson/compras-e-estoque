@@ -138,8 +138,8 @@ const DocsNf = ({ docs, u, onCce, onCancelar }) => (!docs?.length ? null : <span
 //   XML, cancelamento e CC-e ficam no Movimento fiscal.
 const DocChip = ({ d, u, cheio, numero }) => {
   if (d.tipo === "CR") {   // v1430 — comprovante de recebimento (NF escaneada com o recebido / assinada)
-    const h = `/api/producao/entrega?u=${u}&numero=${encodeURIComponent(numero || "")}&comprovante=1&arquivo=${d.arquivoId}`;
-    return <a href={h} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={`CR · comprovante de recebimento${d.numero ? ` da NF ${d.numero}` : ""} · abrir o PDF`}
+    const h = `/api/producao/entrega?u=${u}&numero=${encodeURIComponent(numero || "")}&comprovante=1&arquivo=${d.arquivoId}&baixar=1`;   // v1529 — baixa direto
+    return <a href={h} download onClick={(e) => e.stopPropagation()} title={`CR · comprovante de recebimento${d.numero ? ` da NF ${d.numero}` : ""} · baixar o PDF`}
       className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis${cheio ? " w-full" : ""}`} style={{ background: "#E8F1FF", color: C.navy, maxWidth: "100%" }}>CR{d.numero ? ` ${d.numero}` : ""}</a>;
   }
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;

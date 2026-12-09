@@ -15,7 +15,10 @@ export async function GET(req) {
     if (!a) return new Response("Sem comprovante.", { status: 404 });
     // v1528 — PDF grande da tarefa fica em disco ("arq:<token>"): responde pelo leitor comum de anexos
     const { respostaAnexo } = await import("@/lib/arquivos");
-    return respostaAnexo(a.conteudo, { nome: a.nome, mime: a.mime || "application/pdf" });
+    const r0 = await respostaAnexo(a.conteudo, { nome: a.nome, mime: a.mime || "application/pdf" });
+    if (!sp.get("baixar") || !r0.ok) return r0;
+    const h = new Headers(r0.headers); h.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(a.nome)}`);   // v1529 — clique no chip CR baixa direto
+    return new Response(r0.body, { status: r0.status, headers: h });
   }
   const r = await E.dadosEntrega(sp.get("numero"));
   return Response.json(r, { status: r.error ? 400 : 200 });
