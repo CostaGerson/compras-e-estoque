@@ -293,7 +293,17 @@ export async function atualizarPainel(competencia, quem) {
     // v341 — valor e quantidade de pedidos de cada linha (pedidos em andamento, sem os internos NORT)
     const and = pedidos.filter((p) => p.status === "ANDAMENTO" && !p.interno);
     const saldo = (p) => r2(p.vlEntregar != null ? p.vlEntregar : p.total);
-    const ent = and.filter((p) => String(p.previsao?.base || "").slice(0, 7) === M && saldo(p) > 0);
+    // v1510 — entregas programadas: sem NORT (interna, loja, portal da NORT) e sem clientes do portal (ex.: Loja Way)
+    const fora = new Set();
+    try {
+      const { ehInterno } = await import("@/lib/pedidos");
+      const nums = and.map((p) => p.numero).filter(Boolean);
+      const pps = nums.length ? await prisma.pp.findMany({ where: { numero: { in: nums } }, select: { numero: true, canalVenda: true, extRef: true, portalClienteId: true } }) : [];
+      const ppDe = Object.fromEntries(pps.map((x) => [x.numero, x]));
+      for (const p of and) { const pp = ppDe[p.numero];
+        if (ehInterno(p.cliente, p.cnpj) || /^NORT\b/i.test(String(p.cliente || "")) || pp?.canalVenda || String(pp?.extRef || "").startsWith("NORT|") || pp?.portalClienteId) fora.add(p.id); }
+    } catch (e) { avisos.push(`Entregas: ${e.message}`); }
+    const ent = and.filter((p) => !fora.has(p.id) && String(p.previsao?.base || "").slice(0, 7) === M && saldo(p) > 0);
     const rec = and.filter((p) => p.noMes > 0);
     const tot = and.filter((p) => saldo(p) > 0);
     const sm = (l, f) => r2(l.reduce((a, p) => a + f(p), 0));
