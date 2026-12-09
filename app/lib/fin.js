@@ -354,7 +354,7 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
 
   // 1) limpa grupos que deixaram de existir (arquivo apagado, fatura nova no grupo…)
   const det = await prisma.finLancamento.findMany({ where: { competencia, origem: "DETALHE" }, select: { id: true, grupo: true } });
-  const subst = await prisma.finLancamento.findMany({ where: { competencia, substituido: true }, select: { id: true, substGrupo: true } });
+  const subst = await prisma.finLancamento.findMany({ where: { competencia, substituido: true }, select: { id: true, substGrupo: true, valor: true } });
   const lancPorGrupo = {}, substPorGrupo = {};
   det.forEach((l) => (lancPorGrupo[l.grupo] = (lancPorGrupo[l.grupo] || 0) + 1));
   subst.forEach((l) => (substPorGrupo[l.substGrupo] = (substPorGrupo[l.substGrupo] || 0) + 1));
@@ -362,7 +362,10 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
   const jaFeitos = new Set();
   for (const k of todos) {
     if (String(k).startsWith("PAGFAT|")) continue; // pagamento de fatura descartado (ver descartarPagamentosFatura)
-    const valido = chaves.has(k) && lancPorGrupo[k] > 0 && substPorGrupo[k] > 0;
+    let valido = chaves.has(k) && lancPorGrupo[k] > 0 && substPorGrupo[k] > 0;
+    // v1479 — recarga iFood só vale com débito de valor igual ao da recarga: o que entrou por aproximação é refeito
+    const gk = grupos.find((g) => g.chave === k);
+    if (valido && gk?.modo === "IFOOD") { const sv = subst.filter((l) => l.substGrupo === k); if (sv.length !== 1 || Math.abs(Number(sv[0].valor) - gk.total) >= 0.005) valido = false; }
     if (valido) { jaFeitos.add(k); continue; }
     await prisma.$transaction([
       prisma.finLancamento.deleteMany({ where: { competencia, origem: "DETALHE", grupo: k } }),
@@ -447,6 +450,12 @@ export async function conciliarCompetencia(competencia, { puxarSeguinte = true }
       if (r.ok || r.aviso || r.proximoMes) continue;
       const g = grupos.find((x) => x.chave === r.chave) || gruposAnt.find((x) => x.chave === r.chave);
       if (!g || !g.itens?.length) continue;
+      // v1479 — recarga iFood: o relatório sozinho não comprova o débito. Só entra na DRE quando aparecer no extrato um débito
+      //   com o mesmo valor da recarga (passo 2, acima); até lá fica como crítica, sem lançamento.
+      if (g.modo === "IFOOD") {
+        Object.assign(r, { ok: false, aviso: true, msg: `Recarga de R$ ${Math.abs(g.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}: aguardando no extrato um débito do iFood com o mesmo valor. O relatório sozinho não gera lançamento.` });
+        continue;
+      }
       const P = PADROES[g.codigo];
       // v1458 — o mesmo valor já foi detalhado por outro documento (arquivo repetido, ex.: a recarga subida em out e em nov): não lança de novo
       const prox = mesMais(competencia, 1);

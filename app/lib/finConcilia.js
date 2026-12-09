@@ -109,15 +109,16 @@ export function conciliar(grupos, extrato, jaFeitos = new Set()) {
         .sort((a, b) => Math.abs(dias(a.data, g.dataRef)) - Math.abs(dias(b.data, g.dataRef)))[0];
       if (longe) vinc = [longe];
     }
+    // v1479 — recarga iFood: só um débito com o MESMO valor da recarga comprova o pagamento (nada de somar lançamentos)
     // 2) pagamento dividido com o mesmo nº de documento (ex.: BB 882,61 + 3.012,58)
-    if (!vinc) {
+    if (!vinc && g.modo !== "IFOOD") {
       const porDoc = {};
       cand.filter((x) => x.documento).forEach((x) => (porDoc[x.documento] = porDoc[x.documento] || []).push(x));
       const hit = Object.values(porDoc).find((xs) => xs.length > 1 && igual(somaV(xs), g.total));
       if (hit) vinc = hit;
     }
     // 3) dois lançamentos quaisquer que somem o total
-    if (!vinc && cand.length <= 40) {
+    if (!vinc && g.modo !== "IFOOD" && cand.length <= 40) {
       for (let i = 0; i < cand.length && !vinc; i++) for (let j = i + 1; j < cand.length && !vinc; j++) if (igual(cand[i].valor + cand[j].valor, g.total)) vinc = [cand[i], cand[j]];
     }
 
