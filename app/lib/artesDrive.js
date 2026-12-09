@@ -118,14 +118,37 @@ export async function registrar() {
   const its = await prisma.$queryRawUnsafe(`SELECT i."id", i."descricao", i."codigo", p."numero", p."clienteNome", md5(i."fotoBase64") AS h, length(i."fotoBase64") AS len
     FROM "PpItem" i JOIN "Pp" p ON p."id" = i."ppId"
     WHERE COALESCE(i."fotoBase64", '') <> '' AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" r WHERE r."chave" = 'PP_ITEM|' || i."id" || '|' || md5(i."fotoBase64"))
+      -- v1468 — mesma imagem no mesmo pedido já registrada por um item que ainda existe: não repete
+      AND NOT EXISTS (SELECT 1 FROM "ArteArquivo" r JOIN "PpItem" j ON j."id" = r."ppItemId" WHERE r."origem" = 'PP_ITEM' AND r."excluidoEm" IS NULL
+        AND r."hash" = md5(i."fotoBase64") AND r."pedidoNumero" IS NOT DISTINCT FROM p."numero")
     ORDER BY i."id" LIMIT 500`).catch((e) => { console.log("artes/registrar itens:", e.message); return []; });
+  const vistos = new Set();
   for (const i of its) {
+    const kh = `${i.numero || ""}|${i.h}`;   // v1468 — a mesma imagem em dois itens do mesmo lote também entra uma vez só
+    if (vistos.has(kh)) continue;
+    vistos.add(kh);
     const nome = `${i.numero || "PEDIDO"} · ${[i.codigo, i.descricao].filter(Boolean).join(" ") || `item ${i.id}`}`.replace(/[\\/:*?"<>|]/g, "-").slice(0, 180);
+    // v1468 — salvar o pedido recria os itens (id novo): a mesma imagem no mesmo pedido atualiza o registro que já existe
+    const ja = await prisma.arteArquivo.findFirst({ where: { origem: "PP_ITEM", excluidoEm: null, hash: i.h, pedidoNumero: i.numero || null }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    if (ja) {
+      await prisma.arteArquivo.update({ where: { id: ja.id }, data: { chave: `PP_ITEM|${i.id}|${i.h}`, nome, cliente: i.clienteNome || null, item: [i.codigo, i.descricao].filter(Boolean).join(" · ") || null, ppItemId: i.id } }).catch(() => null);
+      continue;
+    }
     await prisma.arteArquivo.create({ data: { chave: `PP_ITEM|${i.id}|${i.h}`, origem: "PP_ITEM", tipo: "LAYOUT", nome, mime: null, tamanho: Math.floor((Number(i.len) || 0) * 0.75),
       pedidoNumero: i.numero || null, cliente: i.clienteNome || null, item: [i.codigo, i.descricao].filter(Boolean).join(" · ") || null, ppItemId: i.id, hash: i.h } }).catch(() => null);
     n++;
   }
+  n += await limparDuplicados();
   return n;
+}
+// v1468 — layouts de item repetidos (mesma imagem, mesmo pedido): fica só o mais recente (nome/descrição atuais do item)
+export async function limparDuplicados() {
+  const r = await prisma.$executeRawUnsafe(`UPDATE "ArteArquivo" a SET "excluidoEm" = now()
+    WHERE a."origem" = 'PP_ITEM' AND a."excluidoEm" IS NULL AND a."hash" IS NOT NULL
+      AND EXISTS (SELECT 1 FROM "ArteArquivo" b WHERE b."origem" = 'PP_ITEM' AND b."excluidoEm" IS NULL AND b."hash" = a."hash"
+        AND b."pedidoNumero" IS NOT DISTINCT FROM a."pedidoNumero" AND (b."createdAt" > a."createdAt" OR (b."createdAt" = a."createdAt" AND b."id" > a."id")))`).catch((e) => { console.log("artes/duplicados:", e.message); return 0; });
+  if (r) console.log(`[artes] ${r} layout(s) repetido(s) retirados da lista`);
+  return 0;
 }
 
 // conteúdo (base64 puro + mime) de um registro, de onde ele estiver
