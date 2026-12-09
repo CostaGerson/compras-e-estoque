@@ -1,10 +1,10 @@
 "use client";
 // v1003 — Dados › Artes e layouts: layouts, artes de personalização e mockups do designer, guardados no Google Drive
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, Upload, RefreshCw, ExternalLink, Download, Eye, Trash2, Settings, CheckCircle2, AlertTriangle, Copy, Cloud, HardDrive } from "lucide-react";
+import { Loader2, Upload, RefreshCw, ExternalLink, Download, Eye, Trash2, Settings, CheckCircle2, AlertTriangle, Copy, Cloud, HardDrive, Pencil, BadgeCheck } from "lucide-react";
 import { BuscaLista, SEL_BRANCO, THEAD } from "./listaPadrao";
 import { subirArquivo } from "@/lib/arquivosCliente";
-import { alerta, confirmar } from "./dialogo";
+import { alerta, confirmar, perguntar } from "./dialogo";
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", accentSoft: "#FFF0E6", green: "#12A150", greenSoft: "#E7F6EE",
   red: "#D92D20", redSoft: "#FDECEA", yellow: "#C08401", yellowSoft: "#FFF6DD", navy: "#001E41", blue: "#2E7CD6", blueSoft: "#EAF2FC" };
@@ -19,12 +19,18 @@ export default function ArtesLayouts({ user }) {
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState("");
   const [origem, setOrigem] = useState("");
+  const [versao, setVersao] = useState("FINAL");   // v1469 — padrão: só as versões finais (layout atual e artes aprovadas)
   const [ocup, setOcup] = useState("");
   const [novo, setNovo] = useState({ tipo: "ARTE", pedidoNumero: "", cliente: "", item: "" });
   const [sobre, setSobre] = useState(false);
-  const carregar = () => fetch(`/api/artes?u=${user.id}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch((e) => setD({ error: e.message }));
-  useEffect(() => { carregar(); }, []);
+  const carregar = () => fetch(`/api/artes?u=${user.id}&versao=${versao}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch((e) => setD({ error: e.message }));
+  useEffect(() => { carregar(); }, [versao]);
   const post = async (corpo) => { const r = await fetch("/api/artes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || `Erro ${r.status}`); return j; };
+  const renomear = async (x) => {   // v1469
+    const r = await perguntar("Nome da arte (método, local e item — ex.: SILK PEITO ESQ. · CAMISA POLO). Deixe vazio para voltar ao automático.", x.rotulo || "", { titulo: "Nome da arte" });
+    if (r === null || r === undefined || r === false) return;
+    try { await post({ acao: "rotulo", id: x.id, rotulo: r }); carregar(); } catch (e) { alerta(e.message); }
+  };
   const sincronizar = async () => { setOcup("sinc"); try { const j = await post({ acao: "sincronizar" }); if (j.semConfig) alerta("Configure o Google Drive primeiro."); } catch (e) { alerta(e.message); } setOcup(""); carregar(); };
   const enviar = async (fs) => {
     fs = [...(fs || [])]; if (!fs.length) return;
@@ -37,7 +43,7 @@ export default function ArtesLayouts({ user }) {
   };
   const sem = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
   const lista = useMemo(() => (d?.itens || []).filter((x) => (!tipo || x.tipo === tipo) && (!origem || x.origem === origem)
-    && (!q.trim() || sem(`${x.nome} ${x.pedidoNumero} ${x.cliente} ${x.item} ${x.criadoPorNome}`).includes(sem(q).trim()))), [d, q, tipo, origem]);
+    && (!q.trim() || sem(`${x.nome} ${x.pedidoNumero} ${x.cliente} ${x.item} ${x.rotulo} ${x.criadoPorNome}`).includes(sem(q).trim()))), [d, q, tipo, origem]);
   if (!d) return <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>;
   if (d.error) return <div className="text-sm" style={{ color: C.red }}>{d.error}</div>;
   const R = d.resumo || {}, K = d.config || {};
@@ -47,7 +53,7 @@ export default function ArtesLayouts({ user }) {
       <div className="flex items-start gap-3 mb-3 flex-wrap">
         <div className="flex-1 min-w-[280px]">
           <div className="text-sm" style={{ color: C.sub }}>Todo layout, arte de personalização e mockup feito pelo designer fica guardado no <b>Google Drive</b> da empresa, numa pasta por pedido — o sistema não fica pesado.
-            Entram sozinhos os arquivos das tarefas de layout/arte e o layout de cada item dos pedidos; aqui também dá para enviar à mão.</div>
+            Aqui aparece a <b>versão final</b> de cada material: o layout atual de cada item do pedido e as artes <b>aprovadas</b> (com o nome da arte: método, local e item). As versões anteriores ficam no filtro Histórico; aqui também dá para enviar à mão.</div>
           <div className="text-xs mt-1 flex items-center gap-2 flex-wrap" style={{ color: C.sub }}>
             {K.configurado ? <span className="flex items-center gap-1 font-semibold" style={{ color: C.green }}><Cloud size={13} /> Google Drive conectado{K.pastaNome ? ` · pasta "${K.pastaNome}"` : ""}</span>
               : <span className="flex items-center gap-1 font-semibold" style={{ color: C.yellow }}><AlertTriangle size={13} /> Google Drive ainda não conectado — os arquivos ficam aguardando</span>}
@@ -78,6 +84,8 @@ export default function ArtesLayouts({ user }) {
       <div className="flex items-end gap-2 mb-2 flex-wrap">
         <BuscaLista value={q} onChange={setQ} placeholder="Pedido, cliente, nome do arquivo, item…" />
         <label className="text-xs" style={{ color: C.sub }}>Tipo<select value={tipo} onChange={(e) => setTipo(e.target.value)} className="block mt-1 px-2 py-1.5 rounded text-sm outline-none" style={SEL_BRANCO}><option value="">Todos</option>{TIPOS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label className="text-xs" style={{ color: C.sub }}>Versão<select value={versao} onChange={(e) => setVersao(e.target.value)} className="block mt-1 px-2 py-1.5 rounded text-sm outline-none" style={SEL_BRANCO}>
+          <option value="FINAL">Finais (layout atual e artes aprovadas)</option><option value="HISTORICO">Histórico (versões anteriores e em aprovação)</option><option value="">Todas</option></select></label>
         <label className="text-xs" style={{ color: C.sub }}>Origem<select value={origem} onChange={(e) => setOrigem(e.target.value)} className="block mt-1 px-2 py-1.5 rounded text-sm outline-none" style={SEL_BRANCO}><option value="">Todas</option>{Object.entries(ORIG).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
       </div>
       <div className="text-xs mb-2" style={{ color: C.sub }}>{lista.length} de {(d.itens || []).length} arquivo(s) · clique no título para ordenar</div>
@@ -96,8 +104,14 @@ export default function ArtesLayouts({ user }) {
                   {x.criadoPorNome && <div className="text-[11px]" style={{ color: C.sub }}>{x.criadoPorNome}</div>}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap tabular-nums font-semibold">{x.pedidoNumero || "—"}</td>
                 <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 220 }}><div className="truncate" title={x.cliente || ""}>{x.cliente || "—"}</div></td>
-                <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 260 }}><div className="truncate" title={x.item || ""}>{x.item || "—"}</div></td>
-                <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: C.sub }}>{ORIG[x.origem] || x.origem}</td>
+                <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 300 }}>
+                  <div className="flex items-start gap-1"><div className="truncate font-semibold" style={{ color: x.rotulo ? C.text : C.sub }} title={[x.rotulo, x.item].filter(Boolean).join("\n")}>{x.rotulo || x.item || "—"}</div>
+                    <button title="Corrigir o nome da arte" onClick={() => renomear(x)} className="shrink-0 p-0.5" style={{ color: C.sub }}><Pencil size={11} /></button></div>
+                  {x.rotulo && x.origem === "TAREFA" && x.item && <div className="truncate text-[10px]" title={x.item}>{x.item}</div>}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap" style={{ color: C.sub }}>{ORIG[x.origem] || x.origem}
+                  {x.versao === "FINAL" && x.origem === "TAREFA" && x.aprovadoEm && <div className="flex items-center gap-1 text-[10px] font-semibold" style={{ color: C.green }} title={`Aprovada por ${x.aprovadoPor || "?"}`}><BadgeCheck size={11} /> aprovada {dh(x.aprovadoEm).slice(0, 10)}{x.aprovadoPor ? ` · ${x.aprovadoPor.split(" ")[0]}` : ""}</div>}
+                  {x.versao === "FINAL" && x.origem === "PP_ITEM" && <div className="text-[10px] font-semibold" style={{ color: C.green }}>layout atual do item</div>}
+                  {x.versao === "HISTORICO" && <div className="text-[10px]" style={{ color: C.yellow }}>versão anterior / em aprovação</div>}</td>
                 <td className="px-3 py-2 text-xs text-right whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{tam(x.tamanho)}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap"><span className="px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1" style={{ color: cor, background: fundo }} title={x.erro || (x.enviadoEm ? `enviado ${dh(x.enviadoEm)}` : "")}>
                   {x.status === "ENVIADO" ? <CheckCircle2 size={11} /> : x.status === "LOCAL" ? <HardDrive size={11} /> : x.status === "ERRO" ? <AlertTriangle size={11} /> : null}{st}</span></td>

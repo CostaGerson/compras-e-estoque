@@ -2912,10 +2912,16 @@ model ArteArquivo {
   criadoPorNome String?
   enviadoEm     DateTime?
   excluidoEm    DateTime?
+  versao        String    @default("FINAL")       // v1469 — FINAL (layout atual do item / arte aprovada / envio manual) | HISTORICO
+  rotulo        String?                           // v1469 — nome da arte: método + local + item (ex.: SILK PEITO ESQ. · CAMISA POLO)
+  rotuloManual  Boolean   @default(false)         // v1469 — corrigido à mão: a classificação não sobrescreve
+  aprovadoEm    DateTime?
+  aprovadoPor   String?
   createdAt     DateTime  @default(now())
 
   @@index([pedidoNumero])
   @@index([status])
+  @@index([versao])
 }
 
 // v1043 — sugestão #101: endereços particulares (favoritos do Google Maps) de cada usuário — origem das tarefas com endereço

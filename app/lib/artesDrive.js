@@ -139,6 +139,7 @@ export async function registrar() {
     n++;
   }
   n += await limparDuplicados();
+  try { n += await (await import("@/lib/artesClassificar")).classificarArtes(); } catch (e) { console.log("artes/classificar:", e.message); }   // v1469
   return n;
 }
 // v1468 — layouts de item repetidos (mesma imagem, mesmo pedido): fica só o mais recente (nome/descrição atuais do item)
@@ -248,13 +249,21 @@ export function agendarArtes() {
 }
 
 // lista para a guia (sem conteúdo)
-export async function listarArtes({ q, tipo, origem } = {}) {
-  const where = { excluidoEm: null, ...(tipo ? { tipo } : {}), ...(origem ? { origem } : {}) };
+export async function listarArtes({ q, tipo, origem, versao = "FINAL" } = {}) {
+  const where = { excluidoEm: null, ...(tipo ? { tipo } : {}), ...(origem ? { origem } : {}), ...(versao ? { versao } : {}) };   // v1469 — padrão: só as versões finais
   const l = await prisma.arteArquivo.findMany({ where, orderBy: { createdAt: "desc" }, take: 3000, select: { id: true, origem: true, tipo: true, nome: true, mime: true, tamanho: true, pedidoNumero: true, cliente: true, item: true,
-    tarefaId: true, driveLink: true, status: true, erro: true, criadoPorNome: true, createdAt: true, enviadoEm: true } });
+    tarefaId: true, driveLink: true, status: true, erro: true, criadoPorNome: true, createdAt: true, enviadoEm: true,
+    versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true } });
   const s = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
   const b = s(q).trim();
-  return b ? l.filter((x) => s(`${x.nome} ${x.pedidoNumero} ${x.cliente} ${x.item} ${x.criadoPorNome}`).includes(b)) : l;
+  return b ? l.filter((x) => s(`${x.nome} ${x.pedidoNumero} ${x.cliente} ${x.item} ${x.rotulo} ${x.criadoPorNome}`).includes(b)) : l;
+}
+// v1469 — nome da arte corrigido à mão (vazio = volta ao automático)
+export async function renomearArte(id, rotulo, quem) {
+  const r = String(rotulo || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 400);
+  await prisma.arteArquivo.update({ where: { id: Number(id) || 0 }, data: { rotulo: r || null, rotuloManual: !!r } });
+  if (!r) { try { await (await import("@/lib/artesClassificar")).classificarArtes(); } catch {} }
+  return { ok: true, por: quem };
 }
 export async function enviarManual({ nome, mime, base64, tipo, pedidoNumero, cliente, item }, quem) {
   const { tokenDe, lerMeta } = await import("@/lib/arquivos");
