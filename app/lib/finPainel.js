@@ -316,6 +316,15 @@ export async function atualizarPainel(competencia, quem) {
     }));
     dados.entregasMes = { valor: sm(ent, saldo), qtd: ent.length };
     dados.recebimentosMes = { valor: sm(rec, (p) => p.noMes), qtd: rec.length };
+    // v1513 — recebimento previsto no mês dos pedidos em andamento = só as parcelas AINDA NÃO LANÇADAS (as lançadas já estão no
+    //   "a receber no mês" das contas, pelo vencimento) com data até o fim do mês; mesma base da tela Pedidos em andamento (só Meridian)
+    try {
+      const { financeiroAndamento } = await import("@/lib/finAndamento");
+      const fa = await financeiroAndamento({ competencia: M });
+      let v = 0, q = 0;
+      for (const p of fa.pedidos || []) { const pr = (p.noMes?.itens || []).filter((x) => x.previsto); if (pr.length) { q++; v += pr.reduce((a, x) => a + (Number(x.valor) || 0), 0); } }
+      dados.recebimentosMes = { valor: r2(v), qtd: q, base: "PREVISTAS_NAO_LANCADAS" };
+    } catch (e) { avisos.push(`Pedidos em andamento: ${e.message}`); }
     dados.andamento = { valor: sm(tot, saldo), qtd: tot.length, aReceber: resumo.aReceberPrevisto };
     // campos usados nos cenários
     Object.assign(dados, { pedidosEntregar: dados.entregasMes.valor, recebimentoMes: dados.recebimentosMes.valor, pedidosAndamento: resumo.aReceberPrevisto });

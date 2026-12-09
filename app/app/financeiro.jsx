@@ -1513,7 +1513,7 @@ function PainelPrevisao({ user, comp, setComp }) {
               // v359 — linhas pareadas (mês | geral) para os cards ficarem alinhados lado a lado
               const mesL = [
                 <CardAuto compacto rotulo="A receber no mês" valor={calc.entradas} cor={C.blue}
-                  sub={[`no mês ${brl(R.mes.real)}`, calc.xQ ? `quitação provável ${brl(calc.xQ)}` : null, entreg ? `entregas ${brl(entreg)}` : null, antec ? `antecipação ${brl(antec)}` : null].filter(Boolean).join(" + ")}
+                  sub={[`no mês ${brl(R.mes.real)}`, calc.xQ ? `quitação provável ${brl(calc.xQ)}` : null, entreg ? `pedidos em andamento (previsto) ${brl(entreg)}` : null, antec ? `antecipação ${brl(antec)}` : null].filter(Boolean).join(" + ")}
                   onClick={() => setModal({ tipo: "receber", titulo: `A receber em ${nomeMesAno(p.mesPrevisto)}`, b: R.mes })} />,
                 <CardAuto compacto rotulo="A pagar no mês" valor={calc.saidas} cor={C.red}
                   sub={[`no mês ${brl(P.mes)}${P.mesPrevisoes ? ` (inclui ${brl(P.mesPrevisoes)} em previsões)` : ""}`, calc.xP ? `prioridade ${brl(calc.xP)}` : null].filter(Boolean).join(" + ")} />,
