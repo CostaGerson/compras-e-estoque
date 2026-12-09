@@ -140,7 +140,7 @@ const DocChip = ({ d, u, cheio, numero }) => {
   if (d.tipo === "CR") {   // v1430 — comprovante de recebimento (NF escaneada com o recebido / assinada)
     const h = `/api/producao/entrega?u=${u}&numero=${encodeURIComponent(numero || "")}&comprovante=1&arquivo=${d.arquivoId}`;
     return <a href={h} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={`CR · comprovante de recebimento${d.numero ? ` da NF ${d.numero}` : ""} · abrir o PDF`}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap${cheio ? " w-full justify-between" : ""}`} style={{ background: "#E8F1FF", color: C.navy }}>CR{d.numero ? ` ${d.numero}` : ""}</a>;
+      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis${cheio ? " w-full" : ""}`} style={{ background: "#E8F1FF", color: C.navy, maxWidth: "100%" }}>CR{d.numero ? ` ${d.numero}` : ""}</a>;
   }
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : d.tipo === "NFC-e" ? "NFC" : "NF"} ${d.numero}${d.empresa === "NORT" ? " NORT" : ""}`;   // v1402 — cupom (NFC-e) e nota da NORT identificados
@@ -155,15 +155,15 @@ const DocChip = ({ d, u, cheio, numero }) => {
 //   Cancelada → fosca e riscada. XML, cancelamento e CC-e ficam no Movimento fiscal.
 const DocsChips = ({ docs: todos, u, aberto, setAberto, numero }) => {
   const crs = (todos || []).filter((d) => d.tipo === "CR");   // v1430 — CR ao lado das notas
-  if (crs.length) return <span className="inline-flex items-center gap-1">{todos.some((d) => d.tipo !== "CR") && <DocsChips docs={todos.filter((d) => d.tipo !== "CR")} u={u} aberto={aberto} setAberto={setAberto} />}{crs.map((d) => <DocChip key={d.arquivoId} d={d} u={u} numero={numero} />)}</span>;
+  if (crs.length) return <span className="inline-flex flex-wrap items-center justify-center gap-1" style={{ maxWidth: "100%" }}>{todos.some((d) => d.tipo !== "CR") && <DocsChips docs={todos.filter((d) => d.tipo !== "CR")} u={u} aberto={aberto} setAberto={setAberto} />}{crs.map((d) => <DocChip key={d.arquivoId} d={d} u={u} numero={numero} />)}</span>;
   const docs = todos;
   if (!docs?.length) return <span className="text-xs" style={{ color: C.sub }}>—</span>;
   if (docs.length === 1) return <DocChip d={docs[0]} u={u} />;
   const validas = docs.filter((d) => !d.cancelada).length;
   return (
     <span className="relative inline-block">
-      <button onClick={(e) => { e.stopPropagation(); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: C.green }}>
-        NFS <span className="px-1 rounded-full text-[10px]" style={{ background: C.green, color: "#fff" }}>{docs.length}</span></button>
+      <button onClick={(e) => { e.stopPropagation(); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
+        NFS <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{docs.length}</span></button>
       {aberto && <div onClick={(e) => e.stopPropagation()} className="absolute z-30 right-0 mt-1 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200 }}>
         <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>Notas do pedido</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
         <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio />)}</div>
@@ -428,10 +428,10 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
           </div>
           <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}`, overflowX: "auto", paddingBottom: menu ? 260 : 0 }}>   {/* v1527 — sugestão #130: tela estreita rola para o lado em vez de esmagar o Cliente (espaço embaixo quando o filtro da coluna está aberto) */}
-            <table className="w-full text-sm" style={{ tableLayout: "fixed", minWidth: 1760 }}>
+            <table className="w-full text-sm" style={{ tableLayout: "fixed", minWidth: 1820 }}>
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2" style={{ width: 36 }}><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente" w={260}>Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 290 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 120 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente" w={260}>Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 290 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 180 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (

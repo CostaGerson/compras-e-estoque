@@ -13,7 +13,9 @@ export async function GET(req) {
   if (sp.get("comprovante")) {
     const a = await E.comprovante(sp.get("numero"), sp.get("arquivo"));   // v1430 — CR por arquivo
     if (!a) return new Response("Sem comprovante.", { status: 404 });
-    return new Response(Buffer.from(a.conteudo, "base64"), { headers: { "Content-Type": a.mime || "application/octet-stream", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(a.nome)}` } });
+    // v1528 — PDF grande da tarefa fica em disco ("arq:<token>"): responde pelo leitor comum de anexos
+    const { respostaAnexo } = await import("@/lib/arquivos");
+    return respostaAnexo(a.conteudo, { nome: a.nome, mime: a.mime || "application/pdf" });
   }
   const r = await E.dadosEntrega(sp.get("numero"));
   return Response.json(r, { status: r.error ? 400 : 200 });
