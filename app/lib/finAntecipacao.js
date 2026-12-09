@@ -87,6 +87,15 @@ export async function lerAntecipacao(buf) {
     meio = meio.replace(/^A\s+/, "");   // "A" que sobra da quebra de linha de "A VENCER"
     itens.push({ vencimento: dISO(m[1]), parcela: Number(m[2]), nosso: m[3], seu: m[4], sacado: meio.toUpperCase(), situacao, valor: num(m[6]) });
   }
+  // v1522 — relatório do Bradesco sem Nosso Número / Seu Número / Sacado (contratos novos): só vencimento, parcela, situação e valor.
+  //   A parcela casa com a conta a receber pelo valor e vencimento.
+  if (!itens.length) {
+    const re2 = /(\d{2}\/\d{2}\/\d{4})\s+(\d{1,3})\s+(A\s+VENCER|VENCIDO|PAGO|LIQUIDADO|BAIXADO)\s+([\d.]+,\d{2})(?=\s|$)/gi;
+    while ((m = re2.exec(t))) {
+      const st = m[3].toUpperCase();
+      itens.push({ vencimento: dISO(m[1]), parcela: Number(m[2]), nosso: null, seu: null, sacado: "", situacao: /PAGO|LIQUIDADO/.test(st) ? "PAGO" : /VENCIDO/.test(st) ? "VENCIDO" : /BAIXADO/.test(st) ? "BAIXADO" : "A VENCER", valor: num(m[4]) });
+    }
+  }
   const soma = r2(itens.reduce((a, i) => a + i.valor, 0));
   const custo = r2(c.juros + c.iof + c.tac + c.tarifa);
   c.prova = {
@@ -102,7 +111,7 @@ const normDoc = (s) => String(s || "").toUpperCase().replace(/\s+/g, "");
 const normNosso = (s) => String(s || "").replace(/\D/g, "").replace(/^0+/, "");
 const nossoObs = (o) => (String(o || "").match(/NOSSO N[ºO°.]*\s*:?\s*([\d.\-\/ ]{4,})/i) || [])[1] || null;
 
-async function indice() {
+async function indice(dataContrato = null) {
   const tits = await prisma.finTitulo.findMany({
     where: { tipo: "RECEBER", status: { notIn: ["CANCELADO"] } },
     select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, observacao: true, cobranca: true, dataPagamento: true,
@@ -125,7 +134,9 @@ async function indice() {
     if (n) { porNosso.set(n, t); if (n.length > 1) porNosso.set(n.slice(0, -1), t); }
   }
   // v176 — sem nº do título (antecipação de recebíveis): casa pelo valor e pelo vencimento do boleto (exato; senão até 5 dias)
-  const abertas = tits.filter((t) => t.status === "ABERTO");
+  // v1522 — também as já baixadas como descontadas perto da data do contrato (antecipação marcada à mão)
+  const dc = dataContrato ? +dUTC(dataContrato) : null;
+  const abertas = tits.filter((t) => t.status === "ABERTO" || (dc && t.cobranca === "DESCONTADO" && t.dataPagamento && Math.abs(+t.dataPagamento - dc) <= 5 * DIA));
   const usadasV = new Set();
   const porValorVenc = (it) => {
     if (it.seu || it.nosso) return null;
@@ -155,7 +166,7 @@ export async function analisarAntecipacao(nome, b64) {
   const c = await lerAntecipacao(buf);
   const hash = createHash("sha256").update(buf).digest("hex");
   const ja = await prisma.finAntecipacao.findFirst({ where: { OR: [{ contrato: c.contrato }, { hash }] }, select: { id: true, createdAt: true, lancamentoId: true } });
-  const achar = await indice();
+  const achar = await indice(c.data);
   const itens = c.itens.map((it) => {
     const t = achar(it);
     const acao = !t ? "CRIAR" : t.status === "ABERTO" ? "BAIXAR" : "JA_BAIXADA";
@@ -211,6 +222,9 @@ export async function aplicarAntecipacao(nome, b64, { quem } = {}) {
       nome: String(nome || "contrato.pdf"), hash: createHash("sha256").update(buf).digest("hex"), conteudo: String(b64), criadoPorNome: quem || null,
     },
   });
+  // v1522 — contrato importado antes sem parcelas lidas: grava as parcelas agora
+  if (existente && (!Array.isArray(existente.itens) || existente.itens.length < r.itens.length))
+    await prisma.finAntecipacao.update({ where: { id: existente.id }, data: { itens: r.itens.map(({ conta, ...i }) => ({ ...i, contaId: conta?.id || null })) } });
   const out = { reprocessado: !!existente, contrato: r.contrato, baixadas: 0, valorBaixado: 0, jaBaixadas: 0, semConta: 0, criadas: 0, valorCriado: 0, encargos: 0, valorEncargos: 0, dre: false };
   const anexo = { nome: `CONTRATO DESCONTO ${r.contrato}.pdf`, mime: "application/pdf", tamanho: buf.length, conteudo: String(b64), hash: a.hash, criadoPorNome: quem || null };
   // 1) baixa os boletos pelo valor cheio
