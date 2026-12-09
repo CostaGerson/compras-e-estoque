@@ -34,7 +34,9 @@ export async function mesesFechados(ano, rel) {
   const r = rel || (await relatorio(Number(ano)).catch(() => null));
   if (!r) return Array(12).fill(false);
   const tem = (v) => v != null && Number(v) > 0;
-  return r.linhas.map((l) => tem(l.vendas?.atual) || tem(l.faturamento?.atual) || tem(l.faturamento?.pecas));
+  // v1504 — o mês corrente (e os futuros) continuam em aberto mesmo com realizado parcial lançado
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+  return r.linhas.map((l, i) => `${ano}-${String(i + 1).padStart(2, "0")}` < hoje && (tem(l.vendas?.atual) || tem(l.faturamento?.atual) || tem(l.faturamento?.pecas)));
 }
 
 // v236 — mês fechado entra com o REALIZADO do KPI (vendas R$, peças vendidas, peças e R$ faturados)
