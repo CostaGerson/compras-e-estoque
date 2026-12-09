@@ -27,7 +27,7 @@ export async function obterMatriz(cliente) {
 }
 export function calcular(d) {
   const par = { ...PAR_PADRAO, ...(d?.parametros || {}) };
-  const pessoas = (d?.pessoal || []).map((p) => { const c = calcFuncionario(p, par); return { id: p.id, ativo: p.ativo !== false, liquido: r2(c.liquido + c.G), encargos: r2(c.inssPatronal + c.inssFunc + c.fgts),
+  const pessoas = (d?.pessoal || []).map((p) => { const c = calcFuncionario(p, par); return { id: p.id, ativo: p.ativo !== false, liquido: r2(c.liquido + c.G), encargos: r2(c.inssPatronal + c.ratTerc + c.inssFunc + c.fgts),
     beneficios: r2(c.vt + c.vr + c.ps + c.ass + c.saldoLivre), provisoes: r2(c.provisoes), total: r2(c.total) }; });
   const pessoal = r2(pessoas.filter((p) => p.ativo).reduce((s, p) => s + p.total, 0));
   const secoes = Object.fromEntries(SECOES.map((s) => [s.k, r2((d?.[s.k] || []).reduce((t, x) => t + (Number(x.valor) || 0), 0))]));

@@ -116,13 +116,13 @@ export function propostasDaMatriz(dados) {
       nort.n++; nort.adi += adiant;
       nort.folha += c.liquido - c.vtDesc + c.G + c.ass - adiant;
       nort.benef += c.vt + c.vtDesc + c.vr + c.saldoLivre + c.ps;
-      nort.inss += c.inssPatronal + c.inssFunc; nort.fgts += c.fgts;
+      nort.inss += c.inssPatronal + c.ratTerc + c.inssFunc; nort.fgts += c.fgts;
       continue;
     }
     if (p.regime === "DIRETOR" || p.depto === "DIR") socios.push(p);
     if (p.regime === "ESTAGIO") {   // fora da folha: bolsa + passagem no recibo, conta do setor dele
       estagios.push({ p, valor: r2(c.liquido - c.vtDesc + c.G + c.ass + c.vt + c.vtDesc), conta: CONTA_DEPTO[p.depto] || "2128200" });
-      soma(inss, CONTA_DEPTO[p.depto] || "2128200", c.inssPatronal + c.inssFunc);
+      soma(inss, CONTA_DEPTO[p.depto] || "2128200", c.inssPatronal + c.ratTerc + c.inssFunc);
       soma(fgts, CONTA_DEPTO[p.depto] || "2128200", c.fgts);
       soma(ifood, ADM(p.depto) ? "2128100" : "2113700", c.vr + c.saldoLivre);
       soma(ps, ADM(p.depto) ? "2128100" : "2113700", c.ps);
@@ -137,7 +137,7 @@ export function propostasDaMatriz(dados) {
     if (!(p.regime === "DIRETOR" || p.depto === "DIR")) soma(sal, conta, c.liquido - c.vtDesc + c.G + c.ass - adiant);
     // encargos dos sócios: IMPOSTOS SOBRE PESSOAL ADM (não no pró-labore)
     const contaEnc = p.regime === "DIRETOR" || p.depto === "DIR" ? "2115121" : conta;
-    soma(inss, contaEnc, c.inssPatronal + c.inssFunc);
+    soma(inss, contaEnc, c.inssPatronal + c.ratTerc + c.inssFunc);
     soma(fgts, contaEnc, c.fgts);
     soma(ifood, ADM(p.depto) ? "2128300" : "2113400", c.vt + c.vtDesc);   // VT líquido dos 6%
     soma(ifood, ADM(p.depto) ? "2128100" : "2113700", c.vr + c.saldoLivre);

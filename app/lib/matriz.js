@@ -22,15 +22,29 @@ const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const soma = (l, f) => l.reduce((s, x) => s + n(f(x)), 0);
 
 // ---------- um funcionário (uma linha da aba Pessoal) ----------
+// v1464 — encargos no padrão de mercado para Lucro Presumido:
+//  · CLT: INSS patronal 20% + RAT + terceiros (FPAS 507) + FGTS 8%; INSS do funcionário pela tabela progressiva;
+//    encargos (INSS empresa + FGTS) também sobre as provisões de 13º e férias;
+//  · Diretor (pró-labore): só 20% patronal; sócio contribui 11% até o teto; sem FGTS, RAT e terceiros;
+//  · Estágio: sem encargos.
+export const FAIXAS_INSS = [[1621.0, 0.075], [2902.84, 0.09], [4354.27, 0.12], [8475.55, 0.14]]; // tabela 2026
+export const PAR_ENCARGOS = { rat: 0.02, terceiros: 0.058, inssSocio: 0.11, tetoInss: 8475.55 };
+export function inssProgressivo(base, faixas = FAIXAS_INSS) {
+  let ant = 0, t = 0;
+  for (const [lim, a] of faixas) { if (base <= ant) break; t += (Math.min(base, lim) - ant) * a; ant = lim; }
+  return Math.round(t * 100) / 100;
+}
 export function calcFuncionario(f, par) {
+  const pp = { ...PAR_ENCARGOS, ...(par || {}) };
   const F = n(f.salario), G = n(f.bonus);
   const clt = f.regime === "CLT", dir = f.regime === "DIRETOR", est = f.regime === "ESTAGIO";
-  const encargos = !est;                                   // estágio não tem INSS/FGTS
-  const inssPatronal = encargos ? par.inssPatronal * F : 0; // I = 20% × salário
-  const inssFunc = encargos ? par.inssFunc * F : 0;         // J = 7,5% × salário
-  const fgts = encargos ? par.fgts * F : 0;                 // K = 8% × salário
+  const empregado = !est && !dir;                           // CLT (ou regime não informado)
+  const inssPatronal = est ? 0 : n(pp.inssPatronal) * F;    // 20% × salário / pró-labore
+  const ratTerc = empregado ? (n(pp.rat) + n(pp.terceiros)) * F : 0; // RAT + terceiros (só empregado)
+  const inssFunc = empregado ? inssProgressivo(F) : dir ? n(pp.inssSocio) * Math.min(F, n(pp.tetoInss) || F) : 0;
+  const fgts = empregado ? n(pp.fgts) * F : 0;              // pró-labore não tem FGTS
   const vt = n(f.vt);                                       // L
-  const vtDesc = f.descontaVt ? -par.vtDesconto * F : 0;    // M = −6% × salário
+  const vtDesc = f.descontaVt ? -n(pp.vtDesconto) * F : 0;  // M = −6% × salário
   const liquido = F + vtDesc - inssFunc;                    // H = F + M − J
   const vr = n(f.vr), ps = n(f.ps);                         // N, O
   const ass = n(f.assPct) * F;                              // P = % × salário
@@ -38,13 +52,14 @@ export function calcFuncionario(f, par) {
   const decimo = dir ? (F + G) / 12 : F / 12;               // R = 13º (diretor: salário + bônus)
   const ferias = est ? 0 : F / 12 + F / 36;                 // S = 1/12 + 1/3 de férias
   const aviso = clt ? F / 12 : 0;                           // T
-  const multa = clt ? fgts * par.multaFgts : 0;             // U = 40% do FGTS
+  const multa = clt ? fgts * n(pp.multaFgts) : 0;           // U = 40% do FGTS
   const rFerias = n(f.rFerias);                             // V
-  const provisoes = decimo + ferias + aviso + multa + rFerias;
+  const encProv = empregado ? (decimo + ferias) * (n(pp.inssPatronal) + n(pp.rat) + n(pp.terceiros) + n(pp.fgts)) : 0; // encargos sobre 13º e férias
+  const provisoes = decimo + ferias + aviso + multa + rFerias + encProv;
   // custo para a empresa = líquido + INSS func (recolhido) + encargos + benefícios + provisões
   // (o desconto de VT já está dentro do líquido — não é descontado de novo)
-  const total = G + liquido + inssPatronal + inssFunc + fgts + vt + vr + ps + ass + saldoLivre + provisoes;
-  return { F, G, liquido, inssPatronal, inssFunc, fgts, vt, vtDesc, vr, ps, ass, saldoLivre, decimo, ferias, aviso, multa, rFerias, provisoes, total };
+  const total = G + liquido + inssPatronal + ratTerc + inssFunc + fgts + vt + vr + ps + ass + saldoLivre + provisoes;
+  return { F, G, liquido, inssPatronal, ratTerc, inssFunc, fgts, vt, vtDesc, vr, ps, ass, saldoLivre, decimo, ferias, aviso, multa, rFerias, encProv, provisoes, total };
 }
 
 // ---------- tabela Pessoal x Freelancer ----------
@@ -190,17 +205,19 @@ export function calcularMatriz(d) {
 export const FORMULAS = {
   pessoal: [
     ["Líquido", "Salário + desconto de VT − INSS do funcionário"],
-    ["INSS patronal", "20% × salário (estágio: não tem)"],
-    ["INSS funcionário", "7,5% × salário (estágio: não tem)"],
-    ["FGTS", "8% × salário (estágio: não tem)"],
+    ["INSS patronal", "20% × salário ou pró-labore (estágio: não tem)"],
+    ["RAT + terceiros", "RAT (2%) + terceiros/Sistema S (5,8%) × salário — só CLT"],
+    ["INSS funcionário", "CLT: tabela progressiva 2026 (7,5% / 9% / 12% / 14% até o teto). Diretor: 11% do pró-labore até o teto. Estágio: não tem"],
+    ["FGTS", "8% × salário — só CLT (pró-labore e estágio não têm)"],
     ["Desconto VT", "−6% × salário, só para quem tem o desconto marcado"],
     ["ASS", "% de assiduidade × salário"],
     ["13º", "salário ÷ 12 (diretor: (salário + bônus) ÷ 12)"],
     ["Férias", "salário ÷ 12 + salário ÷ 36 (1/3 de férias). Estágio: não tem"],
     ["Aviso", "salário ÷ 12 (só CLT)"],
     ["Multa", "40% do FGTS (só CLT)"],
+    ["Encargos s/ provisões", "(13º + férias) × (INSS patronal + RAT + terceiros + FGTS) — só CLT"],
     ["Adiantamento", "quem tem a caixa marcada recebe 20% do líquido no dia 20; o restante vai no salário (5º dia útil). Não muda o custo, só a data de pagamento."],
-    ["Total", "bônus + líquido + INSS patronal + INSS funcionário + FGTS + VT + VR + PS + ASS + saldo livre + 13º + férias + aviso + multa + R. férias. O desconto de VT entra uma vez só (dentro do líquido)."],
+    ["Total", "bônus + líquido + INSS patronal + RAT/terceiros + INSS funcionário + FGTS + VT + VR + PS + ASS + saldo livre + 13º + férias + aviso + multa + R. férias + encargos s/ provisões. O desconto de VT entra uma vez só (dentro do líquido)."],
   ],
   painel: [
     ["Custo da operação", "vida vegetativa + pessoal + logística/manutenção + administração + sistemas"],

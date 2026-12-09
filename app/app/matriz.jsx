@@ -4,7 +4,7 @@ import {
   Grid3x3, Save, Undo2, Plus, Trash2, X, Loader2, HelpCircle, History, Copy, Pencil, Users, Leaf, Truck, Briefcase,
   Cpu, Landmark, Factory, SlidersHorizontal, LayoutDashboard, UserX, UserCheck, AlertTriangle, PiggyBank, Columns3, RotateCcw, Target,
 } from "lucide-react";
-import { calcularMatriz, calcFuncionario, calcFreelancer, DEPTOS, REGIMES, FORMULAS } from "@/lib/matriz";
+import { calcularMatriz, calcFuncionario, calcFreelancer, DEPTOS, REGIMES, FORMULAS, PAR_ENCARGOS } from "@/lib/matriz";
 import { compararComOficial, trazerDaOficial } from "@/lib/matrizCenario";
 import CapacidadeSimulacao from "./capacidadeSim";
 import { confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
@@ -717,7 +717,7 @@ function Lista({ titulo, sub, itens = [], set, cdb }) {
 
 /* ---------------- PESSOAL ---------------- */
 const COLS_TODAS = [
-  ["F", "Salário"], ["G", "Bônus"], ["liquido", "Líquido"], ["inssPatronal", "INSS patr."], ["inssFunc", "INSS func."], ["fgts", "FGTS"],
+  ["F", "Salário"], ["G", "Bônus"], ["liquido", "Líquido"], ["inssPatronal", "INSS patr."], ["ratTerc", "RAT+terc."], ["inssFunc", "INSS func."], ["fgts", "FGTS"],
   ["vt", "VT"], ["vtDesc", "VT desc."], ["vr", "VR"], ["ps", "PS"], ["ass", "ASS"], ["saldoLivre", "Saldo livre"],
   ["decimo", "13º"], ["ferias", "Férias"], ["aviso", "Aviso"], ["multa", "Multa"], ["rFerias", "R. férias"], ["total", "TOTAL"],
 ];
@@ -778,7 +778,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
                 </tr>
                 {ps.map((p) => {
                   const c = calcFuncionario(p, par);
-                  const enc = c.inssPatronal + c.inssFunc + c.fgts;
+                  const enc = c.inssPatronal + c.ratTerc + c.inssFunc + c.fgts;
                   const ben = c.vt + c.vtDesc + c.vr + c.ps + c.ass + c.saldoLivre;
                   const off = p.ativo === false;
                   return (
@@ -876,20 +876,20 @@ function EditarFuncionario({ p: inicial, par, onClose, onSalvar, onExcluir }) {
         </div>
         <div className="rounded-lg p-3 text-xs self-start" style={{ background: C.panel2 }}>
           <div className="font-bold mb-2" style={{ color: C.navy }}>Cálculo ao vivo</div>
-          {[["Líquido", c.liquido], ["INSS patronal", c.inssPatronal], ["INSS funcionário", c.inssFunc], ["FGTS", c.fgts], ["Desconto VT", c.vtDesc], ["Assiduidade", c.ass],
-            ["13º", c.decimo], ["Férias", c.ferias], ["Aviso", c.aviso], ["Multa FGTS", c.multa]].map(([k, v]) => (
+          {[["Líquido", c.liquido], ["INSS patronal", c.inssPatronal], ["RAT + terceiros", c.ratTerc], ["INSS funcionário", c.inssFunc], ["FGTS", c.fgts], ["Desconto VT", c.vtDesc], ["Assiduidade", c.ass],
+            ["13º", c.decimo], ["Férias", c.ferias], ["Aviso", c.aviso], ["Multa FGTS", c.multa], ["Encargos s/ 13º e férias", c.encProv]].map(([k, v]) => (
             <div key={k} className="flex justify-between py-0.5"><span style={{ color: C.sub }}>{k}</span><span style={{ color: v < 0 ? C.red : C.text }}>{brl(v)}</span></div>
           ))}
           <div className="flex justify-between pt-2 mt-2 font-bold text-sm" style={{ borderTop: `1px solid ${C.line}`, color: C.navy }}><span>Custo mensal</span><span>{moeda(c.total)}</span></div>
           <div className="flex justify-between py-0.5" style={{ color: C.sub }}><span>Provisões (CDB)</span><span>{brl(c.provisoes)}</span></div>
           {est && <div className="mt-2 text-[10px]" style={{ color: C.sub }}>Estágio: sem INSS, FGTS, férias, aviso e multa.</div>}
-          {p.regime === "DIRETOR" && <div className="mt-2 text-[10px]" style={{ color: C.sub }}>Diretor: 13º sobre pró-labore + bônus; sem aviso e multa.</div>}
+          {p.regime === "DIRETOR" && <div className="mt-2 text-[10px]" style={{ color: C.sub }}>Diretor: 20% patronal, 11% do sócio até o teto, sem FGTS; 13º sobre pró-labore + bônus; sem aviso e multa.</div>}
           {(() => {
             const adiant = p.adiantamento ? c.F * 0.4 : 0;
             const linhas = [
               ["Dia 5 · folha", c.liquido - c.vtDesc + c.G + c.ass - adiant],
               ...(adiant ? [["Dia 20 · adiantamento", adiant]] : []),
-              ["Dia 20 · INSS e FGTS", c.inssPatronal + c.inssFunc + c.fgts],
+              ["Dia 20 · INSS e FGTS", c.inssPatronal + c.ratTerc + c.inssFunc + c.fgts],
               ["Dia 29 · iFood", c.vt + c.vtDesc + c.vr + c.saldoLivre],
               ["Dia 10 · plano de saúde", c.ps],
               ["Dia 30 · provisões (CDB)", c.provisoes],
@@ -1040,7 +1040,8 @@ function Parametros({ dados, muda }) {
   const p = dados.parametros;
   const s = (k, v) => muda("parametros", (x) => ({ ...x, [k]: v }));
   const itens = [
-    ["inssPatronal", "INSS patronal", "pct"], ["inssFunc", "INSS do funcionário", "pct"], ["fgts", "FGTS", "pct"],
+    ["inssPatronal", "INSS patronal", "pct"], ["rat", "RAT (risco de acidente × FAP)", "pct"], ["terceiros", "Terceiros / Sistema S (FPAS 507)", "pct"],
+    ["inssSocio", "INSS do sócio (pró-labore)", "pct"], ["tetoInss", "Teto do INSS (R$)", "num2"], ["fgts", "FGTS", "pct"],
     ["vtDesconto", "Desconto de VT", "pct"], ["multaFgts", "Multa do FGTS (provisão)", "pct"], ["diasUteis", "Dias úteis no mês", "num"],
   ];
   return (
@@ -1050,7 +1051,7 @@ function Parametros({ dados, muda }) {
         {itens.map(([k, t, tipo]) => (
           <div key={k} className="flex items-center justify-between py-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
             <span>{t}</span>
-            <NumInput tipo={tipo} casas={tipo === "num" ? 0 : 2} value={p[k]} onChange={(v) => s(k, v)} width={100} />
+            <NumInput tipo={tipo === "num2" ? "moeda" : tipo} casas={tipo === "num" ? 0 : 2} value={p[k] ?? PAR_ENCARGOS[k]} onChange={(v) => s(k, v)} width={100} />
           </div>
         ))}
       </Cartao>
