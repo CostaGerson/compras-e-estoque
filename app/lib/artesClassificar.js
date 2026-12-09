@@ -9,9 +9,9 @@ import { nomeLocalApl, NOME_METODO } from "@/lib/pedidoLanc";
 import { clienteRotulo } from "@/lib/layoutFluxo";
 
 const sem = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
-const nums = (s) => [...new Set(String(s || "").match(/\b2\d{7}\b/g) || [])];
+export const nums = (s) => [...new Set(String(s || "").match(/\b2\d{7}\b/g) || [])];
 export const curto = (a) => `${(NOME_METODO[a.metodo] || a.metodo || "").toUpperCase()} ${a.local ? nomeLocalApl(a.local).toUpperCase() : ""}`.replace(/\s+/g, " ").trim();
-const tituloOrigem = (t) => String(t || "").replace(/^APROVA[ÇC][ÃA]O(\s*\([^)]*\))?\s*·\s*/i, "");
+export const tituloOrigem = (t) => String(t || "").replace(/^APROVA[ÇC][ÃA]O(\s*\([^)]*\))?\s*·\s*/i, "");
 
 export function metodosDoTitulo(t) {
   const s = sem(t), m = new Set();
@@ -24,7 +24,7 @@ export function metodosDoTitulo(t) {
 
 // pistas do nome do arquivo → grupo de locais, lado e método
 const GRUPOS = [[/COSTA|NUCA|VERSO|\bBACK\b/, /^COSTAS/], [/PEITO|FRENTE|FRONT|\bPEIT/, /^PEITO/], [/MANGA/, /^MANGA/], [/BOLSO/, /^BOLSO/], [/PERNA|LATERAL/, /^PERNA/], [/TOTAL|\bFULL\b|INTEIR/, /^TOTAL$/]];
-function pontuar(nomeArq, a) {
+export function pontuar(nomeArq, a) {
   const n = sem(nomeArq).replace(/[_\-.]+/g, " ");
   const loc = String(a.local || "");
   let p = 0;
@@ -63,7 +63,13 @@ export function rotuloArte(nomeArq, titulo, itens) {
   return rotuloDe(grupos);
 }
 
-async function itensDosPedidos(lista) {
+// v1470 — lista de aplicações da tarefa → "SILK PEITO ESQ. + BORDADO COSTAS SUP. · CAMISA POLO" (agrupado por item)
+export function rotuloLista(aps) {
+  const g = new Map();
+  for (const x of aps) { const k = x.ppItemId || x.rotulo; const desc = x.rotulo && x.curto && x.rotulo.startsWith(x.curto) ? x.rotulo.slice(x.curto.length).replace(/^\s*·\s*/, "") : ""; const o = g.get(k) || { desc, cs: [] }; if (!o.cs.includes(x.curto)) o.cs.push(x.curto); g.set(k, o); }
+  return [...g.values()].map((o) => `${o.cs.join(" + ")}${o.desc ? ` · ${o.desc}` : ""}`).join(" | ").slice(0, 400) || null;
+}
+export async function itensDosPedidos(lista) {
   const ns = [...new Set(lista.filter(Boolean))];
   if (!ns.length) return { itens: [], pps: {} };
   const l = await prisma.ppItem.findMany({ where: { pp: { numero: { in: ns } } }, orderBy: { id: "asc" },
@@ -93,9 +99,9 @@ export async function classificarArtes() {
   }
   // 2) arquivos das tarefas
   const rs = await prisma.arteArquivo.findMany({ where: { origem: "TAREFA", excluidoEm: null }, orderBy: { id: "asc" },
-    select: { id: true, tarefaId: true, nome: true, tamanho: true, versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true, pedidoNumero: true, cliente: true } });
+    select: { id: true, tarefaId: true, arquivoId: true, nome: true, tamanho: true, versao: true, rotulo: true, rotuloManual: true, aprovadoEm: true, aprovadoPor: true, pedidoNumero: true, cliente: true } });
   const ts = await prisma.tarefa.findMany({ where: { id: { in: [...new Set(rs.map((r) => r.tarefaId).filter(Boolean))] } },
-    select: { id: true, titulo: true, layout: true, aprovacao: true, concluidaEm: true, concluidaPorNome: true } });
+    select: { id: true, titulo: true, layout: true, aprovacao: true, concluidaEm: true, concluidaPorNome: true, arte: true } });
   const T = Object.fromEntries(ts.map((t) => [t.id, t]));
   const ehLayout = (t) => !!t.layout || /^(CRIA[ÇC][ÃA]O|APROVA[ÇC][ÃA]O) DE LAYOUT/i.test(t.titulo || "");
   const vistos = new Set();
@@ -111,10 +117,22 @@ export async function classificarArtes() {
   }
   // rótulo, cliente e aprovação das artes finais
   const { itens, pps } = await itensDosPedidos(finais.flatMap(({ t }) => nums(t.titulo)));
+  const marc = finais.length ? Object.fromEntries((await prisma.tarefaArquivo.findMany({ where: { id: { in: finais.map(({ r }) => r.arquivoId).filter(Boolean) } }, select: { id: true, aplicacao: true } }).catch(() => [])).map((a) => [a.id, a.aplicacao])) : {};
   for (const { r, t } of finais) {
     const ns = nums(t.titulo);
     const data = {};
-    if (!r.rotuloManual) { const rot = rotuloArte(r.nome, t.titulo, itens.filter((i) => ns.includes(i.numero))); if (rot && rot !== r.rotulo) data.rotulo = rot; }
+    if (!r.rotuloManual) {
+      // v1470 — a arte marcada no arquivo (tarefa ligada às aplicações do pedido) manda; sem marcação, o palpite pelo nome
+      const aps = Array.isArray(t.arte?.aplicacoes) ? t.arte.aplicacoes : [];
+      const m = marc[r.arquivoId];
+      let rot = null;
+      if (aps.length) {
+        const escolha = m === "TODAS" ? aps : aps.filter((x) => x.id === m);
+        if (escolha.length) rot = rotuloLista(escolha);
+        else { const ps = aps.map((x) => ({ x, p: pontuar(r.nome, x) })); const mx = Math.max(0, ...ps.map((y) => y.p)); rot = rotuloLista(mx > 0 ? ps.filter((y) => y.p === mx).map((y) => y.x) : aps); }
+      } else rot = rotuloArte(r.nome, t.titulo, itens.filter((i) => ns.includes(i.numero)));
+      if (rot && rot !== r.rotulo) data.rotulo = rot;
+    }
     if (!r.pedidoNumero && ns[0]) data.pedidoNumero = ns[0];
     const pp = pps[r.pedidoNumero || ns[0]];
     if (!r.cliente && pp) data.cliente = clienteRotulo(pp) || null;

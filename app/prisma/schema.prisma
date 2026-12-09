@@ -2080,6 +2080,7 @@ model Tarefa {
   colaboracao      Json?                         // v992 — origem: { pedido, colaboradores: [ids] } · tarefa do colaborador: { origemId, pedido, solicitanteId, solicitanteNome, resposta?, respondidoEm? }
   local            Json?                         // v1043 — #101: { endereco, lat, lng, origem, deslocMin, km, antecedenciaMin, aceito, saida }
   descontoPp       Json?                         // v1122 — aprovação de desconto de pedido pelo financeiro: { ppId, numero }
+  arte             Json?                         // v1470 — tarefa de arte de personalização: { titulo, pedidos, aplicacoes: [{ id, ppItemId, numero, seq, metodo, local, curto, rotulo }] }
   layout           Json?                         // v654 — { etapa: CRIACAO|APROVACAO, ppId, numero, cliente, vendedor, itens: [{ idx, descricao, codigo, arquivoId? }], origemId?, motivo? }
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -2130,6 +2131,7 @@ model TarefaArquivo {
   tamanho       Int      @default(0)
   conteudo      String                           // base64
   criadoPorNome String?
+  aplicacao     String?                          // v1470 — arte de personalização a que o arquivo se refere: "<ppItemId>|<uid>" (Tarefa.arte.aplicacoes) ou TODAS
   createdAt     DateTime @default(now())
   tarefa        Tarefa   @relation(fields: [tarefaId], references: [id], onDelete: Cascade)
 

@@ -71,6 +71,7 @@ export async function criarDemandaArte(b) {
       projetoId: proj ? proj.id : null, pcpChave: `${chave}${sufixo}`,
     } });
     ids.push(t.id);
+    try { await (await import("@/lib/tarefaArte")).vincularArte(t.id); } catch (e) { console.log("demanda arte/vincular:", e.message); }   // v1470
   }
   if (!ids.length) return { ok: false, error: "Nenhum item na solicitação." };
   return { ok: true, id: ids[0], ids, jaExistia: false };

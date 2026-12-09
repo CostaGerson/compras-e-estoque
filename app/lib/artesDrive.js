@@ -99,6 +99,7 @@ export async function lerDoDrive(id) {
 const tipoPeloNome = (n, titulo = "") => { const s = `${n} ${titulo}`.toUpperCase(); return /MOCK/.test(s) ? "MOCKUP" : /LAYOUT/.test(s) ? "LAYOUT" : "ARTE"; };
 export async function registrar() {
   let n = 0;
+  try { n += await (await import("@/lib/tarefaArte")).varrerTarefasArte(); } catch (e) { console.log("artes/tarefas de arte:", e.message); }   // v1470 — inclusive as antigas
   // 1) arquivos das tarefas de layout (criação/aprovação), das demandas com aprovação e das demandas do arte finalista
   let arteId = null; try { arteId = (await (await import("@/lib/layoutFluxo")).arteFinalista())?.id || null; } catch {}
   const ts = await prisma.$queryRawUnsafe(`SELECT a."id", a."tarefaId", a."nome", a."mime", a."tamanho", a."criadoPorNome", a."createdAt", t."titulo",

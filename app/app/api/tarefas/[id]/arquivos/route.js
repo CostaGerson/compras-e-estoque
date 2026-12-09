@@ -68,3 +68,14 @@ export async function DELETE(req, { params }) {
   await prisma.tarefaArquivo.delete({ where: { id: a.id } });
   return Response.json({ ok: true });
 }
+
+// v1470 — PATCH { usuarioId, arquivoId, aplicacao } → arte de personalização a que o arquivo se refere
+export async function PATCH(req, { params }) {
+  const b = await req.json().catch(() => ({}));
+  const u = await usuarioAtivo(b.usuarioId);
+  if (!u) return Response.json({ error: "Usuário inválido." }, { status: 403 });
+  if (!(await detalhe(params.id, u))) return Response.json({ error: "Sem acesso a esta demanda." }, { status: 403 });
+  const { definirArteDoArquivo } = await import("@/lib/tarefaArte");
+  const r = await definirArteDoArquivo(params.id, b.arquivoId, b.aplicacao || null);
+  return Response.json(r, { status: r.error ? 400 : 200 });
+}

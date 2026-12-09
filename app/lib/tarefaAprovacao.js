@@ -96,8 +96,9 @@ export async function enviarParaAprovacao(t, u) {
       prazo: dUTC(hojeSP()), tipo: t.tipo === "URGENTE" ? "URGENTE" : "PADRAO", publica: false, natureza: "FUNCIONAL", lembreteMin: null, projetoId: t.projetoId || null,
       aprovacao: { etapa: "APROVACAO", origemId: t.id, rodada, solicitanteId: sol.id, solicitanteNome: nomeU(sol), executorId: u.id, executorNome: nomeU(u), parte: parte || null },
     } });
-    for (const a2 of arqs) await prisma.tarefaArquivo.create({ data: { tarefaId: ap.id, nome: a2.nome, mime: a2.mime, tamanho: a2.tamanho, conteudo: a2.conteudo, criadoPorNome: a2.criadoPorNome } });
+    for (const a2 of arqs) await prisma.tarefaArquivo.create({ data: { tarefaId: ap.id, nome: a2.nome, mime: a2.mime, tamanho: a2.tamanho, conteudo: a2.conteudo, criadoPorNome: a2.criadoPorNome, aplicacao: a2.aplicacao || null } });   // v1470 — leva a arte de cada arquivo
     ids.push(ap.id);
+    try { await (await import("@/lib/tarefaArte")).vincularArte(ap.id); } catch (e) { console.log("aprovação/vincular arte:", e.message); }   // v1470
     await msg(u.id, sol.id, `🖼 ${nomeU(u)} enviou para aprovação${parte ? ` (${parte})` : ""}: ${t.titulo} (${arqs.length} arquivo(s)). Está na sua agenda de hoje.`, ap.id);
   }
   try { const { fecharSessoes } = await import("@/lib/tarefas"); await fecharSessoes({ tarefaId: t.id }); } catch {}

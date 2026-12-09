@@ -246,5 +246,6 @@ async function tarefaArteProducao({ pp, it, k, metodo, chave, dados }) {
   if (m) arqs.push({ nome: `LAYOUT APROVADO - PEDIDO ${pp.numero} - ITEM ${k + 1}.${(m[1].split("/")[1] || "png").replace("jpeg", "jpg")}`, mime: m[1], conteudo: m[2] });
   for (const a of Array.isArray(it.anexosJson) ? it.anexosJson : []) { const b = String(a?.base64 || "").replace(/^data:[^;]+;base64,/, ""); if (b) arqs.push({ nome: String(a.nome || "arquivo").slice(0, 200), mime: a.mime || null, conteudo: b }); }
   for (const a of arqs.slice(0, 10)) await prisma.tarefaArquivo.create({ data: { tarefaId: t.id, nome: a.nome, mime: a.mime, tamanho: Math.round(a.conteudo.length * 0.75), conteudo: a.conteudo, criadoPorNome: "ERP" } }).catch(() => null);
+  try { await (await import("@/lib/tarefaArte")).vincularArte(t.id); } catch (e) { console.log("perso/arte vincular:", e.message); }   // v1470
   return t;
 }

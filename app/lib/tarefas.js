@@ -109,6 +109,7 @@ const resumo = (t, abertas = {}) => ({
   createdAt: t.createdAt, nArquivos: t._count?.arquivos ?? 0, sessaoAberta: abertas[t.id] || null,
   hora: t.hora || null, horaFim: t.horaFim || null, lembreteMin: t.lembreteMin ?? null, natureza: t.natureza || "FUNCIONAL", projetoId: t.projetoId || null, ordem: t.ordem ?? null,
   local: t.local || null,   // v1043 — #101
+  arte: t.arte || null,   // v1470 — artes (aplicações do pedido) da tarefa de personalização
   colaboracao: t.colaboracao || null,   // v992 — colaboradores (origem) / pedido de colaboração (filha)
   periodo: t.periodo || null, evento: !!t.evento, efetivo: t.efetivo ?? null, layout: t.layout || null, aprovacao: t.aprovacao || null,   // v757 decisao: t.decisao || null, reuniao: t.reuniao || null,   // v654 · v655
 });
@@ -192,7 +193,7 @@ async function enriquecer(l, u) {
 }
 
 export async function detalhe(id, u) {
-  const t = await prisma.tarefa.findUnique({ where: { id: Number(id) || 0 }, include: { arquivos: { select: { id: true, nome: true, mime: true, tamanho: true, criadoPorNome: true, createdAt: true } }, sessoes: { orderBy: { inicio: "desc" }, take: 50 } } });
+  const t = await prisma.tarefa.findUnique({ where: { id: Number(id) || 0 }, include: { arquivos: { select: { id: true, nome: true, mime: true, tamanho: true, criadoPorNome: true, createdAt: true, aplicacao: true } }, sessoes: { orderBy: { inicio: "desc" }, take: 50 } } });
   if (!t || !(await podeVerA(t, u))) return null;
   const R = await projRestritos();
   const [r] = await enriquecer([{ ...t, _count: { arquivos: t.arquivos.length } }], u);
@@ -287,6 +288,7 @@ export async function criar(b, u) {
   if (criada && t.evento) await sincronizarConvites(criada, b.convidados, u);
   if (criada && !regra && b.colaboracao?.colaboradores?.length) { const rc = await (await import("@/lib/tarefaColaboracao")).sincronizarColaboradores(criada, b.colaboracao, u); if (rc.error) return { ok: true, tarefa: criada, aviso: rc.error }; }   // v992
   if (criada && b.decisao) await (await import("@/lib/decisoes")).salvarDecisao(criada, b.decisao, u);   // v655
+  if (criada) { try { const TA = await import("@/lib/tarefaArte"); if (TA.ehTarefaArte(criada)) await TA.vincularArte(criada.id); } catch (e) { console.log("criar/arte:", e.message); } }   // v1470
   await avisar(u.id, t.responsavelId, `📌 NOVA DEMANDA${t.tipo === "URGENTE" ? " URGENTE" : t.tipo === "GERENCIAL" ? " GERENCIAL (reunião de gestão)" : ""} de ${nome(u)} para ${t.prazo.split("-").reverse().join("/")}: ${t.titulo}${regra ? ` (${descreverRecorrencia(regra)})` : ""} — veja em Tarefas.`, { tarefaId: t.id });
   return { ok: true, tarefa: criada };
 }
@@ -492,6 +494,7 @@ export async function anexar(id, a, u) {
   const { paraDisco, LIM_TAREFA } = await import("@/lib/arquivos");   // v1038 — acima de 512 KB vai para o disco
   const conteudo = await paraDisco(String(a.conteudo), { nome: a.nome, mime: a.mime, quem: nome(u), limite: LIM_TAREFA });
   const f = await prisma.tarefaArquivo.create({ data: { tarefaId: x.id, nome: String(a.nome || "arquivo").slice(0, 200), mime: a.mime || null, tamanho: tam, conteudo, criadoPorNome: nome(u) } });
+  try { const TA = await import("@/lib/tarefaArte"); if (TA.ehTarefaArte(x)) { if (x.arte?.aplicacoes) await TA.marcarArquivoNovo(x, f.id, f.nome); else await TA.vincularArte(x.id); } } catch (e) { console.log("anexar/arte:", e.message); }   // v1470
   return { ok: true, arquivo: { id: f.id, nome: f.nome, tamanho: f.tamanho } };
 }
 
