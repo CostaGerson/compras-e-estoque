@@ -81,12 +81,21 @@ export async function aplicarComprovantes(arquivoId, { quem = "COMPROVANTE BRADE
     const datas = p2.map((c) => new Date(`${c.data}T00:00:00Z`).getTime());
     const pagos = await prisma.finTitulo.findMany({
       where: { tipo: "PAGAR", status: "PAGO", dataPagamento: { gte: new Date(Math.min(...datas) - 6 * DIA), lte: new Date(Math.max(...datas) + 6 * DIA) } },
-      select: { id: true, titulo: true, parceiro: true, documento: true, valor: true, valorPago: true, vencimento: true, dataPagamento: true, chaveImport: true,
+      select: { id: true, titulo: true, parceiro: true, documento: true, valor: true, valorPago: true, vencimento: true, dataPagamento: true, chaveImport: true, protesto: true, rateio: true,
         anexos: { select: { nome: true } } },
     });
     const cand = pagos.filter((t) => !String(t.chaveImport || "").startsWith("SEMANA|"))
       .map((t) => ({ ...t, valor: Number(t.valorPago ?? t.valor), vencimento: t.dataPagamento, _comComp: t.anexos.some((x) => /COMPROVANTE/i.test(x.nome)) }));
     const { escolhido } = casar(p2, cand);
+    // v1489 — boleto do cartório (CNPJ do cartório, não do fornecedor): conta já paga com o mesmo valor pago e data, com protesto ou taxas de protesto
+    const txp = await prisma.finConta.findFirst({ where: { codigo: "2134100" }, select: { id: true } });
+    for (const [i, c] of p2.entries()) {
+      if (escolhido[i]?.confianca === "ALTA" || !/TABELIONATO|CARTORIO|PROTESTO|TABELIAO/i.test(`${c.favorecido} ${c.final}`)) continue;
+      const dc = new Date(`${c.data}T00:00:00Z`).getTime();
+      const ok = pagos.filter((t) => Math.abs(Number(t.valorPago ?? t.valor) - Number(c.valor)) <= 0.01 && Math.abs(new Date(t.dataPagamento).getTime() - dc) <= 3 * DIA
+        && (t.protesto || (Array.isArray(t.rateio) && t.rateio.some((x) => Number(x.contaId) === txp?.id))));
+      if (ok.length === 1) { const t = cand.find((x) => x.id === ok[0].id); if (t) escolhido[i] = { t, confianca: "ALTA", dias: 0 }; }
+    }
     for (const [i, c] of p2.entries()) {
       const e = escolhido[i];
       if (!e || e.confianca !== "ALTA" || Math.abs(e.dias) > 5) continue;
@@ -224,6 +233,16 @@ export async function baixarUm(arquivoId, pagina, tituloId, { quem } = {}) {
   const lista = a?.itens?.comprovantes || [];
   const c = lista.find((x) => x.pagina === Number(pagina));
   if (!c) throw new Error("Comprovante não encontrado.");
+  // v1489 — conta já baixada (ex.: protesto pago e baixado à mão): só anexa o comprovante
+  const tj = await prisma.finTitulo.findUnique({ where: { id: Number(tituloId) }, select: { id: true, titulo: true, status: true } });
+  if (tj?.status === "PAGO") {
+    const pag = await paginaPdf(a.conteudo, c.pagina);
+    const nome = `COMPROVANTE ${c.tipo} ${dBR(c.data).replace(/\//g, "-")} ${String(c.favorecido || "").slice(0, 40)}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+    await prisma.finTituloAnexo.create({ data: { tituloId: tj.id, nome, mime: "application/pdf", tamanho: Math.floor(pag.length * 3 / 4), conteudo: pag, hash: c.hash, criadoPorNome: quem || null } });
+    c.status = "ANEXADO"; c.tituloId = tj.id; c.sugestao = null;
+    await prisma.finArquivo.update({ where: { id: a.id }, data: { itens: { comprovantes: lista }, prova: provaDe(lista, 0) } });
+    return { ok: true, linha: `${tj.titulo}: já estava baixada — comprovante anexado`, identificados: 0 };
+  }
   const r = await baixarComprovantes([{ ...c, tituloId: Number(tituloId), arquivo: a.nome }], [{ nome: a.nome, conteudo: a.conteudo, mime: "application/pdf" }], { quem });
   if (!r.baixadas) throw new Error(r.erros[0] || r.linhas[0] || "Não baixou.");
   c.status = "BAIXADO"; c.tituloId = r.ids?.[r.ids.length - 1] || Number(tituloId); c.sugestao = null; c.em = new Date().toISOString();
