@@ -65,8 +65,9 @@ export function paraErp(tipo, a, mes) {
     for (const i of itens) {
       if (ehTerc(i)) continue;
       const pecas = num(i.pecas), cores = Math.max(1, Math.round(num(i.cores) || 1));
-      const cat = tipoPers(i.produto);
-      if (!cat || !PECAS_PERS.some(([k]) => k === cat)) { semCat += pecas; unidSem += num(i.impressoes) || pecas * cores; continue; }
+      // v1489 — item sem peça reconhecível no nome (ex.: "SILK BOLSO SADA") entra como serviço de silk, em vez de sair da grade
+      let cat = tipoPers(i.produto);
+      if (!cat || !PECAS_PERS.some(([k]) => k === cat)) cat = "SERVICO";
       const k = `${cat}__C${Math.min(cores, 6)}`; qtds[k] = (qtds[k] || 0) + pecas;
     }
     const vm = num(K.vm), tinta = num(K.tinta);
@@ -74,7 +75,7 @@ export function paraErp(tipo, a, mes) {
       mercado: vm ? Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`C${n}`, r2(n * vm)])) : null,
       extra: { unidades: num(T.impressoes), unidSemCat: unidSem, mercadoUnit: vm || null, tintaUnit: tinta || null, tinta: K.custoTinta != null ? r2(K.custoTinta) : null,
         terceirizado: { pecas: num(T.pecasTerceirizadas), unidades: num(T.impressoesTerceirizadas), valor: K.custoTerceirizacao != null ? r2(K.custoTerceirizacao) : null, fornecedores: {} }, fonte: "PCP" },
-      detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: tipoPers(i.produto) || "SEM_CATEGORIA", qtde: num(i.pecas), nivel: num(i.cores), unidades: num(i.impressoes), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
+      detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: tipoPers(i.produto) || "SERVICO", qtde: num(i.pecas), nivel: num(i.cores), unidades: num(i.impressoes), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
   }
   if (setor === "BORDADO") {   // flat por peça: valor = média do valor de referência das peças internas
     const int = itens.filter((i) => !ehTerc(i));

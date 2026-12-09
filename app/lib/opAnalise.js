@@ -51,7 +51,8 @@ export const CATEGORIAS_COSTURA = [
 // v254 — personalização: grade peça × nível. Silk = nº de cores (1 a 6); bordado = milheiro de pontos (1 a 10 mil).
 // Peças = as mesmas do corte/expedição. O valor de mercado é por nível (coluna), igual para todas as peças.
 export const PECAS_PERS = [["CAMISETA", "Camiseta"], ["POLO", "Polo"], ["MOLETOM", "Moletom"], ["JAQUETA", "Jaqueta"], ["CAMISA_SOCIAL", "Camisa social"],
-  ["JALECO_OPERACIONAL", "Jaleco operacional"], ["CALCA_OPERACIONAL", "Calça operacional"], ["CALCA_JEANS", "Calça jeans"], ["CALCA_SOCIAL", "Calça social"], ["AVENTAL", "Avental"]];
+  ["JALECO_OPERACIONAL", "Jaleco operacional"], ["CALCA_OPERACIONAL", "Calça operacional"], ["CALCA_JEANS", "Calça jeans"], ["CALCA_SOCIAL", "Calça social"], ["AVENTAL", "Avental"],
+  ["SERVICO", "Serviço de silk"]];   // v1489 — item que é só o serviço (ex.: "SILK PEITO E COSTAS SADA"): o nome não diz a peça; antes ficava fora da grade
 export const NIVEIS_OP = {
   SILK: { titulo: "Cores", niveis: [1, 2, 3, 4, 5, 6].map((i) => [`C${i}`, `${i} cor${i > 1 ? "es" : ""}`]) },
 };
@@ -168,9 +169,10 @@ export function lerPlanilhaPers(buf, nome = "", compPadrao = null, setor = "SILK
       terc.fornecedores[forn] = (terc.fornecedores[forn] || 0) + pecas;
       continue;
     }
-    if (!cat) { semCategoria += pecas; unidSemCat += unid; continue; }
+    if (!cat && setor !== "SILK") { semCategoria += pecas; unidSemCat += unid; continue; }
+    const catG = cat || "SERVICO";   // v1489 — silk: sem peça no nome = serviço de silk (entra na grade)
     const col = `${pref}${Math.min(nivel, max)}`;
-    qtds[`${cat}__${col}`] = (qtds[`${cat}__${col}`] || 0) + pecas;
+    qtds[`${catG}__${col}`] = (qtds[`${catG}__${col}`] || 0) + pecas;
     somaNivel[col] = (somaNivel[col] || 0) + nivel * pecas; pecasNivel[col] = (pecasNivel[col] || 0) + pecas;
     unidades += unid;
   }
