@@ -316,14 +316,34 @@ export async function atualizarPainel(competencia, quem) {
     }));
     dados.entregasMes = { valor: sm(ent, saldo), qtd: ent.length };
     dados.recebimentosMes = { valor: sm(rec, (p) => p.noMes), qtd: rec.length };
-    // v1513 — recebimento previsto no mês dos pedidos em andamento = só as parcelas AINDA NÃO LANÇADAS (as lançadas já estão no
-    //   "a receber no mês" das contas, pelo vencimento) com data até o fim do mês; mesma base da tela Pedidos em andamento (só Meridian)
+    // v1513/v1518 — previsões de entrega/recebimento com a MESMA base da tela Pedidos em andamento (financeiroAndamento: só Meridian,
+    //   mesmos pedidos e valores a faturar). Clientes do portal (Loja Way) saem das entregas programadas.
+    //   recebimentos: só parcelas AINDA NÃO LANÇADAS (as lançadas já estão no a receber das contas) — sem duplicar.
     try {
       const { financeiroAndamento } = await import("@/lib/finAndamento");
       const fa = await financeiroAndamento({ competencia: M });
-      let v = 0, q = 0;
-      for (const p of fa.pedidos || []) { const pr = (p.noMes?.itens || []).filter((x) => x.previsto); if (pr.length) { q++; v += pr.reduce((a, x) => a + (Number(x.valor) || 0), 0); } }
-      dados.recebimentosMes = { valor: r2(v), qtd: q, base: "PREVISTAS_NAO_LANCADAS" };
+      const nums = (fa.pedidos || []).map((p) => p.numero);
+      const portal = new Set((nums.length ? await prisma.pp.findMany({ where: { numero: { in: nums }, portalClienteId: { not: null } }, select: { numero: true } }) : []).map((x) => x.numero));
+      const isoD = (d) => { const t = String(d || ""); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : t.slice(0, 10); };
+      const prevNo = (p) => (p.noMes?.itens || []).filter((x) => x.previsto), prevFora = (p) => (p.foraMes?.itens || []).filter((x) => x.previsto);
+      const sV = (l) => r2(l.reduce((a, x) => a + (Number(x.valor) || 0), 0));
+      const lista = (fa.pedidos || []).map((p) => {
+        const ent = !portal.has(p.numero) && isoD(p.entregaPrevista).slice(0, 7) === M && p.valorFaturar > 0;
+        const pn = prevNo(p);
+        return { id: p.numero, numero: p.numero, cliente: p.cliente, pecas: p.pecasFaturar, entrega: isoD(p.entregaPrevista) || null, origem: p.entregaPrevista ? "PCP" : null,
+          atrasado: !!p.entregaPrevista && isoD(p.entregaPrevista) < hojeSP(), saldo: p.valorFaturar, noMes: sV(pn), ent, rec: pn.length > 0,
+          lancadoNoMes: r2((p.noMes?.total || 0) - sV(pn)),
+          parcelas: [...pn, ...prevFora(p)].map((x) => ({ data: x.data, valor: x.valor, tipo: x.desc })) };
+      });
+      const E = lista.filter((x) => x.ent), Rc = lista.filter((x) => x.rec);
+      dados.pedidosLista = lista;
+      dados.entregasMes = { valor: r2(E.reduce((a, x) => a + x.saldo, 0)), qtd: E.length };
+      dados.recebimentosMes = { valor: r2(Rc.reduce((a, x) => a + x.noMes, 0)), qtd: Rc.length, lancadas: r2(lista.reduce((a, x) => a + x.lancadoNoMes, 0)),
+        telaNoMes: fa.resumo?.noMes ?? null, base: "PREVISTAS_NAO_LANCADAS" };
+      const prevTot = r2(lista.reduce((a, x) => a + sV([...(fa.pedidos.find((p) => p.numero === x.numero)?.noMes?.itens || []), ...(fa.pedidos.find((p) => p.numero === x.numero)?.foraMes?.itens || [])].filter((y) => y.previsto)), 0));
+      dados.andamento = { valor: fa.resumo?.valorFaturar ?? r2(lista.reduce((a, x) => a + x.saldo, 0)), qtd: lista.length, aReceber: prevTot,
+        aReceberTela: r2((fa.resumo?.noMes || 0) + (fa.resumo?.foraMes || 0)) };
+      Object.assign(dados, { pedidosEntregar: dados.entregasMes.valor, recebimentoMes: dados.recebimentosMes.valor, pedidosAndamento: prevTot });
     } catch (e) { avisos.push(`Pedidos em andamento: ${e.message}`); }
     dados.andamento = { valor: sm(tot, saldo), qtd: tot.length, aReceber: resumo.aReceberPrevisto };
     // campos usados nos cenários

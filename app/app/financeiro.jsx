@@ -1604,7 +1604,7 @@ function PainelPrevisao({ user, comp, setComp }) {
                   onClick={() => d && setModal({ tipo: "pedidos", k, titulo: t })}
                   title={k === "andamento" && d?.aReceber != null ? `Ainda a receber destes pedidos (sem entradas já lançadas): ${brl(d.aReceber)} — é o valor que entra no cenário geral` : undefined}>
                   <div><div className="text-xs font-semibold" style={{ color: C.text }}>{t}</div>
-                    <div className="text-[11px]" style={{ color: C.sub }}>{d ? `${d.qtd} ${u}` : "clique em Atualizar"}{k === "andamento" && d?.aReceber != null ? ` · a receber ${brl(d.aReceber)}` : ""}</div></div>
+                    <div className="text-[11px]" style={{ color: C.sub }}>{d ? `${d.qtd} ${u}` : "clique em Atualizar"}{k === "andamento" && d?.aReceber != null ? ` · a faturar (tela Pedidos em andamento) · a receber ainda não lançado ${brl(d.aReceber)}` : ""}{k === "recebimentosMes" && d?.lancadas != null ? ` · parcelas ainda não lançadas (+ ${brl(d.lancadas)} já nas contas = ${brl((d.valor || 0) + (d.lancadas || 0))} da tela Pedidos em andamento)` : ""}{k === "entregasMes" && d ? " · valor a faturar dos pedidos com entrega prevista no mês (sem portal)" : ""}</div></div>
                   <div className="font-bold tabular-nums flex items-center gap-1.5" style={{ color: C.navy }}>{d ? brl(d.valor) : "—"}{d && <Search size={13} style={{ color: C.accent }} />}</div>
                 </div>
               );
