@@ -763,7 +763,7 @@ function montarSlides(R) {
                   { c: [grade ? "Peças personalizadas" : "Peças processadas", num(c.pecas)] },
                   ...(c.pecasEstimadas ? [{ c: ["Peças estimadas", num(c.pecasEstimadas)] },   // v1495 — estimado × realizado
                     { c: ["Realizado ÷ estimado", pct(c.pecas / c.pecasEstimadas, 0)], _fg: [null, c.pecas < c.pecasEstimadas ? VM : VD] }] : []),
-                  { c: ["Custo incorrido / pç", brl(c.incorrido)], _b: 1 }, { c: ["Estimado / pç", brl(c.estimado)] },
+                  { c: ["Custo incorrido / pç", brl(c.incorrido)], _b: 1 }, { c: [c.metaMercado ? "Meta / pç (mercado + 10%)" : "Estimado / pç", brl(c.estimado)] },
                   { c: ["Terceirizado / pç", brl(c.mediaTerc)] }, { c: ["Resultado", pct(c.resultado, 0)], _fg: [null, c.resultado > 1 ? VM : VD] },
                   { c: ["Impacto no resultado", brl(c.impacto)], _fg: [null, c.impacto < 0 ? VM : VD], _b: 1 }])]} />
               {a.causas && <div style={{ fontSize: 12 }}><b style={{ color: N }}>Causas:</b> {a.causas}</div>}

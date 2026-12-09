@@ -350,13 +350,18 @@ export function calcularCorte(a0, pessoal, freelancer) {
   const maoDeObra = r2(pessoal + freelancer);
   const custoTotal = r2(maoDeObra + insumo);
   const incorrido = pecas ? custoTotal / pecas : 0;                                   // custo incorrido por peça
-  const estimado = a.custoMeta != null ? Number(a.custoMeta) : (a.pecasEstimadas ? custoTotal / a.pecasEstimadas : 0);   // custo estimado por peça
+  // v1499 — costura interna: a meta é entregar até 10% acima do valor de mercado (facção) — não depende das peças esperadas no mês
+  const META_COSTURA = 1.10;
+  const tercPrevio = a.setor === "COSTURA" ? cats.reduce((s, c) => s + c.qtd * c.mercado, 0) : 0;
+  const metaMercado = a.setor === "COSTURA" && a.custoMeta == null && pecas > 0 && tercPrevio > 0;
+  const estimado = a.custoMeta != null ? Number(a.custoMeta) : metaMercado ? (tercPrevio / pecas) * META_COSTURA : (a.pecasEstimadas ? custoTotal / a.pecasEstimadas : 0);   // custo estimado por peça
   // v1497 — bordado em milheiros: terceirizar = milheiros bordados × R$ de mercado por milheiro (a análise do PCP)
   const mil = a.setor === "BORDADO" ? Number(a.extra?.milheiros) || 0 : 0, vmMil = mil ? Number(a.extra?.vmMilheiro) || 0 : 0;
   const terceirizado = mil && vmMil ? r2(mil * vmMil) : r2(cats.reduce((s, c) => s + c.qtd * c.mercado, 0));          // quanto custaria terceirizar
   const mediaTerc = pecas ? terceirizado / pecas : 0;
   return {
-    pessoal: r2(pessoal), freelancer: r2(freelancer), maoDeObra, insumo, grade, custoTotal, pecas, incorrido, pecasEstimadas: a.pecasEstimadas, estimado,
+    pessoal: r2(pessoal), freelancer: r2(freelancer), maoDeObra, insumo, grade, custoTotal, pecas, incorrido, pecasEstimadas: metaMercado ? null : a.pecasEstimadas, estimado,
+    ...(metaMercado ? { metaMercado: true, metaPct: META_COSTURA - 1 } : {}),
     resultado: estimado ? incorrido / estimado : 0,
     sobrecusto: estimado ? incorrido / estimado - 1 : 0,
     impacto: r2((estimado - incorrido) * pecas),
