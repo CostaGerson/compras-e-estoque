@@ -1142,7 +1142,11 @@ function montarSlides(R) {
           {(() => {   // v1507 — atrasado sem duplicar: o que venceu dentro do mês já está no "a receber no mês"
             const cbAnt = Math.max(0, (r.atrasado?.cobranca || 0) - (r.mes?.cobranca || 0)), tot = cbAnt + (r.atrasado?.execucao || 0);
             return <B t="RECEBER EM ATRASO" v={tot} cor={L} s={`cobrança de meses anteriores ${brl(cbAnt)} · execução ${brl(r.atrasado?.execucao)}${r.mes?.cobranca ? ` · vencidos no mês (${brl(r.mes.cobranca)}) estão no a receber do mês` : ""}`} />;
-          })()}<B t="ANTECIPÁVEIS" v={x.antecipaveis?.valor} s={`${x.antecipaveis?.qtd || 0} títulos a vencer, não antecipados (todos os meses)`} />
+          })()}{(() => {   // v1512 — antecipação disponível = o valor digitado no painel (nem todo título é antecipável)
+            const ad = x.manual?.antecipacaoDisp;
+            const tem = ad !== null && ad !== undefined && ad !== "";
+            return <B t="ANTECIPAÇÃO DISPONÍVEL" v={tem ? Number(ad) : null} s={tem ? "informada no painel financeiro" : "preencha “Antecipação disponível” no painel financeiro"} />;
+          })()}
           <B t="A PAGAR NO MÊS" v={pg.mes} cor={VM} s={`${pg.qtdMes || 0} contas · previsões ${brl(pg.mesPrevisoes)}`} /><B t="CONTAS ATRASADAS" v={pg.atrasadas} cor={VM} s={`${pg.qtdAtrasadas || 0} contas`} />
           <B t="A PAGAR · TOTAL SEM PREVISÃO" v={pg.totalSemPrevisao} cor={VM} /><B t="CAIXA · LIMITE DISPONÍVEL" v={x.caixa?.disponivelTotal} s={`saldo ${brl(x.caixa?.saldoGeral)}`} />
           <B t="CENÁRIO DO MÊS" v={c.mes} cor={c.mes < 0 ? VM : VD} s="receber − pagar no mês" /><B t="CENÁRIO GERAL" v={c.geral} cor={c.geral < 0 ? VM : VD} /><B t="QUITAÇÃO DAS DÍVIDAS HOJE" v={pg.dividasLB?.quitacaoHoje} /><B t="CENÁRIO LB" v={c.lb} cor={c.lb < 0 ? VM : VD} />
