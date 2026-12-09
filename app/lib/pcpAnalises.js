@@ -111,9 +111,13 @@ export async function lerAnalisesPcp({ mes = null, dry = false, quem = "PCP (aut
         const c = await custoDoSetor(setor, m).catch(() => null);
         const a = await prisma.opAnalise.findUnique({ where: { setor_competencia: { setor, competencia: m } } }).catch(() => null);
         const pessoal = a?.pessoalManual ?? c?.pessoal, free = a?.freelancerManual ?? c?.freelancer;
-        if (pessoal > 0 || free > 0) lista.push({ mes: m, tipo, pessoal: r2(pessoal || 0), freelancer: r2(free || 0), por: "ERP Meridian" });
+        // v1478 — o PCP só aceita R$ >= 0: valor negativo (estorno no mês) ou inválido vai como 0 e fica anotado
+        const ok = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? r2(Number(v)) : 0);
+        if (Number(pessoal) < 0 || Number(free) < 0) (res.avisos ||= []).push(`${tipo}: custo negativo no mês (pessoal ${r2(pessoal)}, freelancer ${r2(free)}) — enviado como 0`);
+        if (ok(pessoal) > 0 || ok(free) > 0) lista.push({ mes: m, tipo, pessoal: ok(pessoal), freelancer: ok(free), por: "ERP Meridian" });
       }
-      if (lista.length) { await pcp("/api/ext/analises/custos", { custos: lista }); res.custos = lista.map((x) => `${x.tipo}: ${x.pessoal + x.freelancer}`); }
+      // v1478 — falha ao gravar os custos no PCP não impede ler as análises do mês
+      if (lista.length) { try { await pcp("/api/ext/analises/custos", { custos: lista }); res.custos = lista.map((x) => `${x.tipo}: ${x.pessoal + x.freelancer}`); } catch (e) { (res.avisos ||= []).push(`custos não gravados no PCP: ${e.message}`); } }
     }
     const j = await pcp(`/api/ext/analises?mes=${m}`);
     res.mesEncerrado = j.mesEncerrado ?? null; res.rev = j.rev ?? null;
