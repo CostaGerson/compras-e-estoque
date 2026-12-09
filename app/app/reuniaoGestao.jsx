@@ -77,9 +77,19 @@ function Reuniao({ user, irMatriz, mesInicial }) {
   };
   useEffect(() => { if (mes) ler(mes); else setR(null); }, [mes]);
   // dados do mês de referência (todos em paralelo; o que falhar fica vazio no slide)
+  // v1496 — relê as origens a cada 5 min e ao voltar para a aba (sem piscar a tela)
+  const [tickD, setTickD] = useState(0);
+  const refLido = useRef(null);
+  useEffect(() => {
+    const t = setInterval(() => setTickD((x) => x + 1), 5 * 60 * 1000);
+    const f = () => { if (document.visibilityState === "visible") setTickD((x) => x + 1); };
+    document.addEventListener("visibilitychange", f);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", f); };
+  }, []);
   useEffect(() => {
     if (!R) return;
-    setD(null);
+    if (refLido.current !== R.ref) setD(null);
+    refLido.current = R.ref;
     const [ra, rm] = R.ref.split("-").map(Number);
     const u = user.id, s = (p) => j(p).catch((e) => ({ _erro: e.message }));
     Promise.all([
@@ -89,8 +99,8 @@ function Reuniao({ user, irMatriz, mesInicial }) {
       // v1012 — demais análises operacionais (sem sublimação e DTF)
       s(`/api/producao/analises?u=${u}&setor=SILK&competencia=${R.ref}`), s(`/api/producao/analises?u=${u}&setor=BORDADO&competencia=${R.ref}`),
       s(`/api/producao/analises?u=${u}&setor=COSTURA&competencia=${R.ref}`), s(`/api/producao/analises?u=${u}&setor=LOGISTICA`),
-    ]).then(([kpi, cli, dre, alav, painel, corte, exp, lanc, silk, bordado, costura, log]) => setD({ kpi, cli, dre, alav, painel, corte, exp, lanc, silk, bordado, costura, log, ra, rm }));
-  }, [R?.ref]);
+    ]).then(([kpi, cli, dre, alav, painel, corte, exp, lanc, silk, bordado, costura, log]) => { setMudancas(null); setD({ kpi, cli, dre, alav, painel, corte, exp, lanc, silk, bordado, costura, log, ra, rm }); });
+  }, [R?.ref, tickD]);
   const post = async (corpo) => { const r = await fetch("/api/reuniao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, tarefaId: R.tarefa.id, ...corpo }) }); const x = await r.json().catch(() => ({})); if (!r.ok || x.error) throw new Error(x.error || `Erro ${r.status}`); return x; };
   const salvar = (k, v) => {
     textos.current[k] = v; pend.current[k] = v;
@@ -181,10 +191,14 @@ function Reuniao({ user, irMatriz, mesInicial }) {
   };
   const mover = (de, para) => { if (de === para || de == null) return; const l = materializar(); const [x] = l.splice(de, 1); l.splice(para, 0, x); gravarEstrutura(l); setI(para); };
   // dados de cada slide: os congelados na versão salva; slide novo usa os do sistema
+  // v1496 — os slides mostram sempre os números atuais das origens (análises, contas, DRE…); a versão salva só cobre a fonte que falhou na leitura
   const dadosDe = (s) => {
     if (!D) return null;
     const c = snap[s.id];
-    return c ? { ...D, ...c.dados } : D;
+    if (!c) return D;
+    const out = { ...D };
+    for (const d of s.deps || []) if ((!D[d] || D[d]._erro) && c.dados?.[d]) out[d] = c.dados[d];
+    return out;
   };
   const salvarVersao = async () => {
     if (!D) return alerta("Aguarde a leitura dos números para salvar.");
@@ -210,7 +224,8 @@ function Reuniao({ user, irMatriz, mesInicial }) {
       const dif = (s.deps || []).filter((d) => D[d] && !D[d]._erro && c.dados?.[d] && !c.dados[d]._erro).flatMap((d) => diferencas(norm(d, c.dados[d]), norm(d, D[d]), ROTULO_FONTE[d] || d));
       if (dif.length) l.push({ id: s.id, titulo: `${s.g} · ${s.t}`, n: dif.length, exemplos: dif.slice(0, 4) });
     }
-    setMudancas(l);
+    // v1496 — mudou na origem: a versão salva acompanha sozinha (sem perguntar)
+    if (l.length) atualizar(l.map((x) => x.id)); else setMudancas([]);
   }, [D, snap, slides.length]);
   const atualizar = async (ids) => {
     const novo = { ...snap };
@@ -265,7 +280,7 @@ function Reuniao({ user, irMatriz, mesInicial }) {
           </div>}
           <div className="flex items-center gap-2 mt-2">
             <button onClick={() => setI((x) => Math.max(0, x - 1))} className="p-1.5 rounded" style={{ border: `1px solid ${LN}` }}><ChevronLeft size={16} /></button>
-            <span className="text-xs" style={{ color: CZ }}>{ii + 1} / {slides.length} · {S?.t}{S?.dup ? " (cópia)" : ""}{S && snap[S.id] ? " · números da versão salva" : ""}</span>
+            <span className="text-xs" style={{ color: CZ }}>{ii + 1} / {slides.length} · {S?.t}{S?.dup ? " (cópia)" : ""}{S && snap[S.id] ? " · números atualizados das origens" : ""}</span>
             <button onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))} className="p-1.5 rounded" style={{ border: `1px solid ${LN}` }}><ChevronRight size={16} /></button>
             {!D && <span className="text-xs flex items-center gap-1" style={{ color: CZ }}><Loader2 size={12} className="animate-spin" /> lendo os números…</span>}
             <div className="ml-auto flex items-center gap-3">
