@@ -28,8 +28,9 @@ export async function processarComprovantesArquivo(arquivoId, { quem = "COMPROVA
   if (!a) return { ok: false, erro: "arquivo não encontrado" };
   const comps = await lerComprovantes(a.nome, Buffer.from(a.conteudo, "base64"), a.senhaPdf);
   const antes = Object.fromEntries((a.itens?.comprovantes || []).map((c) => [c.pagina, c]));
-  const lista = comps.map((c) => ({ ...c, hash: chaveHash(c.chave), status: antes[c.pagina]?.status === "DISPENSADO" ? "DISPENSADO" : "NOVO",
-    ...(antes[c.pagina]?.status === "DISPENSADO" ? { motivo: antes[c.pagina].motivo } : {}) }));
+  // releitura: o que já foi resolvido (baixado, anexado, dispensado) continua como estava
+  const FICA = ["DISPENSADO", "BAIXADO", "ANEXADO"];
+  const lista = comps.map((c) => { const x = antes[c.pagina]; return x && FICA.includes(x.status) && x.hash === chaveHash(c.chave) ? { ...c, ...x } : { ...c, hash: chaveHash(c.chave), status: "NOVO" }; });
   await prisma.finArquivo.update({ where: { id: a.id }, data: { itens: { comprovantes: lista } } });
   const r = await aplicarComprovantes(a.id, { quem });
   // vai também para a guia Contabilidade (pacote do mês)
@@ -124,7 +125,8 @@ function provaDe(lista, ident) {
   const msg = `${lista.length} comprovante(s) · ${brl(tot)}: ${k.baixados} baixado(s) agora, ${k.anexados} anexado(s) a conta já paga, ${k.jaTinham} já tinham comprovante`
     + `${k.proprios ? `, ${k.proprios} entre contas próprias` : ""}${k.dispensados ? `, ${k.dispensados} dispensado(s)` : ""}`
     + `${pend ? ` · ${pend} SEM CONTA A PAGAR — veja a crítica em Contas a pagar` : ""}${ident ? ` · ${ident} lançamento(s) do extrato identificado(s)` : ""}.`;
-  return { ok: pend ? false : true, checks: [{ rotulo: "comprovantes com conta a pagar", pdf: lista.length - k.proprios - k.dispensados, lido: lista.length - k.proprios - k.dispensados - pend, ok: !pend }], msg };
+  // v1488 — a leitura deu certo: pagamento sem conta é crítica das Contas a pagar, não erro de leitura do card
+  return { ok: true, checks: [{ rotulo: "comprovantes lidos", pdf: lista.length, lido: lista.length, ok: true }], msg, pendentes: pend };
 }
 
 // beneficiário pelo cadastro de fornecedores (CNPJ) e conta-caixa pelo histórico do fornecedor
