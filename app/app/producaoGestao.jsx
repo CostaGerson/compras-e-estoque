@@ -44,12 +44,12 @@ function Pizza({ p, cor, tam = 92 }) {
   );
 }
 // v1141 — destaques (setinha): lista curta dentro do card, sem mudar o filtro
-function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido, extra, topo }) {
+export function CardKpi({ rotulo, n, total, cor, ativo, onClick, sub, pecas, destaques, tituloDestaque, onPedido, extra, topo, pct }) {   // v1475 — também no Financeiro
   const [ab, setAb] = useState(false);
   return (
     <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === "Enter" && onClick?.()} className="rounded-xl p-4 text-left w-full cursor-pointer" style={{ background: C.panel, border: `1px solid ${ativo ? cor : C.line}`, borderTop: `3px solid ${cor}`, boxShadow: ativo ? `0 0 0 2px ${cor}33` : "none" }}>
       <div className="flex items-center gap-4">
-        <Pizza p={total ? n / total : 0} cor={cor} />
+        <Pizza p={pct ?? (total ? n / total : 0)} cor={cor} />
         <div className="flex-1 min-w-0">
           <div className="text-xs font-semibold" style={{ color: C.sub }}>{rotulo}</div>
           <div className="font-semibold" style={{ fontSize: 28, lineHeight: 1.1, color: C.text }}>{n}</div>
@@ -108,7 +108,7 @@ const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.
   : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
   : f === "SEM_NOTA" ? <Chip cor={C.sub}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
-const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
+export const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
 const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
@@ -785,7 +785,7 @@ function CardCopiaPedidos({ pedidos, titulo, onClose }) {
   );
 }
 
-function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null, direto = null }) {   // v1371 — direto: abre só a ação de faturamento (Movimento fiscal)
+export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = false, nfAuto = null, direto = null }) {   // v1371 — direto: abre só a ação de faturamento (Movimento fiscal)
   const [p, setP] = useState(null);
   const [erro, setErro] = useState("");
   const [obs, setObs] = useState("");

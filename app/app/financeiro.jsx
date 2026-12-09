@@ -20,7 +20,7 @@ import PrevistoRealizado from "./prevReal";   // v382
 import Transmissao from "./transmissao";
 import Uploads from "./uploads";
 import ConferenciaIntegracao from "./conferencia";
-import PedidosAndamento from "./pedidosAndamento";
+import FinAndamento from "./finAndamento";   // v1475 — substitui a tela antiga (pedidosAndamento.jsx): mesmos pedidos e ordem da Operação
 import SpedErp from "./spedErp";   // v1035
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
 import { NATUREZAS, naturezaDe, pendente, blocoDaNatureza, NAT_PIX, NAT_COB, NAT_ANT, NF_NA, nfNaoSeAplica } from "@/lib/recebTipo";   // v1213/v1216
@@ -147,7 +147,7 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
         <Alavancagem user={user} master aba={tela.v === "credito" ? "credito" : "dividas"} />
       </>}
       {tela.v === "dfc" && ger && <Dfc user={user} />}
-      {tela.v === "pedidos" && ger && <PedidosAndamento user={user} />}
+      {tela.v === "pedidos" && ger && <FinAndamento user={user} />}
       {tela.v === "patrimonio" && ger && <Patrimonio user={user} />}
     </div>
   );

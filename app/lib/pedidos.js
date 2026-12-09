@@ -644,11 +644,8 @@ export async function faturarPelasNfsKm() {
 
 // ---------- painel ----------
 let _opCache = null;
-async function operacaoCache() {
-  if (_opCache && Date.now() - _opCache.em < 60 * 1000) return _opCache.d;
-  const d = await (await import("@/lib/producaoGestao")).gestaoProducao();
-  _opCache = { em: Date.now(), d };
-  return d;
+async function operacaoCache() {   // v1475 — mesmo cache do Financeiro › Pedidos em andamento
+  return (await import("@/lib/finAndamento")).operacaoAtual(60 * 1000);
 }
 export async function listarPedidos({ competencia, todos = false, comOcultos = false } = {}) {
   // v317 — programação do Cronograma (no máximo a cada 10 min; erro não impede o painel)
