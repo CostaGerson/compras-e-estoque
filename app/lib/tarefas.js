@@ -369,10 +369,19 @@ export async function encerrarSerie(id, u) {
   return { ok: true, n: r.count };
 }
 
-export async function excluir(id, u) {
+export async function excluir(id, u, { seguintes = false } = {}) {
   const x = await prisma.tarefa.findUnique({ where: { id: Number(id) || 0 } });
   if (!x) return { ok: true };
   if (!(x.criadoPorId === u.id || ehMaster(u))) return { error: "Só quem criou ou o master excluem." };
+  // v1530 — recorrente: "esta e as seguintes" encerra a série e manda as próximas (abertas) para a lixeira junto
+  if (seguintes && x.serieId) {
+    await prisma.tarefa.update({ where: { id: x.serieId }, data: { status: "CANCELADA" } });
+    const fut = await prisma.tarefa.findMany({ where: { serieId: x.serieId, prazo: { gt: x.prazo }, status: { in: ["ABERTA", "EM_ANDAMENTO"] }, excluidaEm: null }, select: { id: true, status: true } });
+    for (const f of fut) {
+      await fecharSessoes({ tarefaId: f.id }).catch(() => null);
+      await prisma.tarefa.update({ where: { id: f.id }, data: { status: "CANCELADA", excluidaEm: new Date(), excluidaPorNome: nome(u), statusAntes: f.status } });
+    }
+  }
   await fecharSessoes({ tarefaId: x.id });
   await (await import("@/lib/tarefaColaboracao")).cancelarColaboracoes(x.id);   // v992
   // v566 — vai para a lixeira por 30 dias (com dados e arquivos); depois some. Concluídas e passadas nunca são apagadas.

@@ -37,6 +37,6 @@ export async function DELETE(req, { params }) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioAtivo(b.usuarioId);
   if (!u) return Response.json({ error: "Usuário inválido." }, { status: 403 });
-  const r = await excluir(params.id, u);
+  const r = await excluir(params.id, u, { seguintes: !!b.seguintes });   // v1530
   return Response.json(r, { status: r.error ? 400 : 200 });
 }

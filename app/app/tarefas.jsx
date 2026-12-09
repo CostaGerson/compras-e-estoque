@@ -8,7 +8,15 @@ import {
 } from "lucide-react";
 import { SETORES_TAREFA, NOME_SETOR_TAREFA, setorTarefaDe } from "@/lib/acesso";
 import { TIPOS_REC, DIAS_SEMANA, ORDINAIS, descreverRecorrencia } from "@/lib/recorrencia";
-import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
+import { alerta, confirmar, escolher } from "./dialogo";   // v424 — popups do sistema
+// v1530 — excluir tarefa recorrente: só esta ou esta e as seguintes (encerra a série)
+async function perguntarExclusao(t) {
+  if (!t?.serieId) return (await confirmar(`Excluir ${t?.titulo ? `"${t.titulo}"` : "esta demanda"}?`)) ? "ESTA" : null;
+  return escolher(`"${t.titulo || "Tarefa"}" é recorrente. O que deseja excluir?`, [
+    { valor: "ESTA", texto: "Só esta ocorrência" },
+    { valor: "SEGUINTES", texto: "Esta e todas as seguintes (encerra a recorrência)" },
+  ]);
+}
 import { useMobile } from "./useMobile";   // v550
 import AvisosPush from "./avisosPush";
 import { LocalTarefa, LocalDetalhe } from "./tarefaLocal";   // v1043 — #101 endereço na tarefa   // v551 — lembrete 30 min antes das tarefas
@@ -780,7 +788,7 @@ export function TarefaDetalhe({ user, id, usuarios, projetos = [], onClose, onMu
   const carregar = () => api(`/api/tarefas/${id}?u=${user.id}`).then(setT).catch((e) => setErro(e.message));
   useEffect(() => { carregar(); }, [id]);
   const acao = async (a, extra = {}) => { try { await api(`/api/tarefas/${id}`, "PATCH", { usuarioId: user.id, acao: a, ...extra }); await carregar(); onMudou?.(); } catch (e) { alerta(e.message); } };
-  const excluir = async () => { if (!(await confirmar("Excluir esta demanda?"))) return; try { await api(`/api/tarefas/${id}`, "DELETE", { usuarioId: user.id }); onMudou?.(); onClose(); } catch (e) { alerta(e.message); } };
+  const excluir = async () => { const op = await perguntarExclusao(t || { id }); if (!op) return; try { await api(`/api/tarefas/${id}`, "DELETE", { usuarioId: user.id, seguintes: op === "SEGUINTES" }); onMudou?.(); onClose(); } catch (e) { alerta(e.message); } };
   const anexar = async (fs) => { for (const f of fs) { try { await api(`/api/tarefas/${id}/arquivos`, "POST", { usuarioId: user.id, nome: f.name, mime: f.type, conteudo: await readB64(f) }); } catch (e) { alerta(`Não foi possível anexar ${f.name}: ${e.message}`); } } carregar(); onMudou?.(); };
   // v566 — Ctrl+V com imagem anexa direto na demanda aberta
   useEffect(() => { const f = (e) => { const fs = arquivosColados(e); if (fs.length && !editar && !(editarDireto && t?.podeEditar)) { e.preventDefault(); anexar(fs); } }; document.addEventListener("paste", f); return () => document.removeEventListener("paste", f); });
@@ -1842,8 +1850,8 @@ export function Agenda({ user, pedidoModo, onModo, onVoltar }) {
     try { await api(`/api/tarefas/${t.id}`, "PATCH", { usuarioId: user.id, acao: t.status === "CONCLUIDA" ? "reabrir" : "concluir", retorno: "" }); carregar(); } catch (e) { alerta(e.message); }
   };
   const excluirTarefa = async (t) => {
-    if (!(await confirmar(`Excluir "${t.titulo}"?`))) return;
-    try { await api(`/api/tarefas/${t.id}`, "DELETE", { usuarioId: user.id }); carregar(); } catch (e) { alerta(e.message); }
+    const op = await perguntarExclusao(t); if (!op) return;
+    try { await api(`/api/tarefas/${t.id}`, "DELETE", { usuarioId: user.id, seguintes: op === "SEGUINTES" }); carregar(); } catch (e) { alerta(e.message); }
   };
   // v599 — transportar projeto entre pessoal e funcional (as tarefas vão junto)
   const [arrProj, setArrProj] = useState(null), [sobreSec, setSobreSec] = useState(null);
