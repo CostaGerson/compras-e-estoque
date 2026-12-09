@@ -352,8 +352,10 @@ export function calcularCorte(a0, pessoal, freelancer) {
   const incorrido = pecas ? custoTotal / pecas : 0;                                   // custo incorrido por peça
   // v1499 — costura interna: a meta é entregar até 10% acima do valor de mercado (facção) — não depende das peças esperadas no mês
   const META_COSTURA = 1.10;
-  const tercPrevio = a.setor === "COSTURA" ? cats.reduce((s, c) => s + c.qtd * c.mercado, 0) : 0;
-  const metaMercado = a.setor === "COSTURA" && a.custoMeta == null && pecas > 0 && tercPrevio > 0;
+  // v1500 — corte e expedição seguem a mesma lógica: meta = terceirizado + 10%
+  const META_MERCADO = ["COSTURA", "CORTE", "EXPEDICAO"].includes(a.setor);
+  const tercPrevio = META_MERCADO ? cats.reduce((s, c) => s + c.qtd * c.mercado, 0) : 0;
+  const metaMercado = META_MERCADO && a.custoMeta == null && pecas > 0 && tercPrevio > 0;
   const estimado = a.custoMeta != null ? Number(a.custoMeta) : metaMercado ? (tercPrevio / pecas) * META_COSTURA : (a.pecasEstimadas ? custoTotal / a.pecasEstimadas : 0);   // custo estimado por peça
   // v1497 — bordado em milheiros: terceirizar = milheiros bordados × R$ de mercado por milheiro (a análise do PCP)
   const mil = a.setor === "BORDADO" ? Number(a.extra?.milheiros) || 0 : 0, vmMil = mil ? Number(a.extra?.vmMilheiro) || 0 : 0;
