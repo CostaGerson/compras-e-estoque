@@ -325,7 +325,21 @@ async function docsDetalhe(competencia) {
     where: { competencia, processado: true, tipo: { codigo: { in: Object.keys(LEITORES_DETALHE) } } },
     select: { id: true, nome: true, itens: true, conciliacao: true, tipo: { select: { codigo: true } } },
   });
-  return arqs.map((a) => ({ arquivoId: a.id, codigo: a.tipo.codigo, nome: a.nome, r: a.itens, conciliacao: a.conciliacao }));
+  // v1460 — relatório iFood de outra empresa (ex.: recarga da NORT subida na Meridian) não entra na DRE da Meridian
+  for (const a of arqs) if (a.tipo.codigo === "IFOOD_RECARGA") await cnpjRecarga(a);
+  return arqs.filter((a) => !(a.tipo.codigo === "IFOOD_RECARGA" && a.itens?.cnpjPagador && a.itens.cnpjPagador !== CNPJ_MERIDIAN))
+    .map((a) => ({ arquivoId: a.id, codigo: a.tipo.codigo, nome: a.nome, r: a.itens, conciliacao: a.conciliacao }));
+}
+export const CNPJ_MERIDIAN = "48011287000181";
+// lê o CNPJ pagador do relatório de recarga (arquivos lidos antes da v1460 não tinham) e guarda nos itens
+export async function cnpjRecarga(a) {
+  if (!a?.itens || a.itens.cnpjPagador !== undefined) return a?.itens?.cnpjPagador || null;
+  const f = await prisma.finArquivo.findUnique({ where: { id: a.id }, select: { conteudo: true, senhaPdf: true } });
+  const r = await abrirPdf(Buffer.from(f.conteudo, "base64"), f.senhaPdf ? [f.senhaPdf] : []).catch(() => null);
+  const c = r?.ok ? ((String(r.texto).match(/CNPJ pagador:[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/) || [])[1] || "").replace(/\D/g, "") || null : null;
+  a.itens = { ...a.itens, cnpjPagador: c };
+  await prisma.finArquivo.update({ where: { id: a.id }, data: { itens: a.itens } }).catch(() => null);
+  return c;
 }
 
 const mesMais = (c, n) => new Date(Date.UTC(+c.slice(0, 4), +c.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);

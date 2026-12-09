@@ -99,6 +99,8 @@ async function ifoodParaImplantacao({ nome, conteudo, competencia, u }) {
   const { garantirTipos, abrirPdf, classificarTexto } = await import("@/lib/fin");
   const lido = await abrirPdf(Buffer.from(String(conteudo), "base64"), []).catch(() => null);
   if (!lido?.ok || classificarTexto(lido.texto).codigo !== "IFOOD_RECARGA") return { pulou: "não é o relatório de recarga" };   // boleto/PIX do mesmo envio ficam de fora
+  const cnpj = ((String(lido.texto).match(/CNPJ pagador:[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/) || [])[1] || "").replace(/\D/g, "");
+  if (cnpj && cnpj !== "48011287000181") return { pulou: "recarga de outra empresa" };   // v1460 — recarga da NORT marcada como Meridian não vai para a importação da Meridian
   await garantirTipos();
   const tipo = await prisma.finDocTipo.findUnique({ where: { codigo: "IFOOD_RECARGA" } });
   if (!tipo) return { pulou: "sem o documento IFOOD_RECARGA" };

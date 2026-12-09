@@ -26,6 +26,11 @@ async function linhasDoDocumento(a) {
 export async function conferirComDre(arquivoId) {
   const a = await prisma.finArquivo.findUnique({ where: { id: Number(arquivoId) }, select: { id: true, competencia: true, processado: true, parcial: true, itens: true, linhasDoc: true, tipo: { select: { codigo: true } } } });
   if (!a || !a.processado) return null;
+  if (a.tipo.codigo === "IFOOD_RECARGA") {   // v1460 — recarga de outra empresa: não é da DRE da Meridian
+    const { cnpjRecarga, CNPJ_MERIDIAN } = await import("@/lib/fin");
+    const c = await cnpjRecarga(a);
+    if (c && c !== CNPJ_MERIDIAN) return { ok: null, msg: `Recarga de outra empresa (CNPJ pagador ${c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")}${c === "55116246000115" ? " · NORT" : ""}) — não entra na DRE da Meridian.`, total: 0, faltando: [], sinal: [] };
+  }
   let doc;
   try { doc = await linhasDoDocumento(a); } catch (e) { return { ok: false, msg: `Não consegui reler o documento: ${e.message}`, faltando: [], sinal: [] }; }
   if (!doc) return null;

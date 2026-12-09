@@ -554,6 +554,7 @@ function lerIfood(paginas) {
   const id = (t.match(/ID da recarga:?\s*\n?\s*(#\w+)/) || t.match(/(#\w{3,})/) || [])[1] || "";
   const total = valorBR((t.match(/Valor total da recarga\s*[^\n]*\n\s*(R\$\s*[\d.]+,\d{2})/) || t.match(/R\$\s*([\d.]+,\d{2})/) || [])[1]);
   const criacao = dataBR((t.match(/Data de criação:[\s\S]*?(\d{2}\/\d{2}\/\d{4})/) || [])[1]);
+  const cnpjPagador = ((t.match(/CNPJ pagador:[\s\S]*?(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/) || [])[1] || "").replace(/\D/g, "") || null;   // v1460 — de quem é a recarga
   const mq = t.match(/Valor total da recarga\s+Colaboradores[^\n]*\n\s*R\$\s*[\d.]+,\d{2}\s+(\d+)/);
   const qtdDeclarada = mq ? Number(mq[1]) : null;
   const cpfs = new Set();
@@ -571,7 +572,7 @@ function lerIfood(paginas) {
       }
     });
   }
-  return { modo: "IFOOD", total: total !== null ? -total : soma(itens), totalDeclarado: total !== null ? -total : null, qtdDeclarada, qtdLida: cpfs.size, rotuloQtd: "colaboradores", dataRef: criacao, itens };
+  return { modo: "IFOOD", total: total !== null ? -total : soma(itens), totalDeclarado: total !== null ? -total : null, qtdDeclarada, qtdLida: cpfs.size, rotuloQtd: "colaboradores", dataRef: criacao, cnpjPagador, itens };
 }
 
 // ---------- Itaú · relatório de pagamentos / Pix (detalha o SISPAG) ----------
