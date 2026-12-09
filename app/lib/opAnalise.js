@@ -32,6 +32,7 @@ export const CATEGORIAS_EXPEDICAO = [
 const COM_SEM = (k, n) => [[`${k}_SEM`, `${n} sem faixa/recorte`, 0], [`${k}_COM`, `${n} com faixa/recorte`, 0]];
 export const CATEGORIAS_COSTURA = [
   ["PILOTO", "Piloto", 0],
+  ["SEM_TIPO", "Sem tipo definido no PCP", 0],   // v1491 — peças internas sem tipo de facção no PCP: entram no total (valor de mercado = o que o PCP atribui)
   ...COM_SEM("CAMISETA_MC", "Camiseta MC"), ...COM_SEM("CAMISETA_ML", "Camiseta ML"),
   ["POLO_COMUM", "Polo comum", 0], ["POLO_RECORTE", "Polo com recorte", 0],
   ...COM_SEM("MOLETOM_NORMAL", "Moletom normal"), ...COM_SEM("MOLETOM_COLEGIAL", "Moletom colegial"),

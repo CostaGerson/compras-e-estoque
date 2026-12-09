@@ -90,13 +90,13 @@ export function paraErp(tipo, a, mes) {
     for (const [chave, t] of Object.entries(T.porTipo || {})) {
       const pecas = num(t?.pecasInt), valor = num(t?.valorInt);
       if (!pecas) continue;
-      const k = chave === "_sem" ? null : catCostura(chave, t?.label);
-      if (!k) { fora += pecas; continue; }
+      // v1491 — sem tipo de facção no PCP (ou tipo que o ERP não conhece): conta como peça interna, na categoria SEM_TIPO
+      const k = (chave === "_sem" ? null : catCostura(chave, t?.label)) || "SEM_TIPO";
       qtds[k] = (qtds[k] || 0) + pecas; soma[k] = (soma[k] || 0) + valor;
     }
     const mercado = Object.fromEntries(Object.keys(soma).filter((k) => qtds[k]).map((k) => [k, r2(soma[k] / qtds[k])]));
     return { ...base, qtds, semCategoria: Math.round(fora), total: Object.values(qtds).reduce((s, v) => s + v, 0), mercado: Object.keys(mercado).length ? mercado : null,
-      detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: catCostura(i.tipo, i.tipoLabel) || "SEM_CATEGORIA", tipoPcp: i.tipoLabel || i.tipo, qtde: num(i.pecas), valor: r2(i.valor), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
+      detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: catCostura(i.tipo, i.tipoLabel) || "SEM_TIPO", tipoPcp: i.tipoLabel || i.tipo, qtde: num(i.pecas), valor: r2(i.valor), origem: ehTerc(i) ? `Terceirizado · ${i.provider || ""}` : "Interno", concluido: i.data })) };
   }
   return null;
 }
