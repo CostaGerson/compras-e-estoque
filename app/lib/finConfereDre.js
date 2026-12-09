@@ -23,8 +23,9 @@ async function linhasDoDocumento(a) {
   return { detalhe: false, linhas };
 }
 
+const mesSeg = (c) => { const [y, m] = c.split("-").map(Number); return `${String(m === 12 ? 1 : m + 1).padStart(2, "0")}/${m === 12 ? y + 1 : y}`; };
 export async function conferirComDre(arquivoId) {
-  const a = await prisma.finArquivo.findUnique({ where: { id: Number(arquivoId) }, select: { id: true, competencia: true, processado: true, parcial: true, itens: true, linhasDoc: true, tipo: { select: { codigo: true } } } });
+  const a = await prisma.finArquivo.findUnique({ where: { id: Number(arquivoId) }, select: { id: true, competencia: true, processado: true, parcial: true, itens: true, linhasDoc: true, conciliacao: true, tipo: { select: { codigo: true } } } });
   if (!a || !a.processado) return null;
   if (a.tipo.codigo === "IFOOD_RECARGA") {   // v1460 — recarga de outra empresa: não é da DRE da Meridian
     const { cnpjRecarga, CNPJ_MERIDIAN } = await import("@/lib/fin");
@@ -66,6 +67,11 @@ export async function conferirComDre(arquivoId) {
     if (p) { p.usado = true; sinal.push({ data: d, historico: l.historico, valor: v }); continue; }
     faltando.push({ data: d, historico: l.historico, valor: v });
   }
+  // v1461 — o que o banco só creditou/debitou no mês seguinte (boleto pago no último dia, recarga do dia 1º) não é divergência:
+  //   entra na identificação e na DRE do mês em que o dinheiro entrou/saiu, quando o extrato desse mês for importado
+  const datasProx = new Set((Array.isArray(a.conciliacao) ? a.conciliacao : []).filter((c) => !c.ok && c.aviso && c.dataRef).map((c) => c.dataRef));
+  const aguardando = doc.detalhe ? faltando.filter((f) => datasProx.has(iso(f.data))) : [];
+  if (aguardando.length) { const fora = new Set(aguardando); faltando.splice(0, faltando.length, ...faltando.filter((f) => !fora.has(f))); }
   const ok = !faltando.length && !sinal.length && !partesErradas.length;
   const brl = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const ex = (l) => `${iso(l.data).split("-").reverse().join("/")} ${l.historico} ${brl(l.valor)}`;
@@ -73,5 +79,7 @@ export async function conferirComDre(arquivoId) {
     : [faltando.length && `${faltando.length} fora da DRE${doc.detalhe ? " (detalhamento ainda não conciliado com o extrato?)" : ""}: ${faltando.slice(0, 5).map(ex).join("; ")}${faltando.length > 5 ? "…" : ""}`,
       sinal.length && `${sinal.length} com o sinal trocado: ${sinal.slice(0, 5).map(ex).join("; ")}${sinal.length > 5 ? "…" : ""}`,
       partesErradas.length && `${partesErradas.length} desmembrado(s) cujas partes não somam o valor: ${partesErradas.slice(0, 3).map(ex).join("; ")}`].filter(Boolean).join(" · ");
-  return { ok, total: doc.linhas.length, faltando, sinal, partesErradas, msg };
+  const prox = mesSeg(a.competencia);
+  const msgAg = aguardando.length ? `${aguardando.length} entra(m) na identificação e na DRE de ${prox} — o banco creditou/debitou só no mês seguinte (${aguardando.slice(0, 3).map(ex).join("; ")}).` : "";
+  return { ok, total: doc.linhas.length, faltando, sinal, partesErradas, aguardando, msg: ok && msgAg ? `${msg} ${msgAg}`.replace(`Os ${doc.linhas.length} lançamentos`, `Os ${doc.linhas.length - aguardando.length} lançamentos`) : [msg, msgAg].filter(Boolean).join(" · ") };
 }
