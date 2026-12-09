@@ -871,7 +871,7 @@ function montarSlides(R) {
                     <text x={x0 - 10} y={y + 15} textAnchor="end" fontSize={b.total ? 13 : 12} fontWeight={b.total ? 800 : 600} fill={N}>{b.n}</text>
                     {b.sem ? <text x={meio + 6} y={y + 15} fontSize={11} fill={CZ}>sem análise do mês</text> : <>
                       <rect x={neg ? meio - w : meio} y={y} width={Math.max(2, w)} height={20} rx={4} fill={b.total ? (neg ? VM : N) : neg ? VM : VD} />
-                      <text x={neg ? meio - w - 6 : meio + w + 6} y={y + 15} textAnchor={neg ? "end" : "start"} fontSize={12} fontWeight={700} fill={neg ? VM : b.total ? N : VD}>{brl(b.res, 0)}</text></>}
+                      <text x={neg ? meio + 6 : meio + w + 6} y={y + 15} textAnchor="start" fontSize={12} fontWeight={700} fill={neg ? VM : b.total ? N : VD}>{brl(b.res, 0)}</text></>}
                   </g>; })}
               </svg>
             </div>
