@@ -70,6 +70,36 @@ function casarTitulos(lancs, titulos) {
   }
   return res;
 }
+// v1481 — 1º de tudo: os pagamentos a freelancers e terceirizados estão item a item nas contas da semana
+//   (FREELANCERS/TERCEIRIZADOS DA SEMANA, pagamento excepcional): cada PIX do extrato casa com o item da pessoa
+//   pelo valor (igual, ou até 1%) e pelo nome (a maior parte das palavras do nome do item está no histórico, ou a chave PIX).
+function casarItensSemana(lancs, itens) {
+  const so = (s) => String(s || "").replace(/\D/g, "");
+  const usados = new Set(), res = new Map();
+  const its = itens.map((it) => ({ it, v: Math.abs(Number(it.valor) || 0), tk: tokens(it.nome), pix: so(it.chavePix) }));
+  for (const l of [...lancs].filter((x) => Number(x.valor) < 0).sort((a, b) => Math.abs(Number(b.valor)) - Math.abs(Number(a.valor)))) {
+    const v = Math.abs(Number(l.valor)), txt = `${l.historico} ${l.identificacao || ""} ${l.documento || ""}`;
+    const lt = new Set(tokens(txt)), dig = so(txt);
+    const cands = [];
+    for (const x of its) {
+      if (usados.has(x.it.id) || !x.v) continue;
+      if (x.it.lancamentoId && x.it.lancamentoId !== l.id) continue;
+      const dif = Math.abs(v - x.v) / x.v;
+      if (dif > 0.01) continue;
+      const comuns = x.tk.filter((w) => lt.has(w));
+      const share = x.tk.length ? comuns.length / x.tk.length : 0;
+      const pixOk = x.pix.length >= 11 && dig.includes(x.pix);
+      if (!(pixOk || (comuns.length >= 2 && share >= 0.5) || (x.tk.length === 1 && comuns.length === 1))) continue;
+      cands.push({ x, dif, comuns, share, pixOk });
+    }
+    if (!cands.length) continue;
+    cands.sort((a, b) => Number(b.pixOk) - Number(a.pixOk) || b.share - a.share || a.dif - b.dif);
+    const m = cands[0];
+    usados.add(m.x.it.id);
+    res.set(l.id, { item: m.x.it, dif: m.dif, comuns: m.comuns, pixOk: m.pixOk, varios: cands.length > 1 && cands[1].share === m.share });
+  }
+  return res;
+}
 const contaDoRateio = (t) => {
   const r = Array.isArray(t.rateio) ? t.rateio.filter((x) => x && x.contaId) : [];
   if (!r.length) return null;
@@ -98,6 +128,12 @@ export async function POST(req) {
     prisma.finTitulo.findMany({ where: { status: "PAGO", dataPagamento: { gte: new Date(Date.UTC(ano, mes - 1, 1)), lt: new Date(Date.UTC(ano, mes, 1)) } },
       select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, valorPago: true, dataPagamento: true, rateio: true, lancamentoId: true } }),   // v944
   ]);
+  // v1481 — itens das contas da semana (freelancers/terceirizados) com vencimento ou pagamento no mês (±7 dias nas pontas)
+  const itensSemana = await prisma.finSemanaItem.findMany({ where: { titulo: { tipo: "PAGAR", status: { not: "CANCELADO" }, OR: [
+      { vencimento: { gte: new Date(Date.UTC(ano, mes - 1, 1) - 7 * 864e5), lt: new Date(Date.UTC(ano, mes, 1) + 7 * 864e5) } },
+      { dataPagamento: { gte: new Date(Date.UTC(ano, mes - 1, 1) - 7 * 864e5), lt: new Date(Date.UTC(ano, mes, 1) + 7 * 864e5) } }] } },
+    select: { id: true, tituloId: true, nome: true, chavePix: true, contaId: true, valor: true, lancamentoId: true, grupo: true, setor: true,
+      titulo: { select: { titulo: true, vencimento: true, dataPagamento: true } } } }).catch((e) => { console.log("ia/itens da semana:", e.message); return []; });
   if (!idx.total) return Response.json({ error: "Ainda não há histórico de identificações. Importe o histórico primeiro." }, { status: 400 });
   const cId = Object.fromEntries(contas.map((c) => [c.id, c]));
   const cCod = Object.fromEntries(contas.map((c) => [c.codigo, c]));
@@ -108,7 +144,8 @@ export async function POST(req) {
   // ---------- 1. A IDENTIFICAR: agrupa por histórico parecido + sinal ----------
   // v944 — 1º contas a pagar/receber: cada lançamento casado vira uma sugestão própria
   const aIdent = ls.filter((x) => !x.contaId);
-  const casados = casarTitulos(aIdent, titulosPagos);
+  const casadosSem = casarItensSemana(aIdent, itensSemana);   // v1481 — 1º: item da pessoa nas contas da semana
+  const casados = casarTitulos(aIdent.filter((x) => !casadosSem.has(x.id)), titulosPagos);
   const sugTitulos = [];
   const altHistorico = (l) => {
     const cand = candidatos(idx, l);
@@ -122,6 +159,21 @@ export async function POST(req) {
     return { contaId: null, confianca: null, motivo: "Sem histórico parecido.", termo: null, fonte: null };
   };
   for (const l of aIdent) {
+    const m = casadosSem.get(l.id);
+    if (!m || !cId[m.item.contaId]) { if (m) casadosSem.delete(l.id); continue; }
+    const v = Number(l.valor), it = m.item, t = it.titulo || {};
+    const dt = (d) => (d ? new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/") : "");
+    sugTitulos.push({
+      g: `S${it.id}`, ids: [l.id], historico: l.historico, banco: l.banco, sinal: "D", total: r2(v), qtd: 1,
+      contaId: it.contaId, confianca: m.dif <= 0.001 && !m.varios ? "ALTA" : "MEDIA",
+      motivo: `Contas a pagar · ${t.titulo || "contas da semana"} de ${dt(t.dataPagamento || t.vencimento)}: ${it.nome} (${it.setor}) R$ ${Number(it.valor).toFixed(2).replace(".", ",")}` +
+        `${m.dif > 0.0001 ? ` (diferença ${(m.dif * 100).toFixed(1).replace(".", ",")}%)` : ""} · ${m.pixOk ? "chave PIX igual" : `nome: ${m.comuns.join(" ")}`}${m.varios ? " · havia outro item possível" : ""}`,
+      termo: null, prestador: it.nome, fonte: "CONTAS A PAGAR (SEMANA)", achado: null, semHist: false, tituloId: it.tituloId, semanaItemId: it.id,
+      alternativa: altHistorico(l),
+    });
+  }
+  for (const l of aIdent) {
+    if (casadosSem.has(l.id)) continue;
     const m = casados.get(l.id);
     if (!m) continue;
     const cr = contaDoRateio(m.titulo);
@@ -138,7 +190,7 @@ export async function POST(req) {
     });
   }
   const gMap = new Map();
-  for (const l of aIdent.filter((x) => !casados.has(x.id))) {
+  for (const l of aIdent.filter((x) => !casados.has(x.id) && !casadosSem.has(x.id))) {
     const v = Number(l.valor);
     const k = `${v > 0 ? "C" : "D"}|${l.banco}|${chaveHist(l.historico)}`;
     let g = gMap.get(k);
