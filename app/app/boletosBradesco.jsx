@@ -257,7 +257,7 @@ export function RemessaBradesco({ user }) {
           <button onClick={async () => {   // v1324
             if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;
             const x = await post({ acao: "refazerRemessa", id: r.id }); if (x.error) return alerta(x.error); carregar();
-          }} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.red }}>recusada pelo banco</button></>}</div>)}</div>}
+          }} title="Use só se o Bradesco recusou o arquivo: as instruções voltam para a fila" className="inline-flex items-center gap-1" style={{ color: C.sub, textDecoration: "underline" }}>marcar como recusada</button></>}</div>)}</div>}
       </div>
       <LixeiraRemessa user={user} post={post} onMudou={carregar} />   {/* v1448 */}
     </div>
