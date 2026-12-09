@@ -56,7 +56,16 @@ export function paraErp(tipo, a, mes) {
     for (const [nome, q] of paresCat(T.porCategoria)) { const k = catErp(setor, nome); if (k) qtds[k] = (qtds[k] || 0) + q; else fora += q; }
     const mercado = {};
     for (const c of Array.isArray(K.porCategoria) ? K.porCategoria : []) { const k = catErp(setor, c.categoria); if (k && c.valorMercado != null) mercado[k] = num(c.valorMercado); }
-    return { ...base, qtds, semCategoria: Math.round(num(T.pecasSemCategoria) + fora), total: Object.values(qtds).reduce((s, v) => s + v, 0),
+    // v1493 — peça sem categoria no PCP entra no total (categoria SEM_CATEGORIA, mercado = média ponderada das demais);
+    //   quando o PCP classificar depois, a próxima leitura move as peças para a categoria certa
+    const semCat = Math.round(num(T.pecasSemCategoria) + fora);
+    if (semCat > 0) {
+      qtds.SEM_CATEGORIA = (qtds.SEM_CATEGORIA || 0) + semCat;
+      let sq = 0, sv = 0;
+      for (const [k, q] of Object.entries(qtds)) if (k !== "SEM_CATEGORIA" && mercado[k] != null) { sq += q; sv += q * mercado[k]; }
+      if (sq) mercado.SEM_CATEGORIA = r2(sv / sq);
+    }
+    return { ...base, qtds, semCategoria: 0, total: Object.values(qtds).reduce((s, v) => s + v, 0),
       ...(K.pecasEstimadas ? { pecasEstimadas: num(K.pecasEstimadas) } : {}), mercado: Object.keys(mercado).length ? mercado : null,
       detalhe: itens.map((i) => ({ pedido: String(i.pedido ?? ""), cliente: i.cliente, produto: i.produto, categoria: catErp(setor, i.categoria) || "SEM_CATEGORIA", qtde: num(i.qtde ?? i.pecas), concluido: i.data })) };
   }
@@ -166,7 +175,7 @@ export async function sincronizarAnalisesPcp({ forcar = false } = {}) {
   for (const [m, reler] of [[somaMes(atual, -2), false], [somaMes(atual, -1), true], [atual, true]]) {
     const sig = await assinaturaCustos(m);
     let ant = null; try { ant = JSON.parse((await prisma.finConfig.findUnique({ where: { chave: K_ENV(m) } }))?.valor || "null"); } catch {}
-    const velho = reler && (!ant?.em || Date.now() - new Date(ant.em).getTime() > 3 * 3600 * 1000);
+    const velho = reler && (!ant?.em || Date.now() - new Date(ant.em).getTime() > 3600 * 1000);
     if (!forcar && ant?.sig === sig && !velho) continue;
     const r = await lerAnalisesPcp({ mes: m, quem: "PCP (automático)", custos: forcar || ant?.sig !== sig }).catch((e) => ({ ok: false, erro: e.message }));
     if (r.ok) await prisma.finConfig.upsert({ where: { chave: K_ENV(m) }, create: { chave: K_ENV(m), valor: JSON.stringify({ sig, em: r.em }) }, update: { valor: JSON.stringify({ sig, em: r.em }) } }).catch(() => null);
