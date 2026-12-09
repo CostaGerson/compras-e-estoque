@@ -36,7 +36,7 @@ export function lerPagina(L) {
   const principal = vCampo(/^Valor:?\s*(?=R\$)/i) || vCampo(/^Valor do Documento:?/i);
   const multa = vCampo(/^Multa:?/i), juros = vCampo(/^Juros:?/i);
   const desconto = r2(vCampo(/^Descontos?:?/i) + vCampo(/^Abatimentos?:?/i) + vCampo(/^Bonifica[cç][aã]o:?/i));
-  const docCtl = t.match(/(?:^|\n)\s*Documento:\s*(\d+)/i)?.[1] || "";
+  const docCtl = t.match(/(?:^|\n)\s*Documento:\s*(\d+)/i)?.[1] || t.match(/N[°º] de controle:[^\n]*?Documento:\s*(\d+)/i)?.[1] || "";   // v1485 — Net Empresa: "N° de controle: … | Documento: 0001905" (o nº de controle é o mesmo do relatório todo)
   const ctl = so(t.match(/N[°º] de controle:\s*([\d.]+)/i)?.[1] || "");
   const ident = campo(/^Identificador:\s*/i);
   const empresaTxt = campo(/^Empresa:\s*/i);

@@ -18,5 +18,7 @@ export async function POST(req) {
     catch (e) { res.push({ nome: a.nome, ok: false, erro: e.message }); }
   }
   const conferencia = await conciliarCompetencia(b.competencia);
+  // v1485 — comprovantes de boletos do mês: casa de novo (contas criadas depois, extrato que chegou depois)
+  try { const { reaplicarCompetencia } = await import("@/lib/finComprovantesMes"); await reaplicarCompetencia(b.competencia); } catch (e) { console.error("[v1485]", e.message); }
   return Response.json({ arquivos: res, conferencia });
 }

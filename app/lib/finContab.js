@@ -54,13 +54,19 @@ export const CATEGORIAS = {
     formatos: ["PDF", "XML", "ZIP"], slots: false, multiplo: true,
     descricao: "Notas de serviço de prestador de outro estado.",
   },
+  // v1485 — vem sozinho da Importação mensal (card "Comprovantes de boletos pagos")
+  COMPROVANTES: {
+    label: "Comprovantes de boletos pagos", rotulo: "COMPROVANTES BOLETOS", pasta: "COMPROVANTES",
+    formatos: ["PDF"], slots: false, multiplo: true,
+    descricao: "Relatório de comprovantes de boletos pagos do Bradesco (Net Empresa). Entra automaticamente quando é enviado na Importação mensal.",
+  },
   OUTRO: {
     label: "Outros documentos", rotulo: "OUTRO", pasta: "OUTROS",
     formatos: ["PDF", "XML", "XLSX", "TXT", "ZIP", "OFX"], slots: false, multiplo: true,
     descricao: "Qualquer outro arquivo que a contabilidade pedir no mês.",
   },
 };
-export const ORDEM_CATEGORIAS = ["RECEBIMENTOS", "SPED", "SAIDAS", "NFS_TOMADA", "OUTRO"];
+export const ORDEM_CATEGORIAS = ["RECEBIMENTOS", "SPED", "SAIDAS", "NFS_TOMADA", "COMPROVANTES", "OUTRO"];
 export const CATEGORIAS_ANTIGAS = ["SAIDA_XML", "SAIDA_PDF"];   // v360
 
 export const EXT_POR_FORMATO = { PDF: "pdf", OFX: "ofx", XML: "xml", XLSX: "xlsx", TXT: "txt", ZIP: "zip" };

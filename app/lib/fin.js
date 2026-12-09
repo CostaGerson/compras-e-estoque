@@ -8,6 +8,7 @@ export const TIPOS_PADRAO = [
   { codigo: "BRADESCO_COBRANCA", banco: "BRADESCO", documento: "Títulos pagos (cobrança)", descricao: "Boletos recebidos — substitui a LIQUIDACAO DE COBRANCA do extrato" },
   { codigo: "BRADESCO_FOLHA",    banco: "BRADESCO", documento: "Comprovantes de folha", descricao: "Dia 5 (salário) e dia 20 (adiantamento) — substitui PAGAMENTO FUNCIONARIOS", qtdEsperada: 2, multiplo: true },
   { codigo: "BRADESCO_FATURA",   banco: "BRADESCO", documento: "Faturas de cartão", descricao: "3 ou 4 faturas (1 por portador)", qtdEsperada: 3, multiplo: true },
+  { codigo: "BRADESCO_COMPROVANTES", banco: "BRADESCO", documento: "Comprovantes de boletos pagos", descricao: "Relatório de comprovantes do Net Empresa — baixa as contas a pagar, aponta pagamento sem conta e identifica o PAGTO ELETRON COBRANCA" },   // v1485
   { codigo: "ITAU_EXTRATO",      banco: "ITAÚ", documento: "Extrato conta corrente", descricao: "Extrato do período (PDF)" },
   { codigo: "ITAU_PAGAMENTOS",   banco: "ITAÚ", documento: "Relatório de pagamentos / Pix", descricao: "Detalha o SISPAG do extrato", multiplo: true },
   { codigo: "ITAU_FATURA",       banco: "ITAÚ", documento: "Fatura Mastercard", descricao: "Fatura com todos os portadores" },
@@ -31,6 +32,11 @@ export async function garantirTipos() {
     for (const t of TIPOS_PADRAO.filter((x) => ["BRADESCO_FOLHA", "BRADESCO_FATURA", "BB_FATURA"].includes(x.codigo)))
       await prisma.finDocTipo.updateMany({ where: { codigo: t.codigo }, data: { descricao: t.descricao, qtdEsperada: t.qtdEsperada, multiplo: true } }).catch(() => null);
     await prisma.finConfig.upsert({ where: { chave: K }, create: { chave: K, valor: "1" }, update: { valor: "1" } }).catch(() => null);
+  }
+  // v1485 — card novo (comprovantes de boletos) entra mesmo quando já há outros tipos cadastrados
+  if (n && !(await prisma.finDocTipo.findUnique({ where: { codigo: "BRADESCO_COMPROVANTES" } }).catch(() => null))) {
+    const i = TIPOS_PADRAO.findIndex((t) => t.codigo === "BRADESCO_COMPROVANTES"), t = TIPOS_PADRAO[i];
+    await prisma.finDocTipo.create({ data: { codigo: t.codigo, banco: t.banco, documento: t.documento, descricao: t.descricao, qtdEsperada: 1, multiplo: true, ordem: 5 } }).catch(() => null);
   }
   if (n >= TIPOS_PADRAO.length) return;
   await prisma.finDocTipo.createMany({
@@ -119,6 +125,7 @@ export const REGRAS_CLASSIFICACAO = [
   ["BRADESCO_COBRANCA", (n) => tem(n, "TITULOSPAGOSPORCONTACREDITO")],
   ["BRADESCO_FOLHA",    (n) => tem(n, "CREDITOEMCONTASALARIO")],
   ["BRADESCO_FATURA",   (n) => tem(n, "NOVACONSULTADEEXTRATO", "NUMERODOCARTAO")],
+  ["BRADESCO_COMPROVANTES", (n) => tem(n, "COMPROVANTEDETRANSACAOBANCARIA", "BOLETODECOBRANCA")],   // v1485
   ["BRADESCO_EXTRATO",  (n) => tem(n, "EXTRATODE:AG:") || tem(n, "EXTRATOMENSAL/PORPERIODO")],
   ["ITAU_PAGAMENTOS",   (n) => tem(n, "CONSULTADEPAGAMENTOS,TRANSFERENCIASEPIX")],
   ["ITAU_FATURA",       (n) => tem(n, "ITAUEMPRESASMASTERCARD")],
@@ -265,6 +272,12 @@ export async function processarArquivo(arquivoId, { conciliarDepois = true } = {
   if (!a || a.processado) return { ok: true, n: 0 };
   const buf = Buffer.from(a.conteudo, "base64");
 
+  if (a.tipo.codigo === "BRADESCO_COMPROVANTES") {   // v1485 — baixa contas a pagar, crítica sem conta, identifica o extrato
+    await prisma.finArquivo.update({ where: { id: a.id }, data: { processado: true } });
+    const { processarComprovantesArquivo } = await import("@/lib/finComprovantesMes");
+    const r = await processarComprovantesArquivo(a.id);
+    return { ok: true, n: r.n || 0, comprovantes: r };
+  }
   if (LEITORES_DETALHE[a.tipo.codigo]) {
     const r = await lerDetalhe(a.tipo.codigo, buf, a.senhaPdf);
     await prisma.finArquivo.update({ where: { id: a.id }, data: { processado: true, itens: r, prova: r.prova } });

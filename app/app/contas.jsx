@@ -497,6 +497,10 @@ function ContasMeridian({ user, inicial = null }) {
   const [pendCel, setPendCel] = useState([]);
   const carregarPend = () => api(`/api/fin/comprovantes?u=${user.id}`).then((j) => setPendCel(j.pendentes || [])).catch(() => setPendCel([]));
   useEffect(() => { if (d && tipo === "PAGAR") carregarPend(); }, [d, tipo]);
+  // v1485 — comprovantes de boletos (Bradesco) sem conta a pagar
+  const [compSem, setCompSem] = useState([]);
+  const carregarCompSem = () => api(`/api/fin/comprovantes-banco?u=${user.id}`).then((j) => setCompSem(j.itens || [])).catch(() => setCompSem([]));
+  useEffect(() => { if (d && tipo === "PAGAR") carregarCompSem(); }, [d, tipo]);
   _pendPorTit = Object.fromEntries(pendCel.filter((p) => p.tituloId).map((p) => [p.tituloId, p]));
   _abrirPend = () => setModal({ t: "pendCel" });
   useEffect(() => { if (!d) return; api(`/api/fin/baixas?u=${user.id}&competencia=${mes}`).then((j) => setNBaixas((j.sugestoes || []).filter((x) => !x.lancamento.vista).length)).catch(() => setNBaixas(0)); }, [d, mes]);
@@ -646,6 +650,16 @@ function ContasMeridian({ user, inicial = null }) {
           <Smartphone size={18} style={{ color: C.yellow }} />
           <span className="flex-1"><b>{pendCel.length} comprovante(s) PENDENTE(S) DE CONFIRMAÇÃO</b> enviados pelo celular ({moeda(pendCel.reduce((a, p) => a + (Number(p.dados?.valor) || 0), 0))}). Confirme para baixar a conta ou rejeite.</span>
           <span className="font-semibold" style={{ color: C.yellow }}>Conferir →</span>
+        </button>
+      )}
+
+      {/* v1485 — pagamentos dos comprovantes de boletos do Bradesco sem conta a pagar */}
+      {P && compSem.length > 0 && (
+        <button onClick={() => setModal({ t: "compSem" })} className="w-full flex items-center gap-2 px-4 py-3 mb-3 rounded-xl text-sm text-left"
+          style={{ background: C.redSoft, border: `1px solid ${C.red}55`, color: C.text }}>
+          <AlertTriangle size={18} style={{ color: C.red }} />
+          <span className="flex-1"><b>{compSem.length} pagamento(s) dos comprovantes de boletos Bradesco sem conta a pagar</b> ({moeda(compSem.reduce((a, x) => a + (Number(x.valor) || 0), 0))}). Crie a conta retroativa (já vem preenchida) ou confirme a conta sugerida.</span>
+          <span className="font-semibold" style={{ color: C.red }}>Resolver →</span>
         </button>
       )}
 
@@ -818,6 +832,7 @@ function ContasMeridian({ user, inicial = null }) {
       {modal?.t === "xml" && <XmlModal user={user} tipo={tipo} contas={d?.contas || []} lidosIniciais={modal.lidos} onClose={() => setModal(modal.lidos ? { t: "nfs" } : null)} onSalvo={(m) => { setModal(null); ok(m); }} />}
       {modal?.t === "nfs" && <NfsComprasModal user={user} onClose={() => { setModal(null); carregar(); }} onLancar={(lidos) => setModal({ t: "xml", lidos })} />}
       {modal?.t === "recorrencias" && <RecorrenciasModal user={user} d={d} contasPorId={contasPorId} onClose={() => { setModal(null); carregar(); }} />}
+      {modal?.t === "compSem" && <ComprovantesSemConta user={user} d={d} itens={compSem} onClose={() => { setModal(null); carregarCompSem(); carregar(); }} onMudou={carregarCompSem} />}
       {modal?.t === "pendCel" && <PendentesCelModal user={user} itens={pendCel} onClose={() => { setModal(null); carregarPend(); carregar(); }} onMudou={carregarPend} />}
       {modal?.t === "baixas" && <BaixasModal user={user} competencia={mes} onClose={() => { setModal(null); carregar(); }} />}
       {modal?.t === "documento" && <DocumentoModal user={user} contas={d?.contas || []} onClose={() => setModal(null)} onSalvo={(m) => { setModal(null); ok(m); }} />}
@@ -2299,10 +2314,82 @@ function PedidosDespesa({ user, total, resp, lista, onResp, onLista }) {
     </div>
   );
 }
-function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial = false }) {
+// v1485 — crítica: pagamentos dos comprovantes de boletos do Bradesco sem conta a pagar
+function ComprovantesSemConta({ user, d, itens: itens0, onClose, onMudou }) {
+  const [itens, setItens] = useState(itens0);
+  const [sel, setSel] = useState(() => new Set());
+  const [fila, setFila] = useState([]);           // selecionados esperando "criar conta"
+  const [msg, setMsg] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const chave = (x) => `${x.arquivoId}#${x.pagina}`;
+  const tirar = (x) => { setItens((l) => l.filter((y) => chave(y) !== chave(x))); setSel((s) => { const n = new Set(s); n.delete(chave(x)); return n; }); onMudou && onMudou(); };
+  const atual = fila[0] || null;
+  const dBR = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+  const baixar = async (x, tituloId) => {
+    const j = await api("/api/fin/comprovantes-banco", "POST", { usuarioId: user.id, acao: "baixar", arquivoId: x.arquivoId, pagina: x.pagina, tituloId });
+    setMsg(`${j.linha || "Conta baixada."}${j.identificados ? ` · ${j.identificados} lançamento(s) do extrato identificado(s)` : ""}`);
+    tirar(x);
+  };
+  const dispensar = async (x) => {
+    const m = await perguntar(`Dispensar o pagamento de ${moeda(x.valor)} para ${x.favorecido}? Ele sai da crítica sem criar conta. Motivo:`, "");
+    if (m === null || m === undefined) return;
+    try { await api("/api/fin/comprovantes-banco", "POST", { usuarioId: user.id, acao: "dispensar", arquivoId: x.arquivoId, pagina: x.pagina, motivo: m }); tirar(x); } catch (e) { setMsg(e.message); }
+  };
+  const reconferir = async () => {
+    setOcupado(true); setMsg("");
+    try { const j = await api("/api/fin/comprovantes-banco", "POST", { usuarioId: user.id, acao: "reaplicar", competencias: [...new Set(itens.map((x) => x.competencia))] }); setItens(j.itens || []); setSel(new Set()); setMsg(`Reconferido${j.identificados ? ` · ${j.identificados} lançamento(s) do extrato identificado(s)` : ""}.`); onMudou && onMudou(); }
+    catch (e) { setMsg(e.message); }
+    setOcupado(false);
+  };
+  const marcados = itens.filter((x) => sel.has(chave(x)));
+  const pre = (x) => { const p = x.prefill || {}; const { contaFonte, fornecedorId, dataPagamento, ...f } = p; return { ...f, titulo: f.titulo || x.favorecido, parceiro: f.parceiro || x.favorecido, valor: f.valor || x.valor, vencimento: f.vencimento || x.data, rateio: f.rateio || [{ contaId: null, pct: 100 }], previsao: false }; };
+  return (
+    <Modal titulo="Comprovantes de boletos sem conta a pagar" icone={AlertTriangle} onClose={onClose} largura={1080}
+      rodape={<>
+        <span className="mr-auto text-xs" style={{ color: C.sub }}>{msg}</span>
+        <button onClick={reconferir} disabled={ocupado} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Casa de novo com as contas a pagar (contas lançadas depois) e com o extrato">{ocupado ? "Conferindo…" : "Reconferir"}</button>
+        <button onClick={() => setFila(marcados)} disabled={!marcados.length} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: marcados.length ? C.accent : C.line, color: "#fff" }}>
+          <Plus size={14} /> Criar conta{marcados.length > 1 ? `s (${marcados.length})` : ""}</button>
+      </>}>
+      <div className="text-xs mb-2" style={{ color: C.sub }}>Pagamentos do relatório de comprovantes que não acharam conta a pagar. Selecione e clique em <b>Criar conta</b>: a conta vem preenchida (valor, vencimento, beneficiário do cadastro de fornecedores e conta-caixa pelo histórico) e é baixada com o comprovante. O lançamento do extrato (PAGTO ELETRON COBRANCA) de mesmo valor e data é identificado junto.</div>
+      {!itens.length ? <div className="text-sm py-6 text-center" style={{ color: C.sub }}>Nada pendente.</div> : (
+        <table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
+            <th className="px-2 py-1.5 text-left"><input type="checkbox" checked={marcados.length === itens.length} onChange={(e) => setSel(e.target.checked ? new Set(itens.map(chave)) : new Set())} /></th>
+            {["Pago em", "Vencimento", "Beneficiário", "Valor pago", "Conta-caixa sugerida", ""].map((h) => <th key={h} className="px-2 py-1.5 text-left font-semibold">{h}</th>)}
+          </tr></thead>
+          <tbody>{itens.map((x) => (
+            <tr key={chave(x)} style={{ borderBottom: `1px solid ${C.line}`, background: sel.has(chave(x)) ? C.accentSoft : undefined }}>
+              <td className="px-2 py-1.5"><input type="checkbox" checked={sel.has(chave(x))} onChange={(e) => setSel((s) => { const n = new Set(s); e.target.checked ? n.add(chave(x)) : n.delete(chave(x)); return n; })} /></td>
+              <td className="px-2 py-1.5 whitespace-nowrap">{dBR(x.data)}</td>
+              <td className="px-2 py-1.5 whitespace-nowrap">{dBR(x.vencBoleto)}</td>
+              <td className="px-2 py-1.5" style={{ maxWidth: 300 }}>
+                <div className="font-semibold">{x.prefill?.parceiro || x.favorecido}</div>
+                <div style={{ color: C.sub }}>{x.favorecido}{x.final && x.final !== x.favorecido ? ` → ${x.final}` : ""}{x.documento ? ` · ${x.documento}` : ""}{x.prefill?.fornecedorId ? " · fornecedor cadastrado" : ""}</div>
+                {x.sugestao && <div className="mt-0.5 font-semibold" style={{ color: C.yellow }}>Conta parecida em aberto: {x.sugestao.titulo} · {moeda(x.sugestao.valor)} · venc. {dBR(x.sugestao.vencimento)} ({x.sugestao.confianca})</div>}
+              </td>
+              <td className="px-2 py-1.5 whitespace-nowrap font-semibold" style={{ color: C.red }}>{moeda(x.valor)}{(x.juros || x.multa) ? <div className="font-normal" style={{ color: C.sub }}>título {moeda(x.principal)} + encargos</div> : null}</td>
+              <td className="px-2 py-1.5" style={{ color: x.prefill?.rateio?.[0]?.contaId ? C.text : C.sub }}>{x.prefill?.contaFonte || "sem histórico — escolha na conta"}</td>
+              <td className="px-2 py-1.5 whitespace-nowrap text-right">
+                <a href={`/api/fin/comprovantes-banco?u=${user.id}&arquivo=${x.arquivoId}&pagina=${x.pagina}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2 py-1 rounded-md mr-1" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Ver o comprovante"><FileText size={12} /></a>
+                {x.sugestao && <button onClick={async () => { try { await baixar(x, x.sugestao.id); } catch (e) { setMsg(e.message); } }} className="px-2 py-1 rounded-md font-semibold mr-1" style={{ background: C.green, color: "#fff" }} title="Baixar a conta sugerida com este comprovante">Baixar nesta</button>}
+                <button onClick={() => dispensar(x)} className="px-2 py-1 rounded-md" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Não é conta a pagar (sai da crítica)">Dispensar</button>
+              </td>
+            </tr>))}
+          </tbody>
+        </table>)}
+      {atual && <TituloModal user={user} tipo="PAGAR" d={d} preenchido={pre(atual)}
+        aposCriar={async (id) => { await baixar(atual, id); }}
+        onClose={() => setFila([])}
+        onSalvo={() => setFila((l) => l.slice(1))} key={chave(atual)} />}
+    </Modal>
+  );
+}
+
+function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial = false, preenchido = null, aposCriar = null }) {
   const P = tipo === "PAGAR";
   const novo = !item;
-  const [f, setF] = useState(() => item ? { ...item } : { titulo: "", parceiro: "", documento: "", numeroDoc: "", valor: 0, vencimento: hojeISO(), previsao: false, rateio: [{ contaId: null, pct: 100 }], observacao: "", formaPagamento: "", chavePix: "", recorrente: !!recorrenteInicial, previsao: !!recorrenteInicial, fim: "", periodicidade: 1 });
+  const [f, setF] = useState(() => item ? { ...item } : { titulo: "", parceiro: "", documento: "", numeroDoc: "", valor: 0, vencimento: hojeISO(), previsao: false, rateio: [{ contaId: null, pct: 100 }], observacao: "", formaPagamento: "", chavePix: "", recorrente: !!recorrenteInicial, previsao: !!recorrenteInicial, fim: "", periodicidade: 1, ...(preenchido || {}) });   // v1485 — conta retroativa já preenchida
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [pendentes, setPendentes] = useState([]);   // anexos escolhidos antes de a conta existir
@@ -2394,6 +2481,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
         if (r.id && pendentes.length) {
           for (const arq of pendentes) await api(`/api/fin/titulos/${r.id}/anexos`, "POST", { usuarioId: user.id, nome: arq.name, mime: arq.type, conteudo: await readB64(arq) });
         }
+        if (r.id && aposCriar) await aposCriar(r.id);   // v1485 — baixa com o comprovante
       }
       else await api(`/api/fin/titulos/${item.id}`, "PATCH", { usuarioId: user.id, acao: "editar", ...(pedidos !== undefined ? { pedidos } : {}), titulo: f.titulo, parceiro: f.parceiro, documento: f.documento, numeroDoc: f.numeroDoc, valor: f.valor, vencimento: f.vencimento, previsao: f.previsao, rateio: f.rateio, observacao: f.observacao, chavePix: f.chavePix || "", formaPagamento: f.formaPagamento || (String(f.chavePix || "").trim() && !item.formaPagamento ? "PIX" : item.formaPagamento || ""), ...(f.reprogramado !== undefined ? { reprogramado: f.reprogramado || "" } : {}), ...(item?.critica && f.critica === null ? { critica: null } : {}) });
       let extra = "";
