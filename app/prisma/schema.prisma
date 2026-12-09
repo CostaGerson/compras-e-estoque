@@ -3449,3 +3449,27 @@ model NfeDistDoc {
   @@unique([empresa, chave])
   @@index([situacao])
 }
+
+// v1467 — cadastro de clientes da NORT (clientes finais): alimentado pelos pedidos NORT e editável em Dados › Clientes NORT
+model NortCliente {
+  id                Int       @id @default(autoincrement())
+  chave             String    @unique            // CPF|dígitos · CNPJ|dígitos · NOME|NOME SEM ACENTO
+  tipo              String    @default("PF")     // PF | PJ
+  nome              String                       // nome (PF) ou razão social (PJ)
+  nomeBusca         String                       // sem acento, maiúsculo
+  documento         String?                      // CPF/CNPJ só dígitos (quando válido)
+  dados             Json                         // mesmo formato do cliente final do pedido
+  pedidos           Int       @default(0)
+  pedidosLista      Json      @default("[]")
+  ultimoPedido      String?
+  ultimoEm          DateTime?
+  origem            String    @default("PEDIDO") // PEDIDO | MANUAL
+  ativo             Boolean   @default(true)
+  criadoPorNome     String?
+  atualizadoPorNome String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([nomeBusca])
+  @@index([documento])
+}

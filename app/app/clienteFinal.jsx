@@ -1,6 +1,6 @@
 "use client";
 // v709 — formulário "Dados do cliente e envio": pessoa física ou jurídica + endereço de entrega (CEP preenche rua, bairro e cidade)
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { User, Building2, Loader2 } from "lucide-react";
 import { linhasClienteFinal } from "@/lib/clienteFinal";
 
@@ -17,11 +17,36 @@ function Campo({ l, obrig, span = 1, children }) {
   );
 }
 
-export default function ClienteFinalForm({ valor, onChange, mobile }) {
+// v1467 — cadastroUid: liga a busca no cadastro de clientes da NORT (nome ou CPF/CNPJ preenche tudo)
+export default function ClienteFinalForm({ valor, onChange, mobile, cadastroUid = null }) {
   const v = valor || {};
   const [buscandoCep, setBuscandoCep] = useState(false);
-  const set = (k, x) => onChange({ ...v, [k]: x });
-  const I = (k, props = {}) => <input value={v[k] || ""} onChange={(e) => set(k, e.target.value)} className="w-full rounded-lg px-3 py-2 text-sm outline-none" style={inp} {...props} />;
+  const [sug, setSug] = useState({ campo: null, l: [] });
+  const tm = useRef(null);
+  const procurar = (campo, q) => {
+    if (!cadastroUid) return;
+    clearTimeout(tm.current);
+    const t = String(q || "").trim();
+    if (t.replace(/\D/g, "").length < 3 && t.length < 3) return setSug({ campo: null, l: [] });
+    tm.current = setTimeout(() => fetch(`/api/nort/clientes?u=${cadastroUid}&sugestao=1&q=${encodeURIComponent(t)}`).then((r) => (r.ok ? r.json() : null))
+      .then((j) => setSug({ campo, l: j?.clientes || [] })).catch(() => setSug({ campo: null, l: [] })), 250);
+  };
+  const escolher = (c) => { setSug({ campo: null, l: [] }); onChange({ tipo: c.tipo, ...(c.dados || {}) }); };
+  const set = (k, x) => { onChange({ ...v, [k]: x }); if (["nome", "razaoSocial"].includes(k)) procurar(k, x); else if (["cpf", "cnpj"].includes(k)) procurar(k, x); };
+  const Sug = ({ campo }) => sug.campo === campo && sug.l.length > 0 && (
+    <div className="absolute left-0 right-0 z-30 mt-1 rounded-lg shadow-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 260 }}>
+      <div className="px-3 py-1 text-[10px] font-bold uppercase" style={{ color: C.sub, background: C.panel2 }}>Clientes NORT já cadastrados</div>
+      {sug.l.map((c) => { const d = c.dados || {}; return (
+        <button key={c.id} type="button" onMouseDown={(e) => { e.preventDefault(); escolher(c); }} className="block w-full text-left px-3 py-1.5 text-xs hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
+          <b style={{ color: C.text }}>{c.nome}</b> <span style={{ color: C.sub }}>{c.tipo === "PJ" ? d.cnpj : d.cpf}{d.cidade ? ` · ${d.cidade}/${d.uf || ""}` : ""}{c.pedidos ? ` · ${c.pedidos} pedido${c.pedidos > 1 ? "s" : ""}` : ""}</span>
+        </button>); })}
+    </div>);
+  const I = (k, props = {}) => {
+    const busca = cadastroUid && ["nome", "razaoSocial", "cpf", "cnpj"].includes(k);
+    const el = <input value={v[k] || ""} onChange={(e) => set(k, e.target.value)} className="w-full rounded-lg px-3 py-2 text-sm outline-none" style={inp}
+      {...(busca ? { onBlur: () => setTimeout(() => setSug((s) => (s.campo === k ? { campo: null, l: [] } : s)), 150), autoComplete: "off" } : {})} {...props} />;
+    return busca ? <div className="relative">{el}<Sug campo={k} /></div> : el;
+  };
   const lerCep = async (cep) => {
     const c = so(cep);
     if (c.length !== 8) return;
@@ -48,7 +73,7 @@ export default function ClienteFinalForm({ valor, onChange, mobile }) {
       <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {PF ? (
           <>
-            <Campo l="Nome completo" obrig span={mobile ? 2 : 4}>{I("nome", { autoComplete: "name" })}</Campo>
+            <Campo l="Nome completo" obrig span={mobile ? 2 : 4}>{I("nome", cadastroUid ? {} : { autoComplete: "name" })}</Campo>
             {/* v1115 — "Não se aplica" na linha do rótulo: sem espaço extra antes do endereço */}
             <div className="block text-xs" style={{ color: C.sub, gridColumn: "span 2 / span 2" }}>
               <div className="flex items-center gap-3 mb-1">

@@ -1122,7 +1122,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           <In label="Contato" value={f.clienteContato} onChange={(e) => set("clienteContato", e.target.value)} />
           </>}
           {nortCanal && <Campo label="Cliente final" cls="col-span-4">   {/* v1092 — no lugar onde ficava o cliente */}
-            <ClienteFinalForm valor={clienteFinal || vazioClienteFinal()} onChange={setClienteFinal} />
+            <ClienteFinalForm valor={clienteFinal || vazioClienteFinal()} onChange={setClienteFinal} cadastroUid={uid} />
           </Campo>}
           {!nortCanal && <In label="OC do cliente" value={f.oc} onChange={(e) => set("oc", e.target.value)} />}
           {f.servico && <In label="Identificador do pedido" value={f.identificador} onChange={(e) => set("identificador", e.target.value)} />}   {/* v1276 — aparece como "CLIENTE - IDENTIFICADOR" na operação */}

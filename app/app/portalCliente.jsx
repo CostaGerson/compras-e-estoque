@@ -263,7 +263,7 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
             </div>}
             <div id="portal-cliente-final" className="rounded-xl p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
               <div className="font-bold mb-3" style={{ color: C.navy }}>1. Dados do cliente e envio</div>
-              <ClienteFinalForm valor={cf} onChange={setCf} mobile={mobile} />
+              <ClienteFinalForm valor={cf} onChange={setCf} mobile={mobile} cadastroUid={/\bNORT\b/i.test(d?.cliente?.nome || "") ? user.id : null} />
             </div>
             <div className="rounded-xl p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
               <div className="flex flex-wrap items-center gap-2 mb-3">

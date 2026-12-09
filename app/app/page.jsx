@@ -61,6 +61,7 @@ import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups d
 import PedidoEditor from "./pedidoEditor";
 import Integracoes from "./integracoes";   // v732
 import PecasProntas from "./pecasProntas";   // v906
+import ClientesNort from "./clientesNort";   // v1467
 import Devolucoes from "./devolucoesCompras";   // v1086
 import Sistemas, { PortalInterno } from "./sistemas";   // v907
 import Vendedores from "./vendedores";   // v747
@@ -157,6 +158,7 @@ const MENU = [
   { key: "dados", label: "Dados", icon: Database, desc: "Cadastros: clientes, fornecedores, artigos, freelancers, terceirizados, notas fiscais, dados financeiros e uploads", filhos: [
     { key: "empresa", label: "Meridian", icon: Building2, perfis: ["FINANCEIRO", "ADMINISTRATIVO"], desc: "Dados da empresa e documentos de constituição (contrato social, cartão CNPJ, alvarás, certidões)" },   // v780 — #22
     { key: "clientes", label: "Clientes", icon: Building2, perfis: ["FINANCEIRO", "PCP", "COMPRAS", ...PROD, "COMERCIAL", "NORT"], desc: "Cadastro de clientes" },
+    { key: "clientesNort", label: "Clientes NORT", icon: Users2, perfis: ["FINANCEIRO", "PCP", "COMPRAS", ...PROD, "COMERCIAL", "NORT"], desc: "Clientes finais da NORT: entram sozinhos pelos pedidos e preenchem o cliente no próximo pedido pelo nome ou CPF/CNPJ" },   // v1467
     { key: "fornecedores", label: "Fornecedores", icon: Truck, perfis: ["FINANCEIRO", "PCP", "COMPRAS", ...PROD], desc: "Fabricantes e seus CNPJs" },
     { key: "artigos", label: "Artigos", icon: Tags, perfis: ["FINANCEIRO", "PCP", "COMPRAS", ...PROD], desc: "Malhas, tecidos, aviamentos e outros" },
     { key: "itensKm", label: "Itens", icon: Database, perfis: ["FINANCEIRO", "PCP", "COMPRAS", ...PROD, "COMERCIAL"], desc: "Todos os itens cadastrados no KM com os detalhes: parâmetros de produção, NCM, GTIN e último preço (só leitura)" },   // v670
@@ -217,6 +219,7 @@ const PODE = {
   documentacao: (u) => gerencial(u) || T(u, "FINANCEIRO", "ADMINISTRATIVO"),   // v780
   vendedores: (u) => gerencial(u) || lancaPP(u) || T(u, "FINANCEIRO", "ADMINISTRATIVO", "COMERCIAL"),   // v747
   clientes: (u) => gerencial(u) || T(u, "COMERCIAL", "PRODUCAO", "ADMINISTRATIVO", "FINANCEIRO"),
+  clientesNort: (u) => gerencial(u) || T(u, "COMERCIAL", "PRODUCAO", "ADMINISTRATIVO", "FINANCEIRO", "NORT"),   // v1467
   fornecedores: (u) => gerencial(u) || T(u, "PRODUCAO", "ADMINISTRATIVO"),
   artigos: (u) => gerencial(u) || T(u, "PRODUCAO", "ADMINISTRATIVO"),
   itensKm: (u) => gerencial(u) || T(u, "PRODUCAO", "ADMINISTRATIVO", "COMERCIAL"),   // v670
@@ -536,6 +539,7 @@ function HomeApp() {
           {view === "estoque" && pode("estoque") && <Estoque money={money} master={master} />}
           {view === "artigosRegistrados" && pode("artigosRegistrados") && <Estoque money={money} master={master} registrados />}
           {view === "pecasProntas" && pode("pecasProntas") && <PecasProntas user={user} />}
+          {view === "clientesNort" && pode("clientesNort") && <ClientesNort user={user} />}
           {view === "fme" && pode("fme") && <FME user={user} perfil={perfil} />}
           {view === "anCorte" && pode("anCorte") && <AnaliseCorte key="CORTE" user={user} setor="CORTE" />}
           {view === "anPersonalizacao" && pode("anPersonalizacao") && <AnalisePersonalizacao user={user} />}
