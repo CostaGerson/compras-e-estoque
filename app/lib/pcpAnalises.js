@@ -2,7 +2,7 @@
 //   Fluxo (analises-pcp-erp.md, PCP v111):
 //   1. o ERP grava no PCP o custo interno do mês de cada setor (pessoal pela Matriz + freelancers identificados) — POST /api/ext/analises/custos;
 //   2. lê as análises do mês e grava as peças (corte, expedição, silk, bordado, costura) em OpAnalise, como a importação da planilha;
-//   3. roda sozinho do dia 1 ao dia 5 de cada mês (mês anterior; o último dia vale como fechamento) e pelo botão "Ler do PCP".
+//   3. roda sozinho a cada 15 min quando o custo muda (v1482) e pelo botão "Ler do PCP".
 //   O DTF ainda não tem análise no ERP: vem guardado no resumo da leitura.
 import { prisma } from "@/lib/prisma";
 import { conexao } from "@/lib/cronograma";
@@ -145,19 +145,45 @@ export async function statusAnalisesPcp() {
   try { return JSON.parse((await prisma.finConfig.findUnique({ where: { chave: K_ST } }))?.valor || "null"); } catch { return null; }
 }
 
-// todo dia, às 7h: do dia 1 ao 5, relê o mês anterior (o dia 5 vale como fechamento)
+// v1482 — os custos mudam conforme os lançamentos do extrato são identificados: a cada 15 min (6h–22h) o ERP confere
+//   o custo de cada setor nos 3 últimos meses (atual, anterior e o de antes). Mudou → grava no PCP e relê as análises
+//   (que recalculam a FPP). Sem mudança, mês atual e anterior ainda são relidos a cada 3 h (as peças do PCP também mudam).
+const mesAtual = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+const somaMes = (c, n) => new Date(Date.UTC(+c.slice(0, 4), +c.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+const K_ENV = (m) => `PCP_ANALISES|ENVIO|${m}`;
+export async function assinaturaCustos(m) {
+  const out = [];
+  for (const setor of Object.values(TIPO_SETOR)) {
+    const c = await custoDoSetor(setor, m).catch(() => null);
+    const a = await prisma.opAnalise.findUnique({ where: { setor_competencia: { setor, competencia: m } }, select: { pessoalManual: true, freelancerManual: true } }).catch(() => null);
+    out.push(`${setor}:${r2(a?.pessoalManual ?? c?.pessoal)}:${r2(a?.freelancerManual ?? c?.freelancer)}`);
+  }
+  return out.join("|");
+}
+export async function sincronizarAnalisesPcp({ forcar = false } = {}) {
+  const atual = mesAtual(), feitos = [];
+  for (const [m, reler] of [[somaMes(atual, -2), false], [somaMes(atual, -1), true], [atual, true]]) {
+    const sig = await assinaturaCustos(m);
+    let ant = null; try { ant = JSON.parse((await prisma.finConfig.findUnique({ where: { chave: K_ENV(m) } }))?.valor || "null"); } catch {}
+    const velho = reler && (!ant?.em || Date.now() - new Date(ant.em).getTime() > 3 * 3600 * 1000);
+    if (!forcar && ant?.sig === sig && !velho) continue;
+    const r = await lerAnalisesPcp({ mes: m, quem: "PCP (automático)", custos: forcar || ant?.sig !== sig }).catch((e) => ({ ok: false, erro: e.message }));
+    if (r.ok) await prisma.finConfig.upsert({ where: { chave: K_ENV(m) }, create: { chave: K_ENV(m), valor: JSON.stringify({ sig, em: r.em }) }, update: { valor: JSON.stringify({ sig, em: r.em }) } }).catch(() => null);
+    console.log(`[análises PCP] ${m} (${ant?.sig !== sig ? "custo mudou" : "releitura"}): ${r.ok ? Object.entries(r.setores || {}).map(([s, x]) => `${s} ${x.pecas}`).join(" · ") : r.erro}`);
+    feitos.push({ mes: m, ok: r.ok, erro: r.erro || null });
+  }
+  return feitos;
+}
 export function agendarAnalisesPcp() {
   if (globalThis.__anPcp) return; globalThis.__anPcp = true;
+  let rodando = false;
   const tick = async () => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(new Date()).map((x) => [x.type, x.value]));
-    const dia = Number(p.day), hora = Number(p.hour) % 24;
-    if (dia < 1 || dia > 5 || hora !== 7) return;
-    const st = await statusAnalisesPcp();
-    const hoje = new Date().toISOString().slice(0, 10);
-    if (st?.ok && st.mes === mesAnterior() && String(st.em || "").slice(0, 10) === hoje) return;   // já leu hoje
-    const r = await lerAnalisesPcp({ quem: "PCP (automático)" }).catch((e) => ({ ok: false, erro: e.message }));
-    console.log(`[análises PCP] ${r.mes}: ${r.ok ? Object.entries(r.setores || {}).map(([s, x]) => `${s} ${x.pecas}`).join(" · ") : r.erro}`);
+    if (rodando) return;
+    const hora = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(new Date())) % 24;
+    if (hora < 6 || hora >= 22) return;
+    rodando = true;
+    try { await sincronizarAnalisesPcp(); } catch (e) { console.error("[análises PCP]", e.message); } finally { rodando = false; }
   };
-  setInterval(() => tick().catch(() => null), 20 * 60 * 1000);
-  setTimeout(() => tick().catch(() => null), 60 * 1000);
+  setInterval(() => tick().catch(() => null), 15 * 60 * 1000);
+  setTimeout(() => tick().catch(() => null), 3 * 60 * 1000);
 }
