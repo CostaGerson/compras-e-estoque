@@ -124,6 +124,16 @@ export async function removerNfCliente(cliente, anexoId) {
 export async function nfClienteArquivo(cliente, anexoId) {
   return prisma.ppAnexo.findFirst({ where: { id: Number(anexoId) || 0, categoria: "NF_CLIENTE", pp: { portalClienteId: cliente.id } } });
 }
+// v1483 — arquivos do pedido no detalhe: artes do cliente (dos itens) e a planilha da personalização exclusiva
+export async function arteClienteArquivo(cliente, itemId, idx) {
+  const it = await prisma.ppItem.findFirst({ where: { id: Number(itemId) || 0, pp: { portalClienteId: cliente.id } }, select: { anexosJson: true } });
+  const a = Array.isArray(it?.anexosJson) ? it.anexosJson[Number(idx)] : null;
+  if (!a || !String(a.nome || "").startsWith(PREF_ARTE) || !a.base64) return null;
+  return { nome: String(a.nome).slice(PREF_ARTE.length), mime: a.mime || null, base64: a.base64 };
+}
+export async function anexoPortalArquivo(cliente, anexoId) {
+  return prisma.ppAnexo.findFirst({ where: { id: Number(anexoId) || 0, nome: { startsWith: "Personalização exclusiva" }, pp: { portalClienteId: cliente.id } } });
+}
 export const nomeCliente = (c) => String(c?.nomeFantasia || c?.razaoSocial || "").toUpperCase();
 
 // itens padrão do cliente: lead time e CMV (valor da FPP) — sem os nossos custos
@@ -377,7 +387,7 @@ export function valoresPedido(itens, fppValor) {
 export async function pedidosDoCliente(clienteId, cliente) {
   await numerarAntigos(clienteId).catch(() => null);
   const sel = { id: true, numero: true, portalNumero: true, portalLiberadoEm: true, status: true, createdAt: true, efetivadoEm: true, dtDespacho: true, oc: true, portalEnviadoPor: true, clienteFinal: true, portalStatus: true, portalEnviadoEm: true, portalObs: true, custosExtras: true, rastreio: true, despachadoEm: true, entregueEm: true, entreguePor: true, canalVenda: true, extRef: true, nortEstoque: true,   // v1364
-    itens: { select: { descricao: true, gradeJson: true, dadosUnitarios: true, quantidade: true, valorUnitario: true, valorVenda: true, fppId: true, itemPadraoId: true }, orderBy: { id: "asc" } } };
+    itens: { select: { id: true, descricao: true, gradeJson: true, dadosUnitarios: true, quantidade: true, valorUnitario: true, valorVenda: true, fppId: true, itemPadraoId: true }, orderBy: { id: "asc" } } };
   let pps = await prisma.pp.findMany({ where: { portalClienteId: clienteId, status: { not: "EXCLUIDO" } }, orderBy: { createdAt: "desc" }, take: 300, select: sel });
   const { ppsRecebendoDetalhes } = await import("@/lib/dadosLink");
   const abertos = pps.filter((p) => !p.efetivadoEm && p.portalStatus === "RECEBENDO_DETALHES").map((p) => p.id);
@@ -396,6 +406,13 @@ export async function pedidosDoCliente(clienteId, cliente) {
   const js = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
   const nums = pps.filter((p) => p.efetivadoEm && p.numero).map((p) => p.numero);   // v1074 — faturado / sem NF vem do pedido de venda
   const nfsAll = pps.length ? await prisma.ppAnexo.findMany({ where: { ppId: { in: pps.map((p) => p.id) }, categoria: "NF_CLIENTE" }, select: { id: true, ppId: true, nome: true, tamanho: true, createdAt: true }, orderBy: { id: "asc" } }) : [];   // v1078
+  // v1483 — artes do cliente por item (só nome e tamanho; o arquivo baixa pela rota) e a planilha da personalização exclusiva
+  const ppIds = pps.map((p) => p.id);
+  const artesAll = ppIds.length ? await prisma.$queryRawUnsafe(`SELECT i."id" AS "itemId", (e.ord - 1)::int AS idx, e.val->>'nome' AS nome, e.val->>'mime' AS mime,
+      CASE WHEN left(e.val->>'base64', 5) = 'data:' THEN length(e.val->>'base64') ELSE NULL END AS len
+    FROM "PpItem" i CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i."anexosJson") = 'array' THEN i."anexosJson" ELSE '[]'::jsonb END) WITH ORDINALITY AS e(val, ord)
+    WHERE i."ppId" = ANY($1::int[]) AND e.val->>'nome' LIKE $2`, ppIds, `${PREF_ARTE}%`).catch((e) => { console.error("[v1483] artes portal:", e.message); return []; }) : [];
+  const planAll = ppIds.length ? await prisma.ppAnexo.findMany({ where: { ppId: { in: ppIds }, nome: { startsWith: "Personalização exclusiva" } }, select: { id: true, ppId: true, nome: true, tamanho: true, createdAt: true }, orderBy: { id: "asc" } }) : [];
   const pvs = nums.length ? await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, status: true, semNota: true } }) : [];
   const pvDe = Object.fromEntries(pvs.map((v) => [v.numero, v]));
   return pps.map((p) => {
@@ -413,6 +430,7 @@ export async function pedidosDoCliente(clienteId, cliente) {
       despacho: ["LIBERADO", "EM_PRODUCAO", "FINALIZADO", "DISPONIVEL", "DESPACHADO", "ENTREGUE"].includes(st) ? p.dtDespacho : null,
       despachoISO: p.dtDespacho && /^\d{2}\/\d{2}\/\d{4}$/.test(p.dtDespacho) ? p.dtDespacho.split("/").reverse().join("-") : null,
       custosExtras: extras, custosExtrasTotal: somaExtras,
+      planilhas: planAll.filter((a) => a.ppId === p.id).map((a) => ({ id: a.id, nome: a.nome, tamanho: a.tamanho })),
       nfsCliente: nfsAll.filter((a) => a.ppId === p.id).map((a) => ({ id: a.id, nome: a.nome.replace(PREF_NF, ""), tamanho: a.tamanho, em: a.createdAt })),
       rastreio: p.rastreio || null, despachadoEm: p.despachadoEm || null, entregueEm: p.entregueEm || null, entreguePor: p.entreguePor || null,   // v1074   // v714 — só depois de ir para a produção
       liberadoEm: p.portalLiberadoEm || null, leadTime: Math.max(0, ...p.itens.map((i) => (i.fppId && leadDe[i.fppId]) || 0)), oc: p.oc, obs: p.portalObs, enviadoPor: p.portalEnviadoPor,
@@ -422,6 +440,7 @@ export async function pedidosDoCliente(clienteId, cliente) {
       ...v,
       itens: p.itens.map((it, k) => ({ descricao: it.descricao, pecas: Number(it.quantidade) || 0, grade: js(it.gradeJson).filter((g) => num(g.qtd) > 0), gradeToda: js(it.gradeJson),
         dadosUnitarios: it.dadosUnitarios && it.dadosUnitarios.campos ? it.dadosUnitarios : null, ...v.linhas[k],
+        artes: artesAll.filter((x) => x.itemId === it.id).map((x) => ({ itemId: x.itemId, idx: x.idx, nome: String(x.nome).slice(PREF_ARTE.length), mime: x.mime || null, tamanho: x.len ? Math.round((Number(x.len) * 3) / 4) : null })),
         link: (() => { const l = lks.find((x) => x.itemIdx === k); return l ? { id: l.id, token: l.token, limite: l.limite } : null; })() })),
     };
   });

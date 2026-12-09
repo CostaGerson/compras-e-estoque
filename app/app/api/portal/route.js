@@ -1,6 +1,6 @@
 // v699/v711 — portal do cliente: itens padrão, pedidos (com status e valores), rascunho, envio e edição
 export const dynamic = "force-dynamic";
-import { usuarioPortal, negadoPortal, itensDoCliente, pedidosDoCliente, enviarPedido, salvarRascunho, nomeCliente, salvarItemPortal, pedidoParaEditar, excluirRascunho, marcarEntregue, clientesComPortal, acessoInternoPortal, alterarDespacho, alterarCustos, anexarNfCliente, removerNfCliente, nfClienteArquivo } from "@/lib/portalCliente";
+import { usuarioPortal, negadoPortal, itensDoCliente, pedidosDoCliente, enviarPedido, salvarRascunho, nomeCliente, salvarItemPortal, pedidoParaEditar, excluirRascunho, marcarEntregue, clientesComPortal, acessoInternoPortal, alterarDespacho, alterarCustos, anexarNfCliente, removerNfCliente, nfClienteArquivo, arteClienteArquivo, anexoPortalArquivo } from "@/lib/portalCliente";
 import { usuarioAtivoFin } from "@/lib/fin";
 
 // GET → { cliente, itens, pedidos } · ?editar=ID → pedido para editar
@@ -26,6 +26,22 @@ export async function GET(req) {
     if (!a) return Response.json({ error: "NF não encontrada." }, { status: 404 });
     const { respostaAnexo } = await import("@/lib/arquivos");
     return respostaAnexo(a.base64, { nome: a.nome, mime: a.tipo });
+  }
+  { // v1483 — artes do cliente (item) e planilha da personalização exclusiva
+    const sp = new URL(req.url).searchParams;
+    if (sp.get("arte")) {
+      const [iid, idx] = String(sp.get("arte")).split(":");
+      const a = await arteClienteArquivo(p.cliente, iid, idx);
+      if (!a) return Response.json({ error: "Arquivo não encontrado." }, { status: 404 });
+      const { respostaAnexo } = await import("@/lib/arquivos");
+      return respostaAnexo(a.base64, { nome: a.nome, mime: a.mime });
+    }
+    if (sp.get("anexo")) {
+      const a = await anexoPortalArquivo(p.cliente, sp.get("anexo"));
+      if (!a) return Response.json({ error: "Arquivo não encontrado." }, { status: 404 });
+      const { respostaAnexo } = await import("@/lib/arquivos");
+      return respostaAnexo(a.base64, { nome: a.nome, mime: a.tipo });
+    }
   }
   const ed = new URL(req.url).searchParams.get("editar");
   if (ed) { const r = await pedidoParaEditar(p.cliente, ed); return Response.json(r, { status: r.error ? 400 : 200 }); }

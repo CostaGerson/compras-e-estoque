@@ -94,6 +94,7 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
     return out;
   };
   const urlNf = (id) => `/api/portal?nf=${id}&_u=${user.id}${interno ? `&_pc=${interno}` : ""}`;
+  const urlArq = (q) => `/api/portal?${q}&_u=${user.id}${interno ? `&_pc=${interno}` : ""}`;   // v1483
   const nfPedido = async (p, files) => {
     const arquivos = await lerNfs(files);
     if (!arquivos.length) return;
@@ -397,7 +398,7 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
           onExcluir={() => excluirPedido(p)}
           salvarItem={async (k, body) => { const j = await api("/api/portal", { method: "PUT", body: JSON.stringify({ ppId: p.id, idx: k, ...body }) }); setD((x) => ({ ...x, pedidos: j.pedidos })); }}
           interno={!!interno} onDespacho={(v) => mudarDespacho(p, v)} onEtiqueta={() => etiqueta(p)}
-          urlNf={urlNf} onNf={(files) => nfPedido(p, files)} onTirarNf={tirarNf}
+          urlNf={urlNf} urlArq={urlArq} onNf={(files) => nfPedido(p, files)} onTirarNf={tirarNf}
           onCustos={async (b) => { try { const j = await api("/api/portal", { method: "POST", body: JSON.stringify({ acao: "custos", ppId: p.id, ...b }) }); setD((x) => ({ ...x, pedidos: j.pedidos })); return true; } catch (e) { alerta(e.message); return false; } }}
           onEntregue={async (valor) => {   // v1074 — o cliente marca o pedido despachado como entregue
             if (!(await confirmar(valor ? "Marcar este pedido como ENTREGUE ao cliente final?" : "Desfazer o \"entregue\" deste pedido?"))) return;
@@ -580,7 +581,7 @@ function ListaPedidos({ pedidos, mobile, onAbrir, onExcluir, interno, onDespacho
 }
 
 // v711 — dados gerais do pedido + edição
-function DetalhePedido({ p, user, tamanhos, nomeCliente, mobile, onFechar, onEditar, onExcluir, salvarItem, onEntregue, interno, onDespacho, onEtiqueta, onCustos, urlNf, onNf, onTirarNf }) {
+function DetalhePedido({ p, user, tamanhos, nomeCliente, mobile, onFechar, onEditar, onExcluir, salvarItem, onEntregue, interno, onDespacho, onEtiqueta, onCustos, urlNf, urlArq, onNf, onTirarNf }) {
   const url = (t) => `${typeof window !== "undefined" ? window.location.origin : ""}/dados/${t}`;
   const copiar = async (t) => { try { await navigator.clipboard.writeText(url(t)); alerta("Link copiado."); } catch { window.prompt("Copie o link:", url(t)); } };
   return (
@@ -638,6 +639,15 @@ function DetalhePedido({ p, user, tamanhos, nomeCliente, mobile, onFechar, onEdi
             <span className="ml-auto text-xs" style={{ color: C.sub }}>CMV {money(it.cmv)} · vendido {money(it.venda)}{it.valorVenda ? ` (${money(it.valorVenda)}/pç)` : ""}</span>
           </div>
           {it.dadosUnitarios && <div className="text-xs mt-1" style={{ color: C.steel }}>{resumoDU(it.dadosUnitarios, tamanhos) || "Personalização exclusiva: aguardando a lista"}</div>}
+          {(it.artes?.length > 0 || (k === 0 && p.planilhas?.length > 0)) && (   // v1483 — arquivos anexados no pedido
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {(it.artes || []).map((a) => (
+                <a key={`${a.itemId}-${a.idx}`} href={urlArq(`arte=${a.itemId}:${a.idx}`)} target="_blank" rel="noreferrer" title={`Abrir ${a.nome}`}
+                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-semibold" style={{ border: `1px solid ${C.steel}`, color: C.steel }}>
+                  <Paperclip size={12} /> {a.nome}{a.tamanho ? <span className="font-normal" style={{ color: C.sub }}> · {a.tamanho >= 1048576 ? `${(a.tamanho / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(a.tamanho / 1024))} KB`}</span> : null}</a>))}
+              {k === 0 && (p.planilhas || []).map((a) => (
+                <a key={`pl${a.id}`} href={urlArq(`anexo=${a.id}`)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs px-2 py-1 rounded-md font-semibold" style={{ background: C.greenSoft, color: C.green }}><FileText size={12} /> {a.nome}</a>))}
+            </div>)}
           {it.link && p.status === "RECEBENDO_DETALHES" && (
             <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
               <span className="font-mono px-2 py-1 rounded truncate" style={{ background: C.panel2, maxWidth: 380 }}>{url(it.link.token)}</span>
