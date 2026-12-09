@@ -69,6 +69,7 @@ export async function sincronizarPedido(ppId) {
   const vistas = new Set();
   let n = 0;
   for (const [k, it] of pp.itens.entries()) {
+    if (it.tipoPecaNome === "REVENDA") continue;   // v1474 — produto de revenda não passa pela produção
     const mets = metodosDoItem(it, it.fppId ? F[it.fppId] : null);
     for (const [metodo, aps] of mets) {
       const chave = `${pp.numero}|${k + 1}|${metodo}`;

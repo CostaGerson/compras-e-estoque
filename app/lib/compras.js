@@ -352,7 +352,8 @@ export function itensDoPedido(p) {
     const cod = String(it.codigo || `ITEM${i + 1}`).trim();
     vistos[cod] = (vistos[cod] || 0) + 1;
     const qtd = Number(it.qtd) || (it.grade || []).reduce((s, g) => s + (Number(g.qtd) || 0), 0);
-    return { chave: vistos[cod] > 1 ? `${cod}#${vistos[cod]}` : cod, codigo: it.codigo || null, descricao: it.descricao || "", qtd, preco: n0(it.preco), grade: it.grade || [], fppId: it.fppId ? Number(it.fppId) : null, corFpp: it.corFpp || null };   // v664   // v612 — FPP indexada no lançamento
+    return { chave: vistos[cod] > 1 ? `${cod}#${vistos[cod]}` : cod, codigo: it.codigo || null, descricao: it.descricao || "", qtd, preco: n0(it.preco), grade: it.grade || [], fppId: it.fppId ? Number(it.fppId) : null, corFpp: it.corFpp || null,
+      tipoPeca: it.tipoPeca || null, revenda: !!it.revenda || it.tipoPeca === "REVENDA" };   // v1474   // v664   // v612 — FPP indexada no lançamento
   });
 }
 
@@ -834,7 +835,7 @@ export async function emComprasParaPcp({ pedido } = {}, db = prisma) {
       const c = cis.find((x) => x.pedidoNumero === p.numero && x.chave === i.chave);
       const pz = perso[`${p.numero}|${k + 1}`];   // v1239
       if (compraResolvida(c) || dItens.has(`${p.numero}|${i.chave}`)) return null;   // já está nos liberados (A PROGRAMAR)
-      return { chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd, grade: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.grade || [],
+      return { chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd, tipoPeca: i.tipoPeca, revenda: i.revenda,   // v1474 grade: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.grade || [],
         etapaCompras: c ? ETAPA_COMPRA[c.status] || c.status : "SINCRONIZACAO", fppNumero: c?.fppNumero || null, entrega: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.entrega || null,
         materialPrincipal: (Array.isArray(c?.demanda) ? c.demanda : []).filter((d) => ["PRINCIPAL", "REVENDA"].includes(d.papel)).map((d) => ({ nome: d.nome, cor: d.cor, codigo: d.codigo, quantidade: d.quantidade, unidade: d.unidade })), ...(pz ? { item: k + 1, personalizacao: pz } : {}) };
     }).filter(Boolean);
@@ -964,9 +965,12 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   const idents = Object.keys(out).length ? await db.pedidoVenda.findMany({ where: { numero: { in: Object.keys(out) } }, select: { numero: true, identificador: true } }).catch(() => []) : [];
   for (const x of idents) if (out[x.numero]) { out[x.numero].identificador = x.identificador || null; }
   for (const o of Object.values(out)) { o.identificador ??= null; o.clienteRotulo = o.identificador ? `${o.cliente} - ${o.identificador}` : o.cliente; }
+  // v1474 — produto de revenda: o PCP recebe a marcação (tipoPeca REVENDA, revenda: true) e deixa fora das métricas de produção
+  const pvR = Object.keys(out).length ? Object.fromEntries((await db.pedidoVenda.findMany({ where: { numero: { in: Object.keys(out) } }, select: { numero: true, itens: true } }).catch(() => [])).map((p) => [p.numero, p.itens])) : {};
+  const revendaDe = (num, n) => { const it = n ? (Array.isArray(pvR[num]) ? pvR[num] : [])[n - 1] : null; return it ? { tipoPeca: it.tipoPeca || null, revenda: !!it.revenda || it.tipoPeca === "REVENDA" } : {}; };
   // v775 — #59: cada item traz o endereço dos arquivos (layout e detalhes de personalização) — GET /api/ext/arquivos, mesmo X-Api-Key
   return Object.values(out).map((p) => ({ ...p, liberadosItens: p.itens.length, pedidoCompleto: p.itens.length >= p.totalItens,
-    itens: p.itens.map(({ _n, _fppId, ...i }) => ({ ...i, faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
+    itens: p.itens.map(({ _n, _fppId, ...i }) => ({ ...i, ...revendaDe(p.pedido, _n), faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
 }
 
 // v1276 — serviços vinculados à mesma peça (item.peca = { grupo, ordem } no pedido): cada um sabe qual vem antes e depois.

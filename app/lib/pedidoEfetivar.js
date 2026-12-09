@@ -99,7 +99,7 @@ export async function salvarPp(id, b, quem) {
     ...(!servico && limparDU(it.dadosUnitarios) ? { dadosUnitarios: limparDU(it.dadosUnitarios) } : {}),   // v699
     ...(it.desconto && num(it.desconto.valor) > 0 && num(it.desconto.base) > 0 ? { desconto: { tipo: it.desconto.tipo === "VALOR" ? "VALOR" : "PCT", valor: r2(num(it.desconto.valor)), base: r2(num(it.desconto.base)) } } : {}),   // v750 — valorUnitario já vem com o desconto
     aplicacoes: (!servico && limparAplicacoes(it.aplicacoes)) || undefined,   // v806
-    dispensaDesign: !servico && !!it.dispensaDesign,   // v796
+    dispensaDesign: !servico && (!!it.dispensaDesign || it.tipoPecaNome === "REVENDA"),   // v796 · v1474 — revenda não tem layout
     itemPadraoId: Number(it.itemPadraoId) || null, valorVenda: num(it.valorVenda) > 0 ? r2(num(it.valorVenda)) : null,   // v711
     ...(servico ? { tipoPecaNome: "SERVIÇO", codigo: null, gradeJson: JSON.stringify([{ tam: "UN", qtd: num(it.quantidade ?? qtdGrade(it.grade)) }]), parametrosJson: JSON.stringify({ ...((it.tipoServico || it.parametros?.TIPO_SERVICO) ? { TIPO_SERVICO: String(it.tipoServico || it.parametros.TIPO_SERVICO) } : {}), ...pecaDe(it) }),   // v826 · v1276 peça
       quantidade: num(it.quantidade ?? qtdGrade(it.grade)), valorTotal: r2(num(it.quantidade ?? qtdGrade(it.grade)) * num(it.valorUnitario)) || null } : {}),
@@ -242,6 +242,7 @@ function itensPv(pp) {
     const qtd = grade.reduce((s, g) => s + g.qtd, 0);
     return { codigo: it.codigo || null, descricao: it.descricao || "", qtd, preco: num(it.valorUnitario), total: r2(qtd * num(it.valorUnitario)), grade, parametros: params,
       fppId: it.fppId || null, fppNumero: it.fppNumero ?? null, tipoPeca: it.tipoPecaNome || null, entrega: it.entregaData || null,   // v869
+      ...(it.tipoPecaNome === "REVENDA" ? { revenda: true } : {}),   // v1474 — produto de revenda (PCP: fora das métricas de produção)
       corFpp: (() => { const t = safe(it.parametrosJson, {}).TECIDO; return t && typeof t === "object" && t.cor ? String(t.cor).toUpperCase() : null; })(),   // v664
       peca: (() => { const pj = safe(it.parametrosJson, {}); return Number(pj.PECA_GRUPO) > 0 ? { grupo: Number(pj.PECA_GRUPO), ordem: Number(pj.PECA_ORDEM) || 1 } : null; })() };   // v1276 — null limpa o vínculo antigo no merge
   });

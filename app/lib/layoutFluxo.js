@@ -34,7 +34,7 @@ export function clienteRotulo(pp) {
   const f = cf && typeof cf === "object" ? String((cf.tipo === "PJ" ? cf.razaoSocial || cf.contato : cf.nome) || "").toUpperCase().replace(/\s+/g, " ").trim() : "";
   return f && !n.includes(f) ? `${n} - ${f}` : n;
 }
-const itensDoPp = (pp) => (pp.itens || []).map((it, idx) => ({ idx, it })).filter(({ it }) => it.tipoPecaNome !== "SERVIÇO");
+const itensDoPp = (pp) => (pp.itens || []).map((it, idx) => ({ idx, it })).filter(({ it }) => it.tipoPecaNome !== "SERVIÇO" && it.tipoPecaNome !== "REVENDA");   // v1474 — revenda não tem layout
 
 // chamada ao efetivar/salvar o pedido: cria a CRIAÇÃO DE LAYOUT se houver item sem layout e ainda não houver uma em aberto
 export async function gerarCriacaoLayout(ppId, quem) {

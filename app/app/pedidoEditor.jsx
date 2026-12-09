@@ -476,7 +476,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         if (d.tipoPedido === "SERVIÇO") return { ...novoServico(), descricao: it.descricao || "", valorUnitario: it.valorUnitario != null ? String(it.valorUnitario).replace(".", ",") : "",
           quantidade: String(grade.reduce((q, g) => q + (Number(g.qtd) || 0), 0) || "").replace(".", ","), anexos: Array.isArray(it.anexosJson) ? it.anexosJson : [],   // v792
           parametros: par.TIPO_SERVICO ? { TIPO_SERVICO: par.TIPO_SERVICO } : {}, pecaGrupo: Number(par.PECA_GRUPO) || null, entregaData: it.entregaData || "" };   // v1276 — serviços na mesma peça
-        return { tipoPecaNome: TIPOS.includes(it.tipoPecaNome) ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || ""), codigo: it.codigo || "", descricao: it.descricao || "",
+        return { tipoPecaNome: TIPOS.includes(it.tipoPecaNome) || it.tipoPecaNome === "REVENDA" ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || ""), codigo: it.codigo || "", descricao: it.descricao || "",
           valorUnitario: it.valorUnitario != null ? String(it.valorUnitario).replace(".", ",") : "",
           grade: gradeParaTipo([...grade.filter((g) => num(g.qtd) > 0 || secaoTam(g.tam) !== "MASC" || tamanhos.includes(g.tam) || g.esp), ...tamanhos.filter((t) => !tams.has(t)).map((t) => ({ tam: t, qtd: "" }))], TIPOS.includes(it.tipoPecaNome) ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || ""), tamanhos),
           parametros: fundirParams(Object.fromEntries(Object.entries(par).filter(([k]) => !paramFora(k))), componentes[TIPOS.includes(it.tipoPecaNome) ? it.tipoPecaNome : (tipoPeca(it.descricao, TIPOS) || "")] || []), fotoBase64: it.fotoBase64 || "", fppId: it.fppId || null, fppNumero: it.fppNumero ?? null, fpp: null,
@@ -579,7 +579,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
     const k = idx.indexOf(i); const o = idx[k + dir]; if (o == null) return arr;
     const n = [...arr]; [n[i], n[o]] = [n[o], n[i]]; return n;
   });
-  const upItem = (i, patch) => setItens((arr) => arr.map((it, j) => (j === i ? (patch.tipoPecaNome !== undefined && patch.tipoPecaNome !== it.tipoPecaNome ? ajTipo({ ...it, ...patch }) : { ...it, ...patch }) : it)));
+  const upItem = (i, patch) => setItens((arr) => arr.map((it, j) => (j === i ? (patch.tipoPecaNome !== undefined && patch.tipoPecaNome !== it.tipoPecaNome ? ajTipo({ ...it, ...patch, ...(patch.tipoPecaNome === "REVENDA" ? { dispensaDesign: true } : {}) }) : { ...it, ...patch }) : it)));   // v1474 — revenda não tem layout
   const upGrade = (i, gi, qtd) => setItens((arr) => arr.map((it, j) => (j === i ? { ...it, grade: it.grade.map((g, k) => (k === gi ? { ...g, qtd } : g)) } : it)));
   const upParam = (i, nome, val) => setItens((arr) => arr.map((it, j) => (j === i ? { ...it, parametros: { ...it.parametros, [nome]: val } } : it)));
   const buscarItemKm = async (q) => api(`/api/pp/catalogo?q=${encodeURIComponent(q)}`).then((r) => r.json()).catch(() => []);
@@ -1276,7 +1276,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                 <select value={it.tipoPecaNome} onChange={(e) => upItem(i, { tipoPecaNome: e.target.value })} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, ...(it.tipoPecaNome ? {} : { color: C.sub }) }}>
                   <option value="" disabled>Selecione…</option>
                   {TIPOS.map((t) => <option key={t} value={t} style={{ color: C.text }}>{t}</option>)}
+                  <option value="REVENDA" style={{ color: C.text }}>REVENDA (produto pronto)</option>{/* v1474 — não é produzido: PCP recebe como revenda, sem layout */}
                 </select>
+                {it.tipoPecaNome === "REVENDA" && <div className="text-[10px] mt-0.5" style={{ color: C.sub }}>Produto pronto: vai ao PCP como revenda, fora das métricas de produção; sem layout.</div>}
               </Campo>
               {/* v668 — código do KM de volta: ao digitar, busca o item e puxa as informações técnicas */}
               <Campo label="Código">
