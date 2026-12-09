@@ -6,6 +6,16 @@ import { gestaoProducao, detalhePedido } from "@/lib/producaoGestao";
 export async function GET(req) {
   { const sp0 = new URL(req.url).searchParams; if (sp0.get("puxarLayouts")) return Response.json(await (await import("@/lib/layoutFluxo")).puxarLayoutsDoPedido(sp0.get("puxarLayouts"))); }   // v1394
   const sp = new URL(req.url).searchParams;
+  // v1525 — NFs de saída do KM (e do movimento fiscal) por nome/CNPJ do cliente
+  if (sp.get("diagKmCliente")) {
+    const q = sp.get("diagKmCliente").trim(), dig = q.replace(/\D/g, "");
+    const desde = new Date(Date.now() - Number(sp.get("dias") || 365) * 864e5);
+    const km = await prisma.kmNfSaida.findMany({ where: { emissao: { gte: desde }, OR: [{ cliente: { contains: q, mode: "insensitive" } }, ...(dig.length >= 8 ? [{ cnpj: { startsWith: dig } }] : [])] }, orderBy: { emissao: "desc" } });
+    const fis = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: desde }, OR: [{ parceiro: { contains: q, mode: "insensitive" } }, ...(dig.length >= 8 ? [{ documento: { startsWith: dig } }] : [])] }, orderBy: { emissao: "desc" }, select: { numero: true, emissao: true, valor: true, parceiro: true, documento: true, natureza: true, pedidoNumero: true } });
+    const ult = await prisma.kmNfSaida.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+    return Response.json({ ultimaSyncKm: ult?.updatedAt || null, km: km.map((x) => ({ numero: x.numero, emissao: x.emissao, valor: Number(x.valor), pedido: x.pedido, cliente: x.cliente, cnpj: x.cnpj, cancelada: !!x.canceladaEm })),
+      fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })) });
+  }
   // v749 — diagnóstico: pedidos do portal e onde estão (pedido de venda, status, interno)
   if (sp.get("diagPortal")) {
     const pps = await prisma.pp.findMany({ where: { portalClienteId: { not: null } }, orderBy: { id: "desc" }, take: 30,
