@@ -103,37 +103,37 @@ export default function FinAndamento({ user }) {
           <div className="text-sm font-semibold ml-1" style={{ color: C.navy }}>{lista.length} pedido(s)</div>
         </div>
         <div className="rounded-xl overflow-x-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead><tr className="text-xs" style={{ background: C.panel2, color: C.sub }}>
               {[["Pedido"], ["Lançamento"], ["Cliente"], ["Peças a faturar", "r"], ["Valor a faturar", "r"], ["Entrega prevista", "c"], ["Condição"], ["Já recebido", "r"], [`A receber em ${mesCurto(comp)}`, "r"], ["Fora do mês", "r"], ["Situação", "c"]]
-                .map(([h, al]) => <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${al === "r" ? "text-right" : al === "c" ? "text-center" : "text-left"}`}>{h}</th>)}
+                .map(([h, al]) => <th key={h} className={`px-2 py-2 font-semibold whitespace-nowrap ${al === "r" ? "text-right" : al === "c" ? "text-center" : "text-left"}`}>{h}</th>)}
             </tr></thead>
             <tbody>
               {!lista.length && <tr><td colSpan={11} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
               {lista.map((p) => (
                 <tr key={p.numero} onClick={() => setAberto(p.numero)} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
-                  <td className="px-3 py-2 font-bold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
-                  <td className="px-3 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
-                  <td className="px-3 py-2" style={{ maxWidth: 300 }}><div className="truncate" title={p.cliente}>{p.cliente}</div>
+                  <td className="px-2 py-2 font-bold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
+                  <td className="px-2 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
+                  <td className="px-2 py-2" style={{ maxWidth: 230 }}><div className="truncate" title={p.cliente}>{p.cliente}</div>
                     <div className="text-[11px] truncate" style={{ color: C.sub }}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
-                  <td className="px-3 py-2 text-right tabular-nums">{Number(p.pecasFaturar).toLocaleString("pt-BR")}</td>
-                  <td className="px-3 py-2 text-right tabular-nums font-semibold">{num(p.valorFaturar)}</td>
-                  <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ color: p.status === "ATRASADO" ? C.red : C.text }} title={p.prazo ? `prazo do pedido ${dBR(p.prazo)}` : ""}>{dBR(p.entregaPrevista)}</td>
-                  <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 170 }}><div className="truncate" title={p.condicao || ""}>{p.condicao || "—"}</div></td>
-                  <td className="px-3 py-2 text-right"><Valor v={p.recebido.total} itens={p.recebido.itens} titulo={`Recebido · pedido ${p.numero}`} cor={C.green} rotuloData="data do recebimento" /></td>
-                  <td className="px-3 py-2 text-right"><Valor v={p.noMes.total} itens={p.noMes.itens} titulo={`A receber até ${mesCurto(comp)} · pedido ${p.numero}`} cor={C.navy} rotuloData="data prevista do recebimento (vencida = já devia ter entrado)" /></td>
-                  <td className="px-3 py-2 text-right"><Valor v={p.foraMes.total} itens={p.foraMes.itens} titulo={`A receber depois de ${mesCurto(comp)} · pedido ${p.numero}`} cor={C.blue} rotuloData="data prevista do recebimento" /></td>
-                  <td className="px-3 py-2 text-center whitespace-nowrap"><ChipFase f={p.fase} /></td>
+                  <td className="px-2 py-2 text-right tabular-nums">{Number(p.pecasFaturar).toLocaleString("pt-BR")}</td>
+                  <td className="px-2 py-2 text-right tabular-nums font-semibold">{num(p.valorFaturar)}</td>
+                  <td className="px-2 py-2 text-center whitespace-nowrap tabular-nums" style={{ color: p.status === "ATRASADO" ? C.red : C.text }} title={p.prazo ? `prazo do pedido ${dBR(p.prazo)}` : ""}>{dBR(p.entregaPrevista)}</td>
+                  <td className="px-2 py-2 text-xs" style={{ color: C.sub, maxWidth: 130 }}><div className="truncate" title={p.condicao || ""}>{p.condicao || "—"}</div></td>
+                  <td className="px-2 py-2 text-right"><Valor v={p.recebido.total} itens={p.recebido.itens} titulo={`Recebido · pedido ${p.numero}`} cor={C.green} rotuloData="data do recebimento" /></td>
+                  <td className="px-2 py-2 text-right"><Valor v={p.noMes.total} itens={p.noMes.itens} titulo={`A receber até ${mesCurto(comp)} · pedido ${p.numero}`} cor={C.navy} rotuloData="data prevista do recebimento (vencida = já devia ter entrado)" /></td>
+                  <td className="px-2 py-2 text-right"><Valor v={p.foraMes.total} itens={p.foraMes.itens} titulo={`A receber depois de ${mesCurto(comp)} · pedido ${p.numero}`} cor={C.blue} rotuloData="data prevista do recebimento" /></td>
+                  <td className="px-2 py-2 text-center whitespace-nowrap"><ChipFase f={p.fase} /></td>
                 </tr>))}
             </tbody>
             {lista.length > 0 && <tfoot><tr className="text-xs font-bold" style={{ borderTop: `2px solid ${C.line}`, background: C.panel2 }}>
-              <td className="px-3 py-2" colSpan={3}>Total</td>
-              <td className="px-3 py-2 text-right tabular-nums">{lista.reduce((s, p) => s + p.pecasFaturar, 0).toLocaleString("pt-BR")}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.valorFaturar, 0))}</td>
+              <td className="px-2 py-2" colSpan={3}>Total</td>
+              <td className="px-2 py-2 text-right tabular-nums">{lista.reduce((s, p) => s + p.pecasFaturar, 0).toLocaleString("pt-BR")}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.valorFaturar, 0))}</td>
               <td colSpan={2} />
-              <td className="px-3 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.recebido.total, 0))}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.noMes.total, 0))}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.foraMes.total, 0))}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.recebido.total, 0))}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.noMes.total, 0))}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{num(lista.reduce((s, p) => s + p.foraMes.total, 0))}</td>
               <td />
             </tr></tfoot>}
           </table>
