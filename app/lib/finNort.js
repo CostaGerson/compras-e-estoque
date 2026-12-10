@@ -87,15 +87,23 @@ export async function movimentoNort({ de, ate } = {}) {
   }
   for (const t of pagas) lanc.push({ id: `T${t.id}`, tituloId: t.id, data: t.dataPagamento.toISOString().slice(0, 10), competencia: t.dataPagamento.toISOString().slice(0, 7),
     historico: `EMPRÉSTIMO À NORT · PAGAMENTO DE ${t.titulo.replace(/^NORT - /, "")}`, identificacao: t.parceiro, valor: -Number(t.valorPago ?? t.valor), conta: (nomeDe[(t.rateio || [])[0]?.contaId] || "conta a pagar NORT"), emprestimo: true, contaPaga: true });
+  // v1542 — "a receber da NORT" (acertos de produção, NF para a NORT…) é só movimento entre as empresas: entra na lista como os demais,
+  //   como débito da NORT com a Meridian (data = emissão), e soma no saldo. Nada de card separado.
+  const rec = await prisma.finTitulo.findMany({ where: { ...SO_NORT, tipo: "RECEBER", status: { not: "CANCELADO" } }, orderBy: [{ emissao: "desc" }, { id: "desc" }] });
+  for (const t of rec) {
+    const dt = (t.emissao || t.vencimento).toISOString().slice(0, 10);
+    if ((de && dt.slice(0, 7) < de) || (ate && dt.slice(0, 7) > ate)) continue;
+    lanc.push({ id: `R${t.id}`, tituloId: t.id, titulo: t, data: dt, competencia: dt.slice(0, 7), historico: String(t.titulo || "").replace(/^NORT - /, ""),
+      identificacao: t.numeroDoc && !String(t.titulo).includes(t.numeroDoc) ? t.numeroDoc : null, valor: -Number(t.valor), conta: "ACERTO MERIDIAN × NORT", acerto: true });
+  }
   lanc.sort((a, b) => String(b.data).localeCompare(String(a.data)));
-  const abertos = (await prisma.finTitulo.findMany({ where: { ...SO_NORT, tipo: "RECEBER", status: { notIn: ["CANCELADO", "PAGO"] } }, orderBy: [{ vencimento: "asc" }, { id: "asc" }] }))
-    .map((t) => ({ ...t, valor: Number(t.valor), valorPago: t.valorPago != null ? Number(t.valorPago) : null, vencimento: t.vencimento.toISOString().slice(0, 10) }));
+  const abertos = [];
   const r2 = (n) => Math.round(n * 100) / 100;
   const creditos = r2(lanc.filter((l) => l.valor > 0).reduce((s, l) => s + l.valor, 0));
   const debitos = r2(lanc.filter((l) => l.valor < 0).reduce((s, l) => s + l.valor, 0));
   return {
     lancamentos: lanc, abertos,
     totais: { creditos, debitos, saldo: r2(creditos + debitos), emprestimos: r2(lanc.filter((l) => l.emprestimo).reduce((s, l) => s + l.valor, 0)),
-      aPagar: r2((await prisma.finTitulo.aggregate({ where: { ...SO_NORT, tipo: "PAGAR", status: "ABERTO" }, _sum: { valor: true } }))._sum.valor || 0), aReceber: r2(abertos.filter((t) => t.tipo === "RECEBER").reduce((s, t) => s + t.valor, 0)) },
+      aPagar: r2((await prisma.finTitulo.aggregate({ where: { ...SO_NORT, tipo: "PAGAR", status: "ABERTO" }, _sum: { valor: true } }))._sum.valor || 0), aReceber: r2(-lanc.filter((l) => l.acerto).reduce((s, l) => s + l.valor, 0)) },
   };
 }
