@@ -1213,6 +1213,15 @@ function NfsContraMeridian({ user, onImportar }) {
   };
   // v1524 — rejeitar na SEFAZ (manifestação do destinatário)
   const rejeitarNf = async (x) => {
+    if (x.tipo === "CTE") {   // v1559 — o tomador não cancela CT-e: registra o desacordo e o emitente cancela/anula
+      const just = await perguntar(`CT-e ${x.numero || ""} de ${x.emitente || x.cnpjEmit} (${x.valor != null ? moeda(x.valor) : ""}): o tomador não pode cancelar, mas registra na SEFAZ a "Prestação do serviço em desacordo" para o emitente cancelar. Motivo (mín. 15 caracteres):`, "SERVICO NAO CONTRATADO PELA MERIDIAN");
+      if (just == null) return;
+      if (String(just).trim().length < 15) return alerta("O motivo precisa ter pelo menos 15 caracteres.");
+      setSt(`Registrando o desacordo do CT-e ${x.numero || ""}…`);
+      const r = await post({ acao: "rejeitar", id: x.id, justificativa: just }).catch((e) => ({ error: e.message })); setSt("");
+      if (r.error) return alerta(r.error);
+      alerta(r.msg); return ler();
+    }
     const tipo = await escolher(`Rejeitar na SEFAZ a NF ${x.numero || ""} de ${x.emitente || x.cnpjEmit} (${x.valor != null ? moeda(x.valor) : ""})? Fica registrado no Ambiente Nacional em nome da Meridian e não dá para desfazer.`,
       [{ valor: "DESCONHECIMENTO", texto: "Desconhecimento da operação — não reconheço essa compra" }, { valor: "NAO_REALIZADA", texto: "Operação não realizada — compra cancelada, devolvida ou mercadoria não recebida" }]);
     if (!tipo) return;
@@ -1275,7 +1284,7 @@ function NfsContraMeridian({ user, onImportar }) {
   return (
     <div className="rounded-xl mb-4" style={{ border: `1px solid ${docs.length ? C.accent : C.line}`, background: "#fff" }}>
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-        <b className="text-sm" style={{ color: C.navy }}>NFs emitidas contra a Meridian (SEFAZ)</b>
+        <b className="text-sm" style={{ color: C.navy }}>NFs e CT-e emitidos contra a Meridian (SEFAZ)</b>
         {d == null ? <Loader2 size={13} className="animate-spin" style={{ color: C.sub }} />
           : <span className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ background: docs.length ? C.accent : "#F1F3F6", color: docs.length ? "#fff" : C.sub }}>{docs.length} para decidir</span>}
         <span className="text-[11px]" style={{ color: C.sub }}>{cfg?.em ? `consultado ${new Date(cfg.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "ainda não consultado"}{cfg?.erro ? ` · erro: ${cfg.erro}` : ""} · consulta sozinho 1x por dia</span>
@@ -1298,7 +1307,7 @@ function NfsContraMeridian({ user, onImportar }) {
             <tr key={x.id} style={{ borderTop: `1px solid ${C.line}`, background: sel.has(x.id) ? "#FFF7ED" : undefined }}>
               <td className="pl-3 py-1.5"><input type="checkbox" checked={sel.has(x.id)} onChange={() => tog(x.id)} /></td>
               <td className="px-3 py-1.5 whitespace-nowrap">{x.emissao ? new Date(x.emissao).toLocaleDateString("pt-BR") : "—"}</td>
-              <td className="px-3 py-1.5 whitespace-nowrap font-semibold">{x.numero || "—"}</td>
+              <td className="px-3 py-1.5 whitespace-nowrap font-semibold">{x.tipo === "CTE" && <span className="mr-1 px-1.5 rounded text-[10px]" style={{ background: C.navy, color: "#fff" }}>CT-e</span>}{x.numero || "—"}</td>
               <td className="px-3 py-1.5">{x.emitente || "—"} <span style={{ color: C.sub }}>{x.cnpjEmit || ""}</span></td>
               <td className="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">{x.valor != null ? moeda(x.valor) : "—"}</td>
               <td className="px-3 py-1.5 whitespace-nowrap" style={{ color: x.situacaoSefaz === "3" ? C.red : C.sub }}>{x.situacaoSefaz === "3" ? "cancelada na SEFAZ" : x.situacaoSefaz === "2" ? "denegada" : x.situacao === "CIENCIA" ? "ciência dada · aguardando XML" : x.tipo === "NFE" ? "XML completo" : "resumo"}</td>
