@@ -29,8 +29,8 @@ table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}.r
 <div class="ce">${esc(tag(end, "xLgr"))}, ${esc(tag(end, "nro"))} ${esc(tag(end, "xCpl"))} - ${esc(tag(end, "xBairro"))} - ${esc(tag(end, "xMun"))}/${esc(tag(end, "UF"))}</div>
 <hr><div class="ce b">DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica</div>
 ${hom ? `<div class="ce b">EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL</div>` : ""}<hr>
-<table><tr class="b"><td>Item</td><td>Descrição</td><td class="r">Qtd</td><td class="r">Unit.</td><td class="r">Total</td></tr>
-${itens.map((i) => `<tr><td>${i.n}</td><td>${esc(i.desc)}</td><td class="r">${i.q.toLocaleString("pt-BR")} ${esc(i.un)}</td><td class="r">${brl(i.vu)}</td><td class="r">${brl(i.v)}</td></tr>`).join("")}</table><hr>
+<table><tr class="b"><td>Item · Descrição</td><td class="r">Total</td></tr>
+${itens.map((i) => `<tr><td colspan="2">${i.n} ${esc(i.desc)}</td></tr><tr><td style="padding-left:3mm">${i.q.toLocaleString("pt-BR")} ${esc(i.un)} &times; ${brl(i.vu)}</td><td class="r">${brl(i.v)}</td></tr>`).join("")}</table><hr>
 <table><tr><td>Qtde. total de itens</td><td class="r">${itens.length}</td></tr>
 ${Number(tag(tot, "vDesc")) ? `<tr><td>Descontos R$</td><td class="r">${brl(tag(tot, "vDesc"))}</td></tr>` : ""}
 <tr class="b"><td>Valor a pagar R$</td><td class="r">${brl(tag(tot, "vNF"))}</td></tr>
