@@ -198,6 +198,38 @@ export async function fluxoFaturamento() {
         res.entregas++;
       }
     }
+    // v1562 — varredura das demandas em aberto de pedidos fora da lista acima (faturados há mais tempo, sem nota, cancelados):
+    //   FATURAR de pedido já faturado (com ou sem nota) ou cancelado → conclui
+    //   entrega (PROGRAMAR ENTREGA…) de pedido entregue, ou faturado antes do controle de entregas (01/12) → conclui
+    res.varridas = 0;
+    const abertas = await prisma.admDemanda.findMany({ where: { status: { notIn: ["CONCLUIDA", "CANCELADA"] }, pedidoNumero: { not: null }, tipo: { in: ["FATURAR", ...TIPOS_ENTREGA] } } });
+    if (abertas.length) {
+      const { estadoEntrega } = await import("@/lib/pedidoEntrega");
+      const peds = await prisma.pedidoVenda.findMany({ where: { numero: { in: [...new Set(abertas.map((d) => d.pedidoNumero))] } } });
+      const P = Object.fromEntries(peds.map((x) => [x.numero, x]));
+      const AUTV = {};
+      for (const x of await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: peds.map((x) => x.numero) } }, orderBy: { id: "asc" } }).catch(() => [])) AUTV[x.pedidoNumero] = x.status;
+      const fim = (d, retorno) => prisma.admDemanda.update({ where: { id: d.id }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: "SISTEMA", retorno } }).then(() => res.varridas++).catch(() => null);
+      for (const d of abertas) {
+        const p = P[d.pedidoNumero];
+        if (!p) continue;
+        if (p.status === "CANCELADO") { await fim(d, "PEDIDO CANCELADO"); continue; }
+        if (d.tipo === "FATURAR") {
+          if (p.status === "FATURADO") await fim(d, `PEDIDO FATURADO${p.nfNumero ? ` — NF ${p.nfNumero}` : ""}`);
+          else if (p.semNota) await fim(d, "PEDIDO FATURADO SEM NOTA");
+          else if (p.pagamento?.fechamento) await fim(d, "PEDIDO NO FECHAMENTO DO CLIENTE");
+          else if (AUTV[p.numero] !== "AUTORIZADO") await fim(d, "SEM AUTORIZAÇÃO DO VENDEDOR (AAF) — A FATURAR SÓ VOLTA QUANDO O VENDEDOR AUTORIZAR");   // v1562
+          continue;
+        }
+        let e = null; try { e = await estadoEntrega(p); } catch { continue; }
+        const nfsD = refNfs(d.ref);
+        const feitas = new Set((Array.isArray(p.entregaGestao?.entregas) ? p.entregaGestao.entregas : []).flatMap((x) => (x.nfs || []).map(semZ)));
+        if (e?.etapa === "ENTREGUE") await fim(d, `PEDIDO ENTREGUE — ${String(e.texto || "").toUpperCase()}`.slice(0, 4000));
+        else if (e?.etapa === "ENTREGUE_PARCIAL" && nfsD.length && nfsD.every((n) => feitas.has(n))) await fim(d, `NF ${nfsD.join(", ")} ENTREGUE(S)`);
+        else if (!e && (p.status === "FATURADO" || p.semNota || nfsDoPedido(p).length)) await fim(d, "FATURADO ANTES DO CONTROLE DE ENTREGAS (01/12/2026) — ENTREGA FEITA FORA DO SISTEMA");
+        else if (e) await fim(d, "SUBSTITUÍDA PELA COLUNA ENTREGA DA OPERAÇÃO (Providenciar entrega)");
+      }
+    }
     return res;
   })();
   try { return await rodando; } finally { rodando = null; }
