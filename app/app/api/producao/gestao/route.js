@@ -6,6 +6,8 @@ import { gestaoProducao, detalhePedido } from "@/lib/producaoGestao";
 export async function GET(req) {
   { const sp0 = new URL(req.url).searchParams; if (sp0.get("puxarLayouts")) return Response.json(await (await import("@/lib/layoutFluxo")).puxarLayoutsDoPedido(sp0.get("puxarLayouts"))); }   // v1394
   const sp = new URL(req.url).searchParams;
+  // v1540 — lança o restante da venda de um pedido NORT/loja já faturado (faturado antes da v1539)
+  if (sp.get("restante")) return Response.json(await (await import("@/lib/entradaPedido")).liberarRestante(sp.get("restante"), "SISTEMA").catch((e) => ({ error: e.message })) || { nada: true });
   // v1525 — NFs de saída do KM (e do movimento fiscal) por nome/CNPJ do cliente
   if (sp.get("diagKmCliente")) {
     const q = sp.get("diagKmCliente").trim(), dig = q.replace(/\D/g, "");
