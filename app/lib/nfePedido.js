@@ -278,11 +278,14 @@ export async function emitirNfePedido(numero, nota, u) {
       try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u, { semContas: true, semCasar: true }); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
       if (!cupom) r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, {}).catch((e) => ({ ok: false, erro: e.message }));
       r.nortCliente = true; r.cupom = cupom || undefined;
+      // v1539 — faturado ao cliente: o restante da venda (base NF/entrega) entra agora no contas a receber da NORT/loja
+      try { r.restante = await (await import("@/lib/entradaPedido")).liberarRestante(p.numero, quem); } catch (e) { console.log("nfe nort/restante:", e.message); }
       return r;
     }
     if (nf0) {
       try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u, { semContas: true }); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
       try { r.nort = await faturarNort(p.numero, r.nota.id, nota.itens, u); } catch (e) { r.nort = { erro: e.message }; }
+      try { r.restante = await (await import("@/lib/entradaPedido")).liberarRestante(p.numero, quem); } catch (e) { console.log("nfe meridian-nort/restante:", e.message); }   // v1539
       try { await (await import("@/lib/nfPdfContas")).pdfNfeNasContas(r.nota.id, quem); } catch {}
       return r;
     }

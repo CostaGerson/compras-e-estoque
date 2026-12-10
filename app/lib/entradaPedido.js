@@ -94,15 +94,19 @@ export async function liberarRestante(numero, quem = null) {
   const pp = await prisma.pp.findFirst({ where: { numero: String(numero), canalVenda: { not: null } } });
   if (!pp) return null;
   const v = await vendaLoja(pp);
-  if (v) {
-    if (v.restanteEm || v.status === "CANCELADA") return null;
-    const n = await prisma.lojaVenda.update({ where: { id: v.id }, data: { restanteEm: new Date() } });
-    const { sincronizarPortal } = await import("@/lib/lojaCaixa");
-    await sincronizarPortal(n);
-    return { loja: v.numero };
-  }
   const { clienteNortRow, contasVendaFinal } = await import("@/lib/portalFin");
   const cli = await clienteNortRow();
+  // v1539 — pedido com conta de entrada própria (PED|n|VF|E): o restante sai pelo pedido no faturamento, venha de onde vier (loja inclusive)
+  const entradaPed = cli ? await prisma.portalFinTitulo.findFirst({ where: { clienteId: cli.id, chave: `PED|${pp.numero}|VF|E` }, select: { id: true } }) : null;
+  if (v) {
+    if (v.status === "CANCELADA") return null;
+    if (!v.restanteEm) {
+      const n = await prisma.lojaVenda.update({ where: { id: v.id }, data: { restanteEm: new Date() } });
+      const { sincronizarPortal } = await import("@/lib/lojaCaixa");
+      await sincronizarPortal(n);
+    }
+    if (!entradaPed) return v.restanteEm ? null : { loja: v.numero };
+  }
   if (!cli) return null;
   if (await prisma.portalFinTitulo.findFirst({ where: { clienteId: cli.id, chave: `PED|${pp.numero}|VF|R` }, select: { id: true } })) return null;
   const r = await contasVendaFinal(pp, pp.numero, quem, { restante: true });
