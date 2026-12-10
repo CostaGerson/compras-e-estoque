@@ -104,3 +104,18 @@ export async function inutilizar(emp, ambiente, inutAssinado) {
   return { ok, cStat, xMotivo: tag(ret || r.xml, "xMotivo") || `Resposta inesperada da SEFAZ (HTTP ${r.http}).`, protocolo: tag(ret || "", "nProt"), dhRegistro: tag(ret || "", "dhRecbto"),
     procInut: ok ? `<?xml version="1.0" encoding="UTF-8"?><ProcInutNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">${inutAssinado}${retLimpo.includes("xmlns=") ? retLimpo : retLimpo.replace(/^<retInutNFe/, '<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe"')}</ProcInutNFe>` : null };
 }
+
+// v1547 — consulta a situação de uma NF-e pela chave (NFeConsultaProtocolo4): autorizada (100), cancelada (101/135 com evento 110111)…
+export async function consultarChave(chave, emp = "MERIDIAN", ambiente = "PRODUCAO") {
+  const ch = String(chave || "").replace(/\D/g, "");
+  if (ch.length !== 44) return { ok: false, erro: "Chave inválida." };
+  const amb = ambiente === "HOMOLOGACAO" ? "HOMOLOGACAO" : "PRODUCAO";
+  const c = await certificado(emp);
+  const corpo = `<consSitNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><tpAmb>${amb === "PRODUCAO" ? 1 : 2}</tpAmb><xServ>CONSULTAR</xServ><chNFe>${ch}</chNFe></consSitNFe>`;
+  let r;
+  try { r = await soap(wsDe(amb, ch.slice(20, 22) === "65" ? 65 : 55).consulta, "NFeConsultaProtocolo4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
+  catch (e) { return { ok: false, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
+  const eventos = [...String(r.xml).matchAll(/<(?:\w+:)?retEvento[\s\S]*?<\/(?:\w+:)?retEvento>/g)].map(([x]) => ({ tpEvento: tag(x, "tpEvento"), xEvento: tag(x, "xEvento"), cStat: tag(x, "cStat"), dh: tag(x, "dhRegEvento"), protocolo: tag(x, "nProt") }));
+  const cStat = tag(r.xml, "cStat");
+  return { ok: true, cStat, xMotivo: tag(r.xml, "xMotivo"), cancelada: cStat === "101" || cStat === "151" || eventos.some((e) => e.tpEvento === "110111" && ["135", "136", "155"].includes(e.cStat)), eventos };
+}
