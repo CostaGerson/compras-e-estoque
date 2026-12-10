@@ -35,7 +35,7 @@ export default function BotaoDia({ ini, fim, onDia }) {
     <div ref={box} className="relative inline-block">
       <button type="button" onClick={() => setAb(!ab)} title="Dia único: De e Até no mesmo dia" className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
         style={ativo ? { background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
-        <CalendarDays size={13} /> {ativo ? (sel === h ? "Hoje" : `Dia ${dBR(sel)}`) : "Dia"}
+        <CalendarDays size={13} /> {ativo ? `Dia ${dBR(sel).slice(0, 5)}` : "Dia"}
       </button>
       {ab && (
         <div className="absolute z-40 mt-1 left-0 rounded-xl shadow-xl p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, width: 248 }}>
