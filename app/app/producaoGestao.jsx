@@ -140,7 +140,7 @@ const DocChip = ({ d, u, cheio, numero }) => {
   if (d.tipo === "CR") {   // v1430 — comprovante de recebimento (NF escaneada com o recebido / assinada)
     const h = `/api/producao/entrega?u=${u}&numero=${encodeURIComponent(numero || "")}&comprovante=1&arquivo=${d.arquivoId}&baixar=1`;   // v1529 — baixa direto
     return <a href={h} download onClick={(e) => e.stopPropagation()} title={`CR · comprovante de recebimento${d.numero ? ` da NF ${d.numero}` : ""} · baixar o PDF`}
-      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis${cheio ? " w-full" : ""}`} style={{ background: "#E8F1FF", color: C.navy, maxWidth: "100%" }}>CR{d.numero ? ` ${d.numero}` : ""}</a>;
+      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis${cheio ? " w-full" : ""}`} style={{ background: "#E8F1FF", color: C.navy, maxWidth: "100%" }}>CR{d.numero ? ` ${d.numero}` : cheio ? " sem NF" : ""}</a>;
   }
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : d.tipo === "NFC-e" ? "NFC" : "NF"} ${d.numero}${d.empresa === "NORT" ? " NORT" : ""}`;   // v1402 — cupom (NFC-e) e nota da NORT identificados
@@ -155,23 +155,26 @@ const DocChip = ({ d, u, cheio, numero }) => {
 //   Cancelada → fosca e riscada. XML, cancelamento e CC-e ficam no Movimento fiscal.
 const DocsChips = ({ docs: todos, u, aberto, setAberto, numero }) => {
   const crs = (todos || []).filter((d) => d.tipo === "CR");   // v1430 — CR ao lado das notas
-  if (crs.length) return <span className="inline-flex flex-wrap items-center justify-center gap-1" style={{ maxWidth: "100%" }}>{todos.some((d) => d.tipo !== "CR") && <DocsChips docs={todos.filter((d) => d.tipo !== "CR")} u={u} aberto={aberto} setAberto={setAberto} />}{crs.map((d) => <DocChip key={d.arquivoId} d={d} u={u} numero={numero} />)}</span>;
+  // v1546 — mais de um CR vira um chip "CR n" que abre a lista (antes cada CR quebrava linha e encavalava)
+  if (crs.length) return <span className="inline-flex items-center justify-center gap-1" style={{ maxWidth: "100%" }}>{todos.some((d) => d.tipo !== "CR") && <DocsChips docs={todos.filter((d) => d.tipo !== "CR")} u={u} aberto={aberto} setAberto={setAberto} />}{crs.length === 1 ? <span className="min-w-0" style={{ maxWidth: 110 }}><DocChip d={crs[0]} u={u} numero={numero} /></span> : <DocsCartao docs={crs} u={u} rotulo="CR" titulo="Comprovantes de entrega" numero={numero} />}</span>;
   const docs = todos;
   if (!docs?.length) return <span className="text-xs" style={{ color: C.sub }}>—</span>;
   if (docs.length === 1) return <DocChip d={docs[0]} u={u} />;
   const validas = docs.filter((d) => !d.cancelada).length;
   return <DocsCartao docs={docs} u={u} aberto={aberto} setAberto={setAberto} validas={validas} />;
 };
-const DocsCartao = ({ docs, u, aberto, setAberto, validas }) => {
+const DocsCartao = ({ docs, u, aberto: ab0, setAberto: set0, validas, rotulo = "NFS", titulo = "Notas do pedido", numero }) => {
   const [posNfs, setPosNfs] = useState({ top: 0, right: 8 });
+  const [abL, setAbL] = useState(false);
+  const aberto = set0 ? ab0 : abL, setAberto = set0 || setAbL;
   useEffect(() => { if (!aberto) return; const f = () => setAberto(false); window.addEventListener("scroll", f, true); window.addEventListener("resize", f); return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); }; }, [aberto]);
   return (
     <span className="relative inline-block">
-      <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPosNfs({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
-        NFS <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{docs.length}</span></button>
+      <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPosNfs({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); setAberto(!aberto); }} title={rotulo === "CR" ? `${docs.length} comprovantes de entrega` : `${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
+        {rotulo} <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{docs.length}</span></button>
       {aberto && <div onClick={(e) => e.stopPropagation()} className="fixed z-50 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200, top: posNfs.top, right: posNfs.right, maxHeight: "60vh", overflowY: "auto" }}>   {/* v1537 — fora da tabela (que rola para o lado) para não ficar escondido */}
-        <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>Notas do pedido</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
-        <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio />)}</div>
+        <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>{titulo}</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
+        <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio numero={numero} />)}</div>
       </div>}
     </span>
   );
