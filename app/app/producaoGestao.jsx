@@ -23,8 +23,8 @@ const C = {
   green: "#12A150", greenSoft: "#E7F6EE", blue: "#2E7CD6", blueSoft: "#EAF2FC", yellow: "#C08401", yellowSoft: "#FFF6DD", red: "#D92D20", redSoft: "#FDECEA",
   navy: "#001E41", trilho: "#E9EDF3",
 };
-const FASE_TXT = { DESIGN: "Design · layout", COMPRAS: "Compras", PROGRAMAR: "A programar", CORTE: "Corte", PERSONALIZACAO: "Personalização", COSTURA: "Costura", EXPEDICAO: "Expedição", CONCLUIDO: "Concluído", FORA: "Fora do PCP" };
-const FASE_COR = { DESIGN: "#9E47FF", COMPRAS: C.yellow, PROGRAMAR: "#B54708", CORTE: C.blue, PERSONALIZACAO: "#7C5CD6", COSTURA: "#0E8F8F", EXPEDICAO: C.accent, CONCLUIDO: C.green, FORA: C.sub };
+const FASE_TXT = { DESIGN: "Design · layout", COMPRAS: "Compras", PROGRAMAR: "A programar", CORTE: "Corte", PERSONALIZACAO: "Personalização", COSTURA: "Costura", EXPEDICAO: "Expedição", REVENDA: "Revenda · aguardando chegada", CONCLUIDO: "Concluído", FORA: "Fora do PCP" };
+const FASE_COR = { DESIGN: "#9E47FF", COMPRAS: C.yellow, PROGRAMAR: "#B54708", CORTE: C.blue, PERSONALIZACAO: "#7C5CD6", COSTURA: "#0E8F8F", EXPEDICAO: C.accent, REVENDA: "#B54708", CONCLUIDO: C.green, FORA: C.sub };
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dBR = (s) => (s ? `${String(s).slice(8, 10)}/${String(s).slice(5, 7)}/${String(s).slice(0, 4)}` : "—");
 const dh = (s) => (s ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—");
@@ -135,7 +135,7 @@ const ChipAaf = ({ p, user, onMudou }) => {
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
 export const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
-const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];
+const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "REVENDA", "CONCLUIDO"];
 const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
 const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue

@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { sincronizar, pcpDoPedido } from "@/lib/cronograma";
 import { itensDoPedido } from "@/lib/compras";
 
-export const FASES = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "CONCLUIDO"];   // v621 — A programar
-export const FASE_TXT = { DESIGN: "Design · layout", COMPRAS: "Compras", PROGRAMAR: "A programar", CORTE: "Corte", PERSONALIZACAO: "Personalização", COSTURA: "Costura", EXPEDICAO: "Expedição", CONCLUIDO: "Concluído", FORA: "Fora do PCP" };
+export const FASES = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "REVENDA", "CONCLUIDO"];   // v1560 — #134 Revenda aguardando chegada   // v621 — A programar
+export const FASE_TXT = { DESIGN: "Design · layout", COMPRAS: "Compras", PROGRAMAR: "A programar", CORTE: "Corte", PERSONALIZACAO: "Personalização", COSTURA: "Costura", EXPEDICAO: "Expedição", REVENDA: "Revenda · aguardando chegada", CONCLUIDO: "Concluído", FORA: "Fora do PCP" };
 const sem = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const iso = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -14,6 +14,7 @@ const somaDias = (d, n) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 8
 // fase de um item do PCP pela situação + etapa atual
 export function faseDe(situacao, etapa) {
   const s = sem(situacao), e = sem(etapa);
+  if (/REVENDA.?AGUARD/.test(s)) return "REVENDA";   // v1560 — #134: revenda ainda não recebida (não está pronta para faturar)
   if (/CONCLU|FINALIZ|ENTREGUE|FATUR|REVENDA/.test(s)) return "CONCLUIDO";
   if (/EXPEDI|EMBAL/.test(e)) return "EXPEDICAO";
   if (/COSTURA|ARREMATE|ACABAMENTO|FACCAO|PASSADORIA/.test(e)) return "COSTURA";
@@ -132,7 +133,7 @@ function resumoPedido(p, hoje) {
       const faseP = idx >= 0 && FASES[idx] !== "DESIGN" ? FASES[idx] : "COMPRAS";   // v1426 — layout corre junto com compras: sem linha própria (cada peça conta uma vez só)
       if (ped > somaCi) add(faseP === "CONCLUIDO" ? "COMPRAS" : faseP, ped - somaCi);
       let tira = Object.values(d).reduce((a, n) => a + n, 0) - aberto;   // faturado (e sobra do casamento) sai do mais adiantado
-      for (const k of ["CONCLUIDO", "EXPEDICAO", "ARREMATE", "COSTURA", "PERSONALIZACAO", "CORTE", "PROGRAMAR", "COMPRAS", "DESIGN"]) { if (tira <= 0) break; const q = Math.min(d[k] || 0, tira); if (q) { d[k] -= q; tira -= q; if (!d[k]) delete d[k]; } }
+      for (const k of ["CONCLUIDO", "REVENDA", "EXPEDICAO", "ARREMATE", "COSTURA", "PERSONALIZACAO", "CORTE", "PROGRAMAR", "COMPRAS", "DESIGN"]) { if (tira <= 0) break; const q = Math.min(d[k] || 0, tira); if (q) { d[k] -= q; tira -= q; if (!d[k]) delete d[k]; } }
       if (tira < 0) add(faseP === "CONCLUIDO" ? "CONCLUIDO" : faseP, -tira);
       return d;
     })(),

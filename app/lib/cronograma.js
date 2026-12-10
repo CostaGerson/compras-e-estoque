@@ -70,8 +70,10 @@ const pedidoDe = (o) => {
 };
 const itemDe = (o) => String(pick(o, "itemCode", "codigoItem", "item_code") || "");
 // v353 — produção em aberto = situacao != CONCLUIDO (LEVANTAMENTO, A_PROGRAMAR, EM_PRODUCAO). Termos antigos mantidos por tolerância.
-const ehConcluido = (s) => /CONCLU|FINALIZ|ENTREGUE|EXPEDID|FATUR|REVENDA/i.test(String(s || ""));   // v1419 — REVENDA (PCP v152): fora da produção, como no quadro
-const SITUACAO_TXT = { LEVANTAMENTO: "LEVANTAMENTO", A_PROGRAMAR: "A PROGRAMAR", EM_PRODUCAO: "EM PRODUÇÃO", CONCLUIDO: "CONCLUÍDO", REVENDA: "REVENDA" };
+// v1560 — #134: revenda ainda não recebida não conta como concluída (não fica pronta para faturar), mas continua fora da produção
+const ehConcluido = (s) => !/REVENDA.?AGUARD/i.test(String(s || "")) && /CONCLU|FINALIZ|ENTREGUE|EXPEDID|FATUR|REVENDA/i.test(String(s || ""));
+const foraProducao = (s) => ehConcluido(s) || /REVENDA/i.test(String(s || ""));   // v1419 — REVENDA (PCP v152): fora da produção, como no quadro
+const SITUACAO_TXT = { LEVANTAMENTO: "LEVANTAMENTO", A_PROGRAMAR: "A PROGRAMAR", EM_PRODUCAO: "EM PRODUÇÃO", CONCLUIDO: "CONCLUÍDO", REVENDA: "REVENDA", REVENDA_AGUARDANDO: "REVENDA AGUARDANDO CHEGADA" };
 const situacaoTxt = (s) => SITUACAO_TXT[String(s || "").toUpperCase()] || String(s || "").toUpperCase();
 const simNao = (v) => v === true || /^(true|1|sim|s)$/i.test(String(v ?? ""));
 const listaNums = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,;\s]+/)).map((x) => soDig(x && typeof x === "object" ? pick(x, "numero", "pedido", "codigo") : x)).filter(Boolean);
@@ -91,7 +93,8 @@ export function normalizarItem(o) {
     oc: (() => { const v = String(pick(o, "oc", "ordemCompra") || "").trim(); return /^0*$/.test(v) ? "" : v; })(),   // v375
     pedidosAgrupados: agrupamento ? listaNums(pick(o, "pedidosAgrupados", "pedidos_agrupados")) : [],
     entrega: dataDe(pick(o, "entrega", "dataEntrega", "prazoEntrega", "prazo", "entregaPrevista", "previsaoEntrega", "dataPrevista")),
-    situacao: String(pick(o, "situacao", "status", "fase") || ""),
+    // v1560 — #134: REVENDA com revendaRecebida=false (PCP) = aguardando chegada; sem o campo, segue como hoje (recebida)
+    situacao: (() => { const st = String(pick(o, "situacao", "status", "fase") || ""); const rr = pick(o, "revendaRecebida"); return /^REVENDA$/i.test(st.trim()) && (rr === false || rr === "false" || rr === 0) ? "REVENDA_AGUARDANDO" : st; })(),
     agrupamentoPcp: String(pick(o, "agrupamentoPcp") || ""), categoria: String(pick(o, "categoria") || ""),   // v1419 — card de agrupamento do PCP (sai um item por pedido membro)
     etapaAtual: String(pick(o, "etapaAtual", "etapa", "setorAtual", "setor") || ""),
   };
@@ -196,10 +199,10 @@ export async function sincronizar({ forcar = false, intervaloMs = INTERVALO_MS }
       // v1428 — OP de agrupamento do PCP (organização do Maycon): o ERP só considera os pedidos que a formam — o nº da OP não é pedido
       res.agrupamentos = Object.values(g).filter((o) => o.agrupamento && o.pedidosAgrupados.length && !o.pedidosAgrupados.includes(o.pedido)).map((o) => o.pedido);
       res.opsEmProducao = Object.values(g).filter((o) => o.emProducao).length;
-      res.pecasEmProducao = itens.filter((i) => i.pedido && !ehConcluido(i.situacao)).reduce((s, i) => s + i.pecas, 0);
+      res.pecasEmProducao = itens.filter((i) => i.pedido && !foraProducao(i.situacao)).reduce((s, i) => s + i.pecas, 0);
       // v1419 — "em produção" com as MESMAS regras do quadro do PCP (de A programar em diante): item não concluído e não revenda;
       //   levantamento/a programar = coluna A programar; peças sem complemento; agrupamento conta os pedidos que contempla
-      { const ab = itens.filter((i) => !ehConcluido(i.situacao)), por = {}, peds = new Set();
+      { const ab = itens.filter((i) => !foraProducao(i.situacao)), por = {}, peds = new Set();
         const col = (i) => (/LEVANT|PROGRAM/i.test(i.situacao) ? "A_PROGRAMAR" : String(i.etapaAtual || "").toUpperCase() || "A_PROGRAMAR");
         for (const i of ab) { const k = col(i); por[k] = por[k] || { pecas: 0, itens: 0 }; por[k].pecas += i.pecas; (por[k].cards = por[k].cards || new Set()).add(i.agrupamentoPcp ? `AG|${i.agrupamentoPcp}|${i.categoria}|${i.etapaAtual}|${i.situacao}` : i.itemCode || Math.random()); por[k].itens = por[k].cards.size;
           if (i.agrupamento && i.pedidosAgrupados.length) i.pedidosAgrupados.forEach((n) => peds.add(n)); else peds.add(i.pedido || `#${i.itemCode}`); }
