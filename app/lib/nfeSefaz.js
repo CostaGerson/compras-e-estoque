@@ -116,6 +116,9 @@ export async function consultarChave(chave, emp = "MERIDIAN", ambiente = "PRODUC
   try { r = await soap(wsDe(amb, ch.slice(20, 22) === "65" ? 65 : 55).consulta, "NFeConsultaProtocolo4", corpo, { key: c.keyPem, cert: c.certPem, ca: c.cadeia }); }
   catch (e) { return { ok: false, erro: `Sem comunicação com a SEFAZ-MG: ${e.message}` }; }
   const eventos = [...String(r.xml).matchAll(/<(?:\w+:)?retEvento[\s\S]*?<\/(?:\w+:)?retEvento>/g)].map(([x]) => ({ tpEvento: tag(x, "tpEvento"), xEvento: tag(x, "xEvento"), cStat: tag(x, "cStat"), dh: tag(x, "dhRegEvento"), protocolo: tag(x, "nProt") }));
+  // v1549 — cartas de correção (texto do evento 110110)
+  const cartas = [...String(r.xml).matchAll(/<(?:\w+:)?procEventoNFe[\s\S]*?<\/(?:\w+:)?procEventoNFe>/g)].map(([x]) => x).filter((x) => tag(x, "tpEvento") === "110110")
+    .map((x) => ({ nSeq: tag(x, "nSeqEvento"), dh: tag(x, "dhEvento"), correcao: (tag(x, "xCorrecao") || "").replace(/&amp;/g, "&"), protocolo: tag(x, "nProt") }));
   const cStat = tag(r.xml, "cStat");
-  return { ok: true, cStat, xMotivo: tag(r.xml, "xMotivo"), cancelada: cStat === "101" || cStat === "151" || eventos.some((e) => e.tpEvento === "110111" && ["135", "136", "155"].includes(e.cStat)), eventos };
+  return { ok: true, cartas, cStat, xMotivo: tag(r.xml, "xMotivo"), cancelada: cStat === "101" || cStat === "151" || eventos.some((e) => e.tpEvento === "110111" && ["135", "136", "155"].includes(e.cStat)), eventos };
 }

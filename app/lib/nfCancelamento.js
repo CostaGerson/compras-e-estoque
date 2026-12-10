@@ -134,16 +134,17 @@ export async function auditoriaSefaz({ apos = 0, limite = 30 } = {}) {
   const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: { in: ["NF-e", "NFC-e"] }, chave: { not: null }, id: { gt: Number(apos) || 0 } }, orderBy: { id: "asc" }, take: limite,
     select: { id: true, numero: true, empresa: true, chave: true, motivo: true, parceiro: true, valor: true, emissao: true, pedidoNumero: true } });
   const { consultarChave } = await import("@/lib/nfeSefaz");
-  const div = [], erros = [];
+  const div = [], erros = [], cartas = [];
   for (const x of l) {
     const ch = String(x.chave).replace(/\D/g, "");
     if (ch.length !== 44) continue;
     const emp = ch.slice(6, 20) === "55116246000115" ? "NORT" : "MERIDIAN";
     const r = await consultarChave(ch, emp).catch((e) => ({ ok: false, erro: e.message }));
     if (!r?.ok || !r.cStat) { erros.push({ id: x.id, numero: x.numero, erro: r?.erro || r?.xMotivo || "sem resposta" }); continue; }
+    if (r.cartas?.length) cartas.push({ id: x.id, numero: x.numero, empresa: emp, parceiro: x.parceiro, cartas: r.cartas });
     const sefaz = r.cancelada ? "CANCELADA" : r.cStat === "100" || r.cStat === "150" ? "VIGENTE" : `${r.cStat} ${r.xMotivo}`;
     const erp = /CANCELADA/i.test(String(x.motivo || "")) ? "CANCELADA" : "VIGENTE";
     if (sefaz !== erp) div.push({ id: x.id, numero: x.numero, empresa: emp, parceiro: x.parceiro, valor: Number(x.valor || 0), emissao: x.emissao, pedido: x.pedidoNumero, erp, sefaz });
   }
-  return { ultimo: l.length ? l[l.length - 1].id : null, conferidas: l.length, fim: l.length < limite, divergencias: div, erros };
+  return { ultimo: l.length ? l[l.length - 1].id : null, conferidas: l.length, fim: l.length < limite, divergencias: div, cartas, erros };
 }
