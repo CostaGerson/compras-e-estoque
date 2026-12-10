@@ -14,7 +14,10 @@ const juntaEnd = (o) => [[o.logradouro, o.numero].filter(Boolean).join(", "), o.
 const MODO_DA_FORMA = { PROPRIA: "ROTA", TRANSPORTADORA: "COLETA", FRETEBRAS: "COLETA", RETIRADA: "RETIRADA" };
 export const ROTULO = { GERENCIAR: "Providenciar entrega", EM_ROTA: "Aguardando rota", AGENDAR_COLETA: "Aguardando coleta", CONFIRMAR: "Aguardando retirada/coleta", ENTREGUE: "Entregue" };
 
-const nfsDo = (p) => [...new Set([...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.numero) : []), ...(Array.isArray(p.kmNfs) ? p.kmNfs.filter((x) => !x?.cancelada).map((x) => x?.numero) : []),
+// v1578 — NF de remessa (acompanha o transporte): com ela, a entrega é a da remessa; a NF de venda que vier depois não gera outra entrega
+const remessasDe = (p) => (Array.isArray(p?.entregaGestao?.remessas) ? p.entregaGestao.remessas.filter((x) => x?.numero) : []);
+const nfsDo = (p) => (remessasDe(p).length ? remessasDe(p).map((x) => String(x.numero)) : nfsDoVenda(p));
+const nfsDoVenda = (p) => [...new Set([...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.numero) : []), ...(Array.isArray(p.kmNfs) ? p.kmNfs.filter((x) => !x?.cancelada).map((x) => x?.numero) : []),
   ...String(p.nfNumero || "").split(/[,\s]+/)].filter(Boolean).map((x) => String(x).replace(/^NF\s*/i, "")))];
 
 // estado atual (sem gravar); a rota concluída e a demanda ADM concluída são lidas aqui
@@ -23,7 +26,7 @@ export async function estadoEntrega(p, cache = {}) {
   const temNf = p.status === "FATURADO" || !!p.semNota || nfsDo(p).length > 0;   // v1322 — faturado sem nota também entra no fluxo de entrega
   if (!temNf && !g.modo) return null;
   // v1274 — só pedidos faturados a partir da virada do ERP (01/12/2026); os antigos já foram entregues fora do sistema
-  const ultFat = [p.faturadoEm, p.semNota ? p.semNotaEm : null, ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
+  const ultFat = [p.faturadoEm, p.semNota ? p.semNotaEm : null, ...remessasDe(p).map((x) => x.emissao), ...(Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas.map((x) => x?.emissao) : [])].filter(Boolean).map((x) => new Date(x).toISOString().slice(0, 10)).sort().pop();
   if (!g.modo && !g.entregueEm && !(ultFat && ultFat >= (process.env.ENTREGA_DESDE || "2026-12-01"))) return null;
   // v1399 — entrega por faturamento: cada entrega cobre as NFs faturadas até então. Faturado parcial entregue → "Parcialmente entregue";
   //   NF nova (restante faturado) → volta a "Providenciar entrega"; tudo faturado e entregue → "Entregue"
@@ -31,7 +34,7 @@ export async function estadoEntrega(p, cache = {}) {
   const ents = Array.isArray(g.entregas) && g.entregas.some((e) => (e.nfs || []).length) ? g.entregas.filter((e) => (e.nfs || []).length || e.legado) : g.entregueEm ? [{ data: g.entregueEm, nfs: nfsAt, modo: g.modo || null, legado: true }] : [];
   const feitas = new Set(ents.flatMap((e) => e.nfs || []));
   const pendNf = nfsAt.filter((n) => !feitas.has(n));
-  const total = p.status === "FATURADO" || !!p.semNota;   // v1403 — faturado sem nota é faturamento do pedido inteiro
+  const total = p.status === "FATURADO" || !!p.semNota || remessasDe(p).length > 0;   // v1403 · v1578 remessa = entrega do pedido — faturado sem nota é faturamento do pedido inteiro
   if (ents.length && !pendNf.length) {
     const ult = ents[ents.length - 1];
     if (total) return { etapa: "ENTREGUE", modo: ult.modo || g.modo || null, entregueEm: ult.data, parciais: ents.length > 1 ? ents.length : undefined, texto: `entregue em ${String(ult.data).slice(0, 10).split("-").reverse().join("/")}${ents.length > 1 ? ` (${ents.length} entregas)` : ""}` };
@@ -129,8 +132,8 @@ export async function confirmarEntrega(numero, b, u) {
   // v1336 — pedido vendido só conclui (entregue) com contas a receber que cubram o total
   const pendentes = (() => {   /* v1413 — não depende do estado (pedido faturado antes da virada do ERP não tem estado e a entrega ficava sem NF) */ const g0 = p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}; const at = [...nfsDo(p), ...(p.semNota && !nfsDo(p).length ? ["SEM-NF"] : [])];
     const ja = new Set((Array.isArray(g0.entregas) ? g0.entregas : g0.entregueEm ? [{ nfs: at }] : []).flatMap((e) => e.nfs || [])); return at.filter((n) => !ja.has(n)); })() || [];
-  const ehTotal = p.status === "FATURADO" || !!p.semNota;   // v1403   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
-  if (ehTotal && !p.interno && !b.dispensarContas && !b.porTarefa) {   /* v1430 — CR subido na tarefa: a crítica de contas fica na Operação */ const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
+  const ehTotal = p.status === "FATURADO" || !!p.semNota || remessasDe(p).length > 0;   // v1403   // v1399 — entrega de faturamento parcial não exige as contas do pedido inteiro
+  if (ehTotal && !remessasDe(p).length && !p.interno && !b.dispensarContas && !b.porTarefa) {   /* v1430 — CR subido na tarefa: a crítica de contas fica na Operação */ const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
     if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${(x.alvo ?? x.total).toFixed(2).replace(".", ",")}). Lance as contas (card do pedido › Faturar) ou dispense as contas para concluir.`, semContas: true }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
   let comprovanteId = null;
@@ -266,4 +269,24 @@ export async function aoConcluirTarefaEntregar(t, u) {
   const nfTxt = (t.titulo.match(/· (NF [^·]+|SEM NF) ·/) || [])[1] || "";
   return confirmarEntrega(m[1], { data: hojeSP(), porTarefa: true, comprovante: { nome: `CR ${nfTxt.trim()} - PEDIDO ${m[1]}.pdf`.replace(/\s+/g, " "), mime: a.mime || "application/pdf", base64: a.conteudo },
     obs: `CR SUBIDO NA TAREFA "${t.titulo}"` }, u);
+}
+
+// v1578 — NF de remessa autorizada: entra na entrega do pedido (Providenciar entrega)
+export async function registrarRemessa(numeroPedido, nf) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numeroPedido) } });
+  if (!p) return null;
+  const g = p.entregaGestao && typeof p.entregaGestao === "object" ? { ...p.entregaGestao } : {};
+  const l = Array.isArray(g.remessas) ? g.remessas : [];
+  if (l.some((x) => String(x.numero) === String(nf.numero))) return g;
+  g.remessas = [...l, { numero: String(nf.numero), emissao: nf.emissao || hojeSP(), id: nf.id || null }];
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
+  try { const estado = await estadoEntrega({ ...p, entregaGestao: g }); await sincronizarTarefasEntrega([{ numero: p.numero, cliente: p.cliente, entrega: estado, docs: g.remessas.map((x) => ({ tipo: "NF-e", numero: x.numero })) }]); } catch (e) { console.log("remessa/entrega:", e.message); }
+  return g;
+}
+// remessas já autorizadas que ainda não entraram na entrega
+export async function remessasPendentes() {
+  const l = await prisma.nfeEmissao.findMany({ where: { origem: "PEDIDO_REMESSA", ambiente: "PRODUCAO", status: "AUTORIZADA", pedidoNumero: { not: null } }, select: { id: true, numero: true, pedidoNumero: true, createdAt: true } });
+  const out = [];
+  for (const x of l) { await registrarRemessa(x.pedidoNumero, { numero: x.numero, id: x.id, emissao: new Date(x.createdAt - 3 * 3600e3).toISOString().slice(0, 10) }); out.push(`${x.pedidoNumero}: NF ${x.numero}`); }
+  return out;
 }

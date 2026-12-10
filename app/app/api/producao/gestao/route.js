@@ -25,6 +25,7 @@ export async function GET(req) {
     const tit = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", OR: OR("parceiro", "documento") }, select: { id: true, numeroDoc: true, valor: true, vencimento: true, status: true, parceiro: true } });
     return Response.json({ clientes: clis, fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })), km: km.map((x) => ({ ...x, valor: Number(x.valor) })), pedidos: peds.map((p) => ({ ...p, total: Number(p.total) })), kmNotaPedido: kmPed.map((x) => ({ ...x, valor: Number(x.valor) })), titulos: tit.map((t) => ({ ...t, valor: Number(t.valor) })) });
   }
+  if (sp.get("remessasEntrega")) return Response.json(await (await import("@/lib/pedidoEntrega")).remessasPendentes().catch((e) => ({ erro: e.message })));   // v1578
   // v1563 — diagnóstico de pedidos (situação, faturamento, entrega, AAF)
   if (sp.get("diagPed")) { const ns = sp.get("diagPed").split(","); const ps = await prisma.pedidoVenda.findMany({ where: { OR: ns.map((n) => ({ numero: { contains: n.trim() } })) }, select: { numero: true, status: true, semNota: true, nfNumero: true, faturadoEm: true, nfsFaturadas: true, entregaGestao: true, interno: true, pagamento: true } });
     const aut = await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } }).catch(() => []);

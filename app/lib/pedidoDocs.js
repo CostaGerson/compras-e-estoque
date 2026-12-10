@@ -11,7 +11,7 @@ export async function docsDosPedidos(numeros) {
   const ns = [...new Set((numeros || []).map(String).filter(Boolean))];
   if (!ns.length) return {};
   const [nfe, nfse, pvs] = await Promise.all([
-    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, valor: true, pedidoNumero: true, chave: true, modelo: true, empresa: true }, orderBy: { numero: "asc" } }).catch(() => []),
+    prisma.nfeEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, valor: true, pedidoNumero: true, chave: true, modelo: true, empresa: true, origem: true }, orderBy: { numero: "asc" } }).catch(() => []),
     prisma.nfseEmissao.findMany({ where: { pedidoNumero: { in: ns }, ambiente: "PRODUCAO", status: { in: ["AUTORIZADA", "CANCELADA"] } }, select: { id: true, numero: true, status: true, pedidoNumero: true, chaveAcesso: true }, orderBy: { id: "asc" } }).catch(() => []),
     prisma.pedidoVenda.findMany({ where: { numero: { in: ns } }, select: { numero: true, cnpj: true, nfNumero: true, nfsFaturadas: true, kmNfs: true } }).catch(() => []),
   ]);
@@ -37,7 +37,7 @@ export async function docsDosPedidos(numeros) {
     vistos.add(k); l.push(d);
   };
   // 1) emitidas pelo ERP
-  for (const x of nfe) add(x.pedidoNumero, { tipo: x.modelo === 65 ? "NFC-e" : "NF-e", empresa: x.empresa, id: x.id, numero: String(x.numero), valor: Number(x.valor), cancelada: x.status === "CANCELADA", pdf: { acao: "danfePdf", id: x.id } });
+  for (const x of nfe) add(x.pedidoNumero, { tipo: x.modelo === 65 ? "NFC-e" : "NF-e", empresa: x.empresa, remessa: x.origem === "PEDIDO_REMESSA" || undefined, id: x.id, numero: String(x.numero), valor: Number(x.valor), cancelada: x.status === "CANCELADA", pdf: { acao: "danfePdf", id: x.id } });
   for (const x of nfse) add(x.pedidoNumero, { tipo: "NFS-e", id: x.id, numero: String(x.numero || ""), cancelada: x.status === "CANCELADA", pdf: { acao: "nfseDanfse", id: x.id } });
   // 2) movimento fiscal (status atual: motivo "NF CANCELADA")
   const pedDaChave = new Map();

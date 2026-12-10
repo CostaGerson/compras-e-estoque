@@ -270,6 +270,7 @@ export async function emitirNfePedido(numero, nota, u) {
     if (r.ok && r.nota?.ambiente === "PRODUCAO") {
       try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u, { semContas: true, semCasar: true, motivo: "NF DE REMESSA" }); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
       r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, {}).catch((e) => ({ ok: false, erro: e.message }));
+      try { await (await import("@/lib/pedidoEntrega")).registrarRemessa(p.numero, { numero: r.nota.numero, id: r.nota.id }); } catch (e) { console.log("remessa/entrega:", e.message); }   // v1578
     }
     r.remessa = true;
     return r;
