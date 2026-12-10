@@ -16,6 +16,39 @@ const SIT = {
 };
 const PROG = { ATRASADO: [C.red, C.redSoft, AlertTriangle, "Atrasado"], ADIANTADO: [C.green, C.greenSoft, CheckCircle2, "Adiantado"], OK: [C.blue, C.blueSoft, CheckCircle2, "Em dia"], SEM: [C.sub, C.panel2, Clock, "Sem programação"] };
 
+const semAc = (t) => String(t || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+// v1554 — chip no padrão da Operação (fundo cinza claro, texto colorido, caixa normal)
+const rotSit = (t) => String(t || "").toLowerCase().replace(/(^|·\s*)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\bpcp\b/gi, "PCP");
+const Chip = ({ cor, children, ativo, onClick, titulo }) => {
+  const st = { color: ativo ? "#fff" : cor, background: ativo ? cor : C.panel2 };
+  return onClick ? <button onClick={onClick} title={titulo} className="inline-block text-[11px] leading-4 px-2.5 py-1 rounded-full font-semibold whitespace-nowrap" style={st}>{children}</button>
+    : <span title={titulo} className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={st}>{children}</span>;
+};
+// v1554 — autocompletar com a cara do ERP (em vez da lista do navegador)
+function AutoCampo({ valor, setValor, opcoes, placeholder, largura = 200 }) {
+  const [ab, setAb] = useState(false);
+  const [i, setI] = useState(-1);
+  const q = semAc(valor);
+  const l = useMemo(() => opcoes.filter((o) => !q || semAc(o).includes(q)).slice(0, 12), [opcoes, q]);
+  const escolher = (o) => { setValor(o); setAb(false); setI(-1); };
+  return (
+    <div className="relative" style={{ minWidth: largura }}>
+      <div className="flex items-center gap-1 rounded-lg px-2.5 py-1.5" style={{ background: C.panel, border: `1px solid ${valor ? C.accent : C.line}` }}>
+        <input value={valor} placeholder={placeholder} className="flex-1 text-sm outline-none uppercase bg-transparent"
+          onChange={(e) => { setValor(e.target.value); setAb(true); setI(-1); }} onFocus={() => setAb(true)} onBlur={() => setTimeout(() => setAb(false), 150)}
+          onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setAb(true); setI((x) => Math.min(l.length - 1, x + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(0, x - 1)); } else if (e.key === "Enter" && ab && l[i]) { e.preventDefault(); escolher(l[i]); } else if (e.key === "Escape") setAb(false); }} />
+        {valor ? <button onMouseDown={(e) => e.preventDefault()} onClick={() => { setValor(""); setAb(false); }} style={{ color: C.sub }}>×</button> : <ChevronDown size={13} style={{ color: C.sub }} />}
+      </div>
+      {ab && l.length > 0 && !(l.length === 1 && semAc(l[0]) === q) && (
+        <div className="absolute z-30 left-0 right-0 mt-1 py-1 rounded-lg shadow-lg overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}`, maxHeight: 280 }}>
+          {l.map((o, k) => (
+            <button key={o} onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(o)} onMouseEnter={() => setI(k)}
+              className="block w-full text-left px-3 py-1.5 text-xs font-semibold truncate" style={{ color: C.navy, background: k === i ? C.accentSoft : "transparent" }}>{o}</button>))}
+        </div>)}
+    </div>
+  );
+}
+
 export default function Acompanhamento({ user }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
@@ -50,6 +83,15 @@ export default function Acompanhamento({ user }) {
   const vendedores = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.vendedor).filter(Boolean))].sort(), [d]);
   const clientes = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.cliente).filter(Boolean))].sort(), [d]);
   const cont = useMemo(() => { const m = {}; for (const p of d?.pedidos || []) m[p.situacao] = (m[p.situacao] || 0) + 1; return m; }, [d]);
+  // v1554 — abre já com o vendedor do usuário (quem não é vendedor escolhe)
+  const [vendIni, setVendIni] = useState(false);
+  useEffect(() => {
+    if (!d?.todos || vendIni || !vendedores.length) return;
+    setVendIni(true);
+    const n = semAc(user?.nome), pri = n.split(/\s+/)[0];
+    const meu = vendedores.find((v) => semAc(v) === n) || vendedores.find((v) => semAc(v) === pri) || vendedores.find((v) => semAc(v) === semAc(`${user?.nome || ""} ${user?.sobrenome || ""}`));
+    if (meu) setFVend(meu);
+  }, [d, vendedores]);
 
   return (
     <div>
@@ -71,18 +113,8 @@ export default function Acompanhamento({ user }) {
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar: pedido, cliente, vendedor, valor, OC…" className="flex-1 text-sm outline-none" />
             {busca && <button onClick={() => setBusca("")} style={{ color: C.sub }}>×</button>}
           </div>
-          {d.todos && (
-            <div className="flex items-center gap-1 rounded-lg px-2 py-1.5" style={{ background: C.panel, border: `1px solid ${fVend ? C.accent : C.line}`, minWidth: 180 }}>
-              <input list="acomp-vendedores" value={fVend} onChange={(e) => setFVend(e.target.value)} placeholder="Vendedor" className="flex-1 text-sm outline-none uppercase" />
-              {fVend && <button onClick={() => setFVend("")} style={{ color: C.sub }}>×</button>}
-              <datalist id="acomp-vendedores">{vendedores.map((v) => <option key={v} value={v} />)}</datalist>
-            </div>
-          )}
-          <div className="flex items-center gap-1 rounded-lg px-2 py-1.5" style={{ background: C.panel, border: `1px solid ${fCli ? C.accent : C.line}`, minWidth: 240 }}>
-            <input list="acomp-clientes" value={fCli} onChange={(e) => setFCli(e.target.value)} placeholder="Cliente" className="flex-1 text-sm outline-none uppercase" />
-            {fCli && <button onClick={() => setFCli("")} style={{ color: C.sub }}>×</button>}
-            <datalist id="acomp-clientes">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
-          </div>
+          {d.todos && <AutoCampo valor={fVend} setValor={setFVend} opcoes={vendedores} placeholder="Vendedor" largura={180} />}
+          <AutoCampo valor={fCli} setValor={setFCli} opcoes={clientes} placeholder="Cliente" largura={260} />
           <div className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}>Emissão de
             <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${de ? C.accent : C.line}`, color: C.text }} />
             até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${ate ? C.accent : C.line}`, color: C.text }} />
@@ -91,9 +123,8 @@ export default function Acompanhamento({ user }) {
           <span className="text-xs" style={{ color: C.sub }}>{lista.length} pedido(s)</span>
         </div>
         <div className="flex flex-wrap gap-2 mb-3">
-          {Object.entries(cont).map(([k, n]) => { const [c, bg] = SIT[k] || SIT["SEM PCP"]; return (
-            <button key={k} onClick={() => setFSit(fSit === k ? "" : k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-              style={{ color: fSit === k ? "#fff" : c, background: fSit === k ? c : bg }}>{k} · {n}</button>); })}
+          {Object.entries(cont).map(([k, n]) => { const [c] = SIT[k] || SIT["SEM PCP"]; return (
+            <Chip key={k} cor={c} ativo={fSit === k} onClick={() => setFSit(fSit === k ? "" : k)}>{rotSit(k)} · {n}</Chip>); })}
         </div>
       </>)}
 
@@ -101,27 +132,27 @@ export default function Acompanhamento({ user }) {
       {!d && !erro && <div style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /> Carregando…</div>}
       {d && (
         <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <table className="w-full text-xs" style={{ minWidth: 820 }}>
-            <thead><tr style={{ background: C.panel2, color: C.sub }}>
-              {["", "Pedido", "Emissão", "Cliente", ...(d.todos ? ["Vendedor"] : []), "Itens", "Valor total", "Entrega", "Situação"].map((h, i) => (
+          <table className="w-full text-sm" style={{ minWidth: 820 }}>
+            <thead className="text-xs"><tr style={{ background: C.panel2, color: C.sub }}>
+              {["", "Pedido", "Emissão", "Cliente", ...(d.todos ? ["Vendedor"] : []), "Valor total", "Entrega", "Situação"].map((h, i) => (
                 <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor total" ? "text-right" : "text-left"}`}>{h}</th>))}
             </tr></thead>
             <tbody>
               {!lista.length && <tr><td colSpan={9} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido{busca || fSit || fVend || fCli || de || ate ? " com estes filtros" : ""}.</td></tr>}
               {lista.map((p) => { const [c, bg] = SIT[p.situacao] || SIT["SEM PCP"]; const ab = aberto === p.numero; return (
                 <React.Fragment key={p.numero}>
-                  <tr onClick={() => setAberto(ab ? null : p.numero)} className="cursor-pointer" style={{ height: 44, borderTop: `1px solid ${C.line}`, background: ab ? C.panel2 : undefined }}>
-                    <td className="px-3">{ab ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</td>
-                    <td className="px-3 font-bold" style={{ color: C.navy }}>{p.numero}</td>
-                    <td className="px-3 whitespace-nowrap">{dBR(p.emissao)}</td>
-                    <td className="px-3" style={{ maxWidth: 320 }}><div className="truncate" title={p.cliente}>{p.cliente}</div></td>
-                    {d.todos && <td className="px-3" style={{ color: C.sub }}>{p.vendedor || "—"}</td>}
-                    <td className="px-3 tabular-nums">{p.itens || "—"}</td>
-                    <td className="px-3 text-right tabular-nums font-semibold">{p.total ? brl(p.total) : "—"}</td>
-                    <td className="px-3 whitespace-nowrap">{dBR(p.entrega)}</td>
-                    <td className="px-3 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: c, background: bg }}>{p.situacao}{p.etapa ? ` · ${p.etapa}` : ""}</span>
-                      {p.parcial && <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: C.yellow, background: C.yellowSoft }}>faturado em parte</span>}
+                  <tr onClick={() => setAberto(ab ? null : p.numero)} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}`, background: ab ? C.panel2 : undefined }}>
+                    <td className="pl-3 pr-1 py-2" style={{ color: C.sub }}>{ab ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
+                    <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
+                    <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.emissao)}</td>
+                    <td className="px-3 py-2" style={{ maxWidth: 360, color: C.text }}><div className="truncate" title={p.cliente}>{p.cliente}</div>
+                      <div className="text-[11px] truncate" style={{ color: C.sub }}>{p.itens || 0} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                    {d.todos && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{p.vendedor || "—"}</td>}
+                    <td className="px-3 py-2 text-right tabular-nums font-semibold whitespace-nowrap">{p.total ? `R$ ${brl(p.total)}` : "—"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.entrega)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <Chip cor={c}>{rotSit(p.situacao)}{p.etapa ? ` · ${rotSit(p.etapa)}` : ""}</Chip>
+                      {p.parcial && <span className="ml-1"><Chip cor={C.yellow}>Faturado em parte</Chip></span>}
                     </td>
                   </tr>
                   {ab && <tr style={{ background: C.panel2 }}><td colSpan={9} className="px-4 pb-4 pt-1"><DetalhePcp user={user} numero={p.numero} /></td></tr>}
