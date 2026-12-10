@@ -194,7 +194,9 @@ export async function baixarComprovantes(itens, arquivos, { quem } = {}) {
       // v1182 — baixa PARCIAL: comprovante menor que a conta (e que o desconto não explica) → a parte paga vira uma conta
       //   própria (PAGA, com o comprovante) e a original fica em aberto só com o saldo
       const tv = Number(t.valor), desc = Number(it.desconto) || 0;
-      const parcial = valor > 0 && valor < tv - 0.01 && !(desc > 0 && Math.abs(tv - desc - valor) <= 0.01) && !String(t.chaveImport || "").startsWith("SEMANA|");
+      // v1566 — diferença pequena (até R$ 1 ou 0,5% da conta: desconto de antecipação/arredondamento do boleto) não abre saldo: baixa a conta inteira
+      const difPeq = tv - valor > 0.01 && tv - valor <= Math.max(1, tv * 0.005);
+      const parcial = valor > 0 && valor < tv - 0.01 && !difPeq && !(desc > 0 && Math.abs(tv - desc - valor) <= 0.01) && !String(t.chaveImport || "").startsWith("SEMANA|");
       let id0 = id, saldo = 0;
       if (parcial) {
         saldo = r2(tv - valor);
@@ -216,6 +218,7 @@ export async function baixarComprovantes(itens, arquivos, { quem } = {}) {
           status: "PAGO", dataPagamento: dataUTC(it.data), valorPago: valor, previsao: false, valorConfirmado: true,
           ...(t.formaPagamento ? {} : { formaPagamento: ["PIX", "BOLETO", "TED"].includes(it.tipo) ? it.tipo : null }),
           observacao: [t.observacao, `BAIXA POR COMPROVANTE ${it.tipo} ${it.data.split("-").reverse().join("/")} · ${it.favorecido}`,
+            difPeq && !Number(it.desconto) ? `CONTA ${brl(tv)} − DIFERENÇA ${brl(tv - valor)} (DESCONTO/ARREDONDAMENTO DO BOLETO) = PAGO ${brl(valor)}` : null,
             (Number(it.juros) || Number(it.multa) || Number(it.desconto)) ? `CONTA ${brl(t.valor)}${Number(it.juros) ? ` + JUROS ${brl(it.juros)}` : ""}${Number(it.multa) ? ` + MULTA ${brl(it.multa)}` : ""}${Number(it.desconto) ? ` − DESCONTO ${brl(it.desconto)}` : ""} = PAGO ${brl(valor)}` : null,
           ].filter(Boolean).join(" · ").slice(0, 500),
           atualizadoPorNome: quem || null,
@@ -238,4 +241,25 @@ export async function baixarComprovantes(itens, arquivos, { quem } = {}) {
     } catch (e) { r.erros.push(`${it.favorecido || it.k}: ${e.message}`); }
   }
   return r;
+}
+
+// v1566 — desfaz baixa parcial que deixou só uma diferença pequena (desconto/arredondamento do boleto): a conta original volta inteira e PAGA
+export async function juntarSaldosPequenos(quem = "SISTEMA") {
+  const l = await prisma.finTitulo.findMany({ where: { status: "ABERTO", observacao: { contains: "SALDO APÓS PAGAMENTO PARCIAL" } } });
+  const feitos = [];
+  for (const t of l) {
+    const m = String(t.observacao).match(/SALDO APÓS PAGAMENTO PARCIAL DE [^(]*\(CONTA #(\d+)\)/);
+    if (!m) continue;
+    const parte = await prisma.finTitulo.findUnique({ where: { id: Number(m[1]) } });
+    if (!parte || parte.status !== "PAGO") continue;
+    const saldo = Number(t.valor), tv = r2(saldo + Number(parte.valor));
+    if (!(saldo > 0 && saldo <= Math.max(1, tv * 0.005))) continue;
+    await prisma.finTituloAnexo.updateMany({ where: { tituloId: parte.id }, data: { tituloId: t.id } });
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { valor: tv, status: "PAGO", dataPagamento: parte.dataPagamento, valorPago: parte.valorPago ?? parte.valor, formaPagamento: t.formaPagamento || parte.formaPagamento,
+      observacao: [String(t.observacao).replace(/ · SALDO APÓS PAGAMENTO PARCIAL[^·]*/, ""), String(parte.observacao || "").replace(/^.*?(BAIXA POR COMPROVANTE)/, "$1"), `CONTA ${brl(tv)} − DIFERENÇA ${brl(saldo)} (DESCONTO/ARREDONDAMENTO DO BOLETO) = PAGO ${brl(parte.valor)}`].filter(Boolean).join(" · ").slice(0, 500), atualizadoPorNome: quem } });
+    await prisma.finComprovanteEnvio.updateMany({ where: { tituloId: parte.id }, data: { tituloId: t.id } }).catch(() => null);
+    await prisma.finTitulo.update({ where: { id: parte.id }, data: { status: "CANCELADO", atualizadoPorNome: quem, observacao: `JUNTADA À CONTA #${t.id} (O PAGAMENTO FICOU NA CONTA ORIGINAL)` } });
+    feitos.push(`${t.id} ${t.titulo}: ${brl(tv)} pago ${brl(parte.valor)} (diferença ${brl(saldo)})`);
+  }
+  return { feitos };
 }
