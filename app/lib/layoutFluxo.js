@@ -40,6 +40,9 @@ const itensDoPp = (pp) => (pp.itens || []).map((it, idx) => ({ idx, it })).filte
 export async function gerarCriacaoLayout(ppId, quem) {
   const pp = await prisma.pp.findUnique({ where: { id: Number(ppId) }, include: { itens: { orderBy: { id: "asc" }, select: { id: true, tipoPecaNome: true, descricao: true, codigo: true, fotoBase64: true, dispensaDesign: true, itemPadraoId: true } } } });
   if (!pp || !pp.numero || pp.tipoPedido === "SERVIÇO") return null;
+  // v1531 — pedido já em produção, concluído ou faturado não pede layout (ex.: pedido editado só no valor)
+  { const pv = await prisma.pedidoVenda.findUnique({ where: { numero: pp.numero }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => null);
+    if (pv && !precisaLayout(pv)) return null; }
   let falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
   // v1387 — item do cadastro (item padrão) que já teve layout aprovado em outro pedido: reaproveita o layout, sem nova criação
   if (falta.length) {
@@ -357,8 +360,8 @@ export async function varrerItensSemLayout() {
   const fora = new Set(pv2.filter((v) => !precisaLayout(v)).map((v) => v.numero));
   for (const t of abertas) {
     const num = (t.titulo.match(/PEDIDO (\d+)/) || [])[1];
-    if (num && fora.has(num) && t.criadoPorId === t.responsavelId)
-      await prisma.tarefa.update({ where: { id: t.id }, data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: o pedido já está em produção, concluído ou faturado (criada por engano na varredura de layouts)." } }).catch(() => null);
+    if (num && fora.has(num))   // v1531 — também as criadas ao editar um pedido já concluído
+      await prisma.tarefa.update({ where: { id: t.id }, data: { status: "CANCELADA", retorno: "Cancelada pelo sistema: o pedido já está em produção, concluído ou faturado (criada por engano)." } }).catch(() => null);
   }
   return n;
 }
