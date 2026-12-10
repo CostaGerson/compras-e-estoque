@@ -9,6 +9,10 @@ export async function GET(req) {
   if (sp.get("auditoriaSefaz")) return Response.json(await (await import("@/lib/nfCancelamento")).auditoriaSefaz({ apos: Number(sp.get("apos")) || 0, limite: Number(sp.get("limite")) || 30 }).catch((e) => ({ erro: e.message })));   // v1549
   if (sp.get("cancelarIds")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, ids: sp.get("cancelarIds").split(",") }).catch((e) => ({ erro: e.message })));
   if (sp.get("conferirCanceladas")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, limite: Number(sp.get("limite")) || 40 }).catch((e) => ({ erro: e.message })));   // v1548
+  // v1563 — diagnóstico de pedidos (situação, faturamento, entrega, AAF)
+  if (sp.get("diagPed")) { const ns = sp.get("diagPed").split(","); const ps = await prisma.pedidoVenda.findMany({ where: { OR: ns.map((n) => ({ numero: { contains: n.trim() } })) }, select: { numero: true, status: true, semNota: true, nfNumero: true, faturadoEm: true, nfsFaturadas: true, entregaGestao: true, interno: true, pagamento: true } });
+    const aut = await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } }).catch(() => []);
+    return Response.json(ps.map((p) => ({ ...p, nfsFaturadas: (p.nfsFaturadas || []).map?.((x) => `${x.numero}@${x.emissao}`), pagamento: !!p.pagamento?.fechamento, aut: aut.filter((x) => x.pedidoNumero === p.numero).map((x) => x.status) }))); }
   // v1547 — situação de NF-e na SEFAZ pela chave
   if (sp.get("consultaNfe")) { const { consultarChave } = await import("@/lib/nfeSefaz"); return Response.json(await consultarChave(sp.get("consultaNfe"), sp.get("emp") || "MERIDIAN").catch((e) => ({ erro: e.message }))); }
   // v1540 — lança o restante da venda de um pedido NORT/loja já faturado (faturado antes da v1539)
