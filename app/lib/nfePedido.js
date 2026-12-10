@@ -115,7 +115,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   // natureza e CFOP
   const nat = remessa ? ((await naturezaPara("REMESSA")) || { nome: "REMESSA", cfopEstado: "5949", cfopForaEstado: "6949" }) : paraCliente ? { nome: "VENDA DE MERCADORIA ADQUIRIDA", presenca: 9 } : await naturezaPara("VENDA");   // v1381 — NORT (comércio, Simples): revenda
   const fora = dest.uf !== "MG";
-  const difalUf = fora && !contrib && !paraCliente && !remessa ? dest.uf : null;
+  const difalUf = fora && !contrib && !paraCliente ? dest.uf : null;   // v1576 — remessa para não contribuinte de outra UF também leva o grupo ICMSUFDest (rejeição 694)
   const cfop = remessa ? (fora ? nat.cfopForaEstado || "6949" : nat.cfopEstado || "5949") : paraCliente ? (fora ? (contrib ? "6102" : "6108") : "5102") : difalUf ? "6107" : (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
   // itens: uma linha por tamanho da grade (como o KM), código do item e " - TAM" na descrição
   const itensP = Array.isArray(p.itens) ? p.itens : [];
@@ -205,7 +205,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
     else {
       const est = difalItem(total, difalUf);
       difal = { uf: difalUf, tipo: pd.tipo, inter: pd.inter, interna: pd.interna, fcp: pd.fcp, guia: pd.guia, link: pd.link, vICMSUFDest: est.vICMSUFDest, vFCPUFDest: est.vFCPUFDest };
-      avisos.push(`Cliente NÃO contribuinte do ICMS${sit?.fonte ? ` (${sit.fonte})` : ""}: venda para ${difalUf} sai com CFOP 6107 e DIFAL. Estimativa sobre esta nota: DIFAL R$ ${est.vICMSUFDest.toFixed(2)}${est.vFCPUFDest ? ` + FCP R$ ${est.vFCPUFDest.toFixed(2)}` : ""} (${difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE"} cód. ${pd.guia}). A guia paga segue com a mercadoria.`);
+      avisos.push(`Cliente NÃO contribuinte do ICMS${sit?.fonte ? ` (${sit.fonte})` : ""}: ${remessa ? `remessa para ${difalUf} leva o DIFAL (grupo ICMS da UF de destino)` : `venda para ${difalUf} sai com CFOP 6107 e DIFAL`}. Estimativa sobre esta nota: DIFAL R$ ${est.vICMSUFDest.toFixed(2)}${est.vFCPUFDest ? ` + FCP R$ ${est.vFCPUFDest.toFixed(2)}` : ""} (${difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE"} cód. ${pd.guia}). A guia paga segue com a mercadoria.`);
     }
   }
   return {
@@ -263,7 +263,7 @@ export async function emitirNfePedido(numero, nota, u) {
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   if (cupom) { n.modFrete = 9; n.volumes = []; n.transportadora = null; n.vFrete = 0; }
-  if (remessa) { n.dup = []; n.pag = [{ indPag: 0, tPag: "90" }]; n.difalUf = null; }
+  if (remessa) { n.dup = []; n.pag = [{ indPag: 0, tPag: "90" }]; }
   const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: remessa ? "PEDIDO_REMESSA" : "PEDIDO", pedidoNumero: p.numero, modelo: cupom ? 65 : 55 });
   // v1574 — remessa: só entra no movimento fiscal (sem contas, sem casar com o pedido) e vai para o e-mail de NF do cliente
   if (remessa) {
