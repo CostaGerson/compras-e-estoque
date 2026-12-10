@@ -211,7 +211,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
     nota: { empresa, ambiente: emit.ambiente, remessa: remessa || undefined, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
-      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: nortF && !paraCliente ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
+      pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: remessa || (nortF && !paraCliente) ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
   };
 }
