@@ -120,6 +120,7 @@ export async function POST(req) {
   // v819 — pedido a faturar "sem nota" (ou desfazer): sai do a faturar e a demanda FATURAR em aberto é concluída
   if (b.acao === "semNota") {
     const v = !!b.valor;
+    if (v) { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { cnpj: true, interno: true } })).catch(() => null); if (bl) return Response.json({ error: bl }, { status: 400 }); }   // v1544
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: v, semNotaPor: v ? b.autorNome || null : null, semNotaEm: v ? new Date() : null } });
     let lanc = { lancadas: [] };
     if (v && b.semContas) {   // v1291 — faturado sem NF e sem contas a receber (registro na observação do pedido)

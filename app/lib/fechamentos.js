@@ -74,6 +74,10 @@ export const GRUPOS = {
   "MERIDIAN|NFSE": { empresa: "MERIDIAN", modelo: "NFSE", nome: "MERIDIAN · Serviços", nota: "NFS-e (Meridian)" },
   "MERIDIAN|NFE": { empresa: "MERIDIAN", modelo: "NFE", nome: "MERIDIAN · Materiais", nota: "NF-e (Meridian)" },
 };
+// v1544 — cliente do Portal NORT (ex.: Flip): a NORT cobra o fechamento inteiro. A parte da Meridian (serviços/materiais) fica no
+//   financeiro NORT; quando a NORT recebe, o valor vira um lançamento no acerto Meridian × NORT (a NORT recebeu um dinheiro da Meridian).
+export const cobraNort = (fe) => !!fe?.portalNort;
+const viaNort = (m, g) => g.empresa === "NORT" || cobraNort(m.fechamento);
 const grupoDoPedido = (p) => (ehNort(p) ? "NORT|NFE" : ehServico(p) ? "MERIDIAN|NFSE" : "MERIDIAN|NFE");
 
 async function lerNort(portal, de, ate) {
@@ -124,7 +128,9 @@ export async function montar(clienteId, comp) {
   if (reg?.status === "FECHADO" && reg.dados) return { ...reg.dados, registro: saidaReg(reg) };
   const avisos = [];
   // pedidos do ERP com a condição Fechamento, ainda não faturados, lançados até o fim do período
-  const peds = (await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", interno: false, cnpj: { in: variantes(c.cnpj) }, pagamento: { path: ["fechamento"], equals: true } }, orderBy: { numero: "asc" } }))
+  // v1544 — cliente com fechamento: todo pedido dele em andamento (vendido) entra no fechamento, com ou sem a condição "Fechamento"
+  const peds = (await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", interno: false, cnpj: { in: variantes(c.cnpj) } }, orderBy: { numero: "asc" } }))
+    .filter((p) => !(Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length) && !p.semNota)
     .filter((p) => !p.emissao || p.emissao.toISOString().slice(0, 10) <= per.ate);
   const nort = await lerNort(fe.portalNort, per.de, per.ate);
   if (nort.aviso) avisos.push(nort.aviso);
@@ -249,7 +255,7 @@ export async function emitirNota(clienteId, comp, chave, nota, u) {
     if (r.ok && r.nota?.ambiente === "PRODUCAO") {
       try {
         const x = await prisma.nfseEmissao.findUnique({ where: { id: r.nota.id } });
-        res.fiscal = await registrarFiscal({ nome: `NFSe-${x.chaveAcesso}.xml`, xml: x.xmlNfse }, m, g, true, u);
+        res.fiscal = await registrarFiscal({ nome: `NFSe-${x.chaveAcesso}.xml`, xml: x.xmlNfse }, m, g, !cobraNort(m.fechamento), u);
         if (forma === "BOLETO_BRADESCO" && res.fiscal?.fiscalNotaId) res.boletos = await (await import("@/lib/boletos")).emitirBoletosDaNota(res.fiscal.fiscalNotaId, quem).catch((e) => ({ erros: [e.message] }));
         await (await import("@/lib/nfPdfContas")).pdfNfseNasContas(r.nota.id, res.fiscal?.fiscalNotaId, quem).catch(() => 0);
         res.email = await (await import("@/lib/nfEnvioCliente")).enviarNfseAoCliente(r.nota.id, { boletoIds: res.boletos?.contas || [] }).catch((e) => ({ ok: false, erro: e.message }));
@@ -283,7 +289,7 @@ export async function emitirNota(clienteId, comp, chave, nota, u) {
     if (r.ok && r.nota?.ambiente === "PRODUCAO") {
       try {
         const x = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id } });
-        res.fiscal = await registrarFiscal({ nome: `${x.chave}-procNFe.xml`, xml: x.xmlProc }, m, g, g.empresa === "MERIDIAN", u);
+        res.fiscal = await registrarFiscal({ nome: `${x.chave}-procNFe.xml`, xml: x.xmlProc }, m, g, g.empresa === "MERIDIAN" && !cobraNort(m.fechamento), u);
         if (g.empresa === "MERIDIAN") {
           if (forma === "BOLETO_BRADESCO" && res.fiscal?.fiscalNotaId) res.boletos = await (await import("@/lib/boletos")).emitirBoletosDaNota(res.fiscal.fiscalNotaId, quem).catch((e) => ({ erros: [e.message] }));
           await (await import("@/lib/nfPdfContas")).pdfNfeNasContas(r.nota.id, quem).catch(() => 0);
@@ -299,7 +305,7 @@ export async function emitirNota(clienteId, comp, chave, nota, u) {
     valor: res.valor, ok, fiscalNotaId: res.fiscal?.fiscalNotaId || null, em: new Date().toISOString(), por: quem }];
   await prisma.fechamento.update({ where: { id: reg.id }, data: { notas } });
   // NORT: contas no financeiro NORT já com o nº da NF
-  if (ok && g.empresa === "NORT") res.titulos = await contasGrupo(reg.id, m, g, res.numero, quem);
+  if (ok && viaNort(m, g)) res.titulos = await contasGrupo(reg.id, m, g, res.numero, quem);
   return res;
 }
 
@@ -315,7 +321,7 @@ async function registrarFiscal(arq, m, g, lancar, u) {
     const modelo = n.parcelas?.[0] || {};
     n.parcelas = parc.map((q) => ({ ...modelo, parcela: String(q.n), vencimento: q.venc, valor: q.valor, valorNf: undefined, semVencimento: false, marcado: true, situacao: "NOVA", tituloId: null, chaveImport: `${n.chaveRegistro}|${q.n}` }));
     n.decisao = "LANCAR";
-  } else { n.decisao = "REGISTRAR"; n.motivoSemConta = "FECHAMENTO · CONTAS NO FINANCEIRO NORT"; }
+  } else { n.decisao = "REGISTRAR"; n.motivoSemConta = g.empresa === "MERIDIAN" ? "FECHAMENTO · COBRADO PELA NORT (ACERTO MERIDIAN × NORT)" : "FECHAMENTO · CONTAS NO FINANCEIRO NORT"; }
   const gr = await gravar([{ ...n, naoCasar: true }], u);
   const fn = await prisma.fiscalNota.findFirst({ where: { chaveRegistro: n.chaveRegistro }, select: { id: true } });
   return { ok: true, resultado: Array.isArray(gr) ? gr[0] : gr, fiscalNotaId: fn?.id || null };
@@ -329,8 +335,9 @@ async function contasGrupo(fechId, m, g, nfNumero, quem) {
   const desc = (q) => `${nfNumero ? `${nfNumero} - ` : ""}FECHAMENTO ${comp} - ${m.cliente.nome}${q.de > 1 ? ` (PARC ${q.n} DE ${q.de})` : ""}`.slice(0, 160);
   const obs = `FECHAMENTO MENSAL ${br(m.periodo.de)} A ${br(m.periodo.ate)} · ${g.nome}${g.pedidos.length ? ` · PEDIDOS ${g.pedidos.map((p) => p.numero).join(", ")}` : ""}${g.dtf.length ? ` · DTF ${g.dtf.length} PEDIDO(S) ${g.metros.toLocaleString("pt-BR")} M` : ""}`.slice(0, 1000);
   const out = [];
-  if (g.empresa === "NORT") {
+  if (viaNort(m, g)) {
     const { clienteNortRow, garantirPlano } = await import("@/lib/portalFin");
+    const daMeridian = g.empresa === "MERIDIAN";
     const cli = await clienteNortRow();
     if (!cli) throw new Error("Cliente NORT SPORTS não cadastrado: contas do financeiro NORT não geradas.");
     await garantirPlano(cli.id);
@@ -338,7 +345,9 @@ async function contasGrupo(fechId, m, g, nfNumero, quem) {
     for (const q of parc) {
       const chave = `FECH|${fechId}|${g.chave}|${q.n}`;
       const d = { clienteId: cli.id, tipo: "RECEBER", descricao: desc(q), parceiro: m.cliente.nome, numeroDoc: nfNumero || `FECH ${comp}`, parcela: q.n, parcelas: q.de, grupoParcelas: `FECH|${fechId}|${g.chave}`,
-        valor: q.valor, vencimento: dUTC(q.venc), contaId: conta?.id || null, formaPagamento: FORMA_PORTAL[forma] || null, empresa: "NORT", observacao: obs };
+        valor: q.valor, vencimento: dUTC(q.venc), contaId: conta?.id || null, formaPagamento: FORMA_PORTAL[forma] || null, empresa: "NORT",
+        observacao: daMeridian ? `${obs} · VALOR DA MERIDIAN COBRADO PELA NORT: ao receber, vira lançamento no acerto Meridian × NORT`.slice(0, 1000) : obs };
+      if (daMeridian) d.descricao = `${desc(q)} · ${g.modelo === "NFSE" ? "SERVIÇOS" : "MATERIAIS"} MERIDIAN`.slice(0, 160);
       const ja = await prisma.portalFinTitulo.findUnique({ where: { chave } });
       const t = ja ? (ja.status === "PAGO" ? ja : await prisma.portalFinTitulo.update({ where: { id: ja.id }, data: { ...d, atualizadoPorNome: quem } }))
         : await prisma.portalFinTitulo.create({ data: { ...d, chave, status: "ABERTO", criadoPorNome: quem } });
@@ -408,8 +417,8 @@ export async function fechar(clienteId, comp, u, { enviarEmail = true } = {}) {
   const titulos = [];
   for (const g of m.grupos) {
     if (g.total <= 0) continue;
-    const comNfMeridian = g.nota && g.empresa === "MERIDIAN";   // contas já saíram pelo movimento fiscal
-    const jaNort = g.nota && g.empresa === "NORT" && (Array.isArray(reg.titulos) ? reg.titulos : []).some((t) => t.grupo === g.chave);
+    const comNfMeridian = g.nota && g.empresa === "MERIDIAN" && !cobraNort(m.fechamento);   // contas já saíram pelo movimento fiscal
+    const jaNort = g.nota && viaNort(m, g) && (Array.isArray(reg.titulos) ? reg.titulos : []).some((t) => t.grupo === g.chave);
     if (comNfMeridian || jaNort) continue;
     titulos.push(...await contasGrupo(reg.id, m, g, g.nota?.numero || null, quem));
   }
@@ -468,4 +477,36 @@ export async function reabrir(clienteId, comp, u) {
   }
   await prisma.fechamento.update({ where: { id: reg.id }, data: { status: "ABERTO", dados: null, titulos: ts.filter((t) => comNf.has(t.grupo)), fechadoEm: null, fechadoPor: null } });
   return { ok: true };
+}
+
+// v1544 — conta do fechamento com valor da Meridian, cobrada pela NORT, foi recebida: lançamento no acerto Meridian × NORT
+//   (conta a receber "NORT - …" na guia NORT = a NORT deve esse valor à Meridian). Estorno da baixa cancela o lançamento.
+export async function acertoDaBaixaFechamento(t, quem = null) {
+  const m = /^FECH\|(\d+)\|MERIDIAN\|/.exec(String(t?.chave || ""));
+  if (!m) return null;
+  const chave = `NORTFECH|${t.id}`;
+  const ja = await prisma.finTitulo.findFirst({ where: { chaveImport: chave }, select: { id: true, status: true } });
+  if (t.status !== "PAGO") {
+    if (ja && ja.status === "ABERTO") await prisma.finTitulo.update({ where: { id: ja.id }, data: { status: "CANCELADO", atualizadoPorNome: quem || "SISTEMA" } });
+    return { cancelado: !!ja };
+  }
+  const valor = r2(Number(t.valorPago ?? t.valor));
+  const dt = t.dataPagamento ? new Date(t.dataPagamento) : new Date();
+  const fe = await prisma.fechamento.findUnique({ where: { id: Number(m[1]) }, select: { cliente: true, competencia: true } }).catch(() => null);
+  const comp = fe?.competencia ? `${fe.competencia.slice(5, 7)}/${fe.competencia.slice(0, 4)}` : "";
+  const dados = { tipo: "RECEBER", titulo: `NORT - FECHAMENTO ${comp} ${fe?.cliente || t.parceiro || ""} · VALOR MERIDIAN RECEBIDO PELA NORT`.replace(/\s+/g, " ").slice(0, 190), parceiro: "NORT SPORTS",
+    numeroDoc: t.numeroDoc || `FECH ${comp}`, emissao: dt, valor, vencimento: dt, competencia: dt.toISOString().slice(0, 7), previsao: false, rateio: [], forma: "PEDIDO",
+    observacao: `${t.descricao || ""} · recebido pela NORT em ${dt.toISOString().slice(0, 10).split("-").reverse().join("/")}: a NORT deve este valor à Meridian.`.slice(0, 1000) };
+  if (ja) await prisma.finTitulo.update({ where: { id: ja.id }, data: { ...dados, status: "ABERTO", atualizadoPorNome: quem || "SISTEMA" } });
+  else await prisma.finTitulo.create({ data: { ...dados, chaveImport: chave, criadoPorNome: quem || "SISTEMA" } });
+  return { valor };
+}
+
+// v1544 — pedido de cliente com fechamento mensal não é faturado sozinho: entra no fechamento em aberto
+export async function bloqueioFechamento(p) {
+  if (!p || p.interno || !dig(p.cnpj)) return null;
+  const c = await prisma.cliente.findFirst({ where: { ativo: true, cnpj: { in: variantes(p.cnpj) } }, select: { razaoSocial: true, nomeFantasia: true, fechamento: true } }).catch(() => null);
+  if (!c?.fechamento?.ativo) return null;
+  const per = periodo(c.fechamento, competenciaDe(c.fechamento));
+  return `Pedido de ${nomeCli(c)}, cliente com fechamento mensal: ele entra no fechamento em aberto (${br(per.de)} a ${br(per.ate)}) e é faturado em Fechamentos, junto com os demais.`;
 }

@@ -72,6 +72,7 @@ export async function emitirNfsePedido(numero, nota, u) {
   const quem = [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase() || null;
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!p) return { error: `Pedido ${numero} não encontrado.` };
+  if (nota?.origem !== "FECHAMENTO") { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(p).catch(() => null); if (bl) return { error: bl }; }   // v1544
   const cfg = await configNfse();
   const ambiente = nota.ambiente === "HOMOLOGACAO" ? "HOMOLOGACAO" : nota.ambiente === "PRODUCAO" ? "PRODUCAO" : cfg.ambiente;
   if (ambiente === "PRODUCAO" && !nota.forcar && await prisma.nfseEmissao.findFirst({ where: { pedidoNumero: p.numero, ambiente: "PRODUCAO", status: "AUTORIZADA" }, select: { id: true } }))

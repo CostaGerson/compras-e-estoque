@@ -226,6 +226,7 @@ export async function emitirNfePedido(numero, nota, u) {
   const quem = u?.nome || null;
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!p) return { error: `Pedido ${numero} não encontrado.` };
+  if (nota?.origem !== "FECHAMENTO") { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(p).catch(() => null); if (bl) return { error: bl }; }   // v1544
   // não passa do saldo de cada item/tamanho (pedido − já faturado)
   const rasc = await rascunhoNfePedido(numero, nota.empresa === "NORT" ? "NORT" : "MERIDIAN");
   if (!rasc.error) {

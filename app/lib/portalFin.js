@@ -214,10 +214,12 @@ export async function acaoTitulo(cliente, { id, acao, data, valor, empresa = nul
     // v1241 — entrada de pedido NORT/loja baixada: o pedido segue para layout, compras, PCP e DTF/sublimação
     let liberado = null;
     try { liberado = await (await import("@/lib/entradaPedido")).aposBaixa(t, u); } catch (e) { console.log("entrada/baixa:", e.message); }
+    try { await (await import("@/lib/fechamentos")).acertoDaBaixaFechamento({ ...t, status: "PAGO", dataPagamento: dUTC(dt), valorPago: v }, quem); } catch (e) { console.log("fechamento/acerto NORT:", e.message); }   // v1544
     return { ok: true, ...(liberado ? { liberado } : {}) };
   }
   if (acao === "ESTORNAR") {
     await prisma.portalFinTitulo.update({ where: { id: t.id }, data: { status: "ABERTO", dataPagamento: null, valorPago: null, atualizadoPorNome: quem } });
+    try { await (await import("@/lib/fechamentos")).acertoDaBaixaFechamento({ ...t, status: "ABERTO" }, quem); } catch (e) { console.log("fechamento/acerto NORT:", e.message); }   // v1544
     return { ok: true };
   }
   if (acao === "EXCLUIR") {
