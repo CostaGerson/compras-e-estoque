@@ -80,11 +80,11 @@ export async function bloqueioCancelamento({ chave, u }) {
 // NF de saída cancelada na SEFAZ sem passar pelo ERP (ex.: cancelada no KM): o ERP desfaz igual ao cancelamento daqui.
 //   Com movimento especial (antecipada/descontada/recebida) só marca a nota e avisa o Igor por tarefa.
 let _confEm = 0;
-export async function conferirCanceladasSefaz({ forcar = false, limite = 40 } = {}) {
+export async function conferirCanceladasSefaz({ forcar = false, limite = 40, dias = 120, ids = null } = {}) {
   if (!forcar && Date.now() - _confEm < 6 * 3600e3) return null;
   _confEm = Date.now();
-  const desde = new Date(Date.now() - 120 * 864e5);
-  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: "NF-e", empresa: "MERIDIAN", chave: { not: null }, emissao: { gte: desde }, NOT: { motivo: { contains: "CANCELADA" } } },
+  const desde = new Date(Date.now() - dias * 864e5);
+  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: "NF-e", empresa: "MERIDIAN", chave: { not: null }, ...(ids ? { id: { in: ids.map(Number) } } : { emissao: { gte: desde } }), NOT: { motivo: { contains: "CANCELADA" } } },
     orderBy: { emissao: "desc" }, select: { id: true, chave: true } });
   const { consultarChave } = await import("@/lib/nfeSefaz");
   const out = { conferidas: 0, canceladas: [] };
@@ -92,7 +92,7 @@ export async function conferirCanceladasSefaz({ forcar = false, limite = 40 } = 
     if (out.conferidas >= limite) break;
     const k = `sefazSit:${x.chave}`;
     const ja = await prisma.finConfig.findUnique({ where: { chave: k } });
-    if (ja && Date.now() - new Date(ja.valor).getTime() < 7 * 864e5) continue;   // cada nota no máximo uma vez por semana
+    if (!ids && ja && Date.now() - new Date(ja.valor).getTime() < 7 * 864e5) continue;   // cada nota no máximo uma vez por semana
     const r = await consultarChave(x.chave).catch(() => null);
     out.conferidas++;
     if (!r?.ok || !r.cStat) continue;
@@ -127,4 +127,23 @@ export async function conferirCanceladasSefaz({ forcar = false, limite = 40 } = 
     out.canceladas.push({ numero: fn.numero, ...juntar(r1, r2) });
   }
   return out;
+}
+
+// v1549 — auditoria: situação na SEFAZ × situação no ERP, nota a nota (NF-e/NFC-e de saída com chave). Só lê; devolve as divergências.
+export async function auditoriaSefaz({ apos = 0, limite = 30 } = {}) {
+  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: { in: ["NF-e", "NFC-e"] }, chave: { not: null }, id: { gt: Number(apos) || 0 } }, orderBy: { id: "asc" }, take: limite,
+    select: { id: true, numero: true, empresa: true, chave: true, motivo: true, parceiro: true, valor: true, emissao: true, pedidoNumero: true } });
+  const { consultarChave } = await import("@/lib/nfeSefaz");
+  const div = [], erros = [];
+  for (const x of l) {
+    const ch = String(x.chave).replace(/\D/g, "");
+    if (ch.length !== 44) continue;
+    const emp = ch.slice(6, 20) === "55116246000115" ? "NORT" : "MERIDIAN";
+    const r = await consultarChave(ch, emp).catch((e) => ({ ok: false, erro: e.message }));
+    if (!r?.ok || !r.cStat) { erros.push({ id: x.id, numero: x.numero, erro: r?.erro || r?.xMotivo || "sem resposta" }); continue; }
+    const sefaz = r.cancelada ? "CANCELADA" : r.cStat === "100" || r.cStat === "150" ? "VIGENTE" : `${r.cStat} ${r.xMotivo}`;
+    const erp = /CANCELADA/i.test(String(x.motivo || "")) ? "CANCELADA" : "VIGENTE";
+    if (sefaz !== erp) div.push({ id: x.id, numero: x.numero, empresa: emp, parceiro: x.parceiro, valor: Number(x.valor || 0), emissao: x.emissao, pedido: x.pedidoNumero, erp, sefaz });
+  }
+  return { ultimo: l.length ? l[l.length - 1].id : null, conferidas: l.length, fim: l.length < limite, divergencias: div, erros };
 }
