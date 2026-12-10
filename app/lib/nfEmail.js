@@ -143,10 +143,38 @@ export async function nfDoEmail(b) {
       for (const a of brutos) await prisma.tarefaArquivo.create({ data: { tarefaId, nome: a.nome, mime: a.mime, tamanho: Math.floor(a.b64.length * 3 / 4), conteudo: await paraDisco(a.b64, { nome: a.nome, mime: a.mime, quem: "E-MAIL", limite: LIM_TAREFA }), criadoPorNome: "E-MAIL" } }).catch(() => null);
     }
   }
+  // v1534 — NF de compra que ficou aguardando a entrada no estoque: tarefa "SINCRONIZAR ESTOQUE" para o Igor
+  //   (casar item da NF × artigo interno × catálogo do fornecedor, em ADM › Movimento fiscal ou Estoque › Entradas por NF)
+  const sincronizar = [];
+  try { sincronizar.push(...(await tarefasSincronizarEstoque(resultados.filter((r) => r.estoque?.id).map((r) => r.estoque.id), us, quem))); } catch (e) { console.log("nfEmail/estoque:", e.message); }
   const out = {
     resultados: resultados.map((r) => ({ numero: r.numero, parceiro: r.parceiro, situacao: r.situacao, criadas: r.criadas, ligadas: r.ligadas, estoque: !!r.estoque })),
-    pendentes: pend.map(({ n, motivo }) => ({ numero: n.numero, parceiro: n.parceiro, motivo })), erros: [...erros, ...outros], tarefaId, contabilidade: contab,
+    pendentes: pend.map(({ n, motivo }) => ({ numero: n.numero, parceiro: n.parceiro, motivo })), erros: [...erros, ...outros], tarefaId, contabilidade: contab, sincronizar,
   };
   await prisma.finConfig.create({ data: { chave, valor: JSON.stringify(out) } }).catch(() => null);
+  return out;
+}
+
+// v1534 — uma tarefa por NF aguardando a sincronização do estoque (não repete para a mesma nota)
+export async function tarefasSincronizarEstoque(ids, us = null, quem = null) {
+  const out = [];
+  if (!ids?.length) return out;
+  us = us || await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, email: true, setor: true, isMaster: true, diretoria: true } });
+  const igor = us.find((u) => u.isMaster && semAc(u.nome).startsWith("IGOR")) || us.find((u) => semAc(u.nome).startsWith("IGOR")) || us.find((u) => u.isMaster);
+  if (!igor) return out;
+  for (const id of [...new Set(ids.map(Number))]) {
+    const chave = `tarefa-estoque-nf:${id}`;
+    if (await prisma.finConfig.findUnique({ where: { chave } })) continue;
+    const n = await prisma.fiscalNota.findUnique({ where: { id }, select: { id: true, numero: true, parceiro: true, emissao: true, valor: true, estoqueStatus: true } });
+    if (!n || n.estoqueStatus !== "PENDENTE") continue;
+    const r = await criar({ titulo: `SINCRONIZAR ESTOQUE · NF ${n.numero} · ${n.parceiro || ""}`.slice(0, 200),
+      descricao: [`Entrada por NF aguardando sincronização: NF ${n.numero} de ${n.parceiro || "—"}${n.valor != null ? ` · R$ ${Number(n.valor).toFixed(2).replace(".", ",")}` : ""}.`,
+        "Case cada item da NF com o artigo interno e o catálogo do fornecedor e dê a entrada.",
+        "Onde: Estoque › Entradas por NF aguardando sincronização (ou ADM › Movimento fiscal › Dar entrada no estoque)."].join("\n"),
+      setor: setorTarefaDe(igor), responsavelId: igor.id, prazo: hojeSP(), tipo: "PADRAO" }, quem || igor);
+    if (r.error) continue;
+    await prisma.finConfig.create({ data: { chave, valor: String(r.tarefa.id) } }).catch(() => null);
+    out.push({ nf: n.numero, tarefaId: r.tarefa.id });
+  }
   return out;
 }

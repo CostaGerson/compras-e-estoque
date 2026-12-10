@@ -413,7 +413,7 @@ export async function gravar(notas, u) {
       if (n.modelo === "CT-e" && n.cte && n.xml) { try { const { gravarFrete } = await import("@/lib/fretes"); await gravarFrete(ex.id, n, { completar: true }); } catch (e) { console.log("fiscal/frete:", e.message); } }   // v557 — XML completa os dados do frete
       let an = 0;
       for (const p of Array.isArray(ex.parcelas) ? ex.parcelas : []) if (p.tituloId) an += await anexar(p.tituloId, arqs, quem).catch(() => 0);
-      res.push({ numero: n.numero, situacao: "COMPLETADA", anexos: an });
+      res.push({ numero: n.numero, situacao: "COMPLETADA", anexos: an, ...(ex.estoqueStatus === "PENDENTE" ? { estoque: { id: ex.id } } : {}) });
       continue;
     }
 

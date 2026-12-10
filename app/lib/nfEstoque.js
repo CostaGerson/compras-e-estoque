@@ -220,6 +220,10 @@ export async function darEntrada(id, { itens: editados = [], dispensar: _d = fal
     r.detalhe.push({ xProd: s.xProd, artigoInterno: d.artigoInterno, quantidade: d.quantidade, unidade: d.unidade, situacao: art.quantidade && Number(art.quantidade) > d.quantidade + 1e-9 ? "SOMADO" : "CRIADO", artigoId: art.id });
   }
   await prisma.fiscalNota.update({ where: { id: n.id }, data: { estoqueStatus: "LANCADO", estoqueEm: new Date(), estoquePorNome: quem || null } });
+  try {   // v1534 — a tarefa "SINCRONIZAR ESTOQUE" desta NF se conclui sozinha
+    const t = await prisma.finConfig.findUnique({ where: { chave: `tarefa-estoque-nf:${n.id}` } });
+    if (t) await prisma.tarefa.updateMany({ where: { id: Number(t.valor) || 0, status: { in: ["ABERTA", "EM_ANDAMENTO"] } }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: quem || null, retorno: "Entrada no estoque feita." } });
+  } catch (e) { console.log("nfEstoque/tarefa:", e.message); }
   try { const { checarEstoqueMinimo } = await import("@/lib/estoqueMinimo"); for (const x of r.detalhe.filter((y) => y.artigoId)) await checarEstoqueMinimo(prisma, x.artigoId, quemId || null).catch(() => null); } catch {}
   return r;
 }

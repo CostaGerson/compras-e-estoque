@@ -2202,6 +2202,32 @@ function OC({ money }) {
     </div>
   );
 }
+// v1534 — crítica do estoque: NFs de compra importadas aguardando a sincronização (item da NF × artigo interno × catálogo) e a entrada
+function EntradasNfPendentes({ onMudou }) {
+  const [l, setL] = useState([]);
+  const [abrir, setAbrir] = useState(null);
+  const [Param, setParam] = useState(null);
+  const ler = () => fetch(`/api/fiscal/estoque?u=${sessaoId()}`, { cache: "no-store" }).then((r) => r.json()).then((x) => setL(Array.isArray(x.pendentes) ? x.pendentes : [])).catch(() => {});
+  useEffect(() => { ler(); import("./parametrizarNf").then((m) => setParam(() => m.default)).catch(() => {}); }, []);
+  if (!l.length) return null;
+  return (
+    <div className="rounded-xl p-3 mb-3" style={{ background: "#FFF7ED", border: "1px solid #FDBA74" }}>
+      <div className="flex items-center gap-2 mb-2 text-sm font-bold" style={{ color: "#9A3412" }}><AlertTriangle size={16} /> ENTRADA POR NF aguardando sincronização · {l.length} nota(s)</div>
+      <div className="text-xs mb-2" style={{ color: "#9A3412" }}>Case cada item da NF com o artigo interno e o catálogo do fornecedor para a mercadoria entrar no estoque.</div>
+      <div className="flex flex-col gap-1">
+        {l.map((n) => (
+          <div key={n.id} className="flex items-center gap-3 text-xs px-2 py-1.5 rounded-lg" style={{ background: "#fff" }}>
+            <b style={{ color: C.navy, minWidth: 70 }}>NF {n.numero}</b>
+            <span className="flex-1 truncate">{n.parceiro || "—"}</span>
+            <span style={{ color: C.sub }}>{n.emissao ? String(n.emissao).slice(0, 10).split("-").reverse().join("/") : ""}</span>
+            <span className="font-semibold" style={{ minWidth: 90, textAlign: "right" }}>{n.valor != null ? Number(n.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : ""}</span>
+            <button onClick={() => setAbrir(n.id)} disabled={!Param} className="px-2.5 py-1 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff" }}>Sincronizar</button>
+          </div>))}
+      </div>
+      {abrir && Param && <Param user={{ id: sessaoId() }} id={abrir} onFim={(x) => { setAbrir(null); ler(); if (x) onMudou?.(); }} />}
+    </div>
+  );
+}
 function Estoque({ money, master, registrados }) {   // v1156 — registrados: todos os artigos cadastrados, sem filtro de saldo
   const [fornecedores, setFornecedores] = useState([]);
   const [artigos, setArtigos] = useState([]);
@@ -2228,6 +2254,7 @@ function Estoque({ money, master, registrados }) {   // v1156 — registrados: t
         <button onClick={() => setLix(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><Trash2 size={15} /> Lixeira</button>
         <button onClick={() => setEntM(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={16} /> Entrada manual</button>
       </div>}
+      {!registrados && <EntradasNfPendentes onMudou={() => carregar()} />}
       {entM && <EntradaManualEstoque user={{ id: sessaoId() }} onClose={() => { setEntM(false); carregar(); }} />}
       {lix && <LixeiraEstoque user={{ id: sessaoId() }} onClose={() => { setLix(false); carregar(); }} />}
       <div className="text-xs mb-3" style={{ color: C.sub }}>

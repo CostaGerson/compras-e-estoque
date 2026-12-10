@@ -10,6 +10,7 @@
  * (assunto, remetente, texto e TODOS os anexos) e põe a etiqueta "feito" na conversa.
  * v1372 — RESPOSTA nova numa conversa já enviada (pedidos e faturas): o texto entra na mesma tarefa
  *         (ou numa nova, se ela já foi concluída) e os anexos da resposta vão junto.
+ * v1534 — "Fatura/nota a lançar" com XML/PDF: importa a NF como a etiqueta de NFs (contas, PDF junto da nota da SEFAZ, tarefa de estoque).
  * v1533 — e-mail só em HTML (ex.: fatura com link, sem anexo): o e-mail inteiro vai como arquivo .html na tarefa.
  * As suas etiquetas continuam como estão. O que já estava na etiqueta quando ela foi ligada fica de fora.
  */
@@ -75,6 +76,9 @@ function enviarNfs(th) {
 function enviarConversa(th, tipo) {
   if (tipo === "NF") return enviarNfs(th);
   const msgs = th.getMessages();
+  // v1534 — fatura/nota com XML ou PDF anexo: a NF é importada no movimento fiscal (contas lançadas; se a SEFAZ já trouxe, só completa o PDF)
+  //         e a NF de compra gera a tarefa de sincronização do estoque. Sem XML/PDF, segue como antes (tarefa LANÇAR FATURA/NOTA).
+  if (tipo === "FATURA" && msgs.some((m) => m.getAttachments({ includeInlineImages: false }).some((a) => /\.(xml|pdf)$/i.test(a.getName()) || /xml|pdf/i.test(a.getContentType())))) return enviarNfs(th);
   const ult = msgs[msgs.length - 1];
   const r = chamar({ acao: "criar", tipo, idEmail: th.getId(), de: ult.getFrom(), assunto: ult.getSubject(),
     data: Utilities.formatDate(ult.getDate(), "America/Sao_Paulo", "dd/MM/yyyy HH:mm"),
