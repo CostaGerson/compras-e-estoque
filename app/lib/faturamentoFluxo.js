@@ -212,7 +212,8 @@ export async function fluxoFaturamento() {
       const fim = (d, retorno) => prisma.admDemanda.update({ where: { id: d.id }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: "SISTEMA", retorno } }).then(() => res.varridas++).catch(() => null);
       for (const d of abertas) {
         const p = P[d.pedidoNumero];
-        if (!p) continue;
+        if (!p) { const ex = await prisma.pedidoExcluido.findFirst({ where: { numero: d.pedidoNumero }, select: { excluidoPorNome: true, createdAt: true } }).catch(() => null);   // v1564
+          await fim(d, ex ? `PEDIDO EXCLUÍDO${ex.excluidoPorNome ? ` POR ${ex.excluidoPorNome}` : ""} EM ${new Date(ex.createdAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : "PEDIDO NÃO ENCONTRADO NO SISTEMA"); continue; }
         if (p.status === "CANCELADO") { await fim(d, "PEDIDO CANCELADO"); continue; }
         if (d.tipo === "FATURAR") {
           if (p.status === "FATURADO") await fim(d, `PEDIDO FATURADO${p.nfNumero ? ` — NF ${p.nfNumero}` : ""}`);
@@ -226,7 +227,7 @@ export async function fluxoFaturamento() {
         const feitas = new Set((Array.isArray(p.entregaGestao?.entregas) ? p.entregaGestao.entregas : []).flatMap((x) => (x.nfs || []).map(semZ)));
         if (e?.etapa === "ENTREGUE") await fim(d, `PEDIDO ENTREGUE — ${String(e.texto || "").toUpperCase()}`.slice(0, 4000));
         else if (e?.etapa === "ENTREGUE_PARCIAL" && nfsD.length && nfsD.every((n) => feitas.has(n))) await fim(d, `NF ${nfsD.join(", ")} ENTREGUE(S)`);
-        else if (!e && (p.status === "FATURADO" || p.semNota || nfsDoPedido(p).length)) await fim(d, "FATURADO ANTES DO CONTROLE DE ENTREGAS (01/12/2026) — ENTREGA FEITA FORA DO SISTEMA");
+        else if (!e && (p.status === "FATURADO" || p.semNota || nfsDoPedido(p).length || nfsD.length)) await fim(d, "FATURADO ANTES DO CONTROLE DE ENTREGAS (01/12/2026) — ENTREGA FEITA FORA DO SISTEMA");
         else if (e) await fim(d, "SUBSTITUÍDA PELA COLUNA ENTREGA DA OPERAÇÃO (Providenciar entrega)");
       }
     }
