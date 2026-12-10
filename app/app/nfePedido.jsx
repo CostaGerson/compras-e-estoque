@@ -33,7 +33,7 @@ function soProntos(x, soItens) {
   }
   return { ...x.nota, itens, dup };
 }
-export default function NfePedidoModal({ numero, user, onClose, soItens = null, empresa = "MERIDIAN" }) {   // v1381 — empresa: NORT abre já na NF da NORT ao cliente
+export default function NfePedidoModal({ numero, user, onClose, soItens = null, empresa = "MERIDIAN", remessa = false }) {   // v1574 — remessa: NF de remessa (natureza REMESSA, sem duplicatas)   // v1381 — empresa: NORT abre já na NF da NORT ao cliente
   const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
@@ -50,7 +50,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState(empresa === "NORT" ? "NORT" : "MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}`).then((r) => r.json()).catch((er) => ({ error: er.message }));
+    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}${remessa ? "&remessa=1" : ""}`).then((r) => r.json()).catch((er) => ({ error: er.message }));
     if (x.error) { await alerta(x.error); return onClose(); }
     setD(x); setN(soProntos(x, soItens)); setDupMan(false);
   };
@@ -67,7 +67,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     setCompletando(false);
     if (r.error) return alerta(r.error);
     setN((o) => ({ ...o, dest: { ...o.dest, ...Object.fromEntries(Object.entries(r.dest).filter(([, v]) => v !== "" && v != null)), ie: r.dest.ie }, contribuinte: r.situacao && !r.situacao.error ? r.situacao : o.contribuinte }));
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
+    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
     if (x?.nota) { setD(x); setN((o) => ({ ...x.nota, itens: o.itens, dup: o.dup, volumes: o.volumes, transportadora: o.transportadora, modFrete: o.modFrete, vFrete: o.vFrete, ambiente: o.ambiente })); }
     alerta(`Cadastro do cliente atualizado (${r.fonte}).${r.situacao && !r.situacao.error ? `\nICMS: ${r.situacao.contribuinte ? "contribuinte" : "NÃO contribuinte"} (${r.situacao.fonte}).` : ""}`);
   };
@@ -110,7 +110,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
       if (r.nota?.status === "AUTORIZADA") { await carregar(emp); window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank"); }
       return;
     }
-    if (!(await confirmar(`Emitir a NF-e do pedido ${numero} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.${n.itens.some((i) => num(i.qtd) < Math.max(0, (i.pedida || 0) - (i.faturada || 0))) ? " Faturamento PARCIAL: o restante continua no pedido." : ""}`))) return;
+    if (!(await confirmar(`Emitir a NF-e${remessa ? " de REMESSA (sem contas, não fatura o pedido)" : ""} do pedido ${numero} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.${n.itens.some((i) => num(i.qtd) < Math.max(0, (i.pedida || 0) - (i.faturada || 0))) ? " Faturamento PARCIAL: o restante continua no pedido." : ""}`))) return;
     // v1404 — antes de fechar a emissão: os volumes estão corretos?
     { const vs = Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : [];
       const txtV = vs.length ? vs.map((v) => `• ${num(v.qVol) || 0} ${String(v.esp || "CAIXA").toLowerCase()}(s)${num(v.pesoB) > 0 ? ` · ${String(v.pesoB).replace(".", ",")} kg` : " · sem peso"}`).join("\n") : "• nenhum volume informado";
@@ -124,11 +124,11 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     if (r.error) return alerta(r.error);
     setRes({ ...r.nota, faturamento: r.faturamento, terceiros: !!r.terceiros });
     if (r.nota?.status === "AUTORIZADA") { await carregar(emp); }
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
+    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
     // v1381 — NF da Meridian para a NORT (produção para cliente da NORT): em seguida, a NF da NORT para o cliente final
-    if (r.nota?.status === "AUTORIZADA" && emp === "MERIDIAN" && n?.nort && !n.nort.estoque) {
+    if (r.nota?.status === "AUTORIZADA" && emp === "MERIDIAN" && n?.nort && !n.nort.estoque && !remessa) {
       if (await confirmar(`NF ${r.nota.numero} (Meridian → NORT) autorizada.\n\nDeseja emitir agora a NF da NORT para o cliente final do pedido ${numero}?\n\nSe não, ela fica no Faturamento disponível do Movimento fiscal da NORT.`)) { setRes(null); trocaEmp("NORT"); }
       return;
     }
@@ -168,7 +168,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
         if (e.nota?.status !== "AUTORIZADA") { await alerta(`Nota de envio não autorizada: ${e.nota?.cStat || ""} · ${e.nota?.xMotivo || ""}`); continue; }
         notasEnvio.push(e.nota);
       }
-      const x = await fetch(`/api/tributario?u=${u}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}`).then((y) => y.json()).catch(() => null);
+      const x = await fetch(`/api/tributario?u=${u}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
       if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     }
     if (notasEnvio.length && await confirmar(`Nota(s) de envio autorizada(s): ${notasEnvio.map((x) => x.numero).join(", ")}.\n\nDeseja imprimir o documento de envio (2 vias)?`))
@@ -202,7 +202,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   const I = (v, on, est = {}) => <input value={v ?? ""} onChange={(e) => on(e.target.value)} className={inp} style={{ ...iS, ...est }} />;
 
   return (
-    <Moldura onClose={onClose} titulo={`NF-e do pedido ${numero} · ${d.pedido.cliente}`}>
+    <Moldura onClose={onClose} titulo={`${remessa ? "NF-e de REMESSA" : "NF-e"} do pedido ${numero} · ${d.pedido.cliente}`}>
       <div className="p-4 space-y-3 text-xs" style={{ color: C.text }}>
         <div className="flex flex-wrap items-center gap-2">
           {["MERIDIAN", "NORT"].map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? C.navy : C.panel2, color: emp === e ? "#fff" : C.text }}>{e}</button>)}
@@ -323,7 +323,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
           <button onClick={onClose} className="ml-auto px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Fechar</button>
           {entregas && <EntregasTerceiros numero={numero} user={user} onClose={() => setEntregas(false)} />}
           {emp === "NORT" && n.nortCliente && <button onClick={() => emitir(true)} disabled={!!st || !n.itens.length} title="NFC-e (modelo 65): não precisa dos dados do cliente · só venda dentro de MG" className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={15} /> Emitir cupom (NFC-e)</button>}
-          <button onClick={() => emitir()} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e</button>
+          <button onClick={() => emitir()} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> {remessa ? "Emitir NF de remessa" : "Emitir NF-e"}</button>
         </div>
       </div>
     </Moldura>

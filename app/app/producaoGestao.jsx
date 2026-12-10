@@ -908,7 +908,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
         {casarNf && <CasarPedidoModal user={user} pedido={numero} onClose={() => setCasarNf(false)} onFeito={recarregar} />}
         {entregasT && <EntregasTerceiros numero={numero} user={user} onClose={() => { setEntregasT(false); recarregar(); }} />}
         {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); recarregar(); }} />
-          : <NfePedidoModal numero={numero} user={user} soItens={nfAuto?.itens || null} onClose={() => { setNfe(false); recarregar(); }} />)}
+          : <NfePedidoModal numero={numero} user={user} soItens={nfe === "REMESSA" ? null : nfAuto?.itens || null} remessa={nfe === "REMESSA"} onClose={() => { setNfe(false); recarregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); recarregar(); }} onFim={() => { setFatura(false); recarregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
         {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
         {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); recarregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
@@ -965,6 +965,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
           {/* v1341 — tudo do faturamento num botão só: Faturar ▾ */}
           {p && <MenuFaturar opcoes={[
             p.tipoPedido !== "SERVIÇO" && podeEmitir && ["Emitir NF-e", "Direto na SEFAZ-MG", () => setNfe("NFE")],
+            p.tipoPedido !== "SERVIÇO" && podeEmitir && ["Emitir NF de remessa", "NF montada do pedido com natureza de remessa · sem contas, não fatura", () => setNfe("REMESSA")],   // v1574
             temServico && podeEmitir && ["Emitir NFS-e", "Pelo Emissor Nacional (serviços do pedido)", () => setNfe("NFS")],
             podeSemNf && [p.faturar === "SEM_NOTA" ? "Desfazer sem NF" : "Faturar sem NF", p.faturar === "SEM_NOTA" ? "Volta o pedido para o a faturar" : "Lança as contas a receber à mão (ou não) e tira do a faturar", semNfClick],
             ["Incluir NF emitida", "XML e PDF de uma NF já emitida", () => setFatura(true)],

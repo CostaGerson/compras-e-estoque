@@ -71,7 +71,7 @@ export async function faturarNort(numero, emissaoId, itensNota, u) {
     out.avisos.push(...(rm.erros || []));
   }
   // situação do pedido: peças faturadas pelas NF-e do ERP (sem as notas de entrega)
-  const nfs = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "PRODUCAO", status: "AUTORIZADA", NOT: { origem: "PEDIDO_ENTREGA" } }, select: { numero: true, dados: true } });
+  const nfs = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "PRODUCAO", status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { numero: true, dados: true } });
   const pecasFat = nfs.reduce((s, x) => s + (x.dados?.itensPedido || []).reduce((a, i) => a + num(i.qtd), 0), 0);
   const total = Number(p.qtd) || itensP.reduce((s, i) => s + num(i.qtd), 0);
   const nums = nfs.map((x) => String(x.numero)).join(", ");

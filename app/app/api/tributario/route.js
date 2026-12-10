@@ -82,7 +82,7 @@ export async function GET(req) {
   if (sp.get("acao") === "nfePedido") {   // v1192 — rascunho da NF-e do pedido + NF-e já emitidas para ele
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { rascunhoNfePedido, nfesDoPedido } = await import("@/lib/nfePedido");
-    const r = await rascunhoNfePedido(sp.get("numero"), sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN");
+    const r = await rascunhoNfePedido(sp.get("numero"), sp.get("empresa") === "NORT" ? "NORT" : "MERIDIAN", { remessa: sp.get("remessa") === "1" });   // v1574
     return Response.json({ ...r, emitidas: await nfesDoPedido(sp.get("numero")) }, { status: r.error ? 404 : 200 });
   }
   if (sp.get("acao") === "danfe") {   // v1190

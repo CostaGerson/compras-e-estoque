@@ -141,7 +141,7 @@ export async function cceSeCompleta(vendaId, quem, forcar = false, textoLivre = 
 export async function entregasDoPedido(numero) {
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) }, select: { numero: true, entregaModo: true, entregas: true } });
   if (!p || !pedidoTemEntregaFiscal(p)) return { aplica: false, vendas: [] };
-  const vs = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, status: "AUTORIZADA", NOT: { origem: ORIGEM_ENTREGA } }, orderBy: { id: "asc" }, select: { id: true } });
+  const vs = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, status: "AUTORIZADA", NOT: { origem: { in: [ORIGEM_ENTREGA, "PEDIDO_REMESSA"] } } }, orderBy: { id: "asc" }, select: { id: true } });
   const vendas = [];
   for (const v of vs) { const pl = await planoEntregas(v.id); if (!pl.error) vendas.push(pl); }
   return { aplica: true, locais: locaisFiscais(p).map((e) => ({ k: e.k, nome: e.local, documento: e.documento, destinatario: e.destinatario || null })), vendas };

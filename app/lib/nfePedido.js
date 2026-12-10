@@ -50,7 +50,7 @@ const tamDe = (desc) => { const ps = String(desc || "").split(/\s+-\s+/); return
 async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
   const { lerNfItens } = await import("@/lib/pedidos");
   if (empresa === "NORT") {   // v1381 — NF da NORT para o cliente: o que a NORT já faturou deste pedido (as NFs da Meridian para a NORT não contam)
-    const l = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", pedidoNumero: p.numero, ambiente, status: "AUTORIZADA", NOT: { origem: "PEDIDO_ENTREGA" } }, select: { xml: true, numero: true } });
+    const l = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", pedidoNumero: p.numero, ambiente, status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { xml: true, numero: true } });
     const m = {}, nfs = [];
     for (const x of l) { nfs.push(String(x.numero)); for (const i of lerNfItens(x.xml).itens) { const k = `${i.codigo}|${tamDe(i.descricao)}`; m[k] = (m[k] || 0) + (Number(i.qtd) || 0); } }
     return { m, nfs, semXml: false };
@@ -61,7 +61,7 @@ async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
     const ids = nfs.map((x) => Number(x.fiscalNotaId)).filter(Boolean), chaves = nfs.map((x) => x.chave).filter((c) => /^\d{44}$/.test(String(c || "")));
     if (ids.length || chaves.length) xmls.push(...(await prisma.fiscalNota.findMany({ where: { OR: [{ id: { in: ids } }, { chave: { in: chaves } }] }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: x.numero })));
   } else {
-    xmls.push(...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "HOMOLOGACAO", status: "AUTORIZADA", NOT: { origem: "PEDIDO_ENTREGA" } }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: `${x.numero} (homologação)` })));
+    xmls.push(...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "HOMOLOGACAO", status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: `${x.numero} (homologação)` })));
   }
   const m = {}, nfs = [];
   for (const x of xmls) {
@@ -72,7 +72,7 @@ async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
   return { m, nfs, semXml: (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).length > xmls.length && ambiente === "PRODUCAO" };
 }
 
-export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
+export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa = false } = {}) {   // v1574 — remessa: NF de remessa (CFOP 5949/6949, sem duplicatas, não fatura o pedido)
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!p) return { error: `Pedido ${numero} não encontrado.` };
   const t = await dadosTributarios();
@@ -113,10 +113,10 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   if (contrib && sit?.ie) dest.ie = sit.ie;
   if (!contrib) dest.ie = "";
   // natureza e CFOP
-  const nat = paraCliente ? { nome: "VENDA DE MERCADORIA ADQUIRIDA", presenca: 9 } : await naturezaPara("VENDA");   // v1381 — NORT (comércio, Simples): revenda
+  const nat = remessa ? ((await naturezaPara("REMESSA")) || { nome: "REMESSA", cfopEstado: "5949", cfopForaEstado: "6949" }) : paraCliente ? { nome: "VENDA DE MERCADORIA ADQUIRIDA", presenca: 9 } : await naturezaPara("VENDA");   // v1381 — NORT (comércio, Simples): revenda
   const fora = dest.uf !== "MG";
-  const difalUf = fora && !contrib && !paraCliente ? dest.uf : null;
-  const cfop = paraCliente ? (fora ? (contrib ? "6102" : "6108") : "5102") : difalUf ? "6107" : (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
+  const difalUf = fora && !contrib && !paraCliente && !remessa ? dest.uf : null;
+  const cfop = remessa ? (fora ? nat.cfopForaEstado || "6949" : nat.cfopEstado || "5949") : paraCliente ? (fora ? (contrib ? "6102" : "6108") : "5102") : difalUf ? "6107" : (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
   // itens: uma linha por tamanho da grade (como o KM), código do item e " - TAM" na descrição
   const itensP = Array.isArray(p.itens) ? p.itens : [];
   let pcp = null;
@@ -184,7 +184,8 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   if (!estrutura.length) { estrutura = [{ dias: 30, uteis: false, fr: 1 }]; avisos.push("Sem condição de pagamento no pedido: deixei uma duplicata de 30 dias. Confira."); }
   const hoje = hojeBR();
   estrutura = estrutura.map((x) => ({ ...x, venc: somaDias(hoje, x.dias, x.uteis) }));
-  const dup = nortF && !paraCliente ? [] : duplicatas(total, entradaRestante, estrutura);
+  const dup = remessa || (nortF && !paraCliente) ? [] : duplicatas(total, entradaRestante, estrutura);
+  if (remessa) { for (const i of itens) i.qtd = i.pedida; avisos.unshift(`NF de REMESSA (CFOP ${cfop}): sem duplicatas e sem contas a receber; não conta como faturamento do pedido. Quantidades = o pedido inteiro: ajuste o que vai nesta remessa.`); }
   if (paraCliente) avisos.push(`NF da NORT para o cliente final${fat.nfs.length ? "" : ""}: venda de mercadoria adquirida (CFOP ${cfop}), pelo preço do pedido. A conta a receber do cliente continua no financeiro da NORT.`);
   if (nortF && !paraCliente) {
     avisos.push(`Faturamento para a NORT${nortF.estoque ? " (pedido de ESTOQUE da loja: ao faturar, as peças entram no estoque da SEDE)" : " (produção para cliente da NORT: fica disponível para entrega no Portal NORT)"}: a NF sai com METADE do custo de produção da FPP e sem duplicatas; a conta a receber da NORT (acerto) sai com o custo total.`);
@@ -209,7 +210,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN") {
   }
   return {
     pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
-    nota: { empresa, ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
+    nota: { empresa, ambiente: emit.ambiente, remessa: remessa || undefined, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
       pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: nortF && !paraCliente ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
   };
@@ -226,10 +227,11 @@ export async function emitirNfePedido(numero, nota, u) {
   const quem = u?.nome || null;
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!p) return { error: `Pedido ${numero} não encontrado.` };
-  if (nota?.origem !== "FECHAMENTO") { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(p).catch(() => null); if (bl) return { error: bl }; }   // v1544
+  if (nota?.origem !== "FECHAMENTO" && !nota?.remessa) { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(p).catch(() => null); if (bl) return { error: bl }; }   // v1544
   // não passa do saldo de cada item/tamanho (pedido − já faturado)
-  const rasc = await rascunhoNfePedido(numero, nota.empresa === "NORT" ? "NORT" : "MERIDIAN");
-  if (!rasc.error) {
+  const remessa = !!nota.remessa;   // v1574
+  const rasc = await rascunhoNfePedido(numero, nota.empresa === "NORT" ? "NORT" : "MERIDIAN", { remessa });
+  if (!rasc.error && !remessa) {
     for (const i of nota.itens || []) {
       const r = rasc.nota.itens.find((x) => x.codigo === i.codigo && String(x.tam || "") === String(i.tam || ""));
       if (r && num(i.qtd) > r.qtd + 0.0001) return { error: `${i.descricao}: ${num(i.qtd)} na nota, mas o saldo a faturar é ${r.qtd} (pedido ${r.pedida}, já faturado ${r.faturada}).` };
@@ -261,7 +263,17 @@ export async function emitirNfePedido(numero, nota, u) {
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   if (cupom) { n.modFrete = 9; n.volumes = []; n.transportadora = null; n.vFrete = 0; }
-  const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: "PEDIDO", pedidoNumero: p.numero, modelo: cupom ? 65 : 55 });
+  if (remessa) { n.dup = []; n.pag = [{ indPag: 0, tPag: "90" }]; n.difalUf = null; }
+  const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: remessa ? "PEDIDO_REMESSA" : "PEDIDO", pedidoNumero: p.numero, modelo: cupom ? 65 : 55 });
+  // v1574 — remessa: só entra no movimento fiscal (sem contas, sem casar com o pedido) e vai para o e-mail de NF do cliente
+  if (remessa) {
+    if (r.ok && r.nota?.ambiente === "PRODUCAO") {
+      try { r.faturamento = await registrarNoFaturamento(r.nota.id, p, 0, u, { semContas: true, semCasar: true, motivo: "NF DE REMESSA" }); } catch (e) { r.faturamento = { erro: `NF autorizada, mas não entrou no movimento fiscal: ${e.message}` }; }
+      r.email = await (await import("@/lib/nfEnvioCliente")).enviarNfeAoCliente(r.nota.id, {}).catch((e) => ({ ok: false, erro: e.message }));
+    }
+    r.remessa = true;
+    return r;
+  }
   // v1357 — itens com o índice do item do pedido e o tamanho: base das notas de entrega (terceiros)
   if (r.nota?.id) { try { const e0 = await prisma.nfeEmissao.findUnique({ where: { id: r.nota.id }, select: { dados: true } });
     await prisma.nfeEmissao.update({ where: { id: r.nota.id }, data: { dados: { ...(e0?.dados || {}), itensPedido: (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ idx: i.idx ?? null, tam: i.tam || "", codigo: i.codigo, descricao: i.descricao, ncm: dig(i.ncm), gtin: i.gtin || "", qtd: num(i.qtd), valorUnit: num(i.valorUnit) })) } } }); } catch (e) { console.log("nfe/itensPedido:", e.message); } }
@@ -319,7 +331,7 @@ async function registrarNoFaturamento(emissaoId, p, entradaAbate, u, op = {}) {
   // as duplicatas da nota já vêm sem a entrada: desfaz o abatimento automático e registra o abatimento desta nota
   for (const pc of n.parcelas || []) if (pc.valorNf != null) { pc.valor = pc.valorNf; pc.marcado = true; }
   n.entradaPedido = entradaAbate > 0 ? { pedido: p.numero, pedidoId: p.id, abate: entradaAbate, aviso: `ENTRADA DO PEDIDO ${p.numero} ABATIDA: R$ ${entradaAbate.toFixed(2).replace(".", ",")}`, critica: null } : null;
-  if (op.semContas) { n.parcelas = []; n.decisao = "REGISTRAR"; n.motivoSemConta = op.semCasar ? "NF DA NORT AO CLIENTE FINAL" : "NF PARA A NORT · CONTA NO ACERTO NORT"; }   // v1381 — NF para a NORT (o acerto é a conta) e NF da NORT ao cliente: sem contas a receber pela nota
+  if (op.semContas) { n.parcelas = []; n.decisao = "REGISTRAR"; n.motivoSemConta = op.motivo || (op.semCasar ? "NF DA NORT AO CLIENTE FINAL" : "NF PARA A NORT · CONTA NO ACERTO NORT"); }   // v1381 — NF para a NORT (o acerto é a conta) e NF da NORT ao cliente: sem contas a receber pela nota
   const g = await gravar([{ ...n, pedidoCasar: !op.semCasar && p.status === "ANDAMENTO" ? p.numero : undefined }], u);
   const res = Array.isArray(g) ? g[0] : g?.resultados?.[0] || g;
   return { ok: true, resultado: res };
