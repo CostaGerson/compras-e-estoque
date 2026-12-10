@@ -67,7 +67,7 @@ export async function movimentoEspecial(fn) {
   return ts.filter((t) => t.antecipadoForma || t.cobranca === "DESCONTADO" || t.status === "PAGO")
     .map((t) => ({ id: t.id, titulo: t.titulo, valor: Number(t.valor), motivo: t.antecipadoForma || t.cobranca === "DESCONTADO" ? "antecipado/descontado" : "já recebido" }));
 }
-export const ehIgor = (u) => !!u?.isMaster && /^IGOR\b/i.test(String(u?.nome || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim());
+export const ehIgor = (u) => !!u && (Number(u.id) === 1 || (!!(u.isMaster || u.diretoria) && /^IGOR\b/i.test(String(u.nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim())));   // v1552 — id 1 = Igor
 export const AVISO_ESPECIAL = "Essa nota possui movimento financeiro especial, verificar com Igor.";
 // antes de cancelar NF-e / NFS-e emitida pelo ERP
 export async function bloqueioCancelamento({ chave, u }) {
