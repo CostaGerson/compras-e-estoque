@@ -187,6 +187,7 @@ export async function layoutsPendentes() {
 }
 
 export async function gestaoProducao() {
+  setTimeout(() => { import("@/lib/nfCancelamento").then((m) => m.conferirCanceladasSefaz()).catch((e) => console.log("nfcanc/sefaz:", e.message)); }, 3000);   // v1548 — NF cancelada fora do ERP
   let sync = null; try { sync = await sincronizar({ intervaloMs: 60 * 1000 }); } catch (e) { sync = { ok: false, erro: e.message }; }
   // v554 — confere o faturamento com o movimento de saída e as NFs do KM (no máximo a cada 3 min)
   // v556 — casamento automático desligado: só remove (uma vez) os que foram feitos sozinhos

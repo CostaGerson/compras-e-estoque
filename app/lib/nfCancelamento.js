@@ -16,7 +16,9 @@ export async function cancelarContasDaNota(fn, quem, justificativa) {
   let n = 0;
   for (const t of ts) {
     if (t.status === "CANCELADO") continue;
-    if (t.status === "PAGO") { avisos.push(`Conta "${t.titulo}" (R$ ${Number(t.valor).toFixed(2)}) já está baixada: estorne a baixa e cancele à mão.`); continue; }
+    if (t.status === "PAGO") { avisos.push(t.antecipadoForma || t.cobranca === "DESCONTADO"
+      ? `Conta "${t.titulo}" (R$ ${Number(t.valor).toFixed(2)}) foi antecipada/descontada no banco: peça a baixa/recompra do título ao banco e cancele a conta depois.`
+      : `Conta "${t.titulo}" (R$ ${Number(t.valor).toFixed(2)}) já está baixada: estorne a baixa e cancele à mão.`); continue; }
     if (t.nossoNumero) { try { await (await import("@/lib/boletos")).instrucoesPorEdicao(t, { ...t, status: "CANCELADO" }, quem); } catch {} }   // v1275 — boleto: baixa na próxima remessa
     await paraLixeira(t, quem, "CANCELADA").catch(() => null);
     await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: quem || null,
@@ -55,3 +57,74 @@ export async function voltarPedidoAFaturar(pedidoNumero, rotulo, quem) {
 }
 
 export const juntar = (...rs) => ({ feito: rs.flatMap((r) => r?.feito || []), avisos: rs.flatMap((r) => r?.avisos || []) });
+
+// ---------------- v1548 — movimento financeiro especial e conferência das NFs canceladas fora do ERP ----------------
+// conta da nota antecipada/descontada (ou já recebida): cancelar a nota mexe com o banco → só o Igor
+export async function movimentoEspecial(fn) {
+  if (!fn) return [];
+  const ids = [...new Set((Array.isArray(fn.parcelas) ? fn.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean))];
+  const ts = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids }, status: { not: "CANCELADO" } }, select: { id: true, titulo: true, valor: true, status: true, antecipadoForma: true, cobranca: true } }) : [];
+  return ts.filter((t) => t.antecipadoForma || t.cobranca === "DESCONTADO" || t.status === "PAGO")
+    .map((t) => ({ id: t.id, titulo: t.titulo, valor: Number(t.valor), motivo: t.antecipadoForma || t.cobranca === "DESCONTADO" ? "antecipado/descontado" : "já recebido" }));
+}
+export const ehIgor = (u) => !!u?.isMaster && /^IGOR\b/i.test(String(u?.nome || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim());
+export const AVISO_ESPECIAL = "Essa nota possui movimento financeiro especial, verificar com Igor.";
+// antes de cancelar NF-e / NFS-e emitida pelo ERP
+export async function bloqueioCancelamento({ chave, u }) {
+  if (ehIgor(u)) return null;
+  const fn = chave ? await prisma.fiscalNota.findFirst({ where: { OR: [{ chave }, { chaveRegistro: { contains: chave } }] } }) : null;
+  const esp = await movimentoEspecial(fn);
+  return esp.length ? `${AVISO_ESPECIAL} (${esp.map((t) => `${t.titulo} · ${t.motivo}`).join("; ")})` : null;
+}
+
+// NF de saída cancelada na SEFAZ sem passar pelo ERP (ex.: cancelada no KM): o ERP desfaz igual ao cancelamento daqui.
+//   Com movimento especial (antecipada/descontada/recebida) só marca a nota e avisa o Igor por tarefa.
+let _confEm = 0;
+export async function conferirCanceladasSefaz({ forcar = false, limite = 40 } = {}) {
+  if (!forcar && Date.now() - _confEm < 6 * 3600e3) return null;
+  _confEm = Date.now();
+  const desde = new Date(Date.now() - 120 * 864e5);
+  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: "NF-e", empresa: "MERIDIAN", chave: { not: null }, emissao: { gte: desde }, NOT: { motivo: { contains: "CANCELADA" } } },
+    orderBy: { emissao: "desc" }, select: { id: true, chave: true } });
+  const { consultarChave } = await import("@/lib/nfeSefaz");
+  const out = { conferidas: 0, canceladas: [] };
+  for (const x of l) {
+    if (out.conferidas >= limite) break;
+    const k = `sefazSit:${x.chave}`;
+    const ja = await prisma.finConfig.findUnique({ where: { chave: k } });
+    if (ja && Date.now() - new Date(ja.valor).getTime() < 7 * 864e5) continue;   // cada nota no máximo uma vez por semana
+    const r = await consultarChave(x.chave).catch(() => null);
+    out.conferidas++;
+    if (!r?.ok || !r.cStat) continue;
+    await prisma.finConfig.upsert({ where: { chave: k }, create: { chave: k, valor: new Date().toISOString() }, update: { valor: new Date().toISOString() } });
+    if (!r.cancelada) continue;
+    const fn = await prisma.fiscalNota.findUnique({ where: { id: x.id } });
+    const ev = (r.eventos || []).find((e) => e.tpEvento === "110111");
+    const quando = ev?.dh ? String(ev.dh).slice(0, 10).split("-").reverse().join("/") : "";
+    const esp = await movimentoEspecial(fn);
+    if (esp.length) {
+      await prisma.fiscalNota.update({ where: { id: fn.id }, data: { motivo: `NF CANCELADA NA SEFAZ${quando ? ` EM ${quando}` : ""} · MOVIMENTO FINANCEIRO ESPECIAL: VERIFICAR COM IGOR`.slice(0, 500) } });
+      try {
+        const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, isMaster: true, setor: true, diretoria: true } });
+        const igor = us.find(ehIgor);
+        if (igor && !(await prisma.finConfig.findUnique({ where: { chave: `tarefa-nfcanc:${fn.id}` } }))) {
+          const { criar } = await import("@/lib/tarefas"); const { setorTarefaDe } = await import("@/lib/acesso");
+          const t = await criar({ titulo: `NF ${fn.numero} CANCELADA NA SEFAZ COM MOVIMENTO FINANCEIRO · ${fn.parceiro || ""}`.slice(0, 200),
+            descricao: [`A NF ${fn.numero} (${fn.parceiro || "—"}, R$ ${Number(fn.valor || 0).toFixed(2).replace(".", ",")}) foi cancelada na SEFAZ${quando ? ` em ${quando}` : ""} fora do ERP.`,
+              "Contas com movimento especial (não foram mexidas):", ...esp.map((t) => `• ${t.titulo} · R$ ${t.valor.toFixed(2).replace(".", ",")} · ${t.motivo}`),
+              "", "Antecipada/descontada: peça a baixa/recompra ao banco e depois cancele as contas. Recebida: confira o que fazer com o valor."].join("\n"),
+            setor: setorTarefaDe(igor), responsavelId: igor.id, prazo: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), tipo: "URGENTE" }, igor);
+          if (!t.error) await prisma.finConfig.create({ data: { chave: `tarefa-nfcanc:${fn.id}`, valor: String(t.tarefa.id) } }).catch(() => null);
+        }
+      } catch (e) { console.log("nfcanc/tarefa:", e.message); }
+      // a nota sai do pedido (itens e quantidades liberados para novo faturamento); as contas ficam para o Igor resolver com o banco
+      const rp = await voltarPedidoAFaturar(fn.pedidoNumero, String(fn.numero), "SISTEMA (SEFAZ)").catch((e) => ({ avisos: [e.message] }));
+      out.canceladas.push({ numero: fn.numero, especial: true, ...rp });
+      continue;
+    }
+    const r1 = await cancelarContasDaNota(fn, "SISTEMA (SEFAZ)", `CANCELADA NA SEFAZ${quando ? ` EM ${quando}` : ""}`).catch((e) => ({ avisos: [e.message] }));
+    const r2 = await voltarPedidoAFaturar(fn.pedidoNumero, String(fn.numero), "SISTEMA (SEFAZ)").catch((e) => ({ avisos: [e.message] }));
+    out.canceladas.push({ numero: fn.numero, ...juntar(r1, r2) });
+  }
+  return out;
+}

@@ -6,6 +6,7 @@ import { gestaoProducao, detalhePedido } from "@/lib/producaoGestao";
 export async function GET(req) {
   { const sp0 = new URL(req.url).searchParams; if (sp0.get("puxarLayouts")) return Response.json(await (await import("@/lib/layoutFluxo")).puxarLayoutsDoPedido(sp0.get("puxarLayouts"))); }   // v1394
   const sp = new URL(req.url).searchParams;
+  if (sp.get("conferirCanceladas")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, limite: Number(sp.get("limite")) || 40 }).catch((e) => ({ erro: e.message })));   // v1548
   // v1547 — situação de NF-e na SEFAZ pela chave
   if (sp.get("consultaNfe")) { const { consultarChave } = await import("@/lib/nfeSefaz"); return Response.json(await consultarChave(sp.get("consultaNfe"), sp.get("emp") || "MERIDIAN").catch((e) => ({ erro: e.message }))); }
   // v1540 — lança o restante da venda de um pedido NORT/loja já faturado (faturado antes da v1539)

@@ -197,11 +197,15 @@ export async function POST(req) {
   }
   if (b.acao === "cancelarNfse") {   // v1264 — cancelamento da NFS-e na Sefin Nacional
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    { const x = await prisma.nfseEmissao.findUnique({ where: { id: Number(b.id) || 0 }, select: { chaveAcesso: true } }).catch(() => null);   // v1548
+      const bl = await (await import("@/lib/nfCancelamento")).bloqueioCancelamento({ chave: x?.chaveAcesso, u }); if (bl) return Response.json({ error: bl }, { status: 403 }); }
     try { const { cancelarNfse } = await import("@/lib/nfseNacional"); const r = await cancelarNfse(b.id, { cMotivo: b.cMotivo, xMotivo: b.justificativa }, u.nome); return Response.json(r, { status: r.error ? 400 : 200 }); }
     catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
   if (["cancelarNfe", "cceNfe", "inutilizarNfe"].includes(b.acao)) {   // v1244
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    if (b.acao === "cancelarNfe") { const x = await prisma.nfeEmissao.findUnique({ where: { id: Number(b.id) || 0 }, select: { chave: true } }).catch(() => null);   // v1548
+      const bl = await (await import("@/lib/nfCancelamento")).bloqueioCancelamento({ chave: x?.chave, u }); if (bl) return Response.json({ error: bl }, { status: 403 }); }
     try {
       const E = await import("@/lib/nfeEventos");
       const r = b.acao === "cancelarNfe" ? await E.cancelar(b.id, b.justificativa, u.nome)
