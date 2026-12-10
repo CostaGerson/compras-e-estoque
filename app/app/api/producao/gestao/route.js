@@ -6,7 +6,7 @@ import { gestaoProducao, detalhePedido } from "@/lib/producaoGestao";
 export async function GET(req) {
   { const sp0 = new URL(req.url).searchParams; if (sp0.get("puxarLayouts")) return Response.json(await (await import("@/lib/layoutFluxo")).puxarLayoutsDoPedido(sp0.get("puxarLayouts"))); }   // v1394
   const sp = new URL(req.url).searchParams;
-  if (sp.get("auditoriaSefaz")) return Response.json(await (await import("@/lib/nfCancelamento")).auditoriaSefaz({ apos: Number(sp.get("apos")) || 0, limite: Number(sp.get("limite")) || 30 }).catch((e) => ({ erro: e.message })));   // v1549
+  if (sp.get("auditoriaSefaz")) return Response.json(await (await import("@/lib/nfCancelamento")).auditoriaSefaz({ apos: Number(sp.get("apos")) || 0, limite: Number(sp.get("limite")) || 30, numeros: sp.get("numeros") ? sp.get("numeros").split(",") : null }).catch((e) => ({ erro: e.message })));   // v1549
   if (sp.get("cancelarIds")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, ids: sp.get("cancelarIds").split(",") }).catch((e) => ({ erro: e.message })));
   if (sp.get("conferirCanceladas")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, limite: Number(sp.get("limite")) || 40 }).catch((e) => ({ erro: e.message })));   // v1548
   if (sp.get("juntarSaldos")) return Response.json(await (await import("@/lib/finComprovantes")).juntarSaldosPequenos("SISTEMA").catch((e) => ({ erro: e.message })));   // v1566

@@ -130,11 +130,11 @@ export async function conferirCanceladasSefaz({ forcar = false, limite = 40, dia
 }
 
 // v1549 — auditoria: situação na SEFAZ × situação no ERP, nota a nota (NF-e/NFC-e de saída com chave). Só lê; devolve as divergências.
-export async function auditoriaSefaz({ apos = 0, limite = 30 } = {}) {
-  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: { in: ["NF-e", "NFC-e"] }, chave: { not: null }, id: { gt: Number(apos) || 0 } }, orderBy: { id: "asc" }, take: limite,
+export async function auditoriaSefaz({ apos = 0, limite = 30, numeros = null } = {}) {
+  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: { in: ["NF-e", "NFC-e"] }, chave: { not: null }, ...(numeros ? { numero: { in: numeros } } : { id: { gt: Number(apos) || 0 } }) }, orderBy: { id: "asc" }, take: numeros ? 200 : limite,   // v1569 — numeros: confere só essas NFs
     select: { id: true, numero: true, empresa: true, chave: true, motivo: true, parceiro: true, valor: true, emissao: true, pedidoNumero: true } });
   const { consultarChave } = await import("@/lib/nfeSefaz");
-  const div = [], erros = [], cartas = [];
+  const div = [], erros = [], cartas = [], todas = [];
   for (const x of l) {
     const ch = String(x.chave).replace(/\D/g, "");
     if (ch.length !== 44) continue;
@@ -144,7 +144,8 @@ export async function auditoriaSefaz({ apos = 0, limite = 30 } = {}) {
     if (r.cartas?.length) cartas.push({ id: x.id, numero: x.numero, empresa: emp, parceiro: x.parceiro, cartas: r.cartas });
     const sefaz = r.cancelada ? "CANCELADA" : r.cStat === "100" || r.cStat === "150" ? "VIGENTE" : `${r.cStat} ${r.xMotivo}`;
     const erp = /CANCELADA/i.test(String(x.motivo || "")) ? "CANCELADA" : "VIGENTE";
+    todas.push(`${x.numero} ${emp} ${x.parceiro || ""}: ERP ${erp} · SEFAZ ${sefaz}`);
     if (sefaz !== erp) div.push({ id: x.id, numero: x.numero, empresa: emp, parceiro: x.parceiro, valor: Number(x.valor || 0), emissao: x.emissao, pedido: x.pedidoNumero, erp, sefaz });
   }
-  return { ultimo: l.length ? l[l.length - 1].id : null, conferidas: l.length, fim: l.length < limite, divergencias: div, cartas, erros };
+  return { ultimo: l.length ? l[l.length - 1].id : null, conferidas: l.length, fim: l.length < limite, divergencias: div, cartas, erros, ...(numeros ? { todas } : {}) };
 }
