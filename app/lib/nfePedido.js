@@ -203,9 +203,9 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
     const pd = parametrosDifal(difalUf);
     if (!pd) avisos.push(`Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade antes de emitir.`);
     else {
-      const est = difalItem(total, difalUf);
+      const est = remessa ? { vICMSUFDest: 0, vFCPUFDest: 0 } : difalItem(total, difalUf);   // v1577 — remessa: zerado
       difal = { uf: difalUf, tipo: pd.tipo, inter: pd.inter, interna: pd.interna, fcp: pd.fcp, guia: pd.guia, link: pd.link, vICMSUFDest: est.vICMSUFDest, vFCPUFDest: est.vFCPUFDest };
-      avisos.push(`Cliente NÃO contribuinte do ICMS${sit?.fonte ? ` (${sit.fonte})` : ""}: ${remessa ? `remessa para ${difalUf} leva o DIFAL (grupo ICMS da UF de destino)` : `venda para ${difalUf} sai com CFOP 6107 e DIFAL`}. Estimativa sobre esta nota: DIFAL R$ ${est.vICMSUFDest.toFixed(2)}${est.vFCPUFDest ? ` + FCP R$ ${est.vFCPUFDest.toFixed(2)}` : ""} (${difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE"} cód. ${pd.guia}). A guia paga segue com a mercadoria.`);
+      avisos.push(`Cliente NÃO contribuinte do ICMS${sit?.fonte ? ` (${sit.fonte})` : ""}: ${remessa ? `remessa para ${difalUf} leva o grupo do ICMS da UF de destino ZERADO (exigência da SEFAZ); o DIFAL fica na NF de venda` : `venda para ${difalUf} sai com CFOP 6107 e DIFAL`}. Estimativa sobre esta nota: DIFAL R$ ${est.vICMSUFDest.toFixed(2)}${est.vFCPUFDest ? ` + FCP R$ ${est.vFCPUFDest.toFixed(2)}` : ""} (${difalUf === "SP" ? "DARE" : difalUf === "ES" ? "DUA" : "GNRE"} cód. ${pd.guia}). A guia paga segue com a mercadoria.`);
     }
   }
   return {
@@ -263,7 +263,7 @@ export async function emitirNfePedido(numero, nota, u) {
   };
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   if (cupom) { n.modFrete = 9; n.volumes = []; n.transportadora = null; n.vFrete = 0; }
-  if (remessa) { n.dup = []; n.pag = [{ indPag: 0, tPag: "90" }]; }
+  if (remessa) { n.dup = []; n.pag = [{ indPag: 0, tPag: "90" }]; n.difalZero = true; }   // v1577 — DIFAL só na NF de venda
   const r = await emitir(n, { empresa: nota.empresa === "NORT" ? "NORT" : "MERIDIAN", ambiente: nota.ambiente, quem, origem: remessa ? "PEDIDO_REMESSA" : "PEDIDO", pedidoNumero: p.numero, modelo: cupom ? 65 : 55 });
   // v1574 — remessa: só entra no movimento fiscal (sem contas, sem casar com o pedido) e vai para o e-mail de NF do cliente
   if (remessa) {

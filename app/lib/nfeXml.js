@@ -125,8 +125,10 @@ export function montarNFe(n) {
   n.itens.forEach((it, i) => {
     const im = impostosItem(crt, it, n.aliq);
     if (ufDifal) {
-      const df = difalItem(im.base, ufDifal);
-      if (!df) throw new Error(`Sem a tabela de DIFAL da UF ${ufDifal}.`);
+      const df0 = difalItem(im.base, ufDifal);
+      if (!df0) throw new Error(`Sem a tabela de DIFAL da UF ${ufDifal}.`);
+      // v1577 — NF de remessa: o grupo vai (a SEFAZ exige, rejeição 694), mas zerado: o DIFAL é da NF de venda
+      const df = n.difalZero ? { ...df0, vBCUFDest: 0, vBCFCPUFDest: 0, fcp: 0, vFCPUFDest: 0, vICMSUFDest: 0 } : df0;
       vDifalTot = r2(vDifalTot + df.vICMSUFDest); vFcpTot = r2(vFcpTot + df.vFCPUFDest);
       const g = `<ICMSUFDest><vBCUFDest>${f2(df.vBCUFDest)}</vBCUFDest>${df.fcp > 0 ? `<vBCFCPUFDest>${f2(df.vBCFCPUFDest)}</vBCFCPUFDest><pFCPUFDest>${f2(df.fcp)}</pFCPUFDest>` : ""}`
         + `<pICMSUFDest>${f2(df.interna)}</pICMSUFDest><pICMSInter>${f2(it.pICMS ?? df.inter)}</pICMSInter><pICMSInterPart>100.00</pICMSInterPart>`
@@ -175,7 +177,7 @@ export function montarNFe(n) {
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
   const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
-  const infCpl = [n.infCpl, ufDifal ? textoDifal(ufDifal, vDifalTot, vFcpTot) : ""].filter(Boolean).join(" | ");
+  const infCpl = [n.infCpl, ufDifal && !n.difalZero ? textoDifal(ufDifal, vDifalTot, vFcpTot) : ""].filter(Boolean).join(" | ");
   const infAdic = infCpl ? `<infAdic>${el("infCpl", infCpl, 5000)}</infAdic>` : "";
   const rt = n.respTec || {};
   const respTec = `<infRespTec><CNPJ>${dig(rt.cnpj || cnpj)}</CNPJ>${el("xContato", rt.contato || e.razaoSocial, 60)}${el("email", rt.email || e.email || "contato@nortsports.com.br", 60)}${raw("fone", dig(rt.fone || e.telefone || "3136564398"))}</infRespTec>`;
