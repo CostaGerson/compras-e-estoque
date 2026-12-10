@@ -94,6 +94,8 @@ export async function garantirAcertosNort() {
   let n = 0;
   // v1381 — a NF para a NORT não gera conta (a conta é o acerto): cancela a conta "NF …" que o movimento fiscal criou antes (ex.: NF 2132)
   for (const x of l) {
+    // v1543 — só pedido da NORT/loja (com acerto); venda normal para a NORT (ex.: 26115030, NF 2152) fica com a conta da NF
+    if (!(await pedidoNortInfo({ numero: x.pedidoNumero }))) continue;
     const em = await prisma.nfeEmissao.findUnique({ where: { id: x.id }, select: { chave: true } });
     const fn = em?.chave ? await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: em.chave }, { chaveRegistro: em.chave }] }, select: { id: true, parcelas: true } }) : null;
     const ids = (Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((pc) => Number(pc.tituloId)).filter(Boolean);
