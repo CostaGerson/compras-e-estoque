@@ -217,6 +217,8 @@ export async function gestaoProducao() {
   const { foraPcpAntigo } = await import("@/lib/pedidos");
   const lista = ps.filter((p) => !foraPcpAntigo({ ...p, status: "ANDAMENTO" }))
     .map((p) => resumoPedido(p, hoje));
+  // v1556 — AAF: pedido a faturar / com faturamento parcial disponível espera a autorização do vendedor
+  try { await (await import("@/lib/autFat")).aplicarAutFat(lista, ps); } catch (e) { console.log("producao/autFat:", e.message); }
   // v1241 — pedido NORT / loja pronto (expedição ou concluído): lança a conta do restante no financeiro NORT/LOJA
   try { await (await import("@/lib/entradaPedido")).liberarRestantesDaLista(lista); } catch (e) { console.log("producao/restante:", e.message); }
   const total = lista.length;
@@ -235,7 +237,7 @@ export async function gestaoProducao() {
       const brutos = [...ps, ...fs].filter((p) => alvo.includes(p.numero) && !p.interno);
       const { contasDosPedidos } = await import("@/lib/pedidoContas");
       const cc = await contasDosPedidos(brutos);
-      const semContasOk = new Set(brutos.filter((b) => /FATURADO SEM NF E SEM CONTAS A RECEBER/.test(b.obs || "")).map((b) => b.numero));   // v1339
+      const semContasOk = new Set(brutos.filter((b) => /FATURADO SEM NF E SEM CONTAS A RECEBER/.test(b.obs || "") || b.pagamento?.fechamento).map((b) => b.numero));   // v1339 · v1557 — pedido no fechamento do cliente: as contas saem no fechamento
       for (const p of lista) { const c = cc[p.numero]; if (c && !c.cobre && p.faturar !== "NF_SEM_CONTAS" && !semContasOk.has(p.numero)) {   // v1339 — sem contas por escolha não vira crítica
       p.semContasReceber = true; p.contasSoma = c.soma; p.critica = p.critica || `Faturado sem contas a receber que cubram o total (contas: R$ ${c.soma.toFixed(2).replace(".", ",")} de R$ ${c.total.toFixed(2).replace(".", ",")})`; } }
     } catch (e) { console.log("producao/contas:", e.message); }
