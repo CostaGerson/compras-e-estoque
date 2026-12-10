@@ -1,5 +1,6 @@
 "use client";
 // v157 — DFC · fluxo de caixa futuro (regime de caixa), por dia, com sugestões de operação
+import BotaoDia from "./botaoDia";   // v1567
 import React, { useState, useEffect } from "react";
 import { Loader2, ChevronDown, ChevronRight } from "lucide-react";
 
@@ -31,17 +32,16 @@ export default function Dfc({ user }) {
       .then((j) => { if (j.error) throw new Error(j.error); setD(j); setErro(""); }).catch((e) => setErro(e.message));
   }, [dIni, dFim, ap, ar]);
   const h = hojeISO();
-  const atalhos = [["Hoje", h, h], ["Semana atual", segunda(h), somaDias(segunda(h), 6)], ["Mês", `${h.slice(0, 7)}-01`, fimMes(h)]];
+  const atalhos = [["Semana atual", segunda(h), somaDias(segunda(h), 6)], ["Mês", `${h.slice(0, 7)}-01`, fimMes(h)]];
   const r = d?.resumo;
   const dias = d ? d.dias.filter((x) => !soMov || x.entradas || x.saidas || x.data === d.resumo.ini || x.data === d.resumo.fim) : [];
   return (
     <div>
       <div className="flex flex-wrap items-end gap-2 mb-4">
-        {/* v1137 — dia único */}
-        <label className="text-xs" style={{ color: C.sub }} title="Dia único: De e Até no mesmo dia">Dia<input type="date" value={dIni && dIni === dFim ? dIni : ""} onChange={(e) => { const v = e.target.value; if (v) { setDIni(v); setDFim(v); } }} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={{ ...inpS, ...(dIni && dIni === dFim ? { borderColor: C.accent } : {}) }} /></label>
         <label className="text-xs" style={{ color: C.sub }}>De<input type="date" value={dIni} onChange={(e) => e.target.value && setDIni(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
         <label className="text-xs" style={{ color: C.sub }}>Até<input type="date" value={dFim} min={dIni} onChange={(e) => e.target.value && setDFim(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
         <div className="flex gap-1 pb-0.5">
+          <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />   {/* v1567 */}
           {atalhos.map(([t, a, b]) => (
             <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
               style={dIni === a && dFim === b ? { background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
