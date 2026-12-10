@@ -488,6 +488,8 @@ function ContasMeridian({ user, inicial = null }) {
   const [dIni, setDIni] = useState(inicial?.de || hojeISO());
   const [dFim, setDFim] = useState(inicial?.ate || hojeISO());
   const [sel, setSel] = useState(() => new Set());   // contas marcadas para ação em lote
+  const [selItens, setSelItens] = useState(() => new Map());   // v1571 — contas de dentro dos terceirizados/freelancers da semana: id → { valor, nome, tituloId }
+  const marcarItem = (it, tid, on) => setSelItens((m) => { const n = new Map(m); on ? n.set(it.id, { valor: Number(it.valor) || 0, nome: it.nome, tituloId: Number(tid) }) : n.delete(it.id); return n; });
   const [lote, setLote] = useState(null);             // "baixar" | "excluir"
 
   const tipoApi = ABAS_FORA.includes(tipo) ? "RECEBER" : tipo;
@@ -513,7 +515,7 @@ function ContasMeridian({ user, inicial = null }) {
   useEffect(() => { if (!ABAS_FORA.includes(tipo) || !d || d.tipo !== "RECEBER") { setD(null); carregar(); } }, [tipo, mes]);
   useAtualizaSozinho(() => { if (!ABAS_FORA.includes(tipo)) carregar(); });   // v1376 — gravou algo (aqui ou em outra tela/aba): relê
   useEffect(() => { if (d && !ABAS_FORA.includes(tipo)) carregar(); }, [dIni, dFim]);
-  useEffect(() => { setSel(new Set()); }, [tipo]);
+  useEffect(() => { setSel(new Set()); setSelItens(new Map()); }, [tipo]);
   // trocar o mês dos cards leva a lista para o mês inteiro; "hoje" volta para o dia
   const irMes = (m) => { setMes(m); setDIni(`${m}-01`); setDFim(fimDoMes(m)); };
   const irHoje = () => { setMes(mesAtual()); setDIni(hojeISO()); setDFim(hojeISO()); };
@@ -566,6 +568,9 @@ function ContasMeridian({ user, inicial = null }) {
   // seleção: só contas em aberto; o resumo usa tudo que está na tela (período + vencidos anteriores)
   const porId = useMemo(() => Object.fromEntries([...(d?.periodo || []), ...(d?.titulos || []), ...(d?.atrasados || [])].map((t) => [t.id, t])), [d]);
   const marcados = [...sel].map((id) => porId[id]).filter((t) => t && t.status === "ABERTO");
+  // v1571 — contas de dentro selecionadas (a conta inteira marcada já soma tudo: não conta de novo)
+  const itensFora = [...selItens.entries()].filter(([, x]) => !sel.has(x.tituloId)).map(([id, x]) => ({ id, ...x }));
+  const somaSelecao = Math.round((marcados.reduce((a, t) => a + t.valor, 0) + itensFora.reduce((a, x) => a + x.valor, 0)) * 100) / 100;
   const [relSel, setRelSel] = useState(false);   // v1137
   const marcar = (ids, on) => setSel((x) => { const n = new Set(x); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
   const fazerLote = async (acao, dataPagamento) => {
@@ -793,18 +798,21 @@ function ContasMeridian({ user, inicial = null }) {
           )}
 
           {/* ações em lote */}
-          {marcados.length > 0 && (
+          {(marcados.length > 0 || itensFora.length > 0) && (
             <div className="flex flex-wrap items-center gap-2 mb-3 px-4 py-2.5 rounded-xl text-sm sticky top-0 z-10" style={{ background: C.navy, color: "#fff" }}>
               <CheckSquare size={16} style={{ color: C.accent }} />
-              <b>{marcados.length} selecionada(s)</b>
-              <span style={{ opacity: 0.8 }}>· {moeda(marcados.reduce((a, t) => a + t.valor, 0))}</span>
+              <b>{marcados.length + itensFora.length} selecionada(s)</b>
+              <span style={{ opacity: 0.8 }}>· {moeda(somaSelecao)}</span>
+              {itensFora.length > 0 && <span className="text-xs" style={{ opacity: 0.8 }} title={itensFora.map((x) => `${x.nome} · ${moeda(x.valor)}`).join("\n")}>({itensFora.length} de dentro de terceirizados/freelancers)</span>}
               <div className="flex-1" />
+              {marcados.length > 0 && <>
               <button onClick={() => setLote("baixar")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {P ? "Baixar" : "Receber"}</button>
               {!P && <BotaoNfs user={user} ids={marcados.map((t) => t.id)} estilo={{ background: "#fff", color: C.navy }} />}   {/* v903 */}
               <button onClick={() => setLote("excluir")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>
               {/* v1137 — R: relatório dos títulos selecionados (copiar como imagem ou baixar em PDF) */}
               <button onClick={() => setRelSel(true)} title="Relatório dos títulos selecionados" className="flex items-center justify-center rounded-lg text-xs font-black" style={{ width: 30, height: 30, background: "#fff", color: C.navy }}>R</button>
-              <button onClick={() => setSel(new Set())} className="px-2 py-1.5 text-xs underline" style={{ color: "#fff" }}>limpar</button>
+              </>}
+              <button onClick={() => { setSel(new Set()); setSelItens(new Map()); }} className="px-2 py-1.5 text-xs underline" style={{ color: "#fff" }}>limpar</button>
             </div>
           )}
 
@@ -827,7 +835,7 @@ function ContasMeridian({ user, inicial = null }) {
       {modal?.t === "titulo" && <TituloModal user={user} tipo={modal.item?.tipo || tipoApi} item={modal.item} d={d} onClose={() => setModal(null)} onSalvo={(m) => { setModal(null); ok(m); if (tipo === "NORT") setTickAtraso((x) => x + 1); if (ABAS_ATRASO.includes(tipo)) setTickAtraso((x) => x + 1); }} />}
       {modal?.t === "baixa" && <BaixaModal t={modal.item} P={modal.item.tipo ? modal.item.tipo === "PAGAR" : P} onClose={() => setModal(null)} onOk={async (dt, v, pagoPor) => { const it = modal.item; setModal(null); await acao(it, "baixar", { dataPagamento: dt, valorPago: v, ...(pagoPor ? { pagoPor } : {}) }); if (tipo === "NORT") setTickAtraso((x) => x + 1); }} />}
       {modal?.t === "ajustePedido" && <AjustePedidoModal user={user} d={modal.d} onClose={() => setModal(null)} onOk={(m) => { setModal(null); setAviso(m); carregar(); }} />}
-      {modal?.t === "semana" && <SemanaModal user={user} tituloId={modal.item.id} onClose={() => { setModal(null); carregar(); }} onMudou={carregar} />}
+      {modal?.t === "semana" && <SemanaModal user={user} tituloId={modal.item.id} onClose={() => { setModal(null); carregar(); }} onMudou={carregar} selItens={selItens} marcarItem={marcarItem} somaSelecao={somaSelecao} nSelecao={marcados.length + itensFora.length} />}
       {modal?.t === "conferir" && <ConferirModal user={user} itens={d.criticas} recorrencias={d.recorrencias || []} contasPorId={contasPorId} onClose={() => { setModal(null); carregar(); }} />}
       {modal?.t === "xml" && <XmlModal user={user} tipo={tipo} contas={d?.contas || []} lidosIniciais={modal.lidos} onClose={() => setModal(modal.lidos ? { t: "nfs" } : null)} onSalvo={(m) => { setModal(null); ok(m); }} />}
       {modal?.t === "nfs" && <NfsComprasModal user={user} onClose={() => { setModal(null); carregar(); }} onLancar={(lidos) => setModal({ t: "xml", lidos })} />}
@@ -2811,7 +2819,7 @@ function BaixaItemSemana({ user, tituloId, it, onClose, onFeito }) {
   );
 }
 
-function SemanaModal({ user, tituloId, onClose, onMudou }) {
+function SemanaModal({ user, tituloId, onClose, onMudou, selItens = null, marcarItem = null, somaSelecao = 0, nSelecao = 0 }) {   // v1571 — selItens: contas de dentro selecionadas (somam com as de fora)
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
   const [edit, setEdit] = useState(null);   // { item? , grupo }
@@ -2887,17 +2895,19 @@ function SemanaModal({ user, tituloId, onClose, onMudou }) {
             {rotGrupo(d, g)} {moeda(d.porGrupo[g])}
           </span>
         ) : null)}
-        {d.totalPrevisao > 0 && <span className="px-2 py-1 rounded text-xs font-semibold" title="Previsões do PCP: não entram no valor da conta até virarem conta real" style={{ background: C.panel2, color: C.sub, border: `1px dashed ${C.line}` }}>Previsão (fora do total) {moeda(d.totalPrevisao)}</span>}   {/* v1570 */}
       </div>
 
       {!d.itens.length && <div className="text-sm text-center py-8" style={{ color: C.sub }}>
         Nada lançado nesta semana ainda. Use os botões acima.
       </div>}
 
+      {marcarItem && nSelecao > 0 && <div className="mb-2 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2" style={{ background: C.navy, color: "#fff" }}>
+        <CheckSquare size={14} style={{ color: C.accent }} /> {nSelecao} selecionada(s) no contas a pagar · {moeda(somaSelecao)}<span className="font-normal" style={{ opacity: 0.8 }}>(soma as contas marcadas aqui com as marcadas na lista)</span></div>}   {/* v1571 */}
       {!!d.itens.length && (
         <div className="rounded-xl overflow-auto" style={{ border: `1px solid ${C.line}` }}>
           <table className="w-full text-xs" style={{ borderCollapse: "collapse", minWidth: 900 }}>
             <thead><tr style={{ background: C.panel2, color: C.sub }}>
+              {marcarItem && <th className="pl-2 py-2" style={{ width: 24 }} title="Selecionar para somar com as contas marcadas na lista">{(() => { const ab = d.itens.filter((x) => !x.pago); const todos = ab.length > 0 && ab.every((x) => selItens?.has(x.id)); return <input type="checkbox" checked={todos} onChange={() => ab.forEach((x) => marcarItem(x, tituloId, !todos))} />; })()}</th>}
               <th className="px-2 py-2 text-left font-semibold">Prestador</th>
               <th className="px-2 py-2 text-left font-semibold">Setor / peça</th>
               <th className="px-2 py-2 text-left font-semibold">Detalhe</th>
@@ -2906,7 +2916,8 @@ function SemanaModal({ user, tituloId, onClose, onMudou }) {
             </tr></thead>
             <tbody>
               {d.itens.map((it) => (
-                <tr key={it.id} style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "top" }}>
+                <tr key={it.id} style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "top", background: selItens?.has(it.id) ? C.accentSoft : undefined }}>
+                  {marcarItem && <td className="pl-2 py-2">{!it.pago && <input type="checkbox" checked={!!selItens?.has(it.id)} onChange={(e) => marcarItem(it, tituloId, e.target.checked)} />}</td>}
                   <td className="px-2 py-2" style={{ width: 210, minWidth: 210 }}>
                     <div className="font-semibold">{it.nome}</div>
                     {it.pago && <div className="mt-0.5"><span className="inline-block px-1.5 rounded text-[10px] font-bold whitespace-nowrap" style={{ background: C.greenSoft, color: C.green }}>PAGO {dBR(String(it.dataPagamento).slice(0, 10))}</span></div>}   {/* v1183 — PAGO e data numa linha só */}

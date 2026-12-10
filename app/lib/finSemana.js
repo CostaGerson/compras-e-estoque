@@ -202,10 +202,10 @@ export async function destinoDoItem(item, tituloAtual) {
 }
 
 // Refaz valor e rateio do título a partir dos seus itens.
-// v1570 — previsão do PCP ainda não confirmada (não paga/baixada) não entra no valor da conta: só quando vira conta real
+// v1570 — previsão do PCP ainda não confirmada (não paga/baixada)
 export const ehPrevisaoAberta = (i) => /^PREVIS[AÃ]O PCP/.test(String(i?.descricao || "")) && !i.pago && !i.lancamentoId;
 export async function recalcular(tituloId) {
-  const itens = (await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId) } })).filter((i) => !ehPrevisaoAberta(i));
+  const itens = await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId) } });   // v1571 — previsão volta a somar (o usuário seleciona as contas de dentro)
   const total = r2(itens.reduce((s, i) => s + Number(i.valor), 0));
   const porConta = {};
   for (const i of itens) {
@@ -360,8 +360,8 @@ export async function abrirSemana(tituloId) {
     listarItens(t.id),
     prisma.prestador.findMany({ where: { ativo: true, tipo: tipo === "FREELANCER" ? "FREELANCER" : "TERCEIRIZADO" }, orderBy: { nome: "asc" } }),
   ]);
-  const porGrupo = {}, porGrupoPrev = {};
-  for (const i of itens) { const alvo = ehPrevisaoAberta(i) ? porGrupoPrev : porGrupo; alvo[i.grupo] = r2((alvo[i.grupo] || 0) + i.valor); }
+  const porGrupo = {};
+  for (const i of itens) porGrupo[i.grupo] = r2((porGrupo[i.grupo] || 0) + i.valor);
   const catalogos = Object.fromEntries(Object.entries(GRUPOS_ITEM).map(([k, v]) => [k, v.catalogo]));
   return {
     ok: true,
@@ -371,8 +371,7 @@ export async function abrirSemana(tituloId) {
     nomesGrupo: Object.fromEntries(Object.entries(GRUPOS_ITEM).map(([k, v]) => [k, v.n])),
     grupoDescreve: GRUPO_DESCREVE,
     catalogos, itens, prestadores,
-    total: r2(itens.filter((i) => !ehPrevisaoAberta(i)).reduce((s, i) => s + i.valor, 0)),
-    totalPrevisao: r2(itens.filter(ehPrevisaoAberta).reduce((s, i) => s + i.valor, 0)), porGrupoPrev,
+    total: r2(itens.reduce((s, i) => s + i.valor, 0)),
     pago: r2(itens.filter((i) => i.pago).reduce((s, i) => s + i.valor, 0)),   // v273
     saldo: r2(itens.filter((i) => !i.pago).reduce((s, i) => s + i.valor, 0)),
     porGrupo,
