@@ -11,6 +11,20 @@ export async function GET(req) {
   if (sp.get("conferirCanceladas")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, limite: Number(sp.get("limite")) || 40 }).catch((e) => ({ erro: e.message })));   // v1548
   if (sp.get("juntarSaldos")) return Response.json(await (await import("@/lib/finComprovantes")).juntarSaldosPequenos("SISTEMA").catch((e) => ({ erro: e.message })));   // v1566
   if (sp.get("recalcSemana")) return Response.json(await (await import("@/lib/finSemana")).recalcularAbertas().catch((e) => ({ erro: e.message })));   // v1570
+  // v1572 — todas as NFs de um cliente em qualquer fonte (cadastro, movimento fiscal, KM, pedidos), sem limite de data
+  if (sp.get("notasCliente")) {
+    const q = sp.get("notasCliente").trim(), dig = q.replace(/\D/g, ""), nome = dig.length >= 8 ? null : q;
+    const clis = await prisma.cliente.findMany({ where: { OR: [...(nome ? [{ razaoSocial: { contains: nome, mode: "insensitive" } }, { nomeFantasia: { contains: nome, mode: "insensitive" } }] : []), ...(dig.length >= 8 ? [{ cnpj: { startsWith: dig } }] : [])] }, select: { id: true, razaoSocial: true, cnpj: true, notas: true } });
+    const docs = [...new Set([dig, ...clis.map((c) => c.cnpj)].filter((x) => x && x.length >= 8))];
+    const nomes = [...new Set([nome, ...clis.map((c) => c.razaoSocial)].filter(Boolean))];
+    const OR = (campoNome, campoDoc) => [...nomes.map((n) => ({ [campoNome]: { contains: n.split(" ").slice(0, 2).join(" "), mode: "insensitive" } })), ...docs.map((d) => ({ [campoDoc]: { startsWith: d } }))];
+    const fis = await prisma.fiscalNota.findMany({ where: { OR: OR("parceiro", "documento") }, select: { id: true, tipo: true, modelo: true, numero: true, emissao: true, valor: true, chave: true, motivo: true, parceiro: true, documento: true, pedidoNumero: true }, orderBy: { emissao: "asc" } });
+    const km = await prisma.kmNfSaida.findMany({ where: { OR: OR("cliente", "cnpj") }, orderBy: { emissao: "asc" } });
+    const peds = await prisma.pedidoVenda.findMany({ where: { OR: OR("cliente", "cnpj") }, select: { numero: true, cliente: true, status: true, emissao: true, total: true, nfNumero: true, nfsFaturadas: true, fonte: true }, orderBy: { emissao: "asc" } });
+    const kmPed = peds.length ? await prisma.kmNotaPedido.findMany({ where: { pedido: { in: peds.map((p) => p.numero) } } }) : [];
+    const tit = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", OR: OR("parceiro", "documento") }, select: { id: true, numeroDoc: true, valor: true, vencimento: true, status: true, parceiro: true } });
+    return Response.json({ clientes: clis, fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })), km: km.map((x) => ({ ...x, valor: Number(x.valor) })), pedidos: peds.map((p) => ({ ...p, total: Number(p.total) })), kmNotaPedido: kmPed.map((x) => ({ ...x, valor: Number(x.valor) })), titulos: tit.map((t) => ({ ...t, valor: Number(t.valor) })) });
+  }
   // v1563 — diagnóstico de pedidos (situação, faturamento, entrega, AAF)
   if (sp.get("diagPed")) { const ns = sp.get("diagPed").split(","); const ps = await prisma.pedidoVenda.findMany({ where: { OR: ns.map((n) => ({ numero: { contains: n.trim() } })) }, select: { numero: true, status: true, semNota: true, nfNumero: true, faturadoEm: true, nfsFaturadas: true, entregaGestao: true, interno: true, pagamento: true } });
     const aut = await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } }).catch(() => []);
