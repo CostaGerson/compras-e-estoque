@@ -10,6 +10,7 @@
  * (assunto, remetente, texto e TODOS os anexos) e põe a etiqueta "feito" na conversa.
  * v1372 — RESPOSTA nova numa conversa já enviada (pedidos e faturas): o texto entra na mesma tarefa
  *         (ou numa nova, se ela já foi concluída) e os anexos da resposta vão junto.
+ * v1533 — e-mail só em HTML (ex.: fatura com link, sem anexo): o e-mail inteiro vai como arquivo .html na tarefa.
  * As suas etiquetas continuam como estão. O que já estava na etiqueta quando ela foi ligada fica de fora.
  */
 const ERP_URL = "https://erp.meridianpro.com.br/api/ext/solicitacao";
@@ -77,7 +78,8 @@ function enviarConversa(th, tipo) {
   const ult = msgs[msgs.length - 1];
   const r = chamar({ acao: "criar", tipo, idEmail: th.getId(), de: ult.getFrom(), assunto: ult.getSubject(),
     data: Utilities.formatDate(ult.getDate(), "America/Sao_Paulo", "dd/MM/yyyy HH:mm"),
-    corpo: ult.getPlainBody(), solicitante: Session.getActiveUser().getEmail() });
+    corpo: ult.getPlainBody(), solicitante: Session.getActiveUser().getEmail(),
+    html: ult.getBody().slice(0, 1500000), semAnexos: !msgs.some((m) => m.getAttachments({ includeInlineImages: false }).length) });
   const vistos = {};
   for (const m of msgs) {
     for (const a of m.getAttachments({ includeInlineImages: false })) {
@@ -104,7 +106,8 @@ function enviarRespostas(th, tipo) {
     if (props.getProperty("msg:" + m.getId())) continue;
     const r = chamar({ acao: "complemento", tipo, idEmail: th.getId(), msgId: m.getId(), de: m.getFrom(), assunto: m.getSubject(),
       data: Utilities.formatDate(m.getDate(), "America/Sao_Paulo", "dd/MM/yyyy HH:mm"), dataIso: m.getDate().toISOString(),
-      corpo: m.getPlainBody(), solicitante: Session.getActiveUser().getEmail() });
+      corpo: m.getPlainBody(), solicitante: Session.getActiveUser().getEmail(),
+      html: m.getBody().slice(0, 1500000), semAnexos: !m.getAttachments({ includeInlineImages: false }).length });
     if (!r.pular && !r.ja) enviarAnexos(m, r.tarefaId);
     props.setProperty("msg:" + m.getId(), "1");
     if (!r.pular && !r.ja) console.log(th.getFirstMessageSubject() + " → resposta de " + m.getFrom() + " na tarefa " + r.tarefaId);

@@ -429,7 +429,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const [nortEstoque, setNortEstoque] = useState(null);   // v1364 — pedido NORT de ESTOQUE da loja (pergunta ao abrir um pedido NORT novo)
   useEffect(() => {
     if (ppId0 || nort?.canal !== "NORT" || nortEstoque != null) return;
-    confirmar("É um pedido de ESTOQUE para a loja NORT?\n\nSim: só entram itens de Peças prontas e, ao faturar, as peças entram no estoque da SEDE (para a loja, faça a FME).\nNão: produção para um cliente da NORT (fica disponível para entrega no Portal NORT ao faturar).").then((x) => setNortEstoque(!!x));
+    confirmar("É um pedido de ESTOQUE para a loja NORT?\n\nSim: só entram itens de Peças prontas e, ao faturar, as peças entram no estoque da SEDE (para a loja, faça a FME).\nNão: produção para um cliente da NORT (fica disponível para entrega no Portal NORT ao faturar).", { titulo: "Pedido de estoque?", okTexto: "Sim", cancelar: "Não" }).then((x) => setNortEstoque(!!x));   // v1533 — sugestão #132: botões Sim / Não
   }, []);
   const [vendaF, setVendaF] = useState({ valorTotal: "", parcelas: [], obs: "", entrada: { valor: "", forma: "PIX" }, restante: { forma: "PIX" } });   // v1083 — venda ao cliente final (Portal NORT) · v1241 entrada + restante
   const [salvando, setSalvando] = useState(false);

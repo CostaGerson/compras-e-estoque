@@ -19,6 +19,24 @@ const semAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").to
 const nomeU = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase();
 const hojeSP = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 
+// v1533 — sugestão #131: e-mail só em HTML (fatura com link, sem anexo) — o texto vem do HTML e o e-mail inteiro vai anexado como .html
+const SO_HTML = /somente dispon[ií]vel em HTML|only available in HTML/i;
+const htmlTexto = (h) => String(h || "").replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
+  .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, u, t) => `${t.replace(/<[^>]+>/g, "").trim()} (${u})`).replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+const corpoDe = (b) => { const c = String(b.corpo || "").trim(); return (!c || SO_HTML.test(c)) && b.html ? htmlTexto(b.html) : c; };
+async function anexarHtml(tarefaId, b) {
+  if (!b.html || !b.semAnexos) return;
+  const nome = `e-mail ${String(b.assunto || "").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 80) || "sem assunto"}.html`;
+  if (await prisma.tarefaArquivo.findFirst({ where: { tarefaId, nome }, select: { id: true } })) return;
+  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${String(b.assunto || "").replace(/</g, "&lt;")}</title></head><body>${String(b.html)}</body></html>`;
+  const b64 = Buffer.from(doc, "utf8").toString("base64");
+  const { paraDisco, LIM_TAREFA } = await import("@/lib/arquivos");
+  const conteudo = await paraDisco(b64, { nome, mime: "text/html", quem: "E-MAIL", limite: LIM_TAREFA });
+  await prisma.tarefaArquivo.create({ data: { tarefaId, nome, mime: "text/html", tamanho: Buffer.byteLength(doc), conteudo, criadoPorNome: "E-MAIL" } });
+}
+
 export async function POST(req) {
   const tk = req.headers.get("x-api-key") || "";
   if (!tk || tk !== (await tokenExterno())) return Response.json({ error: "Token inválido." }, { status: 401 });
@@ -38,11 +56,12 @@ export async function POST(req) {
       const em = String(b.solicitante || "").toLowerCase().trim();
       const quem = (em && us.find((u) => String(u.email || "").toLowerCase().trim() === em)) || us.find((u) => u.isMaster) || leandro;
       const assunto = String(b.assunto || "(sem assunto)").replace(/^\s*((ENC|FWD?|RES|RE)\s*:\s*)+/i, "").trim();
-      const descricao = [`E-MAIL de ${b.de || "—"}${b.data ? ` · ${b.data}` : ""}`, `Assunto: ${b.assunto || "—"}`, "", String(b.corpo || "").trim().slice(0, 6000)].join("\n");
+      const descricao = [`E-MAIL de ${b.de || "—"}${b.data ? ` · ${b.data}` : ""}`, `Assunto: ${b.assunto || "—"}`, "", corpoDe(b).slice(0, 6000)].join("\n");
       const r = await criar({ titulo: `${fatura ? "LANÇAR FATURA/NOTA" : "LANÇAR PEDIDO"} · solicitado por ${nomeU(quem)} · e-mail: ${assunto}`.slice(0, 200), descricao,
         setor: setorTarefaDe(leandro), responsavelId: leandro.id, prazo: hojeSP(), tipo: "PADRAO" }, quem);
       if (r.error) return Response.json({ error: r.error }, { status: 400 });
       await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor: String(r.tarefa.id) }, update: { valor: String(r.tarefa.id) } });
+      await anexarHtml(r.tarefa.id, b).catch((e) => console.log("solicitacao/html:", e.message));
       return Response.json({ tarefaId: r.tarefa.id, ja: false });
     }
     // v1372 — resposta nova numa conversa já enviada: texto vai para a tarefa (ou nova tarefa, se já concluída) e os anexos dela seguem com "anexar"
@@ -59,7 +78,7 @@ export async function POST(req) {
       const quando = b.dataIso ? new Date(b.dataIso) : null;
       // mensagem que já existia quando a tarefa nasceu: já foi junto (texto citado e anexos) — não repete
       if (t && quando && !isNaN(quando) && quando <= t.createdAt) { await prisma.finConfig.create({ data: { chave: chaveM, valor: String(t.id) } }).catch(() => null); return Response.json({ tarefaId: t.id, pular: true }); }
-      const bloco = [`——— RESPOSTA NO E-MAIL · ${b.de || "—"}${b.data ? ` · ${b.data}` : ""} ———`, String(b.corpo || "").trim().slice(0, 6000)].join("\n");
+      const bloco = [`——— RESPOSTA NO E-MAIL · ${b.de || "—"}${b.data ? ` · ${b.data}` : ""} ———`, corpoDe(b).slice(0, 6000)].join("\n");
       let tarefaId;
       if (t && !t.excluidaEm && t.status !== "CONCLUIDA" && t.status !== "CANCELADA") {
         await prisma.tarefa.update({ where: { id: t.id }, data: { descricao: `${t.descricao || ""}\n\n${bloco}`.slice(0, 60000) } });
@@ -73,12 +92,13 @@ export async function POST(req) {
         const quem = (em && us.find((u) => String(u.email || "").toLowerCase().trim() === em)) || us.find((u) => u.isMaster) || resp;
         const assunto = String(b.assunto || "(sem assunto)").replace(/^\s*((ENC|FWD?|RES|RE)\s*:\s*)+/i, "").trim();
         const r = await criar({ titulo: `${fatura ? "LANÇAR FATURA/NOTA" : "LANÇAR PEDIDO"} · ${t ? "nova resposta" : `solicitado por ${nomeU(quem)}`} · e-mail: ${assunto}`.slice(0, 200),
-          descricao: [`E-MAIL de ${b.de || "—"}${b.data ? ` · ${b.data}` : ""}`, `Assunto: ${b.assunto || "—"}`, t ? `(continuação da demanda #${t.id})` : "", "", String(b.corpo || "").trim().slice(0, 6000)].filter((x, i) => x || i === 3).join("\n"),
+          descricao: [`E-MAIL de ${b.de || "—"}${b.data ? ` · ${b.data}` : ""}`, `Assunto: ${b.assunto || "—"}`, t ? `(continuação da demanda #${t.id})` : "", "", corpoDe(b).slice(0, 6000)].filter((x, i) => x || i === 3).join("\n"),
           setor: setorTarefaDe(resp), responsavelId: resp.id, prazo: hojeSP(), tipo: "PADRAO" }, quem);
         if (r.error) return Response.json({ error: r.error }, { status: 400 });
         tarefaId = r.tarefa.id;
         await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor: String(tarefaId) }, update: { valor: String(tarefaId) } });
       }
+      await anexarHtml(tarefaId, b).catch((e) => console.log("solicitacao/html:", e.message));
       await prisma.finConfig.create({ data: { chave: chaveM, valor: String(tarefaId) } }).catch(() => null);
       return Response.json({ tarefaId });
     }
