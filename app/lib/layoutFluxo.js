@@ -256,7 +256,7 @@ export async function gravarLayoutAprovado(tarefaId) {
             }
           } catch (e) { console.log("layout/prévia da foto:", e.message); }
         }
-        await prisma.ppItem.update({ where: { id: it.id }, data: { ...(fotoUrl ? { fotoBase64: fotoUrl } : {}), ...(novos.length ? { anexosJson: [...l, ...novos] } : {}) } });
+        await prisma.ppItem.update({ where: { id: it.id }, data: { ...(fotoUrl ? { fotoBase64: fotoUrl } : {}), ...(novos.length ? { anexosJson: [...l, ...novos] } : {}) } }); await prisma.pp.updateMany({ where: { itens: { some: { id: it.id } } }, data: { updatedAt: new Date() } }).catch(() => null);   // PCP — layout mudou: o pedido volta na leitura do PCP
         // v1387 — o layout aprovado fica também no cadastro do item (próximos pedidos com o mesmo item já saem com layout)
         if (fotoUrl && !layoutProprio(await prisma.pp.findUnique({ where: { id: L.ppId }, select: { portalClienteId: true, canalVenda: true, extRef: true } }).catch(() => null))) { const ipi = (await prisma.ppItem.findUnique({ where: { id: it.id }, select: { itemPadraoId: true } }))?.itemPadraoId; if (ipi) await prisma.itemPadrao.update({ where: { id: ipi }, data: { fotoBase64: fotoUrl } }).catch(() => null); }
       }
@@ -335,7 +335,7 @@ async function desfazerLayoutsReaproveitados() {
       const outro = await prisma.ppItem.findFirst({ where: { fotoBase64: it.fotoBase64, ppId: { not: pp.id }, id: { lt: it.id } }, select: { id: true } }).catch(() => null);
       if (!outro) continue;
       const anx = (Array.isArray(it.anexosJson) ? it.anexosJson : []).filter((a) => !/^Layout aprovado/i.test(String(a?.nome || "")));
-      await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: null, anexosJson: anx } });
+      await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: null, anexosJson: anx } }); await prisma.pp.updateMany({ where: { itens: { some: { id: it.id } } }, data: { updatedAt: new Date() } }).catch(() => null);   // PCP — layout mudou: o pedido volta na leitura do PCP
       mexeu = true;
     }
     if (mexeu) { feitos.push(pp.numero); await gerarCriacaoLayout(pp.id, null).catch((e) => console.log("layout/desfaz:", e.message)); }
@@ -386,7 +386,7 @@ export async function reaproveitarLayouts(itens, pp = null) {
     const atual = await prisma.ppItem.findUnique({ where: { id: it.id }, select: { anexosJson: true } });
     const l = Array.isArray(atual?.anexosJson) ? atual.anexosJson : [];
     const ja = new Set(l.map((a) => a?.nome));
-    await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: foto, ...(doLayout.some((a) => !ja.has(a.nome)) ? { anexosJson: [...l, ...doLayout.filter((a) => !ja.has(a.nome))] } : {}) } });
+    await prisma.ppItem.update({ where: { id: it.id }, data: { fotoBase64: foto, ...(doLayout.some((a) => !ja.has(a.nome)) ? { anexosJson: [...l, ...doLayout.filter((a) => !ja.has(a.nome))] } : {}) } }); await prisma.pp.updateMany({ where: { itens: { some: { id: it.id } } }, data: { updatedAt: new Date() } }).catch(() => null);   // PCP — layout mudou: o pedido volta na leitura do PCP
     ok.add(it.id);
   }
   return ok;

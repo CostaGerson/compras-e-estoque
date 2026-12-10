@@ -855,6 +855,11 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   const alterados = dt ? (await db.pedidoVenda.findMany({ where: { updatedAt: { gte: dt } }, select: { numero: true } })).map((p) => p.numero) : [];
   // v1239 — personalização (DTF/sublimação) que mudou no sistema da NORT também traz o pedido de volta
   if (dt) { try { for (const n of await (await import("@/lib/personalizacaoExt")).pedidosPersoDesde(dt)) if (!alterados.includes(n)) alterados.push(n); } catch (e) { console.log("perso/desde:", e.message); } }
+  // PCP — layout trocado/incluído (lançamento salvo ou layout anexado no pedido) também traz o pedido de volta
+  if (dt) { try {
+    const ppsAlt = await db.pp.findMany({ where: { numero: { not: null }, OR: [{ updatedAt: { gte: dt } }, { anexos: { some: { categoria: "LAYOUT", createdAt: { gte: dt } } } }] }, select: { numero: true } });
+    for (const x of ppsAlt) if (!alterados.includes(x.numero)) alterados.push(x.numero);
+  } catch (e) { console.log("layout/desde:", e.message); } }
   const where = { status: { notIn: ["LEVANTAMENTO", "REPROVADO"] }, OR: [
     { liberadoEm: dt ? { gte: dt } : { not: null } },
     { liberadoEm: null, status: { in: ["ESTOQUE", "ENTREGUE"] }, ...(dt ? { updatedAt: { gte: dt } } : {}) },
@@ -968,9 +973,34 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   // v1474 — produto de revenda: o PCP recebe a marcação (tipoPeca REVENDA, revenda: true) e deixa fora das métricas de produção
   const pvR = Object.keys(out).length ? Object.fromEntries((await db.pedidoVenda.findMany({ where: { numero: { in: Object.keys(out) } }, select: { numero: true, itens: true } }).catch(() => [])).map((p) => [p.numero, p.itens])) : {};
   const revendaDe = (num, n) => { const it = n ? (Array.isArray(pvR[num]) ? pvR[num] : [])[n - 1] : null; return it ? { tipoPeca: it.tipoPeca || null, revenda: !!it.revenda || it.tipoPeca === "REVENDA" } : {}; };
+  // PCP — assinatura do layout de cada item (foto do item ou layout anexado no pedido): o PCP avisa troca/inclusão de layout
+  let lay = null;
+  try { lay = await assinaturasLayout(Object.keys(out), db); } catch (e) { console.log("layout/assinatura:", e.message); }
   // v775 — #59: cada item traz o endereço dos arquivos (layout e detalhes de personalização) — GET /api/ext/arquivos, mesmo X-Api-Key
   return Object.values(out).map((p) => ({ ...p, liberadosItens: p.itens.length, pedidoCompleto: p.itens.length >= p.totalItens,
-    itens: p.itens.map(({ _n, _fppId, ...i }) => ({ ...i, ...revendaDe(p.pedido, _n), faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
+    itens: p.itens.map(({ _n, _fppId, ...i }) => ({ ...i, ...revendaDe(p.pedido, _n), faccaoFpp: facFpp[Number(i.fppNumero)] || null, ...(_n && perso[`${p.pedido}|${_n}`] ? { personalizacao: perso[`${p.pedido}|${_n}`] } : {}), ...(_n && lay ? { layoutAss: lay[`${p.pedido}|${_n}`] || "" } : {}), ...(_n ? { item: _n, arquivos: `/api/ext/arquivos?pedido=${encodeURIComponent(p.pedido)}&item=${_n}` } : {}) })) }));
+}
+
+// PCP — assinatura do layout por item ("pedido|n" → hash). Mesma regra do /api/ext/arquivos:
+//   a foto do item; sem foto, o 1º layout anexado no pedido (geral ou "Item n · …"). Vazio = sem layout.
+async function assinaturasLayout(nums, db = prisma) {
+  if (!nums.length) return {};
+  const pps = await db.pp.findMany({ where: { numero: { in: nums } }, select: { id: true, numero: true } });
+  if (!pps.length) return {};
+  const ids = pps.map((x) => x.id);
+  const its = await db.$queryRawUnsafe(`SELECT "id", "ppId", CASE WHEN coalesce("fotoBase64", '') = '' THEN '' ELSE md5(regexp_replace("fotoBase64", '^data:[^,]*,', '')) END AS h
+    FROM "PpItem" WHERE "ppId" = ANY($1::int[]) ORDER BY "ppId", "id"`, ids);
+  const anx = await db.ppAnexo.findMany({ where: { ppId: { in: ids }, categoria: "LAYOUT" }, orderBy: { id: "asc" }, select: { id: true, ppId: true, nome: true } });
+  const r = {};
+  for (const pp of pps) {
+    its.filter((i) => i.ppId === pp.id).forEach((i, k) => {
+      const n = k + 1;
+      if (i.h) { r[`${pp.numero}|${n}`] = i.h; return; }
+      const a = anx.find((x) => x.ppId === pp.id && (() => { const m = String(x.nome || "").match(/^Item (\d+) · /); return !m || Number(m[1]) === n; })());
+      r[`${pp.numero}|${n}`] = a ? "anexo:" + a.id : "";
+    });
+  }
+  return r;
 }
 
 // v1276 — serviços vinculados à mesma peça (item.peca = { grupo, ordem } no pedido): cada um sabe qual vem antes e depois.
