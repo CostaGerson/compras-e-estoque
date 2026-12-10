@@ -344,6 +344,10 @@ export async function efetivarPedido(id, quem) {
     const velhos = atual.itens.slice();
     dados.itens = dados.itens.map((it, i) => { const k = velhos.findIndex((v) => v && (v.codigo || null) === (it.codigo || null)); const v = k >= 0 ? velhos.splice(k, 1)[0] : velhos[i] || {}; return { ...v, ...it }; });
   }
+  // v1531 — pedido já em andamento editado sem mexer nos itens (ex.: só valor/condição): a produção fica como está —
+  //   sem nova tarefa de layout e sem voltar para Compras (antes o pedido concluído "entrava de novo" na Operação)
+  const assin = (l) => JSON.stringify((Array.isArray(l) ? l : []).map((i) => [String(i?.descricao || "").trim().toUpperCase(), i?.codigo || null, Number(i?.qtd) || 0, i?.fppId ? Number(i.fppId) : null, i?.corFpp || null]));
+  const producaoIgual = !!atual && !!pp.efetivadoEm && assin(atual.itens) === assin(dados.itens);
   const ped = atual
     ? await prisma.pedidoVenda.update({ where: { id: atual.id }, data: dados, select: { id: true } })
     : await prisma.pedidoVenda.create({ data: { numero, ...dados, status: "ANDAMENTO", criadoPorNome: quem }, select: { id: true } });
@@ -392,7 +396,7 @@ export async function efetivarPedido(id, quem) {
   //        (pedido de serviço não passa por Compras)
   const compras = [];
   const chaves = itensDoPedido({ itens });
-  for (let i = 0; i < (dados.tipoPedido === "SERVIÇO" ? 0 : itens.length); i++) {
+  for (let i = 0; i < (dados.tipoPedido === "SERVIÇO" || producaoIgual ? 0 : itens.length); i++) {
     const it = itens[i];
     if (!it.fppId) continue;
     try {
@@ -412,7 +416,7 @@ export async function efetivarPedido(id, quem) {
   }
   // v1309 — item que mudou de chave (ex.: ganhou código, ITEM1 → CT.001.0028) deixava a demanda antiga no levantamento e a malha saía em dobro:
   //   tira do levantamento os itens deste pedido cuja chave não existe mais (só LEVANTAMENTO; PIC/OC ficam como estão)
-  if (dados.tipoPedido !== "SERVIÇO") {
+  if (dados.tipoPedido !== "SERVIÇO" && !producaoIgual) {
     try {
       const vivas = new Set(chaves.map((c) => c.chave));
       const velhos = await prisma.compraItem.findMany({ where: { pedidoNumero: numero, status: "LEVANTAMENTO" }, select: { id: true, chave: true } });
@@ -433,7 +437,7 @@ export async function efetivarPedido(id, quem) {
         avisosF = avisos.filter((a) => !/sem FPP indexada/.test(a) || semFpp.some((n) => a.startsWith(`Item ${n}:`))); pendentesSinc = semFpp.length; }
     } catch {}
   }
-  return { ok: true, numero, pedidoId: ped.id, lancadas, compras, avisos: avisosF, nfObs, contasMantidas: mesmoFin, pendentesSinc };
+  return { ok: true, numero, pedidoId: ped.id, lancadas, compras, avisos: avisosF, nfObs, contasMantidas: mesmoFin, pendentesSinc, producaoIgual };
 }
 
 // ---------- faturar ----------
