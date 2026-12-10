@@ -151,7 +151,13 @@ const comFinal = (cliente, rot) => {
   return !fin || base.toUpperCase().includes(fin.toUpperCase()) ? base : `${base} - ${fin}`;
 };
 // v1276 — identificador do pedido logo após o cliente: "FLIP - TURMA 3º ANO"
-const comIdent = (p) => { if (p?.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`; return p; };
+// v1545 — nome curto na Operação e nos Pedidos em andamento (ex.: "INDUSTRIA E COMERCIO FLIP UNIFORMES LTDA" → "FLIP")
+const NOMES_CURTOS = [[/\bFLIP\b/i, "FLIP"]];
+const nomeCurto = (c) => { const t = String(c || ""); for (const [re, n] of NOMES_CURTOS) if (re.test(t)) return n; return t; };
+const comIdent = (p) => { if (!p) return p; const base = nomeCurto(p.cliente); if (base !== p.cliente && !(p.identificador && String(p.cliente).endsWith(` - ${p.identificador}`))) p.cliente = base;
+  if (p.identificador && !String(p.cliente || "").endsWith(` - ${p.identificador}`)) p.cliente = `${p.cliente || ""} - ${p.identificador}`;
+  else if (p.identificador) p.cliente = `${nomeCurto(String(p.cliente).slice(0, -(` - ${p.identificador}`).length))} - ${p.identificador}`;
+  return p; };
 const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, semNotaEm: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
   cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true, cnpj: true, contasVinculadas: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
