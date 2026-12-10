@@ -125,7 +125,16 @@ export async function POST(req) {
   // v819 — pedido a faturar "sem nota" (ou desfazer): sai do a faturar e a demanda FATURAR em aberto é concluída
   if (b.acao === "semNota") {
     const v = !!b.valor;
-    if (v) { const bl = await (await import("@/lib/fechamentos")).bloqueioFechamento(await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { cnpj: true, interno: true } })).catch(() => null); if (bl) return Response.json({ error: bl }, { status: 400 }); }   // v1544
+    if (v) {   // v1544 · v1551 — cliente com fechamento: o pedido entra no fechamento em aberto (sem contas próprias)
+      const F = await import("@/lib/fechamentos");
+      const bl = await F.bloqueioFechamento(await prisma.pedidoVenda.findUnique({ where: { id: p.id }, select: { cnpj: true, interno: true } })).catch(() => null);
+      if (bl) {
+        const r = await F.entrarNoFechamento(p.numero, b.autorNome || "SISTEMA");
+        if (r.error) return Response.json({ error: r.error }, { status: 400 });
+        await prisma.admDemanda.updateMany({ where: { pedidoNumero: p.numero, tipo: "FATURAR", status: { not: "CONCLUIDA" } }, data: { status: "CONCLUIDA", concluidaEm: new Date(), concluidaPorNome: b.autorNome || "SISTEMA", retorno: "PEDIDO NO FECHAMENTO DO CLIENTE" } }).catch(() => null);
+        return Response.json(r);
+      }
+    }
     await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: v, semNotaPor: v ? b.autorNome || null : null, semNotaEm: v ? new Date() : null } });
     let lanc = { lancadas: [] };
     if (v && b.semContas) {   // v1291 — faturado sem NF e sem contas a receber (registro na observação do pedido)

@@ -130,7 +130,7 @@ export async function montar(clienteId, comp) {
   // pedidos do ERP com a condição Fechamento, ainda não faturados, lançados até o fim do período
   // v1544 — cliente com fechamento: todo pedido dele em andamento (vendido) entra no fechamento, com ou sem a condição "Fechamento"
   const peds = (await prisma.pedidoVenda.findMany({ where: { status: "ANDAMENTO", interno: false, cnpj: { in: variantes(c.cnpj) } }, orderBy: { numero: "asc" } }))
-    .filter((p) => !(Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length) && !p.semNota)
+    .filter((p) => !(Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length) && (!p.semNota || p.pagamento?.fechamento))
     .filter((p) => !p.emissao || p.emissao.toISOString().slice(0, 10) <= per.ate);
   const nort = await lerNort(fe.portalNort, per.de, per.ate);
   if (nort.aviso) avisos.push(nort.aviso);
@@ -509,4 +509,16 @@ export async function bloqueioFechamento(p) {
   if (!c?.fechamento?.ativo) return null;
   const per = periodo(c.fechamento, competenciaDe(c.fechamento));
   return `Pedido de ${nomeCli(c)}, cliente com fechamento mensal: ele entra no fechamento em aberto (${br(per.de)} a ${br(per.ate)}) e é faturado em Fechamentos, junto com os demais.`;
+}
+
+// v1551 — "faturar sem NF" de pedido de cliente com fechamento: sai do a faturar e entra no fechamento em aberto (as contas saem no fechamento)
+export async function entrarNoFechamento(numero, quem) {
+  const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
+  if (!p) return { error: "Pedido não encontrado." };
+  const c = await prisma.cliente.findFirst({ where: { ativo: true, cnpj: { in: variantes(p.cnpj) } }, select: { fechamento: true } }).catch(() => null);
+  if (!c?.fechamento?.ativo) return { error: "Cliente sem fechamento mensal." };
+  const per = periodo(c.fechamento, competenciaDe(c.fechamento));
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { semNota: true, semNotaPor: quem || null, semNotaEm: new Date(), pagamento: { ...(p.pagamento || {}), fechamento: true },
+    obs: [p.obs, `NO FECHAMENTO ${per.competencia.slice(5, 7)}/${per.competencia.slice(0, 4)} (${br(per.de)} A ${br(per.ate)}) · ${quem || "SISTEMA"}`].filter(Boolean).join(" · ").slice(0, 1000), atualizadoPorNome: quem || "SISTEMA" } });
+  return { ok: true, fechamento: true, periodo: per, lancadas: [{ tipo: `NO FECHAMENTO (envio ${br(per.envio)})`, valor: r2(p.vlEntregar ?? p.total), data: per.envio }] };
 }
