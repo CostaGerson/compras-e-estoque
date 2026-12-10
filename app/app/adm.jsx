@@ -1229,6 +1229,48 @@ function NfsContraMeridian({ user, onImportar }) {
   };
   const ignorarNf = async (x) => { if (!(await confirmar(`Ignorar a NF ${x.numero || ""} de ${x.emitente || x.cnpjEmit}? Ela sai desta lista (não entra no movimento fiscal).`))) return; await post({ acao: "ignorar", id: x.id }); ler(); };
   const docs = d?.docs || [];
+  // v1553 — seleção de várias NFs: importar, ignorar ou rejeitar em lote
+  const [sel, setSel] = useState(() => new Set());
+  const escolhidas = docs.filter((x) => sel.has(x.id));
+  const tog = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const todas = docs.length > 0 && docs.every((x) => sel.has(x.id));
+  const loteImportar = async () => {
+    const l = escolhidas.filter((x) => x.situacaoSefaz !== "3"); if (!l.length) return;
+    const files = [], esperando = [], erros = [];
+    for (const [i, x] of l.entries()) {
+      setSt(`Baixando o XML ${i + 1}/${l.length} (NF ${x.numero || ""})…`);
+      const r = await post({ acao: "importar", id: x.id }).catch((e) => ({ error: e.message }));
+      if (r.error) erros.push(`NF ${x.numero}: ${r.error}`); else if (r.aguardar) esperando.push(x.numero); else files.push(new File([r.xml], r.nome, { type: "text/xml" }));
+    }
+    setSt(""); setSel(new Set());
+    if (esperando.length || erros.length) await alerta([esperando.length ? `Aguardando o XML completo da SEFAZ (ciência dada): NF ${esperando.join(", ")}.` : "", ...erros].filter(Boolean).join("\n"));
+    if (files.length) onImportar(files); else ler();
+  };
+  const loteIgnorar = async () => {
+    if (!escolhidas.length || !(await confirmar(`Ignorar ${escolhidas.length} NF(s)? Elas saem desta lista (não entram no movimento fiscal).`))) return;
+    for (const [i, x] of escolhidas.entries()) { setSt(`Ignorando ${i + 1}/${escolhidas.length}…`); await post({ acao: "ignorar", id: x.id }).catch(() => null); }
+    setSt(""); setSel(new Set()); ler();
+  };
+  const loteRejeitar = async () => {
+    const l = escolhidas.filter((x) => x.situacaoSefaz !== "3"); if (!l.length) return;
+    const tipo = await escolher(`Rejeitar na SEFAZ ${l.length} NF(s) (${moeda(l.reduce((a, x) => a + (Number(x.valor) || 0), 0))})? Fica registrado no Ambiente Nacional em nome da Meridian e não dá para desfazer.`,
+      [{ valor: "DESCONHECIMENTO", texto: "Desconhecimento da operação — não reconheço essas compras" }, { valor: "NAO_REALIZADA", texto: "Operação não realizada — compras canceladas, devolvidas ou mercadoria não recebida" }]);
+    if (!tipo) return;
+    let justificativa = null;
+    if (tipo === "NAO_REALIZADA") {
+      justificativa = await perguntar("Justificativa (mínimo 15 caracteres), vai para a SEFAZ em todas:", "MERCADORIA NAO RECEBIDA");
+      if (justificativa == null) return;
+      if (String(justificativa).trim().length < 15) return alerta("A justificativa precisa ter pelo menos 15 caracteres.");
+    }
+    const ok = [], erros = [];
+    for (const [i, x] of l.entries()) {
+      setSt(`Rejeitando na SEFAZ ${i + 1}/${l.length} (NF ${x.numero || ""})…`);
+      const r = await post({ acao: "rejeitar", id: x.id, tipo, justificativa }).catch((e) => ({ error: e.message }));
+      if (r.error) erros.push(`NF ${x.numero}: ${r.error}`); else ok.push(x.numero);
+    }
+    setSt(""); setSel(new Set());
+    alerta([ok.length ? `Rejeitada(s) na SEFAZ: NF ${ok.join(", ")}.` : "", ...erros].filter(Boolean).join("\n")); ler();
+  };
   const cfg = d?.config;
   return (
     <div className="rounded-xl mb-4" style={{ border: `1px solid ${docs.length ? C.accent : C.line}`, background: "#fff" }}>
@@ -1243,10 +1285,18 @@ function NfsContraMeridian({ user, onImportar }) {
         {docs.length > 0 && <button onClick={() => setAberto((x) => !x)} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{aberto ? "Fechar" : "Ver e importar"}</button>}
       </div>
       {aberto && docs.length > 0 && <div className="overflow-x-auto" style={{ borderTop: `1px solid ${C.line}` }}>
+        {escolhidas.length > 0 && <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs" style={{ background: C.panel2 }}>
+          <b style={{ color: C.navy }}>{escolhidas.length} selecionada(s) · {moeda(escolhidas.reduce((a, x) => a + (Number(x.valor) || 0), 0))}</b>
+          <button onClick={loteImportar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar selecionadas</button>
+          <button onClick={loteIgnorar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>Ignorar selecionadas</button>
+          <button onClick={loteRejeitar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Rejeitar selecionadas</button>
+          <button onClick={() => setSel(new Set())} className="underline" style={{ color: C.sub }}>limpar seleção</button>
+        </div>}
         <table className="w-full text-xs">
-          <thead><tr style={{ color: C.sub }}><th className="px-3 py-2 text-left">Emissão</th><th className="px-3 py-2 text-left">NF</th><th className="px-3 py-2 text-left">Emitente</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2 text-left">Situação</th><th /></tr></thead>
+          <thead><tr style={{ color: C.sub }}><th className="pl-3 py-2 w-6"><input type="checkbox" checked={todas} onChange={() => setSel(todas ? new Set() : new Set(docs.map((x) => x.id)))} title="Selecionar todas" /></th><th className="px-3 py-2 text-left">Emissão</th><th className="px-3 py-2 text-left">NF</th><th className="px-3 py-2 text-left">Emitente</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2 text-left">Situação</th><th /></tr></thead>
           <tbody>{docs.map((x) => (
-            <tr key={x.id} style={{ borderTop: `1px solid ${C.line}` }}>
+            <tr key={x.id} style={{ borderTop: `1px solid ${C.line}`, background: sel.has(x.id) ? "#FFF7ED" : undefined }}>
+              <td className="pl-3 py-1.5"><input type="checkbox" checked={sel.has(x.id)} onChange={() => tog(x.id)} /></td>
               <td className="px-3 py-1.5 whitespace-nowrap">{x.emissao ? new Date(x.emissao).toLocaleDateString("pt-BR") : "—"}</td>
               <td className="px-3 py-1.5 whitespace-nowrap font-semibold">{x.numero || "—"}</td>
               <td className="px-3 py-1.5">{x.emitente || "—"} <span style={{ color: C.sub }}>{x.cnpjEmit || ""}</span></td>
