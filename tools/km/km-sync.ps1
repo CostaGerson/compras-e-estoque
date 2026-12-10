@@ -51,6 +51,7 @@ if ($Configurar) {
   Copy-Item -Force (Join-Path $PSScriptRoot "km-clientes.sql") (Join-Path $pasta "km-clientes.sql")
   Copy-Item -Force (Join-Path $PSScriptRoot "km-produtos.sql") (Join-Path $pasta "km-produtos.sql")
   Copy-Item -Force (Join-Path $PSScriptRoot "km-montagem.sql") (Join-Path $pasta "km-montagem.sql")
+  Copy-Item -Force (Join-Path $PSScriptRoot "km-nfs-cliente.sql") (Join-Path $pasta "km-nfs-cliente.sql")   # v1573
   Write-Host "Configurado em $cfgArq"
   exit 0
 }
@@ -64,6 +65,7 @@ if ($Instalar) {
   Copy-Item -Force (Join-Path $PSScriptRoot "km-clientes.sql") (Join-Path $pasta "km-clientes.sql")
   Copy-Item -Force (Join-Path $PSScriptRoot "km-produtos.sql") (Join-Path $pasta "km-produtos.sql")
   Copy-Item -Force (Join-Path $PSScriptRoot "km-montagem.sql") (Join-Path $pasta "km-montagem.sql")
+  Copy-Item -Force (Join-Path $PSScriptRoot "km-nfs-cliente.sql") (Join-Path $pasta "km-nfs-cliente.sql")   # v1573
   if ($Minutos -lt 1) { $Minutos = 1 }
   # lancador .vbs: roda o PowerShell sem abrir/piscar janela
   $vbs = Join-Path $pasta "km-sync.vbs"
@@ -212,6 +214,24 @@ if ($Previa) {
     Log ("OK: {0} recebidos | {1} novos | {2} atualizados | {3} sem mudanca | {4} entradas | {5} faturados | {6} NF sem contas | {7} cancelados | NF KM sem arquivo {10} | ignorados {9}{8}" -f `
       $r.recebidos, $r.novos, $r.atualizados, $r.iguais, $r.entradas, $r.faturados, [int]$r.pendentesContas, $r.cancelados, $(if ($r.erros.Count) { " | ERROS: " + ($r.erros -join "; ") } else { "" }), $(if ($r.ignoradosLista) { "$($r.ignorados) (" + (($r.ignoradosLista | Select-Object -First 15) -join ", ") + ")" } else { "0" }), [int]$r.nfsSemArquivo)
   }
+}
+
+# v1573 - consulta pedida pelo sistema (ex.: todas as NFs de um cliente, qualquer ano)
+if (-not $Previa) {
+  try {
+    $wq = Invoke-WebRequest -UseBasicParsing -Uri ($c.url.TrimEnd("/") + "/api/km/consulta?pendente=1") -Headers @{ "x-km-token" = (Abrir $c.token) } -TimeoutSec 30
+    $q = ([Text.Encoding]::UTF8.GetString($wq.RawContentStream.ToArray())).Trim()
+    if ($q -and $q -ne "0") {
+      $id, $tipoQ, $arg = $q -split "\t", 3
+      $arg = $arg -replace "[^0-9A-Za-z .|&-]", ""
+      $arqQ = Join-Path $pasta "km_consulta.json"
+      if ($tipoQ -eq "NFS_CLIENTE" -and (RodarSql "km-nfs-cliente.sql" $arqQ $arg)) {
+        $bq = (New-Object Text.UTF8Encoding $false).GetBytes(([IO.File]::ReadAllText($arqQ, [Text.Encoding]::UTF8)))
+        Invoke-WebRequest -UseBasicParsing -Uri ($c.url.TrimEnd("/") + "/api/km/consulta?id=$id") -Method Post -Body $bq -ContentType "application/json; charset=utf-8" -Headers @{ "x-km-token" = (Abrir $c.token) } -TimeoutSec 300 | Out-Null
+        Log "CONSULTA $id ($tipoQ $arg) enviada"
+      }
+    }
+  } catch { Log "aviso: consulta pedida pelo sistema falhou ($($_.Exception.Message))" }
 }
 
 # v521 - clientes: de hora em hora (minuto 5) ou quando pedido pela tela Clientes

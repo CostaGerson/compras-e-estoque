@@ -38,3 +38,6 @@ v1033 - DESCOBRIR o ESTOQUE do KM e o que ele usa no SPED (Bloco K: K200 estoque
   cd C:\projetos\compras-e-estoque ; git pull ; cd tools\km
   powershell -ExecutionPolicy Bypass -File .\km-sync.ps1 -Estoque
   -> gera km-estoque.txt na Area de Trabalho; mande esse arquivo para o Claude.
+
+v1573 - CONSULTAS sob demanda (ex.: todas as NFs de um cliente, qualquer ano)
+  - o sistema pede, o agente atende em ate 1 min (depois de atualizar o projeto rode -Instalar)
