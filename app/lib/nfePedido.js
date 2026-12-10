@@ -149,6 +149,17 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
         pedida: l.qtd, faturada, qtd: Math.max(0, l.qtd - faturada), valorUnit: preco });
     }
   }
+  // v1579 — mix: fecha o valor a faturar no centavo (ajusta o unitário de uma linha cuja quantidade permite)
+  if (fatorMix !== 1) {
+    const qt = (i) => (remessa ? i.pedida : i.qtd);
+    if (itens.every((i) => qt(i) === i.pedida)) {
+      const dif = r2(Number(p.total) - itens.reduce((a, i) => a + r2(qt(i) * i.valorUnit), 0));
+      if (dif && Math.abs(dif) < 5) {
+        const l = itens.find((i) => qt(i) > 0 && Math.abs(Math.round((dif / qt(i)) * 10000) / 10000 * qt(i) - dif) < 0.00001);
+        if (l) l.valorUnit = Math.round((l.valorUnit + dif / qt(l)) * 10000) / 10000;
+      }
+    }
+  }
   // v1357 — terceiros envolvidos com nota de entrega: venda à ordem (CFOP 5118/6118 quando é por conta e ordem) e as notas de entrega depois
   let terceiros = null;
   try {
