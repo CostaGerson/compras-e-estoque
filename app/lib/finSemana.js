@@ -202,8 +202,10 @@ export async function destinoDoItem(item, tituloAtual) {
 }
 
 // Refaz valor e rateio do título a partir dos seus itens.
+// v1570 — previsão do PCP ainda não confirmada (não paga/baixada) não entra no valor da conta: só quando vira conta real
+export const ehPrevisaoAberta = (i) => /^PREVIS[AÃ]O PCP/.test(String(i?.descricao || "")) && !i.pago && !i.lancamentoId;
 export async function recalcular(tituloId) {
-  const itens = await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId) } });
+  const itens = (await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId) } })).filter((i) => !ehPrevisaoAberta(i));
   const total = r2(itens.reduce((s, i) => s + Number(i.valor), 0));
   const porConta = {};
   for (const i of itens) {
@@ -358,8 +360,8 @@ export async function abrirSemana(tituloId) {
     listarItens(t.id),
     prisma.prestador.findMany({ where: { ativo: true, tipo: tipo === "FREELANCER" ? "FREELANCER" : "TERCEIRIZADO" }, orderBy: { nome: "asc" } }),
   ]);
-  const porGrupo = {};
-  for (const i of itens) porGrupo[i.grupo] = r2((porGrupo[i.grupo] || 0) + i.valor);
+  const porGrupo = {}, porGrupoPrev = {};
+  for (const i of itens) { const alvo = ehPrevisaoAberta(i) ? porGrupoPrev : porGrupo; alvo[i.grupo] = r2((alvo[i.grupo] || 0) + i.valor); }
   const catalogos = Object.fromEntries(Object.entries(GRUPOS_ITEM).map(([k, v]) => [k, v.catalogo]));
   return {
     ok: true,
@@ -369,7 +371,8 @@ export async function abrirSemana(tituloId) {
     nomesGrupo: Object.fromEntries(Object.entries(GRUPOS_ITEM).map(([k, v]) => [k, v.n])),
     grupoDescreve: GRUPO_DESCREVE,
     catalogos, itens, prestadores,
-    total: r2(itens.reduce((s, i) => s + i.valor, 0)),
+    total: r2(itens.filter((i) => !ehPrevisaoAberta(i)).reduce((s, i) => s + i.valor, 0)),
+    totalPrevisao: r2(itens.filter(ehPrevisaoAberta).reduce((s, i) => s + i.valor, 0)), porGrupoPrev,
     pago: r2(itens.filter((i) => i.pago).reduce((s, i) => s + i.valor, 0)),   // v273
     saldo: r2(itens.filter((i) => !i.pago).reduce((s, i) => s + i.valor, 0)),
     porGrupo,
@@ -608,4 +611,12 @@ export async function obsItem(itemId, texto) {
   const it = await prisma.finSemanaItem.update({ where: { id: Number(itemId) }, data: { observacao: String(texto || "").trim().toUpperCase() || null } }).catch(() => null);
   if (!it) return { ok: false, erro: "Lançamento não encontrado." };
   return { ok: true, tituloId: it.tituloId };
+}
+
+// v1570 — refaz o valor de todas as contas da semana em aberto (previsões fora do total)
+export async function recalcularAbertas() {
+  const ts = await prisma.finTitulo.findMany({ where: { status: "ABERTO", chaveImport: { startsWith: "SEMANA|" } }, select: { id: true, valor: true } });
+  const mud = [];
+  for (const t of ts) { const r = await recalcular(t.id); if (r.total !== Number(t.valor)) mud.push(`#${t.id}: ${Number(t.valor)} → ${r.total}`); }
+  return { contas: ts.length, mudaram: mud };
 }

@@ -2887,6 +2887,7 @@ function SemanaModal({ user, tituloId, onClose, onMudou }) {
             {rotGrupo(d, g)} {moeda(d.porGrupo[g])}
           </span>
         ) : null)}
+        {d.totalPrevisao > 0 && <span className="px-2 py-1 rounded text-xs font-semibold" title="Previsões do PCP: não entram no valor da conta até virarem conta real" style={{ background: C.panel2, color: C.sub, border: `1px dashed ${C.line}` }}>Previsão (fora do total) {moeda(d.totalPrevisao)}</span>}   {/* v1570 */}
       </div>
 
       {!d.itens.length && <div className="text-sm text-center py-8" style={{ color: C.sub }}>

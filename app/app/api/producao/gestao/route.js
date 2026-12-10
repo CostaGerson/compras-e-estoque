@@ -10,6 +10,7 @@ export async function GET(req) {
   if (sp.get("cancelarIds")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, ids: sp.get("cancelarIds").split(",") }).catch((e) => ({ erro: e.message })));
   if (sp.get("conferirCanceladas")) return Response.json(await (await import("@/lib/nfCancelamento")).conferirCanceladasSefaz({ forcar: true, limite: Number(sp.get("limite")) || 40 }).catch((e) => ({ erro: e.message })));   // v1548
   if (sp.get("juntarSaldos")) return Response.json(await (await import("@/lib/finComprovantes")).juntarSaldosPequenos("SISTEMA").catch((e) => ({ erro: e.message })));   // v1566
+  if (sp.get("recalcSemana")) return Response.json(await (await import("@/lib/finSemana")).recalcularAbertas().catch((e) => ({ erro: e.message })));   // v1570
   // v1563 — diagnóstico de pedidos (situação, faturamento, entrega, AAF)
   if (sp.get("diagPed")) { const ns = sp.get("diagPed").split(","); const ps = await prisma.pedidoVenda.findMany({ where: { OR: ns.map((n) => ({ numero: { contains: n.trim() } })) }, select: { numero: true, status: true, semNota: true, nfNumero: true, faturadoEm: true, nfsFaturadas: true, entregaGestao: true, interno: true, pagamento: true } });
     const aut = await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } }).catch(() => []);
