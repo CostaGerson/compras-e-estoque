@@ -106,7 +106,7 @@ const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.
   : f === "PARCIAL" ? <Chip cor={C.navy} titulo={`Já recebeu NF e ainda tem saldo a faturar${saldo > 0 ? `: ${brlK(saldo)}` : ""}`}>Faturado parcial</Chip>
   : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
   : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
-  : f === "SEM_NOTA" ? <Chip cor={C.sub}>Sem nota</Chip> : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
+  : f === "SEM_NOTA" ? <Chip cor={C.green} titulo="Faturado sem NF (a coluna Documentos mostra Sem nota)">Faturado</Chip>   /* v1555 */ : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
 export const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
@@ -458,7 +458,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="absolute left-full ml-1.5 top-1/2 -translate-y-1/2 inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
-                    <td className="px-3 py-2 text-center"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
+                    <td className="px-3 py-2 text-center">{p.faturar === "SEM_NOTA" && !(p.docs || []).some((x) => x.tipo !== "CR") ? <span className="inline-flex items-center gap-1"><Chip cor={C.sub} titulo="Faturado sem NF">Sem nota</Chip><DocsChips numero={p.numero} docs={(p.docs || []).filter((x) => x.tipo === "CR")} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></span> : <DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} />}</td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
                   </tr>
@@ -724,7 +724,7 @@ function MenuFaturar({ opcoes, destaque }) {
 }
 
 // v1345 — card para copiar (imagem ou texto) com os pedidos selecionados na Operação, com as mesmas informações da tela
-const FAT_TXT = { FATURADO: ["Faturado", C.green], PARCIAL: ["Faturado parcial", C.navy], A_FATURAR: ["A faturar", C.accent], FECHAMENTO: ["Fechamento", C.navy], SEM_NOTA: ["Sem nota", C.sub], NF_SEM_CONTAS: ["NF sem contas", C.red] };
+const FAT_TXT = { FATURADO: ["Faturado", C.green], PARCIAL: ["Faturado parcial", C.navy], A_FATURAR: ["A faturar", C.accent], FECHAMENTO: ["Fechamento", C.navy], SEM_NOTA: ["Faturado", C.green], NF_SEM_CONTAS: ["NF sem contas", C.red] };
 function CardCopiaPedidos({ pedidos, titulo, onClose }) {
   const ref = useRef(null);
   const [st, setSt] = useState("");

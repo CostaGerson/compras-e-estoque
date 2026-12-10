@@ -102,7 +102,7 @@ function resumoPedido(p, hoje) {
   const temNf = parcial || (!!nfKm && !nfKm.total);
   // v1264 — NF emitida e cancelada: volta para a faturar e o PCP mostra a exclamação amarela com a observação
   const nfCancelada = String(p.obs || "").split(" · ").filter((x) => /EMITIDA E CANCELADA$/.test(x)).map((x) => x.replace(/^NF NFS-E/, "NFS-e")).join(" · ") || null;
-  const faturar = fatTudo ? "FATURADO" : fech ? "FECHAMENTO" : p.semNota ? "SEM_NOTA" : p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" :   /* v1343 — já tem NF e ainda tem saldo: sempre faturamento parcial */ (p.cronoConcluido || nfCancelada || (pecasPed > 0 && semNf >= pecasPed)) ? "A_FATURAR" : null;   /* v1415 — todas as peças do pedido prontas (sem NF ainda) = a faturar, não FPD */   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
+  const faturar = fatTudo ? "FATURADO" : p.semNota ? "SEM_NOTA" : fech ? "FECHAMENTO" :   /* v1555 — faturado sem NF (inclusive no fechamento) conta como faturado */ p.semFaturar ? null : p.faturamentoPendente ? "NF_SEM_CONTAS" : temNf ? "PARCIAL" :   /* v1343 — já tem NF e ainda tem saldo: sempre faturamento parcial */ (p.cronoConcluido || nfCancelada || (pecasPed > 0 && semNf >= pecasPed)) ? "A_FATURAR" : null;   /* v1415 — todas as peças do pedido prontas (sem NF ainda) = a faturar, não FPD */   // v1303 — parcial com o resto todo pronto → a faturar   // v794 — interno não fatura
   return {
     // v1271 — números das NFs do pedido (chip "Faturado · NF …")
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
