@@ -842,6 +842,7 @@ export function TarefaDetalhe({ user, id, usuarios, projetos = [], onClose, onMu
         {t.colaboracao?.origemId && <ColaboracaoPainel t={t} user={user} anexar={anexar} tirarArq={tirarArq} onMudou={() => { carregar(); onMudou?.(); }} />}
         {t.colaboracoes?.length > 0 && <ColaboracoesOrigem t={t} user={user} />}
         {t.descontoPp?.ppId && <DescontoPainel t={t} user={user} onMudou={() => { carregar(); onMudou?.(); }} />}
+        {t.autFat?.id && <AutFatPainel t={t} user={user} onMudou={() => { carregar(); onMudou?.(); }} />}
         {t.decisao && <DecisaoPainel t={t} user={user} acao={acao} />}
         {t.reuniao && <ReuniaoPainel t={t} user={user} acao={acao} />}
         <div className="flex items-center gap-3 mb-3 p-3 rounded-lg" style={{ border: `1px solid ${rodando ? C.yellow : C.line}`, background: rodando ? C.yellowSoft : C.panel }}>
@@ -2133,6 +2134,44 @@ export function Agenda({ user, pedidoModo, onModo, onVoltar }) {
       {abrir && <TarefaDetalhe user={user} id={abrir} usuarios={d?.usuarios || []} projetos={projetos} onClose={() => setAbrir(null)} onMudou={carregar} editarDireto />}
       {menuCard && <MenuCard {...menuCard} onClose={() => setMenuCard(null)} onAbrir={() => setAbrir(menuCard.t.id)} onConcluir={() => alternarConcluida(menuCard.t)} onExcluir={() => excluirTarefa(menuCard.t)} />}
       {projForm && <ProjetoForm user={user} inicial={projForm} projetos={projetos} usuarios={d?.usuarios || []} onClose={() => setProjForm(null)} onOk={() => { setProjForm(null); carregar(); }} />}
+    </div>
+  );
+}
+
+/* v1556 — deliberar o faturamento do pedido (vendedor): autorizar ou negar com obs */
+function AutFatPainel({ t, user, onMudou }) {
+  const [d, setD] = useState(null), [obs, setObs] = useState(""), [ocup, setOcup] = useState(false);
+  const brl = (v) => `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ler = () => fetch(`/api/fin/autfat?u=${user.id}&id=${t.autFat.id}`).then((r) => r.json()).then(setD).catch(() => setD({ error: "Falha ao carregar." }));
+  useEffect(() => { ler(); }, [t.autFat.id, t.status]);
+  const decidir = async (acao) => {
+    if (acao === "negar" && obs.trim().length < 3) return alerta("Escreva o motivo para negar o faturamento.");
+    setOcup(true);
+    const r = await fetch("/api/fin/autfat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, id: t.autFat.id, acao, obs }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setOcup(false);
+    if (r.error) return alerta(r.error);
+    alerta(acao === "autorizar" ? "Faturamento autorizado: o pedido foi para a faturar e a Brenda recebeu a tarefa." : "Faturamento negado: o pedido fica em AAF com o seu motivo.");
+    onMudou?.(); ler();
+  };
+  if (!d) return <div className="mb-3 text-sm" style={{ color: C.sub }}>Carregando o pedido…</div>;
+  if (d.error) return <div className="mb-3 text-sm" style={{ color: C.red }}>{d.error}</div>;
+  const P = d.pedido || {};
+  return (
+    <div className="mb-3 rounded-xl p-3 text-sm" style={{ border: "2px solid #C08401", background: "#FFF9E8" }}>
+      <div className="flex items-center gap-2 flex-wrap"><b style={{ color: "#8A5E00" }}>Faturamento {d.tipo === "PARCIAL" ? "PARCIAL" : "TOTAL"} · pedido {d.pedidoNumero}</b>
+        <span className="text-xs" style={{ color: C.sub }}>{P.cliente || ""}{P.identificador ? ` - ${P.identificador}` : ""} · vendedor {d.vendedor || P.vendedor || "—"}</span>
+        <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "pedido", numero: d.pedidoNumero } }))} className="ml-auto text-xs underline" style={{ color: C.blue }}>abrir pedido</button></div>
+      <div className="mt-1 text-xs" style={{ color: C.text }}>{d.tipo === "PARCIAL" ? "Peças prontas disponíveis para faturar" : "Pedido todo pronto para faturar"}: {d.pecas != null ? `${d.pecas} peça(s) · ` : ""}{brl(d.valor)} (total do pedido {brl(P.total)})</div>
+      {d.status === "AUTORIZADO" ? <div className="mt-2 text-xs font-semibold" style={{ color: C.green }}>Autorizado por {d.decididoPor || "—"}{d.obs ? ` · ${d.obs}` : ""}</div>
+        : <div className="mt-2">
+          {d.status === "NEGADO" && <div className="mb-2 text-xs font-semibold" style={{ color: C.red }}>Negado por {d.decididoPor || "—"}: {d.obs}</div>}
+          {d.pode ? <>
+            <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} placeholder="Obs. (obrigatória para negar — aparece no chip AAF do pedido)" className="w-full rounded-lg px-3 py-2 text-sm outline-none" style={{ background: "#fff", border: `1px solid ${C.line}` }} />
+            <div className="flex gap-2 mt-2 justify-end">
+              {d.status !== "NEGADO" && <button disabled={ocup} onClick={() => decidir("negar")} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Negar faturamento</button>}
+              <button disabled={ocup} onClick={() => decidir("autorizar")} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>{ocup ? "…" : `Autorizar faturamento ${d.tipo === "PARCIAL" ? "parcial" : "total"}`}</button>
+            </div></> : <div className="text-xs" style={{ color: C.sub }}>Só o vendedor do pedido ou o master decidem.</div>}
+        </div>}
     </div>
   );
 }

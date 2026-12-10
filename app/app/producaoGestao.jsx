@@ -107,6 +107,31 @@ const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.
   : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
   : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
   : f === "SEM_NOTA" ? <Chip cor={C.green} titulo="Faturado sem NF (a coluna Documentos mostra Sem nota)">Faturado</Chip>   /* v1555 */ : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
+// v1556 — AAF: aguardando autorização de faturamento do vendedor. Passar o mouse mostra o motivo (se negado); clicar → autorizar (vendedor ou master)
+const ChipAaf = ({ p, user, onMudou }) => {
+  const [ab, setAb] = useState(false), [pos, setPos] = useState({ top: 0, left: 0 }), [ocup, setOcup] = useState(false);
+  const A = p.aaf || {};
+  const tit = A.status === "NEGADO" ? `Faturamento negado${A.por ? ` por ${A.por}` : ""}: ${A.obs || "—"}` : `Aguardando o vendedor${A.vendedor ? ` (${A.vendedor})` : ""} autorizar o faturamento ${A.tipo === "PARCIAL" ? "parcial" : "total"}`;
+  const autorizar = async () => {
+    setOcup(true);
+    const r = await fetch("/api/fin/autfat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, id: A.id, acao: "autorizar" }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
+    setOcup(false); setAb(false);
+    if (r.error) return alerta(r.error);
+    onMudou?.();
+  };
+  return (
+    <span className="relative inline-block" onClick={(e) => e.stopPropagation()}>
+      <button onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPos({ top: r.bottom + 4, left: Math.max(8, r.left - 60) }); setAb(!ab); }} title={tit}
+        className="inline-flex items-center gap-1 text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: A.status === "NEGADO" ? C.red : C.yellow, background: C.panel2 }}>AAF{A.status === "NEGADO" ? " · negado" : ""}</button>
+      {ab && <div className="fixed z-50 p-3 rounded-lg shadow-xl text-left text-xs" style={{ top: pos.top, left: pos.left, width: 260, background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="font-semibold mb-1" style={{ color: C.navy }}>Faturamento {A.tipo === "PARCIAL" ? "parcial" : "total"} · pedido {p.numero}</div>
+        <div className="mb-2" style={{ color: C.sub }}>{tit}</div>
+        <button disabled={ocup} onClick={autorizar} className="w-full px-3 py-1.5 rounded-md font-semibold text-white" style={{ background: C.green }}>{ocup ? "…" : "Autorizar faturamento"}</button>
+        <div className="mt-1 text-[10px]" style={{ color: C.sub }}>Só o vendedor do pedido ou o master.</div>
+      </div>}
+    </span>
+  );
+};
 const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado</Chip> : <Chip cor={C.blue}>Em dia</Chip>);
 export const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
@@ -457,7 +482,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 text-center"><span className="relative inline-flex items-center whitespace-nowrap justify-center">{p.aguardandoPg ? <Chip cor={C.yellow} titulo="Travado até o financeiro baixar a entrada (pagamento)">Aguardando financeiro</Chip> : <ChipFase f={p.fase} />}{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }}
                       title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
                       className="absolute left-full ml-1.5 top-1/2 -translate-y-1/2 inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
-                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}<ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
+                    <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}{p.faturar === "AAF" ? <ChipAaf p={p} user={user} onMudou={() => carregar()} /> : <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center">{p.faturar === "SEM_NOTA" && !(p.docs || []).some((x) => x.tipo !== "CR") ? <span className="inline-flex items-center gap-1"><Chip cor={C.sub} titulo="Faturado sem NF">Sem nota</Chip><DocsChips numero={p.numero} docs={(p.docs || []).filter((x) => x.tipo === "CR")} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></span> : <DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} />}</td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
                     <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
@@ -724,7 +749,7 @@ function MenuFaturar({ opcoes, destaque }) {
 }
 
 // v1345 — card para copiar (imagem ou texto) com os pedidos selecionados na Operação, com as mesmas informações da tela
-const FAT_TXT = { FATURADO: ["Faturado", C.green], PARCIAL: ["Faturado parcial", C.navy], A_FATURAR: ["A faturar", C.accent], FECHAMENTO: ["Fechamento", C.navy], SEM_NOTA: ["Faturado", C.green], NF_SEM_CONTAS: ["NF sem contas", C.red] };
+const FAT_TXT = { FATURADO: ["Faturado", C.green], PARCIAL: ["Faturado parcial", C.navy], A_FATURAR: ["A faturar", C.accent], FECHAMENTO: ["Fechamento", C.navy], AAF: ["AAF · aguardando autorização", C.yellow], SEM_NOTA: ["Faturado", C.green], NF_SEM_CONTAS: ["NF sem contas", C.red] };
 function CardCopiaPedidos({ pedidos, titulo, onClose }) {
   const ref = useRef(null);
   const [st, setSt] = useState("");
@@ -1408,7 +1433,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
                     : <span><b>{Math.max(0, (Number(p.pecas) || 0) - (Number(p.pecasFaturadas) || 0))}</b> pç · tudo concluído</span>}</td>
                   <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{brl(valorDisponivel(p))}{fpd && <div className="text-[10px]" style={{ color: C.sub }}>proporcional às peças prontas</div>}</td>
                   <td className="px-3 py-2 text-left whitespace-nowrap">{dBR(p.previsto || p.prazo)}</td>
-                  <td className="px-3 py-2 text-left"><span className="inline-flex items-center gap-1 whitespace-nowrap"><ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
+                  <td className="px-3 py-2 text-left"><span className="inline-flex items-center gap-1 whitespace-nowrap">{p.faturar === "AAF" ? <Chip cor={C.yellow} titulo={p.aaf?.obs ? `Negado: ${p.aaf.obs}` : "Aguardando autorização de faturamento do vendedor"}>AAF</Chip> : <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />}{p.interno && <Chip cor={C.sub}>Interno</Chip>}</span></td>
                   <td className="px-3 py-2 text-left"><DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></td>
                   <td className="px-3 py-2 text-right"><div className="inline-flex"><MenuFaturar destaque opcoes={[
                     !servico && podeEmitir && [fpd ? "Emitir NF-e das peças prontas" : "Emitir NF-e", fpd ? `${p.pecasSemNf} peça(s) concluída(s) sem NF · SEFAZ-MG` : "Direto na SEFAZ-MG", () => ab("NFE", fpd ? { numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos } : null)],

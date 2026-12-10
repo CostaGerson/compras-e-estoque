@@ -109,6 +109,7 @@ const resumo = (t, abertas = {}) => ({
   createdAt: t.createdAt, nArquivos: t._count?.arquivos ?? 0, sessaoAberta: abertas[t.id] || null,
   hora: t.hora || null, horaFim: t.horaFim || null, lembreteMin: t.lembreteMin ?? null, natureza: t.natureza || "FUNCIONAL", projetoId: t.projetoId || null, ordem: t.ordem ?? null,
   local: t.local || null,   // v1043 — #101
+  autFat: t.autFat || null,   // v1556 — deliberar faturamento
   arte: t.arte || null,   // v1470 — artes (aplicações do pedido) da tarefa de personalização
   colaboracao: t.colaboracao || null,   // v992 — colaboradores (origem) / pedido de colaboração (filha)
   periodo: t.periodo || null, evento: !!t.evento, efetivo: t.efetivo ?? null, layout: t.layout || null, aprovacao: t.aprovacao || null,   // v757 decisao: t.decisao || null, reuniao: t.reuniao || null,   // v654 · v655

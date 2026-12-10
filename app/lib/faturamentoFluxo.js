@@ -151,6 +151,8 @@ export async function fluxoFaturamento() {
     let vistas = new Set();
     if (primeira) { for (const p of ps) for (const nf of comContas(p)) vistas.add(`${p.numero}|${nf}`); await setCfg(K_VISTAS, JSON.stringify([...vistas])); }
     else { try { vistas = new Set(JSON.parse((await cfg(K_VISTAS)) || "[]")); } catch {} }
+    const AUT = {};   // v1556 — última deliberação de faturamento de cada pedido
+    for (const x of await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } }, orderBy: { id: "asc" } }).catch(() => [])) AUT[x.pedidoNumero] = x;
     const res = { faturarCriadas: 0, faturarConcluidas: 0, entregas: 0 };
     for (const p of ps) {
       const cc = comContas(p);
@@ -166,15 +168,20 @@ export async function fluxoFaturamento() {
           retorno: `NF ${novas.join(", ") || p.nfNumero || "—"} LANÇADA COM CONTAS — FATURAMENTO ${parcial ? `PARCIAL (FALTA${sd.pecas != null ? ` ${sd.pecas} PEÇA(S),` : ""} R$ ${brl(sd.valor)})` : "TOTAL"}` } });
         f.status = "CONCLUIDA"; res.faturarConcluidas++;
       }
+      // v1556 — a FATURAR só sai com o faturamento autorizado pelo vendedor (AAF); parcial autorizado também gera a FATURAR do parcial
+      const aut = AUT[p.numero] || null;
+      const autOk = !!aut && aut.status === "AUTORIZADO";
+      const parcialAut = autOk && aut.tipo === "PARCIAL" && !aut.demandaId && !p.cronoConcluido;
       // B) concluído no PCP, sem NF pendente de contas → FATURAR (parcial com tudo concluído de novo → nova FATURAR do saldo)
-      if (p.status === "ANDAMENTO" && p.cronoConcluido && !p.semNota && !p.faturamentoPendente && !minhas.some((d) => d.tipo === "FATURAR" && d.status !== "CONCLUIDA")) {
+      if (p.status === "ANDAMENTO" && (p.cronoConcluido || parcialAut) && autOk && !p.semNota && !p.faturamentoPendente && !minhas.some((d) => d.tipo === "FATURAR" && d.status !== "CONCLUIDA")) {
         const sd = resumoSaldo(p);
         const parcial = cc.length > 0;
         const d = await prisma.admDemanda.create({ data: {
-          titulo: `FATURAR PEDIDO ${p.numero}`, tipo: "FATURAR", pedidoNumero: p.numero, ref: `NF:${cc.join(",")}`, prazo: dUTC(hoje()), criadoPorNome: "SISTEMA",
+          titulo: `FATURAR ${parcialAut ? "PARCIAL " : ""}PEDIDO ${p.numero}`, tipo: "FATURAR", pedidoNumero: p.numero, ref: `NF:${cc.join(",")}`, prazo: dUTC(hoje()), criadoPorNome: "SISTEMA",
           dados: { parcial, pecasPendentes: sd.pecas, valorPendente: sd.valor },
-          descricao: `Cliente: ${p.cliente}. Pedido concluído na expedição (PCP).${parcial ? ` Saldo do faturamento parcial (NF ${cc.join(", ")} já lançada).` : ""} A faturar: ${sd.pecas != null ? `${sd.pecas} peça(s) · ` : ""}R$ ${brl(sd.valor)}. Abra o pedido e use "Incluir faturamento" (XML e PDF da NF).` } });
+          descricao: `Cliente: ${p.cliente}. ${parcialAut ? `Faturamento PARCIAL autorizado pelo vendedor (${aut.decididoPor || ""}): fature as peças prontas${aut.pecas ? ` (${aut.pecas} peça(s))` : ""}.` : "Pedido concluído na expedição (PCP)."}${parcial ? ` Saldo do faturamento parcial (NF ${cc.join(", ")} já lançada).` : ""} A faturar: ${sd.pecas != null ? `${sd.pecas} peça(s) · ` : ""}R$ ${brl(sd.valor)}. Abra o pedido e use "Incluir faturamento" (XML e PDF da NF).` } });
         dems.push({ id: d.id, tipo: "FATURAR", status: "A_FAZER", pedidoNumero: p.numero, ref: d.ref });
+        if (aut) await prisma.pedidoAutFat.update({ where: { id: aut.id }, data: { demandaId: d.id } }).catch(() => null);
         await avisar(await equipe("ADMINISTRATIVO"), `NOVA DEMANDA ADM: ${d.titulo} — ${d.descricao} — VER EM ADM › DEMANDAS ADM.`);
         res.faturarCriadas++;
       }

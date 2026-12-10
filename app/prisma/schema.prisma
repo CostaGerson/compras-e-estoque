@@ -1511,6 +1511,27 @@ model FinRecebimento {
   @@index([competencia])
 }
 
+// v1556 — autorização de faturamento pelo vendedor (AAF): uma por situação do pedido (TOTAL | PARCIAL, a cada NF)
+model PedidoAutFat {
+  id           Int       @id @default(autoincrement())
+  pedidoNumero String
+  chave        String                         // TOTAL|n ou PARCIAL|n (n = NFs já no pedido)
+  tipo         String                         // TOTAL | PARCIAL
+  status       String    @default("PENDENTE") // PENDENTE | AUTORIZADO | NEGADO
+  pecas        Int?
+  valor        Decimal?  @db.Decimal(14, 2)
+  vendedor     String?
+  obs          String?
+  tarefaId     Int?
+  demandaId    Int?
+  decididoPor  String?
+  decididoEm   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@unique([pedidoNumero, chave])
+  @@index([pedidoNumero])
+}
+
 // v1523 — lixeira dos recebimentos: a linha excluída fica 30 dias para restaurar; depois some da lista,
 // mas o registro continua como "não gerar de novo" (o extrato não recria o que foi excluído)
 model FinRecebimentoLixeira {
@@ -2095,6 +2116,7 @@ model Tarefa {
   aprovacao        Json?                         // v757 — demanda para o arte finalista: { etapa: EXECUCAO|AGUARDANDO|APROVADO|APROVACAO, solicitanteId, solicitanteNome, rodada, desdeArquivoId, motivo?, origemId?, aprovacaoId? }
   colaboracao      Json?                         // v992 — origem: { pedido, colaboradores: [ids] } · tarefa do colaborador: { origemId, pedido, solicitanteId, solicitanteNome, resposta?, respondidoEm? }
   local            Json?                         // v1043 — #101: { endereco, lat, lng, origem, deslocMin, km, antecedenciaMin, aceito, saida }
+  autFat           Json?                         // v1556 — deliberar faturamento do pedido pelo vendedor: { id, numero }
   descontoPp       Json?                         // v1122 — aprovação de desconto de pedido pelo financeiro: { ppId, numero }
   arte             Json?                         // v1470 — tarefa de arte de personalização: { titulo, pedidos, aplicacoes: [{ id, ppItemId, numero, seq, metodo, local, curto, rotulo }] }
   layout           Json?                         // v654 — { etapa: CRIACAO|APROVACAO, ppId, numero, cliente, vendedor, itens: [{ idx, descricao, codigo, arquivoId? }], origemId?, motivo? }
