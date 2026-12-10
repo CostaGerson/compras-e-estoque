@@ -579,7 +579,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
               {d.interno && <span className="text-xs font-normal" style={{ color: C.sub }}>(pedido interno)</span>}</label>}   {/* v1339 — disponível para todo pedido */}
             {!d.interno && !semContas && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Pedido vendido precisa de contas a receber. Se as contas já existem (ex.: cobradas na NF de outro pedido), use <b>Contas a receber › Vincular</b> no card do pedido.</div>}
             {!semContas && <>
-            {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (na emissão do pedido): {d.jaLanc.map((x) => `PARC ${x.n}/${x.de} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")}</div>}
+            {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (lançadas no pedido): {d.jaLanc.map((x) => `${x.rotulo || `PARC ${x.n}/${x.de}`} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")} — aqui entra só o que falta.</div>}
             <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub }}><th className="text-left py-1 w-10">#</th><th className="text-left py-1">Valor (R$)</th><th className="text-left py-1">Vencimento</th><th className="text-left py-1">Obs.</th><th /></tr></thead>
               <tbody>{linhas.map((l, i) => (
                 <tr key={i}>
@@ -592,7 +592,8 @@ function SemNfModal({ numero, user, onClose, onFim }) {
             </table>
             <div className="flex items-center gap-3 mt-2">
               <button onClick={() => setLinhas((ls) => [...ls, { valor: "", venc: ls[ls.length - 1]?.venc || "", obs: "" }])} className="text-xs font-semibold px-2 py-1 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>+ parcela</button>
-              <span className="ml-auto text-xs" style={{ color: Math.abs(soma - d.aFaturar) > 0.01 ? C.red : C.green }}>Soma {brl(soma)} {Math.abs(soma - d.aFaturar) > 0.01 ? `· diferença ${brl(soma - d.aFaturar)}` : "· confere com o a faturar"}</span>
+              {(() => { const ja = (d.jaLanc || []).reduce((a, x) => a + (Number(x.valor) || 0), 0), falta = Math.round((d.aFaturar - ja) * 100) / 100, dif = soma - falta;   // v1541 — desconta o que já está lançado (entrada)
+                return <span className="ml-auto text-xs" style={{ color: Math.abs(dif) > 0.01 ? C.red : C.green }}>Soma {brl(soma)}{ja > 0 ? ` + já lançado ${brl(ja)}` : ""} {Math.abs(dif) > 0.01 ? `· diferença ${brl(dif)}` : "· confere com o a faturar"}</span>; })()}
             </div>
             </>}
           </>}

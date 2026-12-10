@@ -505,7 +505,9 @@ function sugestaoSemNota(ped, dBase) {
   const entrega = ped.entregaPrevista ? ped.entregaPrevista.toISOString().slice(0, 10) : dBase;
   const calc = ped.pagamento ? parcelasCalc(ped.pagamento, Number(ped.total), { emissao: ped.emissao?.toISOString().slice(0, 10), nf: dBase, entrega }) : null;
   if (calc && (calc.parcelas.length || calc.entrada)) {
-    const jaLanc = calc.parcelas.filter((x) => x.base === "EMISSAO").map((x) => ({ n: x.n, de: x.de, valor: r2(x.valor), venc: x.data }));
+    // v1541 — a entrada (lançada no pedido) também aparece como já no contas a receber e conta na soma da tela
+    const jaLanc = [...(calc.entrada?.valor > 0 ? [{ rotulo: "ENTRADA", valor: r2(calc.entrada.valor), venc: calc.entrada.data }] : []),
+      ...calc.parcelas.filter((x) => x.base === "EMISSAO").map((x) => ({ n: x.n, de: x.de, rotulo: `PARC ${x.n}/${x.de}`, valor: r2(x.valor), venc: x.data }))];
     const pend = calc.parcelas.filter((x) => x.base !== "EMISSAO").map((x) => ({ chave: chaveParcela(ped.numero, x.n), rotulo: `PARC ${x.n}/${x.de}`, valor: r2(x.valor), venc: x.data }));
     return { jaLanc, pend };
   }
