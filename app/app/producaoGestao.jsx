@@ -136,8 +136,8 @@ const ChipStatus = ({ s }) => (s === "ATRASADO" ? <Chip cor={C.yellow}>Atrasado<
 export const ChipFase = ({ f }) => <Chip cor={FASE_COR[f] || C.sub}>{FASE_TXT[f] || f}</Chip>;
 // v641 — opções do filtro de status (um pedido pode ter mais de uma)
 const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "COSTURA", "EXPEDICAO", "REVENDA", "CONCLUIDO"];
-const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["SEM_NOTA", "Sem nota"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
-const statusDe = (p) => [...new Set([p.status, p.faturar, p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
+const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["AAF", "AAF"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
+const statusDe = (p) => [...new Set([p.status, p.faturar === "SEM_NOTA" ? "FATURADO" : p.faturar,   /* v1561 — sem nota conta como faturado */ p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
 const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["AGUARD_CR", "Aguardando CR", C.red], ["ENTREGUE_PARCIAL", "Parcialmente entregue", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
 const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "ENTREGUE_PARCIAL" ? "ENTREGUE_PARCIAL" : e.etapa === "CONFIRMAR" && e.rotaConcluida ? "AGUARD_CR" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
@@ -206,7 +206,7 @@ const DocsCartao = ({ docs, u, aberto: ab0, setAberto: set0, validas, rotulo = "
 };
 // v1268 — pedido com NF ativa (emitida pelo ERP, casada ou faturado) não pode ser excluído
 const comNf = (p) => !!(p.faturado || p.parcial || (p.docs || []).some((d) => !d.cancelada));
-const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : <ChipFaturar f={v} />);
+const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStatus s={v} /> : v === "INTERNO" ? <Chip cor={C.sub}>Interno</Chip> : v === "CRITICA" ? <span className="inline-flex items-center gap-1 text-xs" style={{ color: C.red }}><AlertTriangle size={13} /> Com crítica</span> : v === "AAF" ? <Chip cor={C.yellow}>AAF</Chip> : <ChipFaturar f={v} />);
 
 // v1371 — faturamento sincronizado entre a Operação e o Movimento fiscal (mesma aba e outras abas abertas)
 export const avisarFaturamento = () => avisarMudanca("faturamento");
