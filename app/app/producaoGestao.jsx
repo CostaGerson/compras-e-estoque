@@ -160,11 +160,16 @@ const DocsChips = ({ docs: todos, u, aberto, setAberto, numero }) => {
   if (!docs?.length) return <span className="text-xs" style={{ color: C.sub }}>—</span>;
   if (docs.length === 1) return <DocChip d={docs[0]} u={u} />;
   const validas = docs.filter((d) => !d.cancelada).length;
+  return <DocsCartao docs={docs} u={u} aberto={aberto} setAberto={setAberto} validas={validas} />;
+};
+const DocsCartao = ({ docs, u, aberto, setAberto, validas }) => {
+  const [posNfs, setPosNfs] = useState({ top: 0, right: 8 });
+  useEffect(() => { if (!aberto) return; const f = () => setAberto(false); window.addEventListener("scroll", f, true); window.addEventListener("resize", f); return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); }; }, [aberto]);
   return (
     <span className="relative inline-block">
-      <button onClick={(e) => { e.stopPropagation(); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
+      <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPosNfs({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); setAberto(!aberto); }} title={`${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
         NFS <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{docs.length}</span></button>
-      {aberto && <div onClick={(e) => e.stopPropagation()} className="absolute z-30 right-0 mt-1 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200 }}>
+      {aberto && <div onClick={(e) => e.stopPropagation()} className="fixed z-50 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200, top: posNfs.top, right: posNfs.right, maxHeight: "60vh", overflowY: "auto" }}>   {/* v1537 — fora da tabela (que rola para o lado) para não ficar escondido */}
         <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>Notas do pedido</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
         <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio />)}</div>
       </div>}
