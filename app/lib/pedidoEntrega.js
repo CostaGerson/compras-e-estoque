@@ -290,3 +290,12 @@ export async function remessasPendentes() {
   for (const x of l) { await registrarRemessa(x.pedidoNumero, { numero: x.numero, id: x.id, emissao: new Date(x.createdAt - 3 * 3600e3).toISOString().slice(0, 10) }); out.push(`${x.pedidoNumero}: NF ${x.numero}`); }
   return out;
 }
+// v1579 — NF de remessa cancelada: sai da entrega do pedido
+export async function tirarRemessa(numeroPedido, numeroNf) {
+  const p = await prisma.pedidoVenda.findFirst({ where: { numero: String(numeroPedido || "") } });
+  if (!p) return null;
+  const g = p.entregaGestao && typeof p.entregaGestao === "object" ? { ...p.entregaGestao } : {};
+  g.remessas = (Array.isArray(g.remessas) ? g.remessas : []).filter((x) => String(x.numero) !== String(numeroNf));
+  await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
+  return g;
+}

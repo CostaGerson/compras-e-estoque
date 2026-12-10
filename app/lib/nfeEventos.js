@@ -71,7 +71,9 @@ async function desfazerNoErp(x, procEvento, quem, justificativa) {
   const fn = await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: x.chave }, { chaveRegistro: x.chave }] } });
   const ped = x.pedidoNumero || fn?.pedidoNumero || null;
   const r1 = await C.cancelarContasDaNota(fn, quem, justificativa).catch((e) => ({ avisos: [`Contas / movimento fiscal: ${e.message}`] }));
-  const r2 = await C.voltarPedidoAFaturar(ped, String(x.numero), quem).catch((e) => ({ avisos: [`Pedido ${ped}: ${e.message}`] }));
+  // v1579 — NF de remessa: não faturou o pedido; só sai da entrega do pedido
+  const r2 = x.origem === "PEDIDO_REMESSA" ? await (await import("@/lib/pedidoEntrega")).tirarRemessa(ped, String(x.numero)).then(() => ({ feito: [`NF de remessa ${x.numero} retirada da entrega do pedido ${ped}`] })).catch((e) => ({ avisos: [`Pedido ${ped}: ${e.message}`] }))
+    : await C.voltarPedidoAFaturar(ped, String(x.numero), quem).catch((e) => ({ avisos: [`Pedido ${ped}: ${e.message}`] }));
   if (!fn) r1.avisos = [...(r1.avisos || []), "A nota não estava no movimento fiscal."];
   if (procEvento) await prisma.finNfSaida.deleteMany({ where: { chave: x.chave } }).catch(() => null);
   return C.juntar(r1, r2);

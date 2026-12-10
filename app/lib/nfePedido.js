@@ -127,9 +127,14 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   const gtins = await mapaGtin(itensP.map((i) => i.codigo));
   const fat = await jaFaturado(p, emit.ambiente, paraCliente ? "NORT" : "MERIDIAN");
   const resto = { ...fat.m };   // consome o já faturado: primeiro o mesmo tamanho, depois a linha sem tamanho do código
+  // v1579 — "valor a faturar" diferente da soma dos itens (mix de produtos, ex.: ANAC): o preço de cada item é ajustado na mesma proporção
+  const somaItensP = r2(itensP.reduce((a, it) => a + num(it.qtd) * (num(it.preco) || (num(it.total) && num(it.qtd) ? num(it.total) / num(it.qtd) : 0)), 0));
+  const fatorMix = !(nortF && !paraCliente) && somaItensP > 0 && Number(p.total) > 0 && Math.abs(Number(p.total) - somaItensP) > 1 ? Number(p.total) / somaItensP : 1;
+  if (fatorMix !== 1) avisos.push(`Valor a faturar do pedido (R$ ${Number(p.total).toFixed(2).replace(".", ",")}) diferente da soma dos itens (R$ ${somaItensP.toFixed(2).replace(".", ",")}): preços unitários ajustados na mesma proporção (×${fatorMix.toFixed(6).replace(".", ",")}).`);
   const itens = [];
   for (const it of itensP) {
-    const preco = nortF && !paraCliente ? r2((custoFpp[Number(it.fppId)] || 0) / 2) : num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
+    const preco0 = num(it.preco) || (num(it.total) && num(it.qtd) ? r2(num(it.total) / num(it.qtd)) : 0);
+    const preco = nortF && !paraCliente ? r2((custoFpp[Number(it.fppId)] || 0) / 2) : fatorMix !== 1 ? Math.round(preco0 * fatorMix * 10000) / 10000 : preco0;   // v1579 — valor a faturar (mix de produtos)
     const n = (it.codigo && ncms[it.codigo]) || ncmPeloNome(it.descricao) || { ncm: "61091000", fonte: "padrão camiseta (produto não identificado)" };   // v1369
     const grade = (it.grade || []).filter((g) => num(g.qtd) > 0);
     const linhas = grade.length ? grade.map((g) => ({ tam: g.tam, qtd: num(g.qtd), cod: String(g.cod || "").trim() })) : [{ tam: null, qtd: num(it.qtd), cod: "" }];
