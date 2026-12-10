@@ -3358,7 +3358,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
         {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{valor ? money(valor) : "—"}</td>}
         {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: baixo ? "#E5484D" : C.text, fontWeight: 700, borderLeft: `1px solid ${C.line}` }}>{unids.length === 1 ? fmtQtd(saldo, unids[0]) : "várias un."}</td>}
         {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: vols ? C.text : C.line, fontWeight: 600 }}>{vols || "—"}</td>}
-        {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}><BotaoA onClick={() => setAnalitico(g.itens)} /></td>}
+        {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}><span className="inline-flex items-center gap-2"><BotaoA onClick={() => setAnalitico(g.itens)} /><span style={{ width: 14, display: "inline-block" }} /></span></td>}   {/* v1581 — A alinhado com o das linhas (espaço da lixeira) */}
       </tr>
     );
   };
