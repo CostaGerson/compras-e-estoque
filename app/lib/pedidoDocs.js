@@ -47,7 +47,8 @@ export async function docsDosPedidos(numeros) {
     const ped = (f.pedidoNumero && ns.includes(f.pedidoNumero) ? f.pedidoNumero : null) || (f.chave && pedDaChave.get(f.chave))
       || porNum.find((x) => x.num === semZ(f.numero) && (!x.doc || !dig(f.documento) || x.doc === dig(f.documento)))?.ped;
     if (!ped) continue;
-    const tipo = f.modelo === "NFS-e" ? "NFS-e" : "NF-e";
+    // v1538 — NFC-e (modelo 65 na chave) registrada no movimento fiscal é o mesmo cupom emitido aqui: não vira um "NF" a mais
+    const tipo = f.modelo === "NFS-e" ? "NFS-e" : (f.modelo === "NFC-e" || String(f.chave || "").slice(20, 22) === "65") ? "NFC-e" : "NF-e";
     add(ped, { tipo, fiscalId: f.id, numero: semZ(f.numero), valor: Number(f.valor) || null, cancelada: String(f.motivo || "").includes("CANCELADA") });
   }
   // 3) NF do pedido (KM ou casada) sem registro no ERP: chip sem link
