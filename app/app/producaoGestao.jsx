@@ -8,7 +8,7 @@ import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
 import { imprimirPedido, dadosImpressaoPp, dadosImpressaoPedido } from "./impressaoPedido";   // v638 — Imprimir PV / OP no card
-import { DetalhePcp } from "./acompanhamento";   // v1301
+import { DetalhePcp, AutoCampo } from "./acompanhamento";   // v1301
 import { CasarPedidoModal, descasar } from "./casamentoNf";   // v555   // v450 — Incluir faturamento (XML e PDF, como no movimento fiscal)
 import { lancaPP, gerencial } from "@/lib/acesso";
 import { EntregasTerceiros } from "./nfeEntregas";   // v1357
@@ -212,8 +212,22 @@ const ChipStatusOpc = ({ v }) => (v === "EM DIA" || v === "ATRASADO" ? <ChipStat
 export const avisarFaturamento = () => avisarMudanca("faturamento");
 export const useSyncFaturamento = (fn, intervalo = 30000) => useAtualizaSozinho(fn, intervalo);
 
-export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false }) {
-  const [d, setD] = useState(null);
+export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, componentes = {}, veVal = false, comercial = false }) {
+  // v1565 — comercial: Comercial › Acompanhamento usa esta mesma lista (status, documentos e tela do pedido), filtrada pelo vendedor
+  const [dTudo, setD] = useState(null);
+  const gerCom = !comercial || gerencial(user);
+  const [fVend, setFVend] = useState(null);   // null = ainda não definido (pré-preenche com o usuário quando ele é vendedor)
+  const vendedores = useMemo(() => [...new Set((dTudo?.pedidos || []).map((p) => sem(p.vendedor)).filter(Boolean))].sort(), [dTudo]);
+  const doUser = (v) => { const vv = sem(v), n = sem(user?.nome), c = sem(`${user?.nome || ""} ${user?.sobrenome || ""}`); return !!vv && (vv === n || vv === c || vv.split(/\s+/)[0] === n || c.startsWith(vv)); };
+  useEffect(() => { if (comercial && fVend === null && dTudo) setFVend(vendedores.some(doUser) ? sem(user?.nome) : ""); }, [dTudo]);
+  const d = useMemo(() => {
+    if (!comercial || !dTudo) return dTudo;
+    const v = sem(fVend || "");
+    const pedidos = dTudo.pedidos.filter((p) => (gerCom ? true : doUser(p.vendedor)) && (!v || sem(p.vendedor).includes(v)));
+    const em = pedidos.filter((p) => p.emAndamento);
+    return { ...dTudo, pedidos, kpis: { andamento: em.length, emDia: em.filter((p) => p.status === "EM DIA").length, atrasados: em.filter((p) => p.status === "ATRASADO").length,
+      semana: em.filter((p) => p.semana).length, faturar: em.filter((p) => p.faturar === "A_FATURAR").length, criticas: em.filter((p) => p.critica).length } };
+  }, [dTudo, fVend, comercial]);
   // v729 — lançamento pela Produção (a guia Lançar pedido saiu) e pedidos do portal liberados que não entraram sozinhos
   const podeLancar = lancaPP(user);
   const gestaoAb = true;   // v1427 — indicadores sempre visíveis (sem o card Gestão operacional)
@@ -307,7 +321,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const lista = useMemo(() => {
     if (!d) return [];
     const termos = sem(q).split(/\s+/).filter(Boolean);
-    let l = [...d.pedidos, ...(!filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (p.emAndamento === false ? false : filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
+    let l = [...d.pedidos, ...(!(comercial && (!gerCom || fVend)) && !filtro && !fFase.length && !fEnt.length && (!fStatus.length || fStatus.includes("EM DIA")) ? aguardPg : [])].filter((p) => !filtro || (p.emAndamento === false ? false : filtro === "emDia" ? p.status === "EM DIA" : filtro === "atrasados" ? p.status === "ATRASADO" : filtro === "semana" ? p.semana : filtro === "faturar" ? p.faturar === "A_FATURAR" : filtro === "criticas" ? !!p.critica : true));
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase) || (fFase.includes("FPD") && p.prontos?.length > 0));   // v1441 — FPD independe do status PCP
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
     if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
@@ -317,7 +331,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
       entrega: (p) => { const k = etapaEnt(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
     const f = val[ord.k] || val.fase;
     return [...l].sort((a, b) => { const x = f(a), y = f(b); const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return (c || String(a.prazo || "9").localeCompare(String(b.prazo || "9"))) * ord.dir; });
-  }, [d, filtro, q, ord, fFase, fStatus, fEnt, aguardPg]);
+  }, [d, filtro, q, ord, fFase, fStatus, fEnt, aguardPg, fVend]);
 
   const Th = ({ k, children, w, centro }) => (
     <th onClick={() => setOrd((o) => ({ k, dir: o.k === k ? -o.dir : 1 }))} className={`${centro ? "text-center" : "text-left"} px-3 py-2 font-semibold cursor-pointer select-none whitespace-nowrap`} style={{ width: w }}>
@@ -370,17 +384,17 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           <button onClick={carregar} title="Atualizar" className="p-1 rounded" style={{ color: C.sub }}><RefreshCw size={13} /></button>
         </div>
         {/* v1240 — o pedido NORT agora chega como solicitação (tarefa "LANÇAR PEDIDO NORT") e é lançado aqui pelo PCP */}
-        {podeLancar && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={13} /> Lançar pedido NORT</button>}
-        {podeLancar && <button onClick={() => editarPp(null)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB}><FileText size={13} /> Lançar pedido MERIDIAN</button>}
+        {podeLancar && !comercial && <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "editarPedido", novo: true, nort: { canal: "NORT" } } }))} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB} title="Venda da NORT (até 70 peças): a Meridian cobra o custo da FPP"><Store size={13} /> Lançar pedido NORT</button>}
+        {podeLancar && !comercial && <button onClick={() => editarPp(null)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={BTN_SOB}><FileText size={13} /> Lançar pedido MERIDIAN</button>}
       </div>
-      {podeLancar && portalPend.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid ${C.yellow}55` }}>
+      {podeLancar && !comercial && portalPend.length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid ${C.yellow}55` }}>
         <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: C.yellow }}><AlertTriangle size={14} /> Pedido(s) do portal liberado(s) que não entraram sozinhos — confira e efetive</div>
         {portalPend.map((p) => <div key={p.id} className="flex items-center gap-3 py-1" style={{ color: C.text }}>
           <span className="flex-1">Portal nº {String(p.portalNumero || "").padStart(4, "0")} · {p.clienteNome} · {p._count?.itens ?? 0} item(ns)</span>
           <button onClick={() => editarPp(p.id)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir e efetivar</button></div>)}
       </div>}
       {/* v777 — #62: rascunhos — número reservado, fora do fluxo e dos indicadores até gerar o pedido */}
-      {podeLancar && rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      {podeLancar && !comercial && rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="font-semibold mb-1" style={{ color: C.text }}>Rascunhos e pedidos aguardando ({rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length}) <span className="text-xs font-normal" style={{ color: C.sub }}>· não contam em nenhum indicador até gerar o pedido</span></div>
         {rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").map((p) => <div key={p.id} className="flex items-center gap-3 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>
           {p.status === "AGUARDANDO_ENTRADA" ? <span className="text-[10px] px-2 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }} title="Pedido NORT/loja: segue quando o financeiro baixar a entrada">AGUARDANDO A ENTRADA (FINANCEIRO)</span>
@@ -442,23 +456,24 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             <CardKpi rotulo="A faturar" n={k.faturar || 0} total={k.andamento} cor={C.accent} ativo={filtro === "faturar"} onClick={() => setFiltro(filtro === "faturar" ? null : "faturar")} sub={k.criticas ? `${k.criticas} com crítica` : "concluídos no PCP"} pecas={pc((p) => p.faturar === "A_FATURAR")} />
           </div>}
           {/* v1141 — caderno de notas da operação, acima da lista de pedidos */}
-          <NotasOperacao user={user} />
+          {!comercial && <NotasOperacao user={user} />}
           <div className="flex items-center gap-2 mb-2">
             <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}>
               <Search size={14} style={{ color: C.sub }} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, valor ou item…" className="py-1.5 text-sm outline-none w-72" />
               {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
             </div>
+            {comercial && gerCom && <AutoCampo valor={fVend || ""} setValor={setFVend} opcoes={vendedores} placeholder="VENDEDOR" largura={190} />}
             <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · status PCP: ${fFase.map((x) => x === "FPD" ? "FPD" : FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · posição comercial: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{fEnt.length ? ` · entrega: ${fEnt.map((x) => ENT_OPC.find((o) => o[0] === x)?.[1] || "sem entrega").join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
             {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
-            {marcados.length > 0 && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
+            {marcados.length > 0 && !comercial && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
             {(() => { const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero)); return ps.some(comNf) ? <>
               {/* v1289 — cancelamento de NF só pelo Movimento fiscal */}
               {ps.some((p) => !comNf(p)) && <span className="text-xs" style={{ color: C.sub }}>a seleção tem pedido sem NF: exclusão só separada</span>}</> : null; })()}
-            {marcados.length > 0 && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
+            {marcados.length > 0 && !comercial && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
             {marcados.length > 0 && <button onClick={() => setCardCopia(true)} title="Card com os pedidos selecionados para copiar (imagem ou texto)" className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}><Copy size={13} /> Card para copiar</button>}   {/* v1345 */}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
-            <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>
+            {!comercial && <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>}
           </div>
           <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}`, overflowX: "auto", paddingBottom: menu ? 260 : 0 }}>   {/* v1527 — sugestão #130: tela estreita rola para o lado em vez de esmagar o Cliente (espaço embaixo quando o filtro da coluna está aberto) */}
             <table className="w-full text-sm" style={{ tableLayout: "fixed", minWidth: 1820 }}>
@@ -485,7 +500,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}{p.faturar === "AAF" ? <ChipAaf p={p} user={user} onMudou={() => carregar()} /> : <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center">{p.faturar === "SEM_NOTA" && !(p.docs || []).some((x) => x.tipo !== "CR") ? <span className="inline-flex items-center gap-1"><Chip cor={C.sub} titulo="Faturado sem NF">Sem nota</Chip><DocsChips numero={p.numero} docs={(p.docs || []).filter((x) => x.tipo === "CR")} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></span> : <DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} />}</td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && !comercial && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
                   </tr>
                 ))}
                 {!lista.length && <tr><td colSpan={13} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}

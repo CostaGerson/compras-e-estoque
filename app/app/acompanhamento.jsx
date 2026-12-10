@@ -25,7 +25,7 @@ const Chip = ({ cor, children, ativo, onClick, titulo }) => {
     : <span title={titulo} className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={st}>{children}</span>;
 };
 // v1554 — autocompletar com a cara do ERP (em vez da lista do navegador)
-function AutoCampo({ valor, setValor, opcoes, placeholder, largura = 200 }) {
+export function AutoCampo({ valor, setValor, opcoes, placeholder, largura = 200 }) {
   const [ab, setAb] = useState(false);
   const [i, setI] = useState(-1);
   const q = semAc(valor);

@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import Acompanhamento from "./acompanhamento";   // v381
+import ProducaoGestao from "./producaoGestao";   // v1565 — Acompanhamento = a lista da Operação filtrada pelo vendedor
+import { veValoresPP } from "@/lib/acesso";
 import { fornecedoresParecidos } from "@/lib/artigoPadrao";   // v1143
 import { elasticoCalc, faixaCalc, botaoUnit, faixaPedeCor, FAIXA_CORES, semAv, fmtNum, obsBotao, PECAS_ESPECIAIS, ehPecaAberta, ehRevenda, golaPunhoInfo, opcoesGolaPunho, ehSobreposto } from "@/lib/fppAv";   // v410 · v512
 import {
@@ -119,7 +120,7 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
           <ChevronRight size={13} style={{ color: C.sub }} />
           <span className="font-semibold" style={{ color: C.text }}>Acompanhamento</span>
         </div>
-        <Acompanhamento user={user} />
+        <ProducaoGestao user={user} componentes={componentes} veVal={veValoresPP(user)} comercial />
       </div>
     );
   }
