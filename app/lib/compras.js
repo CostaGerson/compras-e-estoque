@@ -1163,7 +1163,7 @@ export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, que
   if (!dem.some((d) => !d?.dispensado && String(efetivo(d)) === a)) {
     const art = await db.artigo.findUnique({ where: { id: Number(artigoId) || 0 }, select: { nome: true, cor: true, fornecedorId: true, artigoInterno: true } }).catch(() => null);
     const nz = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
-    const igual = (d) => art && (nz(d.nome) === nz(art.nome) || (art.artigoInterno && nz(d.nome) === nz(art.artigoInterno))) && nz(d.cor) === nz(art.cor) && (!d.fornecedorId || !art.fornecedorId || Number(d.fornecedorId) === Number(art.fornecedorId));
+    const igual = (d) => art && (nz(d.nome) === nz(art.nome) || (art.artigoInterno && nz(d.nome) === nz(art.artigoInterno))) && nz(d.cor) === nz(art.cor);
     const achado = dem.find((d) => !d?.dispensado && igual(d));
     if (achado) a = String(efetivo(achado));
     else {
