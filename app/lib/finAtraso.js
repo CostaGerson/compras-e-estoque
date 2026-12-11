@@ -264,14 +264,18 @@ export async function numerosPainel(competencia) {
 
 // v225 — baixa pela guia Atrasados: exige justificativa escrita ou arquivo (comprovante).
 // Várias contas: o mesmo arquivo vai anexado em todas e a mesma justificativa sai em todas.
-export async function baixarAtrasadas(ids, { data, justificativa, arquivo }, quem) {
+export async function baixarAtrasadas(ids, { data, justificativa, arquivo, direto = null }, quem) {
   const just = String(justificativa || "").trim();
   const temArq = !!(arquivo && arquivo.conteudo && arquivo.nome);
   if (!just && !temArq) throw new Error("Para baixar, escreva a justificativa ou anexe um arquivo.");
   if (temArq && Math.floor(arquivo.conteudo.length * 3 / 4) > 15 * 1024 * 1024) throw new Error("Arquivo maior que 15 MB.");
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data || "") ? data : hojeISO();
+  // v1587 — antecipada (descontada) que o cliente pagou DIRETO à Meridian (PIX/DOC): liquida o título, entra o recebimento no caixa
+  //   e a recompra fica prevista (o banco ainda vai cobrar). Sem "direto", antecipada continua bloqueada.
+  const antec = await prisma.finTitulo.findMany({ where: { id: { in: (ids || []).map(Number) }, tipo: "RECEBER", status: "PAGO", liquidadoEm: null, OR: [{ antecipadoForma: { not: null } }, { cobranca: "DESCONTADO" }] } });
+  if (antec.length && !["PIX", "DOC"].includes(direto)) throw new Error("Conta antecipada: informe se o cliente pagou direto à Meridian (PIX ou DOC).");
   const tits = await prisma.finTitulo.findMany({ where: { id: { in: (ids || []).map(Number) }, tipo: "RECEBER", status: "ABERTO" } });
-  if (!tits.length) throw new Error("Nenhuma conta em aberto entre as escolhidas.");
+  if (!tits.length && !antec.length) throw new Error("Nenhuma conta em aberto entre as escolhidas.");
   const hash = temArq ? createHash("sha256").update(Buffer.from(String(arquivo.conteudo), "base64")).digest("hex") : null;
   const obsTxt = `BAIXA PELA GUIA ATRASADOS EM ${dBR(dUTC(dia))} POR ${quem || "—"}${just ? `: ${up(just)}` : ""}${temArq ? ` · ARQUIVO ${up(arquivo.nome)}` : ""}`;
   let valor = 0;
@@ -288,5 +292,29 @@ export async function baixarAtrasadas(ids, { data, justificativa, arquivo }, que
     }
     valor += Number(t.valor);
   }
-  return { baixadas: tits.length, valor: r2(valor), data: dia };
+  if (antec.length) {
+    const { recompraPorVencido } = await import("@/lib/finAntecipados");
+    await garantirContas();
+    const contaAnt = await prisma.finConta.findUnique({ where: { codigo: "2131300" }, select: { id: true } });
+    for (const t of antec) {
+      // recompra prevista: o banco ainda vai debitar
+      let rec = null;
+      try { rec = await recompraPorVencido(t.id, { quem }); } catch (e) { rec = { erro: e.message }; }
+      const txt = `CLIENTE PAGOU DIRETO À MERIDIAN POR ${direto} EM ${dBR(dUTC(dia))} (TÍTULO ANTECIPADO — A RECOMPRA CONTINUA PREVISTA)`;
+      // entrada do dinheiro no caixa: compensa a recompra (mesma conta de antecipação), sem mexer na receita
+      const rcb = await prisma.finTitulo.create({ data: { tipo: "RECEBER", titulo: `RECEBIDO DIRETO DO CLIENTE · ${t.titulo}`.slice(0, 190), parceiro: t.parceiro, documento: t.documento,
+        numeroDoc: t.numeroDoc, valor: t.valor, vencimento: dUTC(dia), competencia: dia.slice(0, 7), status: "PAGO", dataPagamento: dUTC(dia), valorPago: Number(t.valor),
+        rateio: contaAnt ? [{ contaId: contaAnt.id, pct: 100 }] : [], forma: "MANUAL", formaPagamento: direto, valorConfirmado: true, previsao: false,
+        chaveImport: `DIRETO|${t.id}`, criadoPorNome: quem || null,
+        observacao: [`TÍTULO ANTECIPADO #${t.id} · ${t.titulo}`, txt, just ? `JUSTIFICATIVA: ${up(just)}` : null, temArq ? `ARQUIVO ${up(arquivo.nome)}` : null].filter(Boolean).join(" · ").slice(0, 1000) } });
+      const notas = Array.isArray(t.notas) ? [...t.notas] : [];
+      if (just) notas.push({ texto: `BAIXA (${direto} DIRETO): ${just}`.slice(0, 1000), por: quem || null, em: new Date().toISOString() });
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { liquidadoEm: dUTC(dia), liquidacao: "CLIENTE_DIRETO", liquidadoPorNome: quem || null, notas, atualizadoPorNome: quem || null,
+        observacao: [t.observacao, `${txt} · ENTRADA #${rcb.id}${rec?.id ? ` · RECOMPRA #${rec.id}` : ""}`].filter(Boolean).join(" · ").slice(0, 4000) } });
+      if (temArq) for (const tid of [t.id, rcb.id]) if (!(await prisma.finTituloAnexo.findFirst({ where: { tituloId: tid, hash }, select: { id: true } })))
+        await prisma.finTituloAnexo.create({ data: { tituloId: tid, nome: `BAIXA ${String(arquivo.nome)}`.slice(0, 200), mime: arquivo.mime || null, tamanho: Math.floor(arquivo.conteudo.length * 3 / 4), conteudo: String(arquivo.conteudo), hash, criadoPorNome: quem || null } });
+      valor += Number(t.valor);
+    }
+  }
+  return { baixadas: tits.length + antec.length, valor: r2(valor), data: dia };
 }

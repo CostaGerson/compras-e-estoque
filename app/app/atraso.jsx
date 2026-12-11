@@ -6,7 +6,7 @@ import { CardCobrancaModal, EmailCobrancaModal, DispararCardModal, BotaoNfs } fr
 import { Mail, Image as ImageIcon } from "lucide-react";
 import { Send } from "lucide-react";
 import { Loader2, Search, Gavel, Ban, Undo2, CheckCircle2, X, Paperclip, Upload, Trash2, Download, Plus, ChevronRight, AlertTriangle, ArrowLeft, Pencil } from "lucide-react";
-import { confirmar } from "./dialogo";   // v424 — popups do sistema
+import { confirmar, escolher } from "./dialogo";   // v424 — popups do sistema
 
 const C = {
   panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", accentSoft: "#FFF0E6",
@@ -144,6 +144,7 @@ export default function AtrasoReceber({ user, aba, setAba, onEditar, contasPorId
 function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {} }) {
   const [busca, setBusca] = useState("");
   const [sel, setSel] = useState(() => new Set());
+  const [direto, setDireto] = useState(null);   // v1587 — PIX | DOC (antecipada paga direto à Meridian)
   const [modal, setModal] = useState(null);   // "execucao" | "perda" | "card" | "email"
   const filtradas = useMemo(() => {
     const q = busca.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -174,7 +175,16 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
         <BtnA cor={C.blue} disabled={!escolhidas.length} onClick={() => setModal("email")} title="Rascunho do e-mail de cobrança por cliente"><Mail size={14} /> E-mail de cobrança</BtnA>
         <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("card")} title="Card em PNG por cliente com os títulos em aberto"><ImageIcon size={14} /> Gerar card cobrança</BtnA>
         <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("disparar")} title="Envia por e-mail, a cada cliente, o card de cobrança no corpo e as NFs anexadas"><Send size={14} /> Disparar card de cobrança</BtnA>
-        <BtnA cor={C.green} disabled={!escAbertas.length} onClick={() => setModal("baixar")} title={soAnt ? tAnt : "Baixar como recebida (justificativa ou arquivo obrigatório)"}><CheckCircle2 size={14} /> Baixar</BtnA>
+        <BtnA cor={C.green} disabled={!escolhidas.length} onClick={async () => {
+          // v1587 — antecipada: só baixa se o cliente pagou direto à Meridian (PIX/DOC); a recompra continua prevista
+          if (escolhidas.some((t) => t.antecipado)) {
+            const v = await escolher(`${escolhidas.filter((t) => t.antecipado).length} conta(s) antecipada(s) no banco.\n\nO cliente pagou direto à Meridian por PIX ou DOC?\nSe sim, a cobrança é baixada, o recebimento entra no caixa e a recompra continua prevista (o banco ainda vai cobrar).`,
+              [{ valor: "PIX", texto: "Sim, por PIX" }, { valor: "DOC", texto: "Sim, por DOC" }]);
+            if (!v) return;
+            setDireto(v);
+          } else setDireto(null);
+          setModal("baixar");
+        }} title="Baixar como recebida (justificativa ou arquivo obrigatório); antecipada: só se o cliente pagou direto à Meridian"><CheckCircle2 size={14} /> Baixar</BtnA>
         <BtnA cor={C.navy} disabled={!escAbertas.length} onClick={() => setModal("execucao")} title={soAnt ? tAnt : undefined}><Gavel size={14} /> Mover para execução</BtnA>
         <BtnA cor={C.red} disabled={!escAbertas.length} onClick={() => setModal("perda")} title={soAnt ? tAnt : undefined}><Ban size={14} /> Reconhecer perda</BtnA>
       </div>
@@ -215,7 +225,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
       {modal === "card" && <CardCobrancaModal contas={escolhidas} onClose={() => setModal(null)} />}
       {modal === "disparar" && <DispararCardModal user={user} contas={escolhidas} onClose={() => setModal(null)} />}
       {modal === "email" && <EmailCobrancaModal user={user} contas={escolhidas} onClose={() => setModal(null)} />}
-      {modal === "baixar" && <BaixarAtrasadas user={user} contas={escAbertas}
+      {modal === "baixar" && <BaixarAtrasadas user={user} contas={direto ? escolhidas : escAbertas} direto={direto}
         onClose={() => setModal(null)} onFeito={(r) => { setModal(null); setSel(new Set()); ok(`${r.baixadas} conta(s) baixada(s) · ${moeda(r.valor)} recebido(s) em ${dBR(r.data)}.`); }} />}
       {modal === "perda" && <ReconhecerPerda user={user} contas={escAbertas}
         onClose={() => setModal(null)} onFeito={(r) => { setModal(null); setSel(new Set()); ok(`${r.perdas} perda(s) reconhecida(s) · ${moeda(r.valor)} lançado(s) na DRE de ${nomeMes(r.competencia)}.`); }} />}
@@ -273,7 +283,7 @@ function MoverExecucao({ user, contas, execucoes, execucaoFixa, onClose, onFeito
 
 // v225 — baixa pela guia Atrasados: justificativa escrita ou arquivo (um dos dois é obrigatório)
 const lerB64 = (f) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(f); });
-function BaixarAtrasadas({ user, contas, onClose, onFeito }) {
+function BaixarAtrasadas({ user, contas, onClose, onFeito, direto = null }) {
   const [just, setJust] = useState("");
   const [data, setData] = useState(hojeISO());
   const [arq, setArq] = useState(null);
@@ -286,7 +296,7 @@ function BaixarAtrasadas({ user, contas, onClose, onFeito }) {
     setSt(true); setErro("");
     try {
       const arquivo = arq ? { nome: arq.name, mime: arq.type || null, conteudo: await lerB64(arq) } : null;
-      onFeito(await api("/api/fin/atraso", "POST", { usuarioId: user.id, acao: "baixar", ids: contas.map((t) => t.id), justificativa: just, data, arquivo }));
+      onFeito(await api("/api/fin/atraso", "POST", { usuarioId: user.id, acao: "baixar", ids: contas.map((t) => t.id), justificativa: just, data, arquivo, direto }));
     } catch (e) { setErro(e.message); setSt(false); }
   };
   return (
@@ -295,6 +305,7 @@ function BaixarAtrasadas({ user, contas, onClose, onFeito }) {
         <BtnP cor={C.green} onClick={ir} disabled={st || !pode}>{st && <Loader2 size={14} className="animate-spin" />} Baixar {contas.length > 1 ? `as ${contas.length}` : ""}</BtnP></>}>
       <div className="text-xs mb-3 p-2.5 rounded-lg" style={{ background: C.greenSoft, color: C.green }}>
         {contas.length} conta(s) · <b>{moeda(contas.reduce((s, t) => s + t.valor, 0))}</b>. Saem dos atrasados como recebidas.
+        {direto && ` Antecipada(s): pago direto à Meridian por ${direto}; o recebimento entra no caixa e a recompra fica prevista para o banco cobrar.`}
         {contas.length > 1 && " O arquivo é anexado em todas e a justificativa sai em todas."}
       </div>
       <Campo l="Justificativa (obrigatória sem arquivo)"><textarea value={just} onChange={(e) => setJust(e.target.value)} rows={3} placeholder="Ex.: recebido em dinheiro; pago por depósito identificado no extrato de 10/10…" className="w-full rounded-lg px-2 py-2 text-sm" style={inpS} /></Campo>
