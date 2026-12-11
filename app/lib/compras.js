@@ -1148,7 +1148,7 @@ async function ajustarCotacoes(picItemId, delta, apagar, db = prisma) {
 }
 // v1058 — dispensar só UM artigo de um item (o resto do item segue em compras). Antes o "D" de uma linha de artigo
 //   (levantamento consolidado, PIC, OC) tirava o item inteiro de compras, com todos os artigos dele.
-export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, quem = null, motivo = null }, db = prisma) {
+export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, artigoIds = null, quem = null, motivo = null }, db = prisma) {
   const v = await db.compraItem.findUnique({ where: { pedidoNumero_chave: { pedidoNumero: String(pedidoNumero), chave: String(chave) } } });
   if (!v) return { error: "Demanda não encontrada." };
   // v1233 — item já liberado/entregue (ex.: pedido dispensado) que ficou pendurado no PIC: tira a origem dele da linha do artigo
@@ -1158,6 +1158,10 @@ export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, que
   }
   let a = String(artigoId);
   const dem = Array.isArray(v.demanda) ? v.demanda : [];
+  // v1588 — linha consolidada do levantamento: o id é o do artigo efetivo e os juntados a ele vêm em artigoIds
+  const ids = new Set([artigoId, ...(artigoIds || [])].filter(Boolean).map(String));
+  const doGrupo = dem.find((d) => !d?.dispensado && (ids.has(String(efetivo(d))) || ids.has(String(d.artigoId))));
+  if (doGrupo) a = String(efetivo(doGrupo));
   // v1585 — a linha da tela pode trazer outro id do mesmo artigo (levantamento antigo, artigo recriado ou juntado):
   //   casa pelo artigo em si (nome + cor + fornecedor) antes de desistir
   if (!dem.some((d) => !d?.dispensado && String(efetivo(d)) === a)) {

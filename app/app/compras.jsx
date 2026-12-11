@@ -105,7 +105,7 @@ export function BotaoDispensar({ origens, user, onFeito, rotulo = "Dispensar", a
     setOcup(true);
     const erros = [], trav = new Set();
     for (const o of alvo) {
-      const r = await fetch("/api/compras/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pedidoNumero: o.pedido, chave: o.chave, ...(artigo?.id && soArt ? { artigoId: artigo.id } : {}), motivo: motivo || null, quem: nomeUser(user) }) }).catch(() => null);
+      const r = await fetch("/api/compras/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pedidoNumero: o.pedido, chave: o.chave, ...(artigo?.id && soArt ? { artigoId: artigo.id, artigoIds: artigo.ids || [artigo.id] } : {}), motivo: motivo || null, quem: nomeUser(user) }) }).catch(() => null);
       const x = r ? await r.json().catch(() => ({})) : {};
       if (!r?.ok) erros.push(`${o.pedido} ${ch(o.chave)}${x.error ? ` (${x.error})` : !r ? " (sem conexão)" : ` (erro ${r.status})`}`); else (x.travadas || []).forEach((t) => trav.add(t));
     }
@@ -968,7 +968,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
               <div className="w-28 text-right font-bold" style={{ color: C.accent }}>{c.compra ? <>{c.compra} grosa(s)<div className="text-[11px] font-normal" style={{ color: C.sub }}>{qtdU(c.quantidade, c.unidade)} de {qtdU(c.compra * c.embalagem, c.unidade)}</div></> : qtdU(c.quantidade, c.unidade)}</div>
               <div className="w-24 text-right text-xs" style={{ color: C.sub }} title={c.pedidos.join(", ")}>{c.pedidos.length} ped · {c.itens} it</div>
               {veValores && <div className="w-28 text-right text-xs" style={{ color: C.sub }}>{c.valorEstimado ? brl(c.valorEstimado) : "—"}</div>}
-              <div className="w-8 text-right">{(c.origensItens || []).length > 0 && <BotaoDispensar origens={c.origensItens} user={user} onFeito={carregar} rotulo="Dispensar compras" artigo={{ id: c.artigoId, nome: c.nome }} />}</div>   {/* v996 */}
+              <div className="w-8 text-right">{(c.origensItens || []).length > 0 && <BotaoDispensar origens={c.origensItens} user={user} onFeito={carregar} rotulo="Dispensar compras" artigo={{ id: c.artigoId, nome: c.nome, ids: [c.artigoId, ...(c.juntados || []).map((j) => j?.artigoId).filter(Boolean)] }} />}</div>   {/* v996 */}
             </div>
           ))}
         </div>

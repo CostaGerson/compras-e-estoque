@@ -16,7 +16,7 @@ async function dispensar(req) {
   // v1058 — só um artigo do item (o resto segue em compras)
   if (b.artigoId && b.chave) {
     const { dispensarArtigoDoItem } = await import("@/lib/compras");
-    const r = await dispensarArtigoDoItem({ pedidoNumero: n, chave: String(b.chave), artigoId: b.artigoId, quem: b.quem || null, motivo: b.motivo || null });
+    const r = await dispensarArtigoDoItem({ pedidoNumero: n, chave: String(b.chave), artigoId: b.artigoId, artigoIds: Array.isArray(b.artigoIds) ? b.artigoIds : null, quem: b.quem || null, motivo: b.motivo || null });
     return Response.json(r, { status: r.error ? 400 : 200 });
   }
   // v913 — compra avulsa: a linha sai de compras em qualquer etapa (não vai para o PCP)
