@@ -228,8 +228,8 @@ function valorAplicacao(a, params, semTerc) {
 function papelSubPadrao(local, params) { const r = (params?.COMUM?.SUB_PAPEL || []).find((x) => x.chave === local); return r ? Number(r.valor) || 0 : 0; }
 function papelSubDe(a, params) { if (!a || a.metodo !== "SUBLIMACAO") return 0; return num(a.papel) > 0 ? num(a.papel) : a.local === "TOTAL" ? 0 : papelSubPadrao(a.local, params); }
 function laserSubDe(a) { return a && a.metodo === "SUBLIMACAO" && a.corteSub === "LASER" ? num(a.corteLaser) : 0; }
-function papelUsado(a) { return !!a && a.metodo === "SUBLIMACAO" && (a.interno || !(num(a.valor) > 0)); }   // v1584 — a impressão é nossa (papel × custo do metro)
-function impressaoSub(a, params) { return (a.interno ? num(a.valor) : num(a.valor) > 0 ? num(a.valor) : 0) + (papelUsado(a) ? papelSubDe(a, params) * papelPrecoDe(params) : 0); }
+function papelUsado(a) { return !!a && a.metodo === "SUBLIMACAO"; }   // v1596 — sem R$/peça na sublimação: impressão = papel × custo do metro   // v1584 — a impressão é nossa (papel × custo do metro)
+function impressaoSub(a, params) { return (papelUsado(a) ? papelSubDe(a, params) * papelPrecoDe(params) : 0); }
 function papelPrecoDe(params) { const r = (params?.COMUM?.CONST || []).find((x) => x.chave === "SUB_PAPEL_METRO"); return r ? Number(r.valor) || 0 : 0; }
 // sublimação total na malha: consumo de malha = papel (m/peça) ÷ rendimento da malha (m/kg) → rendimento da peça = m/kg ÷ papel
 function subTotalMalha(f) {
@@ -2285,11 +2285,10 @@ function PersAplicacoes({ lista, onChange, params, qtde, item, fppId, user, subT
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n} cor{n > 1 ? "es" : ""}</option>)}
                   </select>)
                 : a.metodo === "SUBLIMACAO"   // v922 — papel + R$/peça · v1041 — papel digitado em peças por metro
-                  ? lbl("Papel (pç/m) · R$/peça", <div className="flex gap-1 w-full h-full">
+                  ? lbl("Papel (pç/m)", <div className="flex gap-1 w-full h-full">
                       <input value={a.pcm ?? (num(a.papel) > 0 ? pcmTxt(1 / num(a.papel)) : "")} onChange={(e) => mud(i, "pcm", e.target.value)} inputMode="decimal" placeholder={a.local === "TOTAL" ? "pç/m" : papelSubPadrao(a.local, params) > 0 ? pcmTxt(1 / papelSubPadrao(a.local, params)) : "pç/m"}
                         title={a.local === "TOTAL" ? "Total: quantas peças saem em 1 metro de papel (o mesmo metro de malha)" : "Peças por metro de papel neste local (vazio = padrão do banco de dados)"}
-                        className="w-1/2 min-w-0 h-full px-2 rounded text-sm" style={{ ...sel, borderColor: a.local === "TOTAL" && !(num(a.papel) > 0) ? C.accent : C.line }} />
-                      <input value={a.valor || ""} onChange={(e) => mud(i, "valor", e.target.value)} inputMode="decimal" placeholder="R$/pç" title="Outros custos por peça (terceirizado: o valor cobrado)" className="w-1/2 min-w-0 h-full px-2 rounded text-sm" style={sel} />
+                        className="w-full min-w-0 h-full px-2 rounded text-sm" style={{ ...sel, borderColor: a.local === "TOTAL" && !(num(a.papel) > 0) ? C.accent : C.line }} />
                     </div>)
                 : a.metodo === "DTF"   // v1062 — arte de DTF da lista (custo das Análises operacionais) ou "Outros" com o valor digitado
                   ? lbl("Arte DTF · R$/peça", <div className="flex gap-1 w-full h-full">
