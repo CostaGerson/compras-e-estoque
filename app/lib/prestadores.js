@@ -152,9 +152,24 @@ export async function salvar(tipo, campos, { id, quem } = {}) {
   const p = id
     ? await prisma.prestador.update({ where: { id: Number(id) }, data })
     : await prisma.prestador.create({ data: { ...data, criadoPorNome: quem || null } });
+  await pixNosAbertos(p.id).catch((e) => console.log("prestadores/pix abertos:", e.message));   // v1597
   // terceirizado: prazo ou dia de pagamento pode ter mudado → a previsão das facções se refaz já (não espera a próxima hora)
   if (tipo === "TERCEIRIZADO") import("@/lib/faccaoPrevisao").then((m) => m.sincronizarPrevisao({ quem })).catch(() => null);
   return { ok: true, prestador: saida(p), novo: !id };
+}
+
+// v1597 — o PIX do cadastro vale para os pagamentos ainda não pagos (a linha guarda a chave do momento do lançamento)
+export async function pixNosAbertos(id) {
+  const ps = await prisma.prestador.findMany({ where: id ? { id: Number(id) } : {}, select: { id: true, chavePix: true } });
+  let n = 0;
+  for (const p of ps) {
+    const pix = String(p.chavePix || "").trim();
+    if (!pix || pix === "-") continue;
+    const its = await prisma.finSemanaItem.findMany({ where: { prestadorId: p.id, pago: false, NOT: { chavePix: pix } }, select: { id: true, pgtoBanco: true } });
+    const ids = its.filter((x) => !x.pgtoBanco).map((x) => x.id);   // já mandado ao banco (Multipag): não mexe
+    if (ids.length) n += (await prisma.finSemanaItem.updateMany({ where: { id: { in: ids } }, data: { chavePix: pix } })).count;
+  }
+  return n;
 }
 
 export async function excluir(id) {
