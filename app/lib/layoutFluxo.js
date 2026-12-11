@@ -42,7 +42,7 @@ export async function gerarCriacaoLayout(ppId, quem) {
   if (!pp || !pp.numero || pp.tipoPedido === "SERVIÇO") return null;
   // v1531 — pedido já em produção, concluído ou faturado não pede layout (ex.: pedido editado só no valor)
   { const pv = await prisma.pedidoVenda.findUnique({ where: { numero: pp.numero }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => null);
-    if (pv && !precisaLayout(pv)) return null; }
+    if (pv && encerrado(pv)) return null; }   // v1591 — só concluído/faturado/entregue bloqueia (em produção ainda pede: portal/sublimação entra direto na personalização)
   let falta = itensDoPp(pp).filter(({ it }) => !it.fotoBase64 && !it.dispensaDesign);   // v796
   // v1387 — item do cadastro (item padrão) que já teve layout aprovado em outro pedido: reaproveita o layout, sem nova criação
   if (falta.length) {
@@ -312,6 +312,12 @@ export async function ajustarClienteFinalLayout() {
 // v1358 — varredura: pedido do sistema efetivado nos últimos 45 dias com item sem layout e sem tarefa de criação/aprovação em aberto
 //   ganha a CRIAÇÃO DE LAYOUT (antes só nascia ao salvar o pedido; item incluído com outra tarefa em curso ficava sem demanda)
 let _varridoEm = 0;
+// v1591 — pedido encerrado (concluído, faturado, expedido ou entregue): não pede layout
+function encerrado(v) {
+  if (!v || v.status !== "ANDAMENTO" || v.cronoConcluido) return true;
+  if (Array.isArray(v.nfsFaturadas) && v.nfsFaturadas.length) return true;
+  return /CONCLU|EXPEDI|ENTREG/i.test(String(v.cronoSituacao || ""));
+}
 function precisaLayout(v) {
   if (!v || v.status !== "ANDAMENTO" || v.cronoConcluido) return false;
   if (Array.isArray(v.nfsFaturadas) && v.nfsFaturadas.length) return false;
@@ -347,17 +353,18 @@ export async function varrerItensSemLayout() {
   if (Date.now() - _varridoEm < 10 * 60 * 1000) return 0;
   _varridoEm = Date.now();
   const desde = new Date(Date.now() - 45 * 864e5);
-  const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { gte: desde }, kmAssumidoEm: null }, select: { id: true, numero: true } }).catch(() => []);
+  const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { gte: desde }, kmAssumidoEm: null }, select: { id: true, numero: true, efetivadoEm: true } }).catch(() => []);
+  const recente = new Set(pps.filter((p) => p.efetivadoEm && Date.now() - new Date(p.efetivadoEm).getTime() < 10 * 864e5).map((p) => p.numero));   // v1591 — efetivado há até 10 dias: em produção ainda pede layout
   // v1377 — só pedido que ainda precisa de layout: em andamento, sem NF, não concluído e ainda fora da produção (antes criava para pedido já entregue)
   const pvs = await prisma.pedidoVenda.findMany({ where: { numero: { in: pps.map((p) => p.numero) } }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => []);
-  const ok = new Set(pvs.filter(precisaLayout).map((v) => v.numero));
+  const ok = new Set(pvs.filter((v) => (recente.has(v.numero) ? !encerrado(v) : precisaLayout(v))).map((v) => v.numero));
   let n = 0;
   for (const p of pps) { if (!ok.has(p.numero)) continue; try { if (await gerarCriacaoLayout(p.id, null)) n++; } catch (e) { console.log("layout/varredura:", e.message); } }
   // limpeza: criações abertas pela varredura desde 03/12 para pedidos que já não precisam de layout
   const abertas = await prisma.tarefa.findMany({ where: { status: { in: ["ABERTA", "EM_ANDAMENTO"] }, modelo: false, titulo: { startsWith: "CRIAÇÃO DE LAYOUT" }, createdAt: { gte: new Date("2026-12-03T03:00:00Z") }, tempoTotal: 0 }, select: { id: true, titulo: true, criadoPorId: true, responsavelId: true } }).catch(() => []);
   const nums = abertas.map((t) => (t.titulo.match(/PEDIDO (\d+)/) || [])[1]).filter(Boolean);
   const pv2 = nums.length ? await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } }, select: { numero: true, status: true, cronoConcluido: true, nfsFaturadas: true, cronoItens: true, cronoSituacao: true } }).catch(() => []) : [];
-  const fora = new Set(pv2.filter((v) => !precisaLayout(v)).map((v) => v.numero));
+  const fora = new Set(pv2.filter((v) => encerrado(v)).map((v) => v.numero));   // v1591 — cancela só se encerrado
   for (const t of abertas) {
     const num = (t.titulo.match(/PEDIDO (\d+)/) || [])[1];
     if (num && fora.has(num))   // v1531 — também as criadas ao editar um pedido já concluído
