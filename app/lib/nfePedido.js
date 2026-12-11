@@ -118,7 +118,12 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   const difalUf = fora && !contrib && !paraCliente ? dest.uf : null;   // v1576 — remessa para não contribuinte de outra UF também leva o grupo ICMSUFDest (rejeição 694)
   const cfop = remessa ? (fora ? nat.cfopForaEstado || "6949" : nat.cfopEstado || "5949") : paraCliente ? (fora ? (contrib ? "6102" : "6108") : "5102") : difalUf ? "6107" : (fora ? nat?.cfopForaEstado : nat?.cfopEstado) || (fora ? "6101" : "5101");
   // itens: uma linha por tamanho da grade (como o KM), código do item e " - TAM" na descrição
-  const itensP = Array.isArray(p.itens) ? p.itens : [];
+  // v1582 — pedido de faturamento (ex.: ANAC): pedido do mesmo cliente e mesma OC/empenho, com o valor a faturar, lançado com os itens do empenho
+  //   (o de produção tem o mix real de peças). A NF (venda e remessa) sai com os itens, quantidades e preços dele.
+  const pFat = nortF && !paraCliente ? null : await pedidoDeFaturamento(p);
+  const semTam = (t) => (/^(ESP|UN|U|UNICO|ÚNICO|UNI)$/i.test(String(t || "").trim()) ? "" : t);
+  const itensP = pFat ? (Array.isArray(pFat.itens) ? pFat.itens : []).map((it) => ({ ...it, grade: (it.grade || []).map((g) => ({ ...g, tam: semTam(g.tam) })) })) : Array.isArray(p.itens) ? p.itens : [];
+  if (pFat) avisos.push(`Itens, quantidades e preços do pedido de faturamento ${pFat.numero} (${pFat.oc || "empenho"} · R$ ${Number(pFat.total).toFixed(2).replace(".", ",")}): a NF segue o empenho; a produção segue o pedido ${p.numero}.`);
   let pcp = null;
   const ncms = await mapaNcm([...new Set(itensP.map((i) => i.codigo).filter(Boolean))]);
   // v1364 — faturamento Meridian → NORT: NF com metade do custo de produção da FPP; o custo total vai no acerto NORT (sem duplicatas)
@@ -357,4 +362,21 @@ async function registrarNoFaturamento(emissaoId, p, entradaAbate, u, op = {}) {
 export async function nfesDoPedido(numero) {
   const l = await prisma.nfeEmissao.findMany({ where: { pedidoNumero: String(numero) }, orderBy: { id: "desc" } });
   return l.map((x) => ({ id: x.id, empresa: x.empresa, ambiente: x.ambiente, serie: x.serie, numero: x.numero, status: x.status, cStat: x.cStat, xMotivo: x.xMotivo, protocolo: x.protocolo, valor: Number(x.valor), createdAt: x.createdAt }));
+}
+
+// v1582 — pedido de faturamento do pedido de produção: outro pedido do mesmo cliente (CNPJ) e mesma OC/empenho, com o mesmo valor a faturar,
+// ou indicado em kmNumeros. Só vale quando os itens dele somam o valor a faturar e o de produção não.
+export async function pedidoDeFaturamento(p) {
+  if (!p?.numero) return null;
+  const soma = (l) => (Array.isArray(l) ? l : []).reduce((a, it) => a + num(it.qtd) * (num(it.preco) || (num(it.total) && num(it.qtd) ? num(it.total) / num(it.qtd) : 0)), 0);
+  const total = Number(p.total) || 0;
+  if (!(total > 0) || Math.abs(soma(p.itens) - total) <= 1) return null;
+  const kms = String(p.kmNumeros || "").split(/[,\s]+/).filter((n) => n && n !== p.numero);
+  const doc = String(p.cnpj || "").replace(/\D/g, "");
+  const oc = String(p.oc || "").trim();
+  const OR = [...(kms.length ? [{ numero: { in: kms } }] : []), ...(oc ? [{ oc }] : [])];
+  if (!OR.length) return null;
+  const cands = await prisma.pedidoVenda.findMany({ where: { numero: { not: p.numero }, status: { not: "CANCELADO" }, OR }, select: { numero: true, oc: true, total: true, itens: true, cnpj: true } }).catch(() => []);
+  const mesmoCli = (c) => kms.includes(c.numero) || (!!doc && String(c.cnpj || "").replace(/\D/g, "") === doc);
+  return cands.find((c) => mesmoCli(c) && Math.abs(soma(c.itens) - total) <= 0.05 && Math.abs(Number(c.total) - total) <= 0.05) || null;
 }
