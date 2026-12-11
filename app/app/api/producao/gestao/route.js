@@ -26,6 +26,14 @@ export async function GET(req) {
     return Response.json({ clientes: clis, fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })), km: km.map((x) => ({ ...x, valor: Number(x.valor) })), pedidos: peds.map((p) => ({ ...p, total: Number(p.total) })), kmNotaPedido: kmPed.map((x) => ({ ...x, valor: Number(x.valor) })), titulos: tit.map((t) => ({ ...t, valor: Number(t.valor) })) });
   }
   if (sp.get("remessasEntrega")) return Response.json(await (await import("@/lib/pedidoEntrega")).remessasPendentes().catch((e) => ({ erro: e.message })));   // v1578
+  if (sp.get("buscaRetorno")) {   // v1589 — procura um texto (nosso número, valor) nos arquivos de retorno guardados
+    const q = sp.get("buscaRetorno"); const out = [];
+    for (const r of await prisma.finRetorno.findMany({ select: { id: true, nome: true, sequencia: true, dataArquivo: true, conteudo: true }, orderBy: { id: "desc" }, take: 120 })) {
+      const txt = Buffer.from(r.conteudo, "base64").toString("latin1");
+      for (const l of txt.split(/\r?\n/)) if (l.includes(q)) out.push({ id: r.id, nome: r.nome, seq: r.sequencia, data: r.dataArquivo, linha: l });
+    }
+    return Response.json(out);
+  }
   // v1563 — diagnóstico de pedidos (situação, faturamento, entrega, AAF)
   if (sp.get("diagPed")) { const ns = sp.get("diagPed").split(","); const ps = await prisma.pedidoVenda.findMany({ where: { OR: ns.map((n) => ({ numero: { contains: n.trim() } })) }, select: { numero: true, status: true, semNota: true, nfNumero: true, faturadoEm: true, nfsFaturadas: true, entregaGestao: true, interno: true, pagamento: true } });
     const aut = await prisma.pedidoAutFat.findMany({ where: { pedidoNumero: { in: ps.map((p) => p.numero) } } }).catch(() => []);
