@@ -3219,7 +3219,7 @@ function CampoFin({ t, info, children }) {
   return (
     <div className="min-w-0">
       <div className="text-[11px] mb-1 truncate" style={{ color: C.sub }}>{t}</div>
-      <div className="flex items-center" style={{ height: 34 }}>{children}</div>
+      <div className="flex items-center w-full" style={{ height: 34 }}>{children}</div>
       {info && <div className="text-[11px] mt-1 truncate" style={{ color: C.sub }}>{info}</div>}
     </div>
   );
@@ -3281,16 +3281,17 @@ function PagamentoFpp({ pag, onChange, total, fr }) {
   const sel = { background: "#fff", border: `1px solid ${C.line}`, color: C.text };
   const pc = (x) => `${((x || 0) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
   const BAS = { EMISSAO: "Emissão do pedido", NF: "Emissão da NF", ENTREGA: "Entrega" };
-  const cols = "70px minmax(70px,0.7fr) minmax(110px,1fr) minmax(130px,1.1fr) minmax(150px,1fr) minmax(120px,0.9fr) minmax(90px,0.8fr)";
+  const cols = "96px minmax(70px,0.7fr) minmax(110px,1fr) minmax(130px,1.1fr) minmax(150px,1fr) minmax(120px,0.9fr) minmax(90px,0.8fr)";
   const res = (frac, valor) => <span className="text-sm font-semibold" style={{ color: C.text }}>{pc(frac)}{valor != null && <span className="font-normal text-xs ml-1" style={{ color: C.sub }}>{brl(valor)}</span>}</span>;
   // função (não componente) para os inputs não perderem o foco ao digitar
   const linha = (key, nome, onDel, children) => (
-    <div key={key} className="flex items-center gap-2 mb-2">
-      <div className="flex-1 grid gap-4 items-center px-4 py-3 rounded-lg fpp-g2 fpp-f1 fpp-pag" style={{ background: C.panel2, gridTemplateColumns: cols }}>
-        <div className="text-sm font-semibold pt-4" style={{ color: C.text }}>{nome}</div>
+    <div key={key} className="flex items-end gap-2 mb-2">
+      {/* v1583 — tudo alinhado na linha dos campos: rótulos em cima, campos e nome da linha na mesma altura (34) */}
+      <div className="flex-1 grid gap-x-4 gap-y-2 items-end px-4 py-3 rounded-lg fpp-g2 fpp-f1 fpp-pag" style={{ background: C.panel2, gridTemplateColumns: cols }}>
+        <div className="text-sm font-semibold whitespace-nowrap flex items-center" style={{ color: C.text, height: 34 }}>{nome}</div>
         {children}
       </div>
-      <button type="button" onClick={onDel} style={{ color: "#C77" }}><Trash2 size={15} /></button>
+      <button type="button" onClick={onDel} title="Excluir" className="flex items-center justify-center" style={{ color: "#C77", height: 34, marginBottom: 12 }}><Trash2 size={15} /></button>
     </div>
   );
   return (
