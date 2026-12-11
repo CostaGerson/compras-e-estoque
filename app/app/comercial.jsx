@@ -218,13 +218,18 @@ function prensagemPreco(params) { const r = (params?.COMUM?.CONST || []).find((x
 function prensagemDe(a, params) { return a && a.metodo === "SUBLIMACAO" && fixacaoDe(a) === "PRENSA" ? prensagemPreco(params) : 0; }
 function valorAplicacao(a, params, semTerc) {
   if (!a) return 0;
-  if (a.metodo === "SUBLIMACAO") return num(a.valor) + (a.interno ? papelSubDe(a, params) * papelPrecoDe(params) : 0) + (semTerc ? 0 : calandraDe(a)) + prensagemDe(a, params);   // v922 — papel (interna) · v987 calandragem · v988 prensagem
+  // v1584 — personalização de sublimação = impressão (papel m/peça × custo do metro impresso) + corte a laser + fixação.
+  //   Terceirizada com R$/peça informado: o terceiro cobra a impressão; sem R$/peça, a impressão é a nossa (papel × metro).
+  if (a.metodo === "SUBLIMACAO") return impressaoSub(a, params) + (semTerc ? 0 : calandraDe(a) + laserSubDe(a)) + prensagemDe(a, params);   // v922 — papel (interna) · v987 calandragem · v988 prensagem
   return a.metodo === "SILK" ? (Number(a.cores) || 0) * silkPorCorDe(params) : num(a.valor);
 }
 // v922 — sublimação: consumo de papel (m/peça) por local. "Total": o papel é o comprimento do corte — digitado na aplicação;
 //   demais locais: o digitado ou o padrão do local no banco de dados (COMUM · SUB_PAPEL). R$/m do papel: COMUM · CONST · SUB_PAPEL_METRO.
 function papelSubPadrao(local, params) { const r = (params?.COMUM?.SUB_PAPEL || []).find((x) => x.chave === local); return r ? Number(r.valor) || 0 : 0; }
 function papelSubDe(a, params) { if (!a || a.metodo !== "SUBLIMACAO") return 0; return num(a.papel) > 0 ? num(a.papel) : a.local === "TOTAL" ? 0 : papelSubPadrao(a.local, params); }
+function laserSubDe(a) { return a && a.metodo === "SUBLIMACAO" && a.corteSub === "LASER" ? num(a.corteLaser) : 0; }
+function papelUsado(a) { return !!a && a.metodo === "SUBLIMACAO" && (a.interno || !(num(a.valor) > 0)); }   // v1584 — a impressão é nossa (papel × custo do metro)
+function impressaoSub(a, params) { return (a.interno ? num(a.valor) : num(a.valor) > 0 ? num(a.valor) : 0) + (papelUsado(a) ? papelSubDe(a, params) * papelPrecoDe(params) : 0); }
 function papelPrecoDe(params) { const r = (params?.COMUM?.CONST || []).find((x) => x.chave === "SUB_PAPEL_METRO"); return r ? Number(r.valor) || 0 : 0; }
 // sublimação total na malha: consumo de malha = papel (m/peça) ÷ rendimento da malha (m/kg) → rendimento da peça = m/kg ÷ papel
 function subTotalMalha(f) {
@@ -237,7 +242,7 @@ function subTotalMalha(f) {
 function persPorTecnica(e, params, soInternas) {
   const out = { silk: 0, bordado: 0, sublimacao: 0 };
   for (const a of Array.isArray(e?.personalizacoes) ? e.personalizacoes : []) {
-    if (soInternas && !a.interno) { if (prensagemDe(a, params)) out.sublimacao += prensagemDe(a, params); continue; }   // v988 — prensagem é interna mesmo com a sublimação terceirizada
+    if (soInternas && !a.interno) { if (prensagemDe(a, params)) out.sublimacao += prensagemDe(a, params); if (papelUsado(a)) out.sublimacao += papelSubDe(a, params) * papelPrecoDe(params); continue; }   // v1584 — impressão nossa volta para a operação   // v988 — prensagem é interna mesmo com a sublimação terceirizada
     const t = TEC_DO_METODO[a.metodo] || "silk";
     out[t] += valorAplicacao(a, params, soInternas);   // v987 — na volta para a operação, a calandragem (terceirizada) não entra
   }
@@ -491,7 +496,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
     const subT = isMalha && !revenda ? subTotalMalha(f) : null;
     const rendCons = revenda ? 0 : subT?.rendCons > 0 ? subT.rendCons : aberta ? num(f.abRend) : pget("PECA", f.item, "valor");           // rendimento(peças/kg) ou consumo(m/peça)
     const laser = corteLaserDe(f);   // v659
-    const corte = revenda ? 0 : laser != null ? laser : aberta ? num(f.abCorte) : pget("PECA", f.item, "corte");
+    const corte = revenda ? 0 : laser != null ? 0 : aberta ? num(f.abCorte) : pget("PECA", f.item, "corte");
     const prodPeca = revenda ? 0 : aberta ? num(f.abAcab) : isMalha ? pget("PECA", f.item, "exped") : pget("PECA", f.item, "acab");
     const volProp = (aberta || revenda ? 1 : pget("PECA", f.item, "volProp")) || 1;
     const reembolso = revenda ? 0 : cget("REEMBOLSO_CONSUMO");
@@ -964,7 +969,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                   )}
                 </CampoProd>
                 {corteLaserDe(f) != null ? (
-                  <div className="text-xs rounded px-2 flex items-center" style={{ height: 34, background: C.accentSoft, color: C.accent }}>Corte a laser (terceirizado): <b className="ml-1">{brl(corteLaserDe(f))}</b>/peça</div>
+                  <div className="text-xs rounded px-2 flex items-center" style={{ height: 34, background: C.accentSoft, color: C.accent }}>Corte a laser {brl(corteLaserDe(f))}/peça: entra na personalização</div>
                 ) : (
                   <CampoProd label="Corte (R$/peça)" lapis={modoOverride || aberta} interno={!f.corteTerc} onOrigem={(v) => set("corteTerc", !v)}>
                     {aberta ? <input value={f.abCorte} onChange={(e) => set("abCorte", e.target.value)} inputMode="decimal" className="px-2 rounded text-sm" style={{ width: 90, height: 34, background: "#fff", border: `1px solid ${C.line}`, color: C.text }} />
@@ -2315,7 +2320,7 @@ function PersAplicacoes({ lista, onChange, params, qtde, item, fppId, user, subT
           </div>
           {/* v922 — sublimação: papel e consumo de malha */}
           {a.metodo === "SUBLIMACAO" && <div className="text-[11px] mt-1 ml-1" style={{ color: C.sub }}>
-            {papelSubDe(a, params) > 0 ? <>Papel {pcmTxt(1 / papelSubDe(a, params))} pç/m = {String(Math.round(papelSubDe(a, params) * 1000) / 1000).replace(".", ",")} m/peça{a.interno ? (papelPrecoDe(params) > 0 ? ` × ${brl(papelPrecoDe(params))}/m = ${brl(papelSubDe(a, params) * papelPrecoDe(params))}/pç` : " · sem R$/m do papel no banco de dados") : ""}</> : <span style={{ color: C.accent }}>Informe o papel (peças por metro){a.local === "TOTAL" ? "" : " ou cadastre o padrão do local no banco de dados"}.</span>}
+            {papelSubDe(a, params) > 0 ? <>Papel {pcmTxt(1 / papelSubDe(a, params))} pç/m = {String(Math.round(papelSubDe(a, params) * 1000) / 1000).replace(".", ",")} m/peça{papelUsado(a) ? (papelPrecoDe(params) > 0 ? ` × ${brl(papelPrecoDe(params))}/m = ${brl(papelSubDe(a, params) * papelPrecoDe(params))}/pç` : " · sem R$/m do papel no banco de dados") : ""}</> : <span style={{ color: C.accent }}>Informe o papel (peças por metro){a.local === "TOTAL" ? "" : " ou cadastre o padrão do local no banco de dados"}.</span>}
             {a.local === "TOTAL" && subT && (subT.falta === "RENDIMENTO"
               ? <span style={{ color: "#E5484D" }}> · preencha o rendimento da malha (m/kg) no + do artigo: é dele que sai o consumo de malha</span>
               : subT.rendCons > 0 ? <> · malha = {String(subT.papel).replace(".", ",")} m ÷ {String(subT.rendM).replace(".", ",")} m/kg = <b style={{ color: C.text }}>{(subT.papel / subT.rendM).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg/peça</b> ({subT.rendCons.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} peças/kg)</> : null)}
