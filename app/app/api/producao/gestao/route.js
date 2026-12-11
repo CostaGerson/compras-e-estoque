@@ -30,8 +30,9 @@ export async function GET(req) {
     const r = await prisma.finRetorno.findFirst({ where: { sequencia: sp.get("analisarRetorno") }, orderBy: { id: "desc" } });
     if (!r) return Response.json({ erro: "retorno não encontrado" });
     const x = await (await import("@/lib/finRetorno")).analisarRetornos([{ nome: r.nome, conteudo: r.conteudo }]);
-    const regs = (x.arquivos || x.registros ? (x.registros || x.arquivos.flatMap((a) => a.registros || [])) : []).filter((g) => !sp.get("doc") || String(g.numeroDoc || "").includes(sp.get("doc")));
-    return Response.json({ chaves: Object.keys(x), regs });
+    const q = sp.get("doc") || "";
+    const arqs = (x.arquivos || []).map((a) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, Array.isArray(v) ? v.filter((g) => !q || JSON.stringify(g).includes(q)) : v])));
+    return Response.json({ arquivos: arqs });
   }
   if (sp.get("buscaRetorno")) {   // v1589 — procura um texto (nosso número, valor) nos arquivos de retorno guardados
     const q = sp.get("buscaRetorno"); const out = [];
