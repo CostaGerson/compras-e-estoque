@@ -155,14 +155,16 @@ export async function montarCasador() {
   return function casar(r) {
     const porN = prefere(porDoc.get(normDoc(r.numeroDoc))) || prefere(porDoc.get(normDoc(r.controle)));
     if (porN) return { t: porN, por: "NUMERO" };
-    const sn = nfDoSeuNumero(r.numeroDoc);
+    // v1594 — seu número só com o nº da NF (ex.: "2066", boleto emitido por fora do ERP): casa pela NF + valor
+    const nua = !nfDoSeuNumero(r.numeroDoc) && /^0*\d{3,7}$/.test(String(r.numeroDoc || "").trim()) ? { nf: String(r.numeroDoc).trim().replace(/^0+/, ""), parc: null, total: 1, nua: true } : null;
+    const sn = nfDoSeuNumero(r.numeroDoc) || nua;
     if (sn) {
       let c = (porNf.get(sn.nf) || []).filter((x) => x.t.status !== "CANCELADO");
       const comParc = c.filter((x) => x.parc === sn.parc);
       if (comParc.length) c = comParc;
       else if (sn.total > 1) c = c.filter((x) => x.parc == null && valorPerto(x.t.valor, r.valor));
       else c = c.filter((x) => x.parc == null || x.parc === 1);
-      if (c.length > 1) c = c.filter((x) => valorPerto(x.t.valor, r.valor));
+      if (c.length > 1 || sn.nua) c = c.filter((x) => valorPerto(x.t.valor, r.valor));
       const t = prefere(c.map((x) => x.t));
       if (t) return { t, por: "NF" };
     }

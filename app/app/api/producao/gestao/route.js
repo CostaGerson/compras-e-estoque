@@ -26,6 +26,11 @@ export async function GET(req) {
     return Response.json({ clientes: clis, fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })), km: km.map((x) => ({ ...x, valor: Number(x.valor) })), pedidos: peds.map((p) => ({ ...p, total: Number(p.total) })), kmNotaPedido: kmPed.map((x) => ({ ...x, valor: Number(x.valor) })), titulos: tit.map((t) => ({ ...t, valor: Number(t.valor) })) });
   }
   if (sp.get("remessasEntrega")) return Response.json(await (await import("@/lib/pedidoEntrega")).remessasPendentes().catch((e) => ({ erro: e.message })));   // v1578
+  if (sp.get("aplicarRetorno") && sp.get("seq") && sp.get("alvo")) {   // v1594 — aplica um registro de retorno já guardado numa conta (casamento manual)
+    const r = await prisma.finRetorno.findFirst({ where: { sequencia: sp.get("aplicarRetorno") }, orderBy: { id: "desc" } });
+    if (!r) return Response.json({ erro: "retorno não encontrado" });
+    return Response.json(await (await import("@/lib/finRetorno")).aplicarRetornos([{ arquivo: r.nome, seq: sp.get("seq"), alvo: { id: Number(sp.get("alvo")) } }], [{ nome: r.nome, conteudo: r.conteudo }], { quem: "SISTEMA (retorno reaplicado)" }));
+  }
   if (sp.get("analisarRetorno")) {   // v1590 — reanalisa um retorno guardado (pela sequência) e mostra os registros de um nº de documento
     const r = await prisma.finRetorno.findFirst({ where: { sequencia: sp.get("analisarRetorno") }, orderBy: { id: "desc" } });
     if (!r) return Response.json({ erro: "retorno não encontrado" });
