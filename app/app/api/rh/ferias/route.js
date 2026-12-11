@@ -16,6 +16,8 @@ export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioRHCompleto(b.usuarioId);
   if (!u) return negadoRH();
+  if (b.acao === "analisarDocs") { const { analisarFerias } = await import("@/lib/rhFeriasDoc"); try { return Response.json(await analisarFerias(b.arquivos || [])); } catch (e) { return Response.json({ error: e.message }, { status: 400 }); } }   // v1598
+  if (b.acao === "aplicarDocs") { const { aplicarFerias } = await import("@/lib/rhFeriasDoc"); const r = await aplicarFerias(b, u).catch((e) => ({ error: e.message })); return Response.json(r, { status: r.error ? 400 : 200 }); }
   const r = await salvar(b.ferias || {}, u);
   return Response.json(r, { status: r.error ? 400 : 200 });
 }

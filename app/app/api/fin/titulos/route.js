@@ -89,7 +89,7 @@ export async function GET(req) {
   // v273 — conta da semana com baixas parciais: em aberto aparece só o SALDO (valor − itens já pagos)
   // v1079 — folha / adiantamento com lançamento por pessoa: tratados como a conta da semana (saldo, busca e abrir por pessoa)
   const vis = [...new Set([...titulos, ...atrasados, ...(periodo || [])].map((t) => t.id))];
-  const porPessoa = new Set(vis.length ? (await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: vis }, grupo: { in: ["FOLHA", "ADIANTAMENTO"] } } }).catch(() => [])).map((g) => g.tituloId) : []);
+  const porPessoa = new Set(vis.length ? (await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: vis }, grupo: { in: ["FOLHA", "ADIANTAMENTO", "FERIAS"] } } }).catch(() => [])).map((g) => g.tituloId) : []);
   const ehSem = (t) => String(t.chaveImport || "").startsWith("SEMANA|") || porPessoa.has(t.id);
   const semAb = [...titulos, ...atrasados, ...(periodo || [])].filter((t) => t.status === "ABERTO" && ehSem(t)).map((t) => t.id);
   const pagosSem = semAb.length ? await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: [...new Set(semAb)] }, pago: true }, _sum: { valor: true } }).catch(() => []) : [];

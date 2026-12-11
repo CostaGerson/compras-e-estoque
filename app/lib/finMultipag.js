@@ -196,7 +196,7 @@ async function candidatos(data) {
   const d = data ? dataUTC(data) : new Date();
   const de = new Date(d.getTime() - 50 * 864e5), ate = new Date(d.getTime() + 50 * 864e5);
   const itens = await prisma.finSemanaItem.findMany({
-    where: { grupo: { in: ["FOLHA", "ADIANTAMENTO"] }, titulo: { tipo: "PAGAR", status: { not: "CANCELADO" }, vencimento: { gte: de, lte: ate } } },
+    where: { grupo: { in: ["FOLHA", "ADIANTAMENTO", "FERIAS"] }, titulo: { tipo: "PAGAR", status: { not: "CANCELADO" }, vencimento: { gte: de, lte: ate } } },
     select: SEL_ITEM,
   });
   const titulos = await prisma.finTitulo.findMany({

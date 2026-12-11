@@ -75,7 +75,7 @@ export async function sugestoes({ competencia, arquivoId } = {}) {
   });
   // v181 — freelancers e terceirizados da semana: cada item é uma conta; a casca (total) não casa com o extrato
   // v1079 — folha / adiantamento por pessoa: a baixa é de cada pessoa (item), não da conta inteira
-  const comPessoas = new Set((await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { grupo: { in: ["FOLHA", "ADIANTAMENTO"] }, tituloId: { in: titulos0.map((t) => t.id) } } }).catch(() => [])).map((g) => g.tituloId));
+  const comPessoas = new Set((await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { grupo: { in: ["FOLHA", "ADIANTAMENTO", "FERIAS"] }, tituloId: { in: titulos0.map((t) => t.id) } } }).catch(() => [])).map((g) => g.tituloId));
   const titulos = titulos0.filter((t) => !String(t.chaveImport || "").startsWith("SEMANA|") && !String(t.chaveImport || "").startsWith("RECOMPRA|") && !comPessoas.has(t.id));
   // v332 — títulos descontados (antecipados) ainda não liquidados: alvo das recompras do extrato
   const descontados = await prisma.finTitulo.findMany({

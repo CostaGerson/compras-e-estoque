@@ -1,7 +1,7 @@
 "use client";
 // v169 — RH › Plano de férias: linha do tempo do ano, lançamento individual e coletivo, saldo por período aquisitivo e alertas
 import React, { useState, useEffect } from "react";
-import { Loader2, Plus, Users2, AlertTriangle, CheckCircle2, Trash2, Palmtree, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, Plus, Users2, AlertTriangle, CheckCircle2, Trash2, Palmtree, ChevronLeft, ChevronRight, Upload, FileText, X } from "lucide-react";
 import { ModalContas as Modal, CoresContas as C } from "./contas";
 import { DEPTOS } from "@/lib/matriz";
 import { confirmar } from "./dialogo";   // v424 — popups do sistema
@@ -20,6 +20,10 @@ const somaDia = (s, n) => new Date(dUTC(s).getTime() + n * 86400000).toISOString
 const diasEntre = (a, b) => Math.round((dUTC(b) - dUTC(a)) / 86400000) + 1;
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const NIVEL = { ALTO: [C.red, C.redSoft], MEDIO: [C.yellow, C.yellowSoft], BAIXO: [C.blue, C.blueSoft] };
+const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// v1598 — PDFs (recibo de férias / relatório de médias) → base64
+const lerArquivos = (files) => Promise.all([...files].filter((f) => /\.pdf$/i.test(f.name)).map((f) => new Promise((ok, err) => {
+  const r = new FileReader(); r.onload = () => ok({ nome: f.name, conteudo: String(r.result).split(",")[1] || "" }); r.onerror = err; r.readAsDataURL(f); })));
 const inp = { border: `1px solid ${C.line}`, color: C.text, background: "#fff" };
 
 export default function PlanoFerias({ user, onMudou }) {
@@ -49,6 +53,7 @@ export default function PlanoFerias({ user, onMudou }) {
         </div>
         <button onClick={() => setModal({})} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Lançar férias</button>
         <button onClick={() => setModal({ coletiva: true })} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Users2 size={15} /> Férias coletivas</button>
+        <button onClick={() => setModal({ importar: true })} title="Recibos de férias e relatórios de médias da contabilidade (PDF): registra as férias e cria a conta a pagar" className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Upload size={15} /> Recibos de férias</button>
         <div className="text-xs flex-1" style={{ color: C.sub, minWidth: 240 }}>Os dias de férias saem da assiduidade, da pontualidade e da crítica do ponto. Alerta quando mais de {d?.limiteSetor || 30}% de um setor sai junto.</div>
       </div>
       {aviso && <div className="p-3 rounded-lg mb-3 text-sm" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}
@@ -119,12 +124,13 @@ export default function PlanoFerias({ user, onMudou }) {
           </div>
         </div>
       </>}
-      {modal && d && <FeriasModal user={user} d={d} {...modal} onClose={() => setModal(null)} onOk={ok} />}
+      {modal && d && !modal.importar && <FeriasModal user={user} d={d} {...modal} onClose={() => setModal(null)} onOk={ok} onImportar={() => setModal({ importar: true })} />}
+      {modal?.importar && d && <ImportarFerias user={user} d={d} onClose={() => setModal(null)} onOk={ok} />}
     </div>
   );
 }
 
-function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInicial, onClose, onOk }) {
+function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInicial, onClose, onOk, onImportar }) {
   const coletiva = novaColetiva || ferias?.tipo === "COLETIVA";
   const [f, setF] = useState({
     pessoaId: ferias?.pessoaId || pInicial || "", inicio: ferias?.inicio || "", dias: ferias?.dias || 30, abono: ferias?.abono || 0,
@@ -134,6 +140,27 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
   const [erro, setErro] = useState("");
   const [st, setSt] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  // v1598 — lançamento individual com recibo e médias: lê o recibo, preenche e cria a conta a pagar
+  const [docs, setDocs] = useState([]);
+  const [doc, setDoc] = useState(null);   // { liquido, vencimento }
+  const [lendo, setLendo] = useState(false);
+  const anexar = async (files) => {
+    if (!files?.length) return;
+    setLendo(true); setErro("");
+    try {
+      const novos = await lerArquivos(files);
+      const todos = [...docs.filter((x) => !novos.some((n) => n.nome === x.nome)), ...novos];
+      const j = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "analisarDocs", arquivos: todos });
+      if (j.erros?.length) setErro(j.erros.map((e) => `${e.nome}: ${e.erro}`).join(" · "));
+      const it = j.itens.find((x) => !f.pessoaId || x.pessoaId === f.pessoaId) || j.itens[0];
+      setDocs(todos.map((a) => ({ ...a, tipo: j.itens.flatMap((x) => x.arquivos).find((y) => y.nome === a.nome)?.tipo || "?" })));
+      if (it) {
+        setF((x) => ({ ...x, pessoaId: x.pessoaId || it.pessoaId || "", inicio: it.inicio || x.inicio, dias: it.dias || (it.inicio && it.fim ? diasEntre(it.inicio, it.fim) : x.dias), status: "CONFIRMADA" }));
+        setDoc({ liquido: it.liquido ?? null, vencimento: it.vencimento || "", nome: it.nome, avisos: it.avisos || [] });
+      }
+    } catch (e) { setErro(e.message); }
+    setLendo(false);
+  };
   const fim = f.inicio && f.dias ? somaDia(f.inicio, Number(f.dias) - 1) : "";
   const s = !coletiva && f.pessoaId ? d.saldos[f.pessoaId] : null;
   const deptos = [...new Set(d.pessoas.map((p) => p.depto))];
@@ -141,6 +168,11 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
   const salvar = async () => {
     setSt(true); setErro("");
     try {
+      if (!ferias && !coletiva && docs.length) {   // v1598 — com recibo/médias: férias + documentos + conta a pagar
+        const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "aplicarDocs", coletiva: false,
+          itens: [{ pessoaId: f.pessoaId, nome: doc?.nome || d.pessoas.find((p) => p.id === f.pessoaId)?.nomeCompleto || d.pessoas.find((p) => p.id === f.pessoaId)?.nome || "", inicio: f.inicio, fim, liquido: Number(String(doc?.liquido ?? "").toString().replace(",", ".")) || 0, vencimento: doc?.vencimento || "", arquivos: docs }] });
+        return onOk(`Férias lançadas${r.lancamentos ? ` · conta a pagar #${r.contas[0]?.id} de ${brl(r.contas[0]?.total)} vencendo ${dBR(r.contas[0]?.vencimento)}` : ""}${r.semPix ? " · sem chave PIX no cadastro" : ""}.`);
+      }
       const body = { id: ferias?.id, inicio: f.inicio, fim, status: f.status, abono: f.abono, obs: f.obs, todaColetiva: f.todaColetiva };
       if (coletiva && !ferias) Object.assign(body, { coletiva: true, pessoas: [...sel] }); else body.pessoaId = f.pessoaId;
       const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, ferias: body });
@@ -168,6 +200,8 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
         </label>
       ) : (
         <div className="mb-3">
+          {onImportar && <button onClick={onImportar} className="w-full mb-3 rounded-lg px-3 py-2.5 text-xs flex items-center gap-2" style={{ border: `1px dashed ${C.accent}`, color: C.text, background: C.panel2 }}>
+            <Upload size={14} style={{ color: C.accent }} /> Já tem os <b>recibos de férias e os relatórios de médias</b>? Suba os PDFs: o sistema lança as férias de cada um e a conta a pagar.</button>}
           <div className="text-xs mb-1" style={{ color: C.sub }}>Quem entra ({sel.size})</div>
           <div className="flex flex-wrap gap-1 mb-2">
             <button onClick={() => marcar(d.pessoas.map((p) => p.id), sel.size < d.pessoas.length)} className="px-2 py-1 rounded text-[11px] font-semibold" style={{ background: C.navy, color: "#fff" }}>{sel.size < d.pessoas.length ? "Todos" : "Nenhum"}</button>
@@ -193,6 +227,25 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
           </select>
         </label>
       </div>
+      {!ferias && !coletiva && (
+        <div className="mb-3 rounded-lg p-2.5" style={{ border: `1px dashed ${C.line}`, background: C.panel2 }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); anexar(e.dataTransfer.files); }}>
+          <div className="flex items-center gap-2 text-xs" style={{ color: C.sub }}>
+            {lendo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} style={{ color: C.accent }} />}
+            <span className="flex-1">Recibo de férias e relatório de médias (PDF) — arraste aqui ou</span>
+            <label className="font-semibold cursor-pointer" style={{ color: C.accent }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { anexar(e.target.files); e.target.value = ""; }} /></label>
+          </div>
+          {docs.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{docs.map((a) => (
+            <span key={a.nome} className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px]" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text }}>
+              <FileText size={11} style={{ color: a.tipo === "RECIBO" ? C.accent : C.blue }} />{a.tipo === "RECIBO" ? "Recibo" : a.tipo === "MEDIAS" ? "Médias" : "?"} · {a.nome}
+              <button onClick={() => setDocs((l) => l.filter((x) => x.nome !== a.nome))} style={{ color: C.sub }}><X size={11} /></button></span>))}</div>}
+          {docs.length > 0 && <div className="grid grid-cols-2 gap-3 mt-2">
+            <label className="text-xs" style={{ color: C.sub }}>Líquido do recibo (R$)<input value={doc?.liquido ?? ""} onChange={(e) => setDoc((x) => ({ ...(x || {}), liquido: e.target.value }))} inputMode="decimal" className="w-full mt-1 rounded-lg px-2 py-1.5 text-sm outline-none" style={inp} /></label>
+            <label className="text-xs" style={{ color: C.sub }}>Vencimento da conta<input type="date" value={doc?.vencimento || ""} onChange={(e) => setDoc((x) => ({ ...(x || {}), vencimento: e.target.value }))} className="w-full mt-1 rounded-lg px-2 py-1.5 text-sm outline-none" style={inp} /></label>
+            <div className="col-span-2 text-[11px]" style={{ color: C.sub }}>Ao salvar: férias confirmadas, PDFs nos documentos do funcionário e conta a pagar <b>Pagamento de férias</b> (2 dias antes do início, art. 145 CLT).</div>
+            {(doc?.avisos || []).filter((a) => !/escolha na lista/.test(a) || !f.pessoaId).map((a) => <div key={a} className="col-span-2 text-[11px]" style={{ color: C.yellow }}>{a}</div>)}
+          </div>}
+        </div>
+      )}
       <label className="block text-xs mb-2" style={{ color: C.sub }}>Observação<input value={f.obs} onChange={(e) => set("obs", e.target.value)} className="w-full mt-1 rounded-lg px-2 py-1.5 text-sm outline-none" style={inp} /></label>
       {ferias?.coletivaId && <label className="flex items-center gap-2 text-xs" style={{ color: C.text }}><input type="checkbox" checked={f.todaColetiva} onChange={(e) => set("todaColetiva", e.target.checked)} /> aplicar a todos destas férias coletivas</label>}
       {s && <div className="text-xs mt-3 rounded-lg p-2" style={{ background: C.panel2, color: C.sub }}>
@@ -200,6 +253,73 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
         {s.periodos.filter((x) => x.completo && x.saldo > 0).map((x) => <div key={x.n}>{x.n}º período ({dBR(x.inicio)}–{dBR(x.fim)}): {x.saldo} dia(s), gozar até {dBR(x.limite)}</div>)}
       </div>}
       {!coletiva && f.pessoaId && !s && <div className="text-xs mt-3" style={{ color: C.yellow }}>Sem data de admissão: cadastre na Matriz de pessoal para calcular o saldo.</div>}
+      {erro && <div className="text-sm mt-2" style={{ color: C.red }}>{erro}</div>}
+    </Modal>
+  );
+}
+
+// v1598 — recibos de férias + relatórios de médias (PDF) de uma vez: férias de cada um no plano + conta "Pagamento de férias" com um lançamento por pessoa
+function ImportarFerias({ user, d, onClose, onOk }) {
+  const [arqs, setArqs] = useState([]);
+  const [res, setRes] = useState(null);
+  const [itens, setItens] = useState([]);
+  const [coletiva, setColetiva] = useState(true);
+  const [st, setSt] = useState(false);
+  const [erro, setErro] = useState("");
+  const analisar = async (files) => {
+    if (!files?.length) return;
+    setSt(true); setErro("");
+    try {
+      const novos = await lerArquivos(files);
+      const todos = [...arqs.filter((x) => !novos.some((n) => n.nome === x.nome)), ...novos];
+      setArqs(todos);
+      const j = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "analisarDocs", arquivos: todos });
+      setRes(j); setItens(j.itens.map((x) => ({ ...x, incluir: !x.ja?.conta })));
+      if (j.itens.length < 2) setColetiva(false);
+    } catch (e) { setErro(e.message); }
+    setSt(false);
+  };
+  const mud = (i, k, v) => setItens((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const sel = itens.filter((x) => x.incluir);
+  const total = sel.reduce((a, x) => a + (Number(x.liquido) || 0), 0);
+  const lancar = async () => {
+    setSt(true); setErro("");
+    try {
+      const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "aplicarDocs", coletiva, itens: sel });
+      onOk(`${r.ferias} férias registradas · ${r.documentos} PDF(s) nos documentos · ${r.lancamentos} lançamento(s) em ${r.contas.map((c) => `#${c.id} (${brl(c.total)}, vence ${dBR(c.vencimento)})`).join(", ") || "nenhuma conta"}${r.semPix ? ` · ${r.semPix} sem chave PIX` : ""}${r.pulados.length ? ` · ${r.pulados.join("; ")}` : ""}.`);
+    } catch (e) { setErro(e.message); setSt(false); }
+  };
+  const pessoas = res?.pessoas || d.pessoas;
+  return (
+    <Modal titulo="Recibos de férias" icone={Upload} onClose={onClose} largura={980}
+      rodape={<>
+        {res && <label className="mr-auto flex items-center gap-2 text-xs" style={{ color: C.text }}><input type="checkbox" checked={coletiva} onChange={(e) => setColetiva(e.target.checked)} /> Férias coletivas da empresa</label>}
+        <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
+        <button onClick={lancar} disabled={st || !sel.length} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: st || !sel.length ? 0.5 : 1 }}>Lançar {sel.length} · {brl(total)}</button>
+      </>}>
+      <div className="rounded-lg p-4 mb-3 text-center text-xs" style={{ border: `1px dashed ${C.line}`, background: C.panel2, color: C.sub }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); analisar(e.dataTransfer.files); }}>
+        {st ? <Loader2 size={16} className="animate-spin inline" /> : <Upload size={16} className="inline" style={{ color: C.accent }} />} Arraste os <b>recibos de férias</b> e os <b>relatórios de médias</b> (PDF) ou{" "}
+        <label className="font-semibold cursor-pointer" style={{ color: C.accent }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { analisar(e.target.files); e.target.value = ""; }} /></label>
+        <div className="mt-1">Cada pessoa: férias no plano, PDFs nos documentos e um lançamento na conta <b>Pagamento de férias</b> (líquido do recibo, 2 dias antes do início do gozo).</div>
+      </div>
+      {res?.erros?.length > 0 && <div className="text-xs mb-2" style={{ color: C.red }}>{res.erros.map((e) => `${e.nome}: ${e.erro}`).join(" · ")}</div>}
+      {itens.length > 0 && (
+        <div className="overflow-x-auto"><table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}>{["", "Funcionário (PDF)", "Na Matriz", "Gozo", "Líquido", "Vencimento", "Arquivos"].map((h) => <th key={h} className="text-left font-semibold px-1.5 py-1">{h}</th>)}</tr></thead>
+          <tbody>{itens.map((x, i) => (
+            <tr key={`${x.nome}|${x.inicio}`} style={{ borderTop: `1px solid ${C.line}`, opacity: x.incluir ? 1 : 0.5 }}>
+              <td className="px-1.5 py-1.5"><input type="checkbox" checked={x.incluir} onChange={(e) => mud(i, "incluir", e.target.checked)} /></td>
+              <td className="px-1.5 py-1.5"><div className="font-semibold" style={{ color: C.text }}>{x.nome}</div>{x.empresa === "NORT" && <div style={{ color: C.blue }}>NORT</div>}
+                {x.avisos.map((a) => <div key={a} className="text-[10px]" style={{ color: C.yellow }}>{a}</div>)}</td>
+              <td className="px-1.5 py-1.5"><select value={x.pessoaId || ""} onChange={(e) => mud(i, "pessoaId", e.target.value || null)} className="rounded px-1 py-1 text-xs" style={{ ...inp, maxWidth: 150, borderColor: x.pessoaId ? C.line : C.yellow }}>
+                <option value="">— escolha —</option>{pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></td>
+              <td className="px-1.5 py-1.5 whitespace-nowrap">{dBR(x.inicio)} a {dBR(x.fim)}<div style={{ color: C.sub }}>{x.dias} dias</div></td>
+              <td className="px-1.5 py-1.5"><input value={x.liquido ?? ""} onChange={(e) => mud(i, "liquido", e.target.value.replace(",", "."))} inputMode="decimal" className="rounded px-1.5 py-1 text-xs text-right" style={{ ...inp, width: 90 }} /></td>
+              <td className="px-1.5 py-1.5"><input type="date" value={x.vencimento || ""} onChange={(e) => mud(i, "vencimento", e.target.value)} className="rounded px-1 py-1 text-xs" style={inp} /></td>
+              <td className="px-1.5 py-1.5">{x.arquivos.map((a) => <div key={a.nome} className="flex items-center gap-1 whitespace-nowrap" style={{ color: a.tipo === "RECIBO" ? C.accent : C.blue }}><FileText size={11} />{a.tipo === "RECIBO" ? "Recibo" : "Médias"}</div>)}</td>
+            </tr>))}</tbody>
+        </table></div>
+      )}
       {erro && <div className="text-sm mt-2" style={{ color: C.red }}>{erro}</div>}
     </Modal>
   );
