@@ -1156,9 +1156,23 @@ export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, que
     const r = await tirarOrigemDoPic({ pedidoNumero: v.pedidoNumero, chave: v.chave, artigoId }, db);
     return r.n ? { ok: true, itemInteiro: false, travadas: r.travadas, soPic: true } : { error: "Item já liberado/entregue e fora do PIC: nada a dispensar." };
   }
-  const a = String(artigoId);
+  let a = String(artigoId);
   const dem = Array.isArray(v.demanda) ? v.demanda : [];
-  if (!dem.some((d) => !d?.dispensado && String(efetivo(d)) === a)) return { error: "Este artigo não está na demanda do item." };
+  // v1585 — a linha da tela pode trazer outro id do mesmo artigo (levantamento antigo, artigo recriado ou juntado):
+  //   casa pelo artigo em si (nome + cor + fornecedor) antes de desistir
+  if (!dem.some((d) => !d?.dispensado && String(efetivo(d)) === a)) {
+    const art = await db.artigo.findUnique({ where: { id: Number(artigoId) || 0 }, select: { nome: true, cor: true, fornecedorId: true, artigoInterno: true } }).catch(() => null);
+    const nz = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+    const igual = (d) => art && (nz(d.nome) === nz(art.nome) || (art.artigoInterno && nz(d.nome) === nz(art.artigoInterno))) && nz(d.cor) === nz(art.cor) && (!d.fornecedorId || !art.fornecedorId || Number(d.fornecedorId) === Number(art.fornecedorId));
+    const achado = dem.find((d) => !d?.dispensado && igual(d));
+    if (achado) a = String(efetivo(achado));
+    else {
+      // já dispensado na demanda mas ainda pendurado no PIC: tira só a origem do PIC
+      const r = await tirarOrigemDoPic({ pedidoNumero: v.pedidoNumero, chave: v.chave, artigoId }, db);
+      if (r.n) return { ok: true, itemInteiro: false, travadas: r.travadas, soPic: true };
+      return { error: `Este artigo não está na demanda do item (o item pede: ${dem.filter((d) => !d?.dispensado).map((d) => d.nome).join(", ") || "nada"}).` };
+    }
+  }
   const antes = necessidade(v);
   const nova = dem.map((d) => (!d?.dispensado && String(efetivo(d)) === a ? { ...d, dispensado: true, dispensadoPor: quem, dispensadoEm: new Date().toISOString(), dispensadoMotivo: motivo || null } : d));
   const depois = necessidade({ ...v, demanda: nova });
