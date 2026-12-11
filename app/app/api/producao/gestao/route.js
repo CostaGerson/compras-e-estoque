@@ -26,6 +26,13 @@ export async function GET(req) {
     return Response.json({ clientes: clis, fiscal: fis.map((x) => ({ ...x, valor: Number(x.valor) })), km: km.map((x) => ({ ...x, valor: Number(x.valor) })), pedidos: peds.map((p) => ({ ...p, total: Number(p.total) })), kmNotaPedido: kmPed.map((x) => ({ ...x, valor: Number(x.valor) })), titulos: tit.map((t) => ({ ...t, valor: Number(t.valor) })) });
   }
   if (sp.get("remessasEntrega")) return Response.json(await (await import("@/lib/pedidoEntrega")).remessasPendentes().catch((e) => ({ erro: e.message })));   // v1578
+  if (sp.get("analisarRetorno")) {   // v1590 — reanalisa um retorno guardado (pela sequência) e mostra os registros de um nº de documento
+    const r = await prisma.finRetorno.findFirst({ where: { sequencia: sp.get("analisarRetorno") }, orderBy: { id: "desc" } });
+    if (!r) return Response.json({ erro: "retorno não encontrado" });
+    const x = await (await import("@/lib/finRetorno")).analisarRetornos([{ nome: r.nome, conteudo: r.conteudo }]);
+    const regs = (x.arquivos || x.registros ? (x.registros || x.arquivos.flatMap((a) => a.registros || [])) : []).filter((g) => !sp.get("doc") || String(g.numeroDoc || "").includes(sp.get("doc")));
+    return Response.json({ chaves: Object.keys(x), regs });
+  }
   if (sp.get("buscaRetorno")) {   // v1589 — procura um texto (nosso número, valor) nos arquivos de retorno guardados
     const q = sp.get("buscaRetorno"); const out = [];
     for (const r of await prisma.finRetorno.findMany({ select: { id: true, nome: true, sequencia: true, dataArquivo: true, conteudo: true }, orderBy: { id: "desc" }, take: 120 })) {
