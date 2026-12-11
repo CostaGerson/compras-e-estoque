@@ -1525,6 +1525,31 @@ function AvisoSemCategoria({ user }) {
 
 // v795 — busca na agenda: título, descrição, subtarefas, projeto, pessoas e nº; procura em todas as datas
 const semAc = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+// v1595 — lixeira na agenda: excluídas dos últimos 30 dias, com restaurar
+function LixeiraAgenda({ user, mobile, onAbrir, onMudou }) {
+  const [aberta, setAberta] = useState(false);
+  const [l, setL] = useState(null);
+  const carregar = () => api(`/api/tarefas?u=${user.id}&lixeira=1`).then((j) => setL(j.tarefas || [])).catch((e) => { setL([]); alerta(e.message); });
+  useEffect(() => { if (aberta) carregar(); }, [aberta]);
+  const restaurar = async (t) => { try { await api(`/api/tarefas/${t.id}`, "PATCH", { usuarioId: user.id, acao: "restaurar" }); carregar(); onMudou && onMudou(); } catch (e) { alerta(e.message); } };
+  return <>
+    <button onClick={() => setAberta(true)} title="Lixeira (tarefas excluídas)" className={`rounded-md flex items-center gap-1 text-xs font-semibold ${mobile ? "p-2" : "px-2 py-1.5"}`} style={{ color: C.sub }}><Trash2 size={mobile ? 20 : 16} /></button>
+    {aberta && <Janela titulo="Lixeira" icone={Trash2} onClose={() => setAberta(false)} largura={620}>
+      <div className="text-xs mb-3" style={{ color: C.sub }}>Tarefas excluídas ficam aqui por 30 dias, com dados e arquivos, e depois somem.</div>
+      {!l && <Loader2 size={16} className="animate-spin" style={{ color: C.sub }} />}
+      {l && !l.length && <div className="py-8 text-center text-sm" style={{ color: C.sub }}>A lixeira está vazia.</div>}
+      {(l || []).map((t) => (
+        <div key={t.id} className="flex items-center gap-3 py-2.5 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
+          <div className="flex-1 min-w-0">
+            <button onClick={() => { setAberta(false); onAbrir(t.id); }} className="font-semibold text-left truncate block w-full" style={{ color: C.text }}>{t.titulo}</button>
+            <div className="text-xs" style={{ color: C.sub }}>{t.responsavelNome} · prazo {dBR(t.prazo)} · excluída {dBR(String(t.excluidaEm).slice(0, 10))}{t.excluidaPorNome ? ` por ${t.excluidaPorNome}` : ""} · some em {dBR(t.someEm)}</div>
+          </div>
+          {t.podeRestaurar && <button onClick={() => restaurar(t)} className="px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 shrink-0" style={{ background: C.panel2, color: C.text }}><RotateCcw size={12} /> Restaurar</button>}
+        </div>
+      ))}
+    </Janela>}
+  </>;
+}
 function BuscaAgenda({ user, P, mobile, onAbrir }) {
   const [q, setQ] = useState("");
   const [todas, setTodas] = useState(null);
@@ -1986,6 +2011,7 @@ export function Agenda({ user, pedidoModo, onModo, onVoltar }) {
                 style={{ color: verPassados ? A.azul : A.sub, background: verPassados ? A.azulSoft : "transparent", transition: "all .18s" }}>
                 <History size={mobile ? 20 : 16} />{!verPassados && nOcultos > 0 && <span>{nOcultos}</span>}
               </button>}
+              <LixeiraAgenda user={user} mobile={mobile} onAbrir={(id) => setAbrir(id)} onMudou={carregar} />
               {!mobile && <div className="flex rounded-md p-0.5" style={{ background: A.fundo2, border: `1px solid ${A.linha}` }}>
                 {[["semana", "Semanas"], ["mes", "Mês"]].map(([k, t]) => <button key={k} onClick={() => setModo(k)} className="px-3 py-1 text-xs font-semibold rounded" style={{ background: modo === k ? "#fff" : "transparent", color: modo === k ? A.texto : A.sub, boxShadow: modo === k ? "0 1px 2px rgba(0,0,0,.12)" : "none", transition: "all .18s" }}>{t}</button>)}
               </div>}
