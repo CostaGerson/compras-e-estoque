@@ -284,7 +284,7 @@ export async function detalhePedido(numero) {
   const ci = Array.isArray(p.cronoItens) ? p.cronoItens : [];
   // v638 — guia OP: parâmetros de produção, tipo de peça e foto de cada item (a foto vem do lançamento) + anexos do lançamento
   const pp = await prisma.pp.findFirst({ where: { numero: p.numero }, orderBy: { id: "desc" },
-    select: { id: true, origem: true, arquivoPedidoPdf: true, arquivoOpPdf: true, portalClienteId: true, portalNumero: true, clienteFinal: true, custosExtras: true, rastreio: true, despachadoEm: true, despachadoPor: true, entregueEm: true, entreguePor: true, itens: { select: { id: true, codigo: true, fotoBase64: true, anexosJson: true }, orderBy: { id: "asc" } },
+    select: { id: true, origem: true, arquivoPedidoPdf: true, arquivoOpPdf: true, portalClienteId: true, portalNumero: true, clienteFinal: true, custosExtras: true, rastreio: true, despachadoEm: true, despachadoPor: true, entregueEm: true, entreguePor: true, itens: { select: { id: true, codigo: true, fotoBase64: true, anexosJson: true, fppId: true, fppNumero: true }, orderBy: { id: "asc" } },
       anexos: { select: { id: true, nome: true, tipo: true, categoria: true, tamanho: true, criadoPorNome: true, createdAt: true }, orderBy: { id: "asc" } } } }).catch(() => null);
   const brutos = Array.isArray(p.itens) ? p.itens : [];
   const ppIts = pp?.itens || [];
@@ -297,7 +297,7 @@ export async function detalhePedido(numero) {
     const bruto = brutos[idx] || {};
     const c = ci.find((x) => String(x.itemCode || "") === String(i.chave).split("#")[0]);
     return { chave: i.chave, codigo: i.codigo, descricao: i.descricao, qtd: i.qtd, preco: i.preco, grade: i.grade,
-      fppId: v?.fppId || null, fppNumero: v?.fppNumero || null, compra: v?.status || null,
+      fppId: v?.fppId || ppItDe(idx, i.codigo)?.fppId || null, fppNumero: v?.fppId ? v?.fppNumero || null : ppItDe(idx, i.codigo)?.fppNumero || null, compra: v?.status || null,   // v1608 — sem item de compras (ex.: compras dispensadas), a FPP vem do lançamento
       fase: c ? faseDe(c.situacao, c.etapa) : null, etapa: c?.etapa || null, situacao: c?.situacao || null,
       tipoPeca: bruto.tipoPeca || null, parametros: Array.isArray(bruto.parametros) ? bruto.parametros.filter((x) => x && x.t && x.v) : [], foto: fotoDe(idx, i.codigo), anexos: anexosItemDe(idx, i.codigo),
       op: c?.op || null, previsto: c?.fimProgramado || c?.entrega || null };
