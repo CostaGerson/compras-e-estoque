@@ -4,6 +4,9 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 
 const so = (v) => String(v || "").replace(/\D/g, "");
+// v1606 — portal próprio de antecipação: juros % a.m. (null = não tem portal)
+const taxaPortal = (b) => { if (b.portalAntecipacaoTaxa === undefined) return undefined; if (b.portalAntecipacaoTaxa === null || b.portalAntecipacaoTaxa === false) return null;
+  const x = parseFloat(String(b.portalAntecipacaoTaxa).replace(",", ".")); return isFinite(x) && x > 0 && x < 50 ? Math.round(x * 10000) / 10000 : null; };
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
 
 export async function GET() {
@@ -19,7 +22,7 @@ export async function POST(req) {
   if (!id) {
     const nome = up(b.nome);
     if (!nome) return Response.json({ error: "Dê um nome ao grupo." }, { status: 400 });
-    id = (await prisma.clienteGrupo.create({ data: { nome, cnpj: so(b.cnpj) || null, criadoPorNome: b.quem || null } })).id;
+    id = (await prisma.clienteGrupo.create({ data: { nome, cnpj: so(b.cnpj) || null, criadoPorNome: b.quem || null, ...(b.portalAntecipacaoTaxa !== undefined ? { portalAntecipacaoTaxa: taxaPortal(b) ?? null } : {}) } })).id;
   }
   if (ids.length) await prisma.cliente.updateMany({ where: { id: { in: ids } }, data: { grupoId: id } });
   return Response.json({ ok: true, id });
@@ -30,7 +33,7 @@ export async function PUT(req) {
   const id = Number(b.id);
   const nome = up(b.nome);
   if (!id || !nome) return Response.json({ error: "Dê um nome ao grupo." }, { status: 400 });
-  await prisma.clienteGrupo.update({ where: { id }, data: { nome, cnpj: so(b.cnpj) || null } });
+  await prisma.clienteGrupo.update({ where: { id }, data: { nome, cnpj: so(b.cnpj) || null, ...(b.portalAntecipacaoTaxa !== undefined ? { portalAntecipacaoTaxa: taxaPortal(b) ?? null } : {}) } });   // v1606
   return Response.json({ ok: true });
 }
 

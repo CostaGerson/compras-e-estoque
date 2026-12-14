@@ -15,6 +15,10 @@ export async function GET() {
 
 const soDig = (v) => String(v || "").replace(/\D/g, "");
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
+
+// v1606 — portal próprio de antecipação: juros % a.m. (null = não tem portal)
+const taxaPortal = (b) => { if (b.portalAntecipacaoTaxa === undefined) return undefined; if (b.portalAntecipacaoTaxa === null || b.portalAntecipacaoTaxa === false) return null;
+  const x = parseFloat(String(b.portalAntecipacaoTaxa).replace(",", ".")); return isFinite(x) && x > 0 && x < 50 ? Math.round(x * 10000) / 10000 : null; };
 const CAMPOS = ["nomeFantasia", "inscricaoEstadual", "inscricaoMunicipal", "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep", "preposto", "telefones", "emailNf", "obs"];
 
 export async function POST(req) {
@@ -32,6 +36,7 @@ export async function POST(req) {
   }
   data.aceitaAntecipacao = b.aceitaAntecipacao === true || b.aceitaAntecipacao === false ? b.aceitaAntecipacao : null;   // v1147 · v1149
   data.vendedor = String(b.vendedor || "").trim().toUpperCase() || null;   // v1148
+  if (b.portalAntecipacaoTaxa !== undefined) data.portalAntecipacaoTaxa = taxaPortal(b) ?? null;   // v1606
   if (b.fechamento !== undefined) data.fechamento = limparFechamento(b.fechamento);   // v1319
   if (data.emailNf) { const er = await (await import("@/lib/nfEnvioCliente")).validarEmails(data.emailNf); if (er.length) return NextResponse.json({ error: `E-mail inválido: ${er.join(" · ")}` }, { status: 400 }); }   // v1283
   const cli = await prisma.cliente.create({ data });

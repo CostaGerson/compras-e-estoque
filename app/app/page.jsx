@@ -4179,20 +4179,37 @@ function ClientesPane({ master, money }) {
   );
 }
 
+// v1606 — chave "portal próprio de antecipação" + juros % a.m. (cliente e grupo)
+function PortalAntecipacaoCampo({ valor, onChange }) {
+  const on = valor !== null && valor !== undefined;
+  return (
+    <div className="flex items-center gap-2 flex-wrap py-1">
+      <span className="text-sm" style={{ color: C.text }}>Portal próprio de antecipação?</span>
+      <button type="button" onClick={() => onChange(on ? null : "")} className="relative inline-flex items-center rounded-full" style={{ width: 38, height: 20, background: on ? C.accent : C.line }}>
+        <span className="absolute rounded-full bg-white" style={{ width: 16, height: 16, left: on ? 20 : 2, transition: "left .15s" }} /></button>
+      {on && <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}>juros no portal
+        <input value={valor} onChange={(e) => onChange(e.target.value)} inputMode="decimal" placeholder="ex.: 2,57" className="px-2 py-1 rounded text-sm outline-none" style={{ width: 80, background: C.panel2, color: C.text, border: `1px solid ${String(valor).trim() ? C.line : "#D92D20"}` }} /> % a.m.</label>}
+      {on && <span className="text-[11px]" style={{ color: C.sub }}>A FPP desse cliente usa esta taxa no op. título (no lugar de banco/factoring).</span>}
+    </div>
+  );
+}
+
 // v647 — criar grupo com os clientes marcados (nome e, se tiver, CNPJ) ou juntá-los a um grupo existente; editar/excluir grupo
 function GrupoClientesModal({ modo, grupo, grupos, selecionados, onClose, onSaved }) {
   const [destino, setDestino] = useState(modo === "editar" ? String(grupo?.id || "") : "NOVO");
   const [nome, setNome] = useState(grupo?.nome || "");
   const [cnpj, setCnpj] = useState(grupo?.cnpj || "");
+  const [portal, setPortal] = useState(grupo?.portalAntecipacaoTaxa == null ? null : String(grupo.portalAntecipacaoTaxa).replace(".", ","));   // v1606
   const [salv, setSalv] = useState(false);
   const [erro, setErro] = useState("");
   const req = async (method, body, q = "") => { const r = await fetch(`/api/clientes/grupos${q}`, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Erro."); return j; };
   const salvar = async () => {
+    if (portal != null && !(parseFloat(String(portal).replace(",", ".")) > 0)) return setErro("Portal próprio de antecipação: informe os juros ao mês (ex.: 2,57).");   // v1606
     setSalv(true); setErro("");
     try {
       const ids = selecionados.map((c) => c.id);
-      if (modo === "editar") await req("PUT", { id: grupo.id, nome, cnpj });
-      else if (destino === "NOVO") await req("POST", { nome, cnpj, clienteIds: ids, quem: [lerSessao()?.nome, lerSessao()?.sobrenome].filter(Boolean).join(" ") });
+      if (modo === "editar") await req("PUT", { id: grupo.id, nome, cnpj, portalAntecipacaoTaxa: portal });
+      else if (destino === "NOVO") await req("POST", { nome, cnpj, portalAntecipacaoTaxa: portal, clienteIds: ids, quem: [lerSessao()?.nome, lerSessao()?.sobrenome].filter(Boolean).join(" ") });
       else await req("POST", { id: Number(destino), clienteIds: ids });
       onSaved();
     } catch (e) { setErro(e.message); }
@@ -4216,6 +4233,7 @@ function GrupoClientesModal({ modo, grupo, grupos, selecionados, onClose, onSave
           <label className="col-span-2 text-xs" style={{ color: C.sub }}>Nome do grupo<input value={nome} onChange={(e) => setNome(e.target.value)} className="w-full mt-1 px-2 py-1.5 rounded outline-none text-sm uppercase" style={inpS} autoFocus /></label>
           <label className="text-xs" style={{ color: C.sub }}>CNPJ (opcional)<input value={cnpj} onChange={(e) => setCnpj(e.target.value)} className="w-full mt-1 px-2 py-1.5 rounded outline-none text-sm" style={inpS} /></label>
         </div>}
+        {(modo === "editar" || destino === "NOVO") && <div className="mb-3"><PortalAntecipacaoCampo valor={portal} onChange={setPortal} /></div>}   {/* v1606 */}
         <div className="text-xs mb-1" style={{ color: C.sub }}>{modo === "editar" ? "Clientes do grupo" : "Clientes marcados"}</div>
         <div className="rounded-lg mb-3 max-h-48 overflow-y-auto text-sm" style={{ border: `1px solid ${C.line}` }}>
           {(modo === "editar" ? grupo?.clientes || [] : selecionados).map((c) => <div key={c.id} className="px-3 py-1.5" style={{ borderBottom: `1px solid ${C.line}` }}>{c.razaoSocial || c.nomeFantasia} <span style={{ color: C.sub }}>· {fmtCnpj(c.cnpj)}</span></div>)}
@@ -4418,6 +4436,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
     preposto: v(cliente.preposto), telefones: v(cliente.telefones), emailNf: v(cliente.emailNf), obs: v(cliente.obs),
     aceitaAntecipacao: cliente.aceitaAntecipacao === true || cliente.aceitaAntecipacao === false ? cliente.aceitaAntecipacao : null,   // v1147 · v1149
     vendedor: v(cliente.vendedor),   // v1148
+    portalAntecipacaoTaxa: cliente.portalAntecipacaoTaxa == null ? null : String(cliente.portalAntecipacaoTaxa).replace(".", ","),   // v1606
     fechamento: cliente.fechamento && typeof cliente.fechamento === "object" ? cliente.fechamento : null,   // v1319
   });
   const set = (k, val) => setF((s) => ({ ...s, [k]: val }));
@@ -4429,6 +4448,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
     setErro("");
     if (!f.cnpj.replace(/\D/g, "")) return setErro("Informe o CNPJ.");
     if (!emailsOk) return setErro("Corrija o e-mail marcado em vermelho antes de salvar.");
+    if (f.portalAntecipacaoTaxa != null && !(parseFloat(String(f.portalAntecipacaoTaxa).replace(",", ".")) > 0)) return setErro("Portal próprio de antecipação: informe os juros ao mês (ex.: 2,57).");   // v1606
     if (f.fechamento?.ativo) {   // v1319
       const fe = f.fechamento, okD = (x) => Number(x) >= 1 && Number(x) <= 31;
       if (!okD(fe.diaIni) || !okD(fe.diaFim)) return setErro("Fechamento: informe o período (dia de abertura e dia de fechamento).");
@@ -4530,6 +4550,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
             ))}
             {f.aceitaAntecipacao == null && <span className="text-xs font-semibold" style={{ color: "#D92D20" }}>obrigatório: marque sim ou não</span>}
           </div>
+          <PortalAntecipacaoCampo valor={f.portalAntecipacaoTaxa} onChange={(x) => set("portalAntecipacaoTaxa", x)} />   {/* v1606 */}
 
           <div>
             <div className="text-xs mb-1" style={{ color: C.sub }}>Observações</div>

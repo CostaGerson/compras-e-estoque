@@ -426,6 +426,14 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
   useEffect(() => { fetch("/api/clientes").then((r) => r.json()).then((d) => setClientes(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
   const [gruposCli, setGruposCli] = useState([]);   // v1052 — grupos de clientes no campo Cliente da FPP
   useEffect(() => { fetch("/api/clientes/grupos").then((r) => r.json()).then((d) => setGruposCli(Array.isArray(d) ? d : [])).catch(() => {}); }, []);
+  // v1606 — juros do portal próprio de antecipação do cliente (ou do grupo dele / grupo escolhido): % a.m. ou null
+  const portalCli = useMemo(() => {
+    const ok = (v) => (v == null || !(Number(v) > 0) ? null : Number(v));
+    if (f.clienteGrupoId) return ok(gruposCli.find((g) => g.id === f.clienteGrupoId)?.portalAntecipacaoTaxa);
+    const c = f.clienteId ? clientes.find((x) => x.id === f.clienteId) : null;
+    if (!c) return null;
+    return ok(c.portalAntecipacaoTaxa) ?? ok(gruposCli.find((g) => g.id === c.grupoId)?.portalAntecipacaoTaxa);
+  }, [f.clienteId, f.clienteGrupoId, clientes, gruposCli]);
 
   // lista única de peças (malha + plano) e o tipo de cada uma
   const pecasAll = useMemo(() => {
@@ -573,7 +581,9 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
     const pag = pagamentoFpp(f);
     const fr = fracoesPag(pag, vp * Math.max(1, num(f.qtde)));
     const tit = modoTitulo(f.opTitulo);
-    const taxaTit = tit === "NAO" ? 0 : (cget(tit === "FACTORING" ? "OP_TITULO_FACTORING_TAXA" : "OP_TITULO_BANCO_TAXA") || cget("OP_TITULO_TAXA"));
+    // v1606 — cliente/grupo com portal próprio de antecipação: a taxa do portal vale no lugar de banco/factoring
+    const titPortal = tit === "NAO" ? null : portalCli;
+    const taxaTit = tit === "NAO" ? 0 : titPortal != null ? titPortal / 100 : (cget(tit === "FACTORING" ? "OP_TITULO_FACTORING_TAXA" : "OP_TITULO_BANCO_TAXA") || cget("OP_TITULO_TAXA"));
     let diasInv = 0, kTit = 0;   // diasInv = Σ fração × dias de uso; kTit = Σ fração × taxa × prazo/30
     for (const p of fr.parcelas) {
       const prazo = prazoParcela(p);
@@ -602,8 +612,8 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
     const denBe = 1 - imposto - comissaoPct - kTit;
     const breakeven = denBe > 0 ? (custoProducao + opInv) / denBe : null;
 
-    return { subT, breakeven, rib, mpBase: revenda ? 0 : isMalha ? (rendCons ? num(f.mpValor) / rendCons : 0) : num(f.mpValor) * rendCons, revenda, aberta, custoRevenda, mpExtras, elast, fx, botaoUn, rendCons, sugestao, sugestaoBase, sugestaoRepasse, consumoForro, consumoForroEst, comissao, comissaoPct, comissaoTotal: comissao * num(f.qtde), mp, forro, linha, materiaPrima, aviamentos, producao, personalizacao, logistica, embalagem, custoProducao, opFin, opInv, opTit, taxaTit, diasInv, pagFr: fr, custoFinal, roic, margem, totalItem, volta, acabRotulo: isMalha ? "Expedição" : "Acabamento" };
-  }, [params, tipo, f, over, aberta, revenda]);
+    return { subT, breakeven, rib, mpBase: revenda ? 0 : isMalha ? (rendCons ? num(f.mpValor) / rendCons : 0) : num(f.mpValor) * rendCons, revenda, aberta, custoRevenda, mpExtras, elast, fx, botaoUn, rendCons, sugestao, sugestaoBase, sugestaoRepasse, consumoForro, consumoForroEst, comissao, comissaoPct, comissaoTotal: comissao * num(f.qtde), mp, forro, linha, materiaPrima, aviamentos, producao, personalizacao, logistica, embalagem, custoProducao, opFin, opInv, opTit, taxaTit, titPortal, diasInv, pagFr: fr, custoFinal, roic, margem, totalItem, volta, acabRotulo: isMalha ? "Expedição" : "Acabamento" };
+  }, [params, tipo, f, over, aberta, revenda, portalCli]);
 
   function montarBody(fx) {
     const f0 = fx || f;
@@ -1031,7 +1041,11 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                 </CampoFin>
                 <CampoFin t="Op. título">
                   <Toggle on={modoTitulo(f.opTitulo) !== "NAO"} onChange={(v) => set("opTitulo", v ? "BANCO" : "NAO")} />
-                  {modoTitulo(f.opTitulo) !== "NAO" && (
+                  {modoTitulo(f.opTitulo) !== "NAO" && portalCli != null && (
+                    <span className="ml-2 px-2 py-1 rounded-md text-xs font-semibold self-center whitespace-nowrap" style={{ background: C.accent, color: "#fff" }}
+                      title="Cliente com portal próprio de antecipação (cadastro do cliente/grupo): a taxa do portal substitui banco/factoring">Portal do cliente · {String(portalCli).replace(".", ",")}% a.m.</span>
+                  )}
+                  {modoTitulo(f.opTitulo) !== "NAO" && portalCli == null && (
                     <div className="flex rounded-md overflow-hidden ml-2 h-full select-none" style={{ border: `1px solid ${C.line}`, userSelect: "none" }} onMouseDown={(e) => e.preventDefault()}>
                       {[["BANCO", "Banco"], ["FACTORING", "Factoring"]].map(([k, t]) => (
                         <button key={k} type="button" onClick={() => set("opTitulo", k)} className="px-3 text-xs font-semibold"
@@ -1479,7 +1493,7 @@ function docFpp(f, master, anexos) {
   const FE = { PROPRIA: "Própria", TRANSPORTADORA: "Transportadora", FRETEBRAS: "Fretebras", RETIRADA: "Retirada" };
   secoes.push({ titulo: "Logística e embalagem", linhas: [["Frete por volume (R$)", e.freteVolume], ["Embalagem externa", e.embExt], ["Embalagem interna", e.embInt], ["Forma de entrega", FE[e.formaEntrega] || e.formaEntrega]] });
   const tit = modoTitulo(e.opTitulo);
-  const fin = [["Op. investimento", e.opInvest === "SIM" ? "Sim" : "Não"], ["Op. título", tit === "NAO" ? "Não" : tit === "FACTORING" ? "Factoring" : "Banco"]];
+  const fin = [["Op. investimento", e.opInvest === "SIM" ? "Sim" : "Não"], ["Op. título", tit === "NAO" ? "Não" : r.titPortal != null ? `Portal do cliente (${String(r.titPortal).replace(".", ",")}% a.m.)` : tit === "FACTORING" ? "Factoring" : "Banco"]];
   if (num(e.comissaoPct)) fin.push(["Comissão do vendedor", `${e.comissaoPct}%`]);
   fin.push(["Repassar taxas financeiras", e.repassarTaxas ? "Sim" : "Não"]);
   secoes.push({ titulo: "Operação financeira", linhas: fin });
@@ -1498,7 +1512,7 @@ function docFpp(f, master, anexos) {
     ["Personalização", par(r.personalizacao)], ["Logística", par(r.logistica)], ["Embalagem", par(r.embalagem)],
     ["Custo de produção", par(r.custoProducao), true],
     ...(Number(r.opInv) > 0 ? [["Op. investimento", par(r.opInv)]] : []),
-    ...(Number(r.opTit) > 0 ? [[`Op. título ${tit === "FACTORING" ? "factoring" : "banco"}`, par(r.opTit)]] : []),
+    ...(Number(r.opTit) > 0 ? [[`Op. título ${r.titPortal != null ? "portal do cliente" : tit === "FACTORING" ? "factoring" : "banco"}`, par(r.opTit)]] : []),
     ...(!(Number(r.opInv) > 0 || Number(r.opTit) > 0) && Number(r.opFin) > 0 ? [["Operação financeira", par(r.opFin)]] : []),
     ...(Number(r.comissao) > 0 ? [["Comissão do vendedor", par(r.comissao)]] : []),
     ["Custo final (com imposto)", par(f.custoFinal ?? r.custoFinal), true],

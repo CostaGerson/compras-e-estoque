@@ -807,6 +807,7 @@ model Cliente {
   obs               String?
   vendedor          String?                    // v1148 — vendedor que atende: IGOR | PEDRO | MAYCON | GERSON
   fechamento        Json?                      // v1319 — fechamento mensal: { ativo, diaIni, diaFim, diaEnvio, portalNort, pagamento: { dias: "30/60", tipo, forma } }
+  portalAntecipacaoTaxa Float?               // v1606 — portal próprio de antecipação do cliente: juros % a.m. (null = não tem); a FPP usa no op. título
   aceitaAntecipacao Boolean?                   // v1147 — cliente aceita antecipação de recebíveis · v1149: null = não informado (obrigatório marcar)
   ativo             Boolean  @default(true)
   // v521 — cadastro vindo do KM (solclien): id interno, código, linha crua e hash do último envio
@@ -837,6 +838,7 @@ model ClienteGrupo {
   id            Int       @id @default(autoincrement())
   nome          String
   cnpj          String?
+  portalAntecipacaoTaxa Float?               // v1606 — portal próprio de antecipação do grupo: juros % a.m. (null = não tem)
   criadoPorNome String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
