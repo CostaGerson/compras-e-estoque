@@ -1,0 +1,6 @@
+# v1599 — comprovante que baixou duas parcelas (14/12/2026)
+
+- Caso: o comprovante de 18/11 (R$ 3.042,29, com juros) baixou a NF 157266 4/5 (venc. 11/11, certa) e também a 5/5 (venc. 11/12). O mesmo aconteceu com a NF 157953: o comprovante de R$ 500,10 baixou a 3/4 e a 4/4. A chave do comprovante mudou na v1485, então ele não foi reconhecido como já usado e casou com a parcela seguinte, de mesmo valor (23 dias antes do vencimento, dentro da janela de 25).
+- Casamento (`casar`): juros/multa pagos antes do vencimento da conta → confiança BAIXA (o boleto é de outra parcela); vencimento do boleto diferente do da conta (>5 dias) → no máximo MÉDIA. As duas situações aparecem no motivo da sugestão.
+- Trava nova (`jaPagos`, em finComprovantesMes): o comprovante é considerado já usado quando existe uma conta PAGA com a mesma data, o mesmo valor pago, o mesmo CNPJ/fornecedor e um comprovante anexado de outra chave. A comparação é conta por conta, então dois boletos iguais no mesmo dia continuam baixando duas contas.
+- Correção única (`lib/fixV1599.js`): contas pagas por comprovante com juros antes do vencimento e outra conta do mesmo fornecedor paga no mesmo dia com o mesmo valor voltam para EM ABERTO, sem o anexo e sem a observação da baixa. A parcela certa continua paga, com os juros. Registro em `FinConfig FIX|V1599|COMPROVANTE_DUPLICADO`.

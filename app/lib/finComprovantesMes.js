@@ -55,6 +55,11 @@ export async function aplicarComprovantes(arquivoId, { quem = "COMPROVANTE BRADE
     if (jaPor[c.hash]) { c.status = "JA"; c.tituloId = jaPor[c.hash]; }
   }
 
+  // 1b) v1599 — o mesmo pagamento já baixado com comprovante de outra chave (chave antiga, outro arquivo, celular):
+  //   conta PAGA com mesma data, mesmo valor pago e mesmo CNPJ/fornecedor e comprovante anexado. Conta por conta
+  //   (dois boletos iguais no mesmo dia continuam baixando duas contas).
+  await jaPagos(lista, abertos.filter((c) => !["PROPRIA", "JA"].includes(c.status)));
+
   // 2) contas em aberto: ALTA baixa sozinha; MÉDIA/BAIXA fica como sugestão para confirmar
   const p1 = abertos.filter((c) => !["PROPRIA", "JA"].includes(c.status));
   if (p1.length) {
@@ -122,6 +127,32 @@ export async function aplicarComprovantes(arquivoId, { quem = "COMPROVANTE BRADE
 
   await prisma.finArquivo.update({ where: { id: a.id }, data: { itens: { comprovantes: lista }, prova: provaDe(lista, ident) } });
   return { ok: true, n: lista.length, ...contar(lista), identificados: ident };
+}
+
+const mesmoFornecedor = (c, t) => {
+  const d = so(t.documento);
+  if (d.length >= 11 && [c.documento, c.docFinal].some((x) => x && (x === d || (x.length === 14 && d.length === 14 && x.slice(0, 8) === d.slice(0, 8))))) return true;
+  const pal = String(t.parceiro || "").toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w.length >= 4);
+  const txt = `${c.favorecido} ${c.fantasia || ""} ${c.final}`.toUpperCase();
+  return pal.length > 0 && pal.filter((w) => txt.includes(w)).length / pal.length >= 0.5;
+};
+async function jaPagos(lista, cands) {
+  const comps = cands.filter((c) => c.data && Number(c.valor) > 0);
+  if (!comps.length) return;
+  const hashesLista = new Set(lista.map((c) => c.hash).filter(Boolean));
+  const ligados = new Set(lista.filter((c) => c.tituloId && ["BAIXADO", "ANEXADO", "JA"].includes(c.status)).map((c) => Number(c.tituloId)));
+  const pagos = await prisma.finTitulo.findMany({
+    where: { tipo: "PAGAR", status: "PAGO", dataPagamento: { in: [...new Set(comps.map((c) => c.data))].map((d) => new Date(`${d}T00:00:00Z`)) } },
+    select: { id: true, parceiro: true, documento: true, valor: true, valorPago: true, dataPagamento: true, anexos: { select: { nome: true, hash: true } } },
+  });
+  const livres = pagos.filter((t) => !ligados.has(t.id) && t.anexos.some((a) => /COMPROVANTE/i.test(a.nome) && !hashesLista.has(a.hash)));
+  const usados = new Set();
+  for (const c of comps) {
+    const t = livres.find((x) => !usados.has(x.id) && iso(x.dataPagamento) === c.data
+      && Math.abs(Number(x.valorPago ?? x.valor) - Number(c.valor)) < 0.005 && mesmoFornecedor(c, x));
+    if (!t) continue;
+    usados.add(t.id); c.status = "JA"; c.tituloId = t.id; c.sugestao = null;
+  }
 }
 
 function contar(lista) {

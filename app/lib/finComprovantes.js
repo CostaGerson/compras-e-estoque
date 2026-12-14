@@ -119,10 +119,17 @@ export function casar(comps, titulos) {
       // valor maior que a conta até 15% (juros/multa) só com CNPJ ou nome batendo
       if (!exato && !(forte && dif > 0 && dif / v <= 0.15)) continue;
       if (exato && !forte && Math.abs(dias) > 10) continue;
-      const vencIgual = c.vencBoleto && t.vencimento.toISOString?.().slice(0, 10) === c.vencBoleto;
-      const score = (exato ? 100 : 40) + (docOk ? 60 : 0) + sim * 40 + (vencIgual ? 10 : 0) - Math.abs(dias);
-      const confianca = exato && forte ? "ALTA" : exato || (forte && Math.abs(dif) <= 0.02 * v) ? "MEDIA" : "BAIXA";
-      pares.push({ ci, t, dif, dias, docOk, sim: r2(sim), score: score + (explicada ? 15 : 0), confianca, explicada });
+      const vencT = new Date(t.vencimento).toISOString().slice(0, 10);
+      const vencIgual = c.vencBoleto && vencT === c.vencBoleto;
+      // v1599 — parcelas iguais do mesmo fornecedor: o vencimento impresso no boleto diz qual parcela foi paga,
+      //   e juros/multa pagos ANTES do vencimento da conta mostram que o boleto é de outra parcela (já vencida)
+      const difVenc = c.vencBoleto ? Math.abs(Math.round((new Date(`${c.vencBoleto}T00:00:00Z`) - new Date(`${vencT}T00:00:00Z`)) / DIA)) : 0;
+      const outroVenc = difVenc > 5;
+      const jurosAntes = (c.encargos || 0) > 0 && dias < -1;
+      const score = (exato ? 100 : 40) + (docOk ? 60 : 0) + sim * 40 + (vencIgual ? 10 : 0) - Math.abs(dias) - (outroVenc ? 40 : 0) - (jurosAntes ? 80 : 0);
+      let confianca = exato && forte ? "ALTA" : exato || (forte && Math.abs(dif) <= 0.02 * v) ? "MEDIA" : "BAIXA";
+      if (jurosAntes) confianca = "BAIXA"; else if (outroVenc && confianca === "ALTA") confianca = "MEDIA";
+      pares.push({ ci, t, dif, dias, docOk, sim: r2(sim), score: score + (explicada ? 15 : 0), confianca, explicada, outroVenc, jurosAntes });
     }
   });
   pares.sort((a, b) => b.score - a.score);
@@ -158,7 +165,7 @@ export async function analisarComprovantes(comps) {
     return {
       k: `${c.arquivo}#${c.pagina}`, ...c, hash: h,
       jaBaixado: jaPor[h] ? { id: jaPor[h].id, titulo: jaPor[h].titulo } : null,
-      alvo: p ? { ...saidaT(p.t), diferenca: p.dif, dias: p.dias, confianca: p.confianca, explicada: !!p.explicada, motivo: [p.docOk ? "CNPJ/CPF igual" : null, p.sim >= 0.5 ? "nome do fornecedor no comprovante" : null, Math.abs(p.dif) <= 0.02 ? "mesmo valor" : p.explicada ? `conta ${brl(Number(p.t.valor))}${c.juros ? ` + juros ${brl(c.juros)}` : ""}${c.multa ? ` + multa ${brl(c.multa)}` : ""}${c.desconto ? ` − desconto ${brl(c.desconto)}` : ""} = pago ${brl(c.valor)} ✓` : c.encargos > 0 ? `diferença ${brl(p.dif)} NÃO bate com juros+multa do comprovante (${brl(c.encargos)})` : `diferença ${brl(p.dif)} (juros/multa?)`, `pago ${p.dias === 0 ? "no vencimento" : p.dias > 0 ? `${p.dias} dia(s) depois do vencimento` : `${-p.dias} dia(s) antes do vencimento`}`].filter(Boolean).join(" · ") } : null,
+      alvo: p ? { ...saidaT(p.t), diferenca: p.dif, dias: p.dias, confianca: p.confianca, explicada: !!p.explicada, motivo: [p.docOk ? "CNPJ/CPF igual" : null, p.sim >= 0.5 ? "nome do fornecedor no comprovante" : null, Math.abs(p.dif) <= 0.02 ? "mesmo valor" : p.explicada ? `conta ${brl(Number(p.t.valor))}${c.juros ? ` + juros ${brl(c.juros)}` : ""}${c.multa ? ` + multa ${brl(c.multa)}` : ""}${c.desconto ? ` − desconto ${brl(c.desconto)}` : ""} = pago ${brl(c.valor)} ✓` : c.encargos > 0 ? `diferença ${brl(p.dif)} NÃO bate com juros+multa do comprovante (${brl(c.encargos)})` : `diferença ${brl(p.dif)} (juros/multa?)`, p.jurosAntes ? "JUROS PAGOS ANTES DO VENCIMENTO DESTA CONTA — o boleto deve ser de outra parcela" : p.outroVenc ? `vencimento do boleto ${c.vencBoleto.split("-").reverse().join("/")} diferente da conta` : null, `pago ${p.dias === 0 ? "no vencimento" : p.dias > 0 ? `${p.dias} dia(s) depois do vencimento` : `${-p.dias} dia(s) antes do vencimento`}`].filter(Boolean).join(" · ") } : null,
       opcoes: [...(p ? [p] : []), ...(alternativas[i] || []).filter((x) => !p || x.t.id !== p.t.id)].slice(0, 6).map((x) => ({ ...saidaT(x.t), diferenca: x.dif, dias: x.dias, confianca: x.confianca, explicada: !!x.explicada })),
       aviso: c.propria ? "Transferência entre contas da própria empresa — não baixa conta a pagar." : !p ? "Nenhuma conta em aberto com esse valor/fornecedor perto dessa data." : null,
     };
