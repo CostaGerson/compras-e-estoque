@@ -609,7 +609,9 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
     const f0 = fx || f;
     // v968 — o nome comercial termina sempre com a cor da matéria-prima principal
     const corMp = ehRevenda(f0.item, tipo) ? f0.revendaCor : f0.artigoDet?.cor;   // v982 — revenda: cor do produto
-    const nc = corMp ? comCor(f0.nomeComercial || f0.item, null, corMp) : f0.nomeComercial;
+    // v1605 — o nome comercial não leva mais a cor (tira a que já estiver no fim); só as FPPs de um grupo de cores (variar cores) mantêm a cor, para se diferenciarem
+    const nc = f0.grupoCores && corMp ? comCor(f0.nomeComercial || f0.item, null, corMp)
+      : semCor(f0.nomeComercial, corMp, f0.artigoDet?.cor, f0.revendaCor);
     return {
       tipo, item: f0.item, nomeComercial: nc, clienteId: f0.clienteId, clienteNome: f0.clienteNome, clienteGrupoId: f0.clienteGrupoId || null, qtde: num(f0.qtde),
       negociacao: f0.negociacao || null,
@@ -845,8 +847,8 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
               <div className="space-y-3">
                 <div className="grid gap-3 items-start fpp-g2 fpp-f1" style={{ gridTemplateColumns: mpGrid(tipo === "PLANO" || aberta) }}>
                   <ArtigoNomeDet label={tipo === "MALHA" ? "Artigo (malha)" : "Artigo (tecido externo)"} nome={f.nomeArtigo} det={f.artigoDet} categoria={tipo === "MALHA" ? "MALHA" : "TECIDO"}
-                    onNome={(v) => set("nomeArtigo", v.toUpperCase())} onDet={(d) => setF((o) => ({ ...o, artigoDet: d, nomeComercial: comCor(o.nomeComercial, o.artigoDet?.cor, d?.cor) }))} podeVariar
-                    onPick={({ nome, det, custo }) => setF((o) => ({ ...o, nomeArtigo: String(nome || "").toUpperCase(), artigoDet: det, nomeComercial: comCor(o.nomeComercial, o.artigoDet?.cor, det?.cor), ...(custo != null ? { mpValor: custo } : {}) }))} />
+                    onNome={(v) => set("nomeArtigo", v.toUpperCase())} onDet={(d) => setF((o) => ({ ...o, artigoDet: d, nomeComercial: semCor(o.nomeComercial, o.artigoDet?.cor, d?.cor) }))} podeVariar
+                    onPick={({ nome, det, custo }) => setF((o) => ({ ...o, nomeArtigo: String(nome || "").toUpperCase(), artigoDet: det, nomeComercial: semCor(o.nomeComercial, o.artigoDet?.cor, det?.cor), ...(custo != null ? { mpValor: custo } : {}) }))} />
                   <Inp full label={tipo === "MALHA" ? "Custo (R$/kg)" : "Custo (R$/m)"} value={f.mpValor} onChange={(v) => set("mpValor", v)} />
                   {r?.subT?.rendCons > 0   // v987 — sublimação total: o papel (m/peça) é o consumo de malha → rendimento pç/kg calculado
                     ? <div><div className="text-xs mb-1 whitespace-nowrap overflow-hidden text-ellipsis" style={{ color: C.sub }} title="Sublimação total: rendimento da malha (m/kg) ÷ papel (m/peça)">Rendimento (pç/kg) · sublimação</div>
@@ -2578,6 +2580,15 @@ function comCor(nome, corAnt, corNova) {
   }
   const cn = corNome(corNova);
   return cn ? (n ? `${n} ${cn}` : cn) : n;
+}
+// v1605 — tira do fim do nome as cores informadas (sem pôr nenhuma)
+function semCor(nome, ...cores) {
+  let n = String(nome || "").toUpperCase().trim();
+  for (const c of [...cores, "SEM COR"].filter(Boolean).map(corNome).filter(Boolean)) {
+    const re = new RegExp(`(\\s*[-·|]\\s*|\\s+)${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+    if (re.test(n)) n = n.replace(re, "").trim();
+  }
+  return n;
 }
 function buscarArtigos(arts, categoria, texto) {
   const q = normBusca(texto).split(" ").filter(Boolean);
