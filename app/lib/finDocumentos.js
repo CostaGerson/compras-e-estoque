@@ -268,7 +268,8 @@ export async function analisarDocumentos(docs) {
     if (!folhas.has(k)) folhas.set(k, []);
     folhas.get(k).push(d);
   }
-  const recs = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { in: ["MATRIZ|pessoal|SALARIO", "NORT|FOLHA5", "MATRIZ|pessoal|ADIANTAMENTO", "NORT|ADIANTAMENTO"] } }, select: { id: true, chaveOrigem: true } });
+  const recs = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { in: ["MATRIZ|pessoal|SALARIO", "NORT|FOLHA5", "MATRIZ|pessoal|ADIANTAMENTO", "NORT|ADIANTAMENTO",
+    "MATRIZ|pessoal|DECIMO13|1", "MATRIZ|pessoal|DECIMO13|2", "NORT|DECIMO13|1", "NORT|DECIMO13|2"] } }, select: { id: true, chaveOrigem: true } });
   const recDe = Object.fromEntries(recs.map((r) => [r.chaveOrigem, r.id]));
   for (const [k, ds] of folhas) {
     const [empresa, compRef, kindA] = k.split("|");
@@ -317,7 +318,14 @@ export async function analisarDocumentos(docs) {
     }
     const chave = adiant ? (empresa === "NORT" ? "NORT|ADIANTAMENTO" : "MATRIZ|pessoal|ADIANTAMENTO") : empresa === "NORT" ? "NORT|FOLHA5" : "MATRIZ|pessoal|SALARIO";
     const ehT13 = (t) => /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/.test(normRegra(t.titulo).replace(/º/g, "O")) || /13[º°]/.test(t.titulo);
-    let alvo = dec ? opcoes.find((t) => ehT13(t) && (empresa === "NORT") === /NORT/.test(normRegra(`${t.titulo} ${t.parceiro}`)) && t.status === "ABERTO") || null
+    // v1603 — 13º: primeiro a conta da recorrência do 13º da Matriz (DECIMO13|parcela); senão uma conta de 13º da mesma parcela,
+    //   nunca a de sócios / pró-labore (a fopag da 2ª parcela caiu na "13° SOCIOS" e o calendário ficou pendente)
+    const recDec = dec ? recDe[empresa === "NORT" ? `NORT|DECIMO13|${dec}` : `MATRIZ|pessoal|DECIMO13|${dec}`] : null;
+    const mesmaEmp = (t) => (empresa === "NORT") === /NORT/.test(normRegra(`${t.titulo} ${t.parceiro}`));
+    const naoSocio = (t) => !/S[OÓ]CIO|PR[OÓ]\s*-?\s*LABORE/.test(normRegra(`${t.titulo} ${t.parceiro}`));
+    const daParcela = (t) => { const m = normRegra(t.titulo).match(/\b([12])\s*[ªA°º]?\s*PARC/); return !m || Number(m[1]) === dec; };
+    let alvo = dec ? (recDec && opcoes.find((t) => t.recorrenciaId === recDec && t.status === "ABERTO"))
+        || opcoes.find((t) => ehT13(t) && mesmaEmp(t) && naoSocio(t) && daParcela(t) && t.status === "ABERTO") || null
       : opcoes.find((t) => recDe[chave] && t.recorrenciaId === recDe[chave]);
     if (!alvo && adiant && !dec) alvo = opcoes.find((t) => /ADIANT/.test(normRegra(t.titulo)) && (empresa === "NORT") === /NORT/.test(normRegra(`${t.titulo} ${t.parceiro}`)) && t.status === "ABERTO");
     if (!alvo && !adiant && !dec) alvo = opcoes.find((t) => /^SAL[AÁ]RIO/.test(t.titulo) && (empresa === "NORT") === /NORT/.test(`${t.titulo} ${t.parceiro}`))

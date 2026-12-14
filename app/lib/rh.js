@@ -151,6 +151,7 @@ const diasUteisAntes = (dia, n) => { const d = new Date(`${dia}T12:00:00Z`); let
 const iso = (d) => d.toISOString().slice(0, 10);
 export async function calendario(comp = mesAtual()) {
   try { await corrigirReciboRaul(); } catch (e) { console.log("rh/recibo raul:", e.message); }   // v1393
+  try { await corrigir13Socios(); } catch (e) { console.log("rh/13 socios:", e.message); }   // v1603
   const envios = await prisma.rhEnvio.findMany({ where: { competencia: comp } });
   // documento que já entrou por outro caminho (contas a pagar, importação antiga…): a conta do mês tem anexo
   const CHAVES = {
@@ -224,6 +225,35 @@ export async function calendario(comp = mesAtual()) {
     }
   }
   return { competencia: comp, ano: a, mes: mm, itens: out };
+}
+
+// v1603 — a fopag da 2ª parcela do 13º da Meridian (R$ 11.910,92, 19 pessoas) foi aplicada na conta "13° SOCIOS" (#4460):
+//   os lançamentos por pessoa, o PDF e o registro do RH vão para "13º SALÁRIO — 2ª PARCELA" (#4252); a dos sócios volta ao valor da recorrência
+async function corrigir13Socios() {
+  const K = "FIX|v1603|13-SOCIOS-4460";
+  if (await prisma.finConfig.findUnique({ where: { chave: K } })) return;
+  const soc = await prisma.finTitulo.findUnique({ where: { id: 4460 }, select: { id: true, titulo: true, status: true, observacao: true, recorrencia: { select: { valor: true, rateio: true } } } });
+  const dec = await prisma.finTitulo.findUnique({ where: { id: 4252 }, select: { id: true, titulo: true, status: true, competencia: true, observacao: true } });
+  if (soc?.status === "ABERTO" && /SOCIO/.test(soc.titulo) && dec?.status === "ABERTO" && /13/.test(dec.titulo) && dec.competencia === "2026-12") {
+    const itens = await prisma.finSemanaItem.findMany({ where: { tituloId: 4460, grupo: "FOLHA" }, select: { id: true } });
+    if (itens.length) {
+      await prisma.finSemanaItem.deleteMany({ where: { tituloId: 4252, grupo: "FOLHA", pago: false } });
+      await prisma.finSemanaItem.updateMany({ where: { id: { in: itens.map((i) => i.id) } }, data: { tituloId: 4252 } });
+      const anx = await prisma.finTituloAnexo.findMany({ where: { tituloId: 4460, nome: { contains: "13" } }, select: { id: true } });
+      if (anx.length) await prisma.finTituloAnexo.updateMany({ where: { id: { in: anx.map((a) => a.id) } }, data: { tituloId: 4252 } });
+      const { recalcular } = await import("@/lib/finSemana");
+      await recalcular(4252);
+      const obsFopag = String(soc.observacao || "").match(/13º salário 2026 · 2ª parcela — MERIDIAN[^]*$/)?.[0] || "13º salário 2026 · 2ª parcela — MERIDIAN · fopag do RH";
+      await prisma.finTitulo.update({ where: { id: 4252 }, data: { previsao: false, valorConfirmado: true, pontual: true, atualizadoPorNome: "SISTEMA (v1603)",
+        observacao: [dec.observacao, obsFopag].filter(Boolean).join(" · ").slice(0, 500) } });
+      const rec = soc.recorrencia;
+      await prisma.finTitulo.update({ where: { id: 4460 }, data: { valor: Number(rec?.valor) || 18000, ...(Array.isArray(rec?.rateio) && rec.rateio.length ? { rateio: rec.rateio } : {}),
+        previsao: false, atualizadoPorNome: "SISTEMA (v1603)", observacao: String(soc.observacao || "").replace(/\s*·?\s*13º salário 2026 · 2ª parcela — MERIDIAN[^]*$/, "").trim() || null } });
+      const env = await prisma.rhEnvio.updateMany({ where: { tituloId: 4460 }, data: { tituloId: 4252, competencia: "2026-12", empresa: "MERIDIAN", categoria: "DECIMO13" } });
+      if (!env.count) await prisma.rhEnvio.create({ data: { competencia: "2026-12", empresa: "MERIDIAN", categoria: "DECIMO13", arquivo: "Fopag Segunda Parcela 13.pdf", tituloId: 4252, valor: 11910.92, criadoPorNome: "SISTEMA (v1603)" } });
+    }
+  }
+  await prisma.finConfig.create({ data: { chave: K, valor: new Date().toISOString() } }).catch(() => null);
 }
 
 // v1393 — o recibo do Raul de dez/2026 (referência jan/2027, passagem antecipada) entrou na conta de janeiro: vai para a de dezembro (pago no 5º dia útil de dezembro)
