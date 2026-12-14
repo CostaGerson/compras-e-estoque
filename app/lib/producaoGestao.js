@@ -46,6 +46,9 @@ function resumoPedido(p, hoje) {
   const fases = ciF.map((i) => (p.fonte !== "SISTEMA" && cp.some((c) => nz(c.produto) === nz(i.produto)) && !/CONCLU/i.test(String(i.situacao || "")) ? "COMPRAS" : faseDe(i.situacao, i.etapa)));   // v421
   // v618 — pedido lançado no sistema: até o PCP receber (A PROGRAMAR) a fase vem do nosso sistema = Compras; depois, do PCP do Maycon
   let idx = fases.length ? Math.min(...fases.map((f) => FASES.indexOf(f))) : -1;
+  // v1600 — pedido do sistema com item ainda em compras (não liberado nem dispensado) fica em Compras, mesmo que o PCP já tenha
+  //   card de outro item (ex.: 26125012/13/15/16 — camisa no PCP em A PROGRAMAR e calça/jaqueta/camisa no PIC)
+  if (p.fonte === "SISTEMA" && /^EM COMPRAS/.test(p.sitCompras || "") && (idx < 0 || idx > FASES.indexOf("COMPRAS"))) idx = FASES.indexOf("COMPRAS");
   // v621 — serviço e item liberado (aguardando o PCP receber) = A programar
   if (idx < 0 && p.fonte === "SISTEMA") idx = FASES.indexOf(p.tipoPedido === "SERVIÇO" || (p.sitCompras || p.cronoSituacao || "") === "A PROGRAMAR" || /^LIBERADO/.test(p.cronoSituacao || "") ? "PROGRAMAR" : "COMPRAS");
   // v738 — aguardando layout (criação com o arte finalista ou aprovação com o vendedor): fase Design, enquanto não começou a produção
@@ -273,6 +276,7 @@ export async function detalhePedido(numero) {
     if (r.includes(" - ")) p.cliente = comFinal(p.cliente, r);   // v1286
   } catch {}
   comIdent(p);   // v1276
+  try { const { situacaoComprasSistema } = await import("@/lib/compras"); const sc = await situacaoComprasSistema([p]); if (sc[p.numero]) p.sitCompras = sc[p.numero]; } catch {}   // v1600 — detalhe igual à lista
   const r = resumoPedido(p, hoje);
   const itens = itensDoPedido(p);
   const vinc = await prisma.compraItem.findMany({ where: { pedidoNumero: p.numero } });
