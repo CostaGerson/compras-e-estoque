@@ -460,6 +460,9 @@ export async function concluir(id, retorno, u) {
   if (!(x.responsavelId === u.id || podeEditar(x, u))) return { error: "Sem permissão." };
   if (x.aprovacao?.etapa === "EXECUCAO" && x.responsavelId === u.id && x.criadoPorId !== u.id) return { error: "Esta demanda passa por aprovação: anexe os arquivos de resposta e clique em Enviar para aprovação." };   // v757
   if (x.aprovacao?.etapa === "APROVACAO") return { error: "Decida pelos botões Aprovar ou Reprovar." };
+  // v1601 — DELIBERAR FATURAMENTO: concluir sem decidir deixava o pedido em AAF sem tarefa nenhuma
+  if (x.autFat?.id) { const a = await prisma.pedidoAutFat.findUnique({ where: { id: Number(x.autFat.id) || 0 }, select: { status: true } }).catch(() => null);
+    if (a && a.status !== "AUTORIZADO" && a.status !== "NEGADO") return { error: "Decida pelos botões Autorizar faturamento ou Negar faturamento (concluir a tarefa não libera o pedido)." }; }
   { const b = await (await import("@/lib/pedidoEntrega")).tarefaEntregaBloqueada(x).catch(() => null); if (b) return { error: b }; }   // v1280
   { const b = await (await import("@/lib/pedidoEntrega")).bloqueioTarefaEntregar(x).catch(() => null); if (b) return { error: b }; }   // v1430 — CR obrigatório
   await fecharSessoes({ tarefaId: x.id });

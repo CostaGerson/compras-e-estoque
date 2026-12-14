@@ -59,11 +59,14 @@ export async function aplicarAutFat(lista, brutos) {
     if (!a) {
       const valor = r2(raw.vlEntregar != null ? raw.vlEntregar : p.aFaturar ?? p.total);
       const pecas = tipo === "TOTAL" ? (raw.qtEntregar != null ? Number(raw.qtEntregar) : Number(p.pecasAberto ?? p.pecas) || null) : Number(p.pecasSemNf) || null;
+      // v1601 — já autorizado nesta mesma rodada de NFs (ex.: PARCIAL autorizado e o resto ficou pronto antes da NF): não pede de novo
+      const herda = ja.find((x) => x.pedidoNumero === String(p.numero) && x.status === "AUTORIZADO" && String(x.chave).endsWith(`|${nNfs(raw)}`));
       // pedidos que já estavam a faturar quando o fluxo começou seguem como antes (autorizados)
       a = await prisma.pedidoAutFat.create({ data: { pedidoNumero: String(p.numero), chave, tipo, pecas, valor, vendedor: p.vendedor || raw.vendedor || null,
-        ...(primeira ? { status: "AUTORIZADO", decididoPor: "SISTEMA (anterior ao fluxo AAF)", decididoEm: new Date() } : {}) } }).catch(() => null);
+        ...(primeira ? { status: "AUTORIZADO", decididoPor: "SISTEMA (anterior ao fluxo AAF)", decididoEm: new Date() } : {}),
+        ...(!primeira && herda ? { status: "AUTORIZADO", decididoPor: `${herda.decididoPor || "—"} (autorizou o ${herda.tipo})`.slice(0, 120), decididoEm: new Date() } : {}) } }).catch(() => null);
       if (!a) continue;
-      if (!primeira) { try { const v = await vendedorUsuario(a.vendedor); if (v) await criarTarefa(a, p, v); } catch (e) { console.log("autFat/tarefa:", e.message); } }
+      if (!primeira && !herda) { try { const v = await vendedorUsuario(a.vendedor); if (v) await criarTarefa(a, p, v); } catch (e) { console.log("autFat/tarefa:", e.message); } }
     }
     if (a.status !== "AUTORIZADO") { p.faturarAntes = p.faturar; p.faturar = "AAF"; p.aaf = { id: a.id, status: a.status, obs: a.obs || null, tipo: a.tipo, por: a.decididoPor || null, vendedor: a.vendedor || null }; }
   }
