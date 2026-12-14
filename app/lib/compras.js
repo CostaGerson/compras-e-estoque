@@ -601,6 +601,13 @@ export function pedidoDoItemAvulsa(c, i) {
   if (temCampo) return i.pedidoRef || null;
   return c.destino === "PEDIDO" ? c.pedidoRef || null : null;
 }
+// v1604 — sugestão #136 (Leandro): um item da avulsa pode servir a 2+ pedidos (pedidoRef + pedidosExtra)
+export function pedidosDoItemAvulsa(c, i) {
+  const p = pedidoDoItemAvulsa(c, i);
+  if (!p) return [];
+  const ex = (Array.isArray(i?.pedidosExtra) ? i.pedidosExtra : []).map((x) => String(x?.pedidoRef || "").trim()).filter(Boolean);
+  return [...new Set([p, ...ex])];
+}
 export const ehAvulsa = (num) => /^AV\d+$/.test(String(num || ""));   // v419 — itens de compra avulsa (pedidoNumero "AV<id>")
 // v862 — itens com compras dispensadas: Set "pedido|chave"
 export async function itensDispensados(db = prisma, pedidos = null) {
@@ -628,8 +635,8 @@ export async function sincronizarAvulsa(c, db = prisma) {
     const forn = i.fornecedorId ? Number(i.fornecedorId) : null;
     let art = await db.artigo.findFirst({ where: { ativo: true, unidade, fornecedorId: forn, nome: { equals: i.nome, mode: "insensitive" } }, select: { id: true, categoria: true } });
     if (!art) art = await db.artigo.create({ data: { categoria: "OUTROS", nome: i.nome, unidade, fornecedorId: forn, origem: "AVULSA" }, select: { id: true, categoria: true } });
-    const ref = pedidoDoItemAvulsa(c, i);   // v475 — pedido por item · v496 — sem herdar o do cabeçalho
-    const destino = ref ? `PEDIDO ${ref}` : "OPERAÇÃO";
+    const refs = pedidosDoItemAvulsa(c, i);   // v475 — pedido por item · v496 — sem herdar o do cabeçalho · v1604 — 2+ pedidos
+    const destino = refs.length ? `PEDIDO${refs.length > 1 ? "S" : ""} ${refs.join(", ")}` : "OPERAÇÃO";
     const dados = { descricao: i.nome, quantidade: Number(i.quantidade) || 0, cliente: `AVULSA ${c.numero || `#${c.id}`} · ${destino}`,
       entrega: i.bomPara ? new Date(`${i.bomPara}T00:00:00Z`) : null, status: statusDe,
       demanda: [{ papel: "AVULSA", artigoId: art.id, nome: i.nome, categoria: art.categoria, unidade, fornecedorId: forn, fornecedor: i.fornecedorNome || null,

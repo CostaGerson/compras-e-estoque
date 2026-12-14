@@ -1,6 +1,6 @@
 // v469 — PIC (pedido interno de compras) a partir do cruzamento com o estoque e OCs agrupadas por fornecedor
 import { prisma } from "@/lib/prisma";
-import { simularCruzamento, necessidade, ehAvulsa, pedidoDoItemAvulsa, aDefinir, gravarEquiparacaoAuto } from "@/lib/compras";
+import { simularCruzamento, necessidade, ehAvulsa, pedidoDoItemAvulsa, pedidosDoItemAvulsa, aDefinir, gravarEquiparacaoAuto } from "@/lib/compras";
 const juntaEnd = (o) => [[o.logradouro, o.numero].filter(Boolean).join(", "), o.complemento, o.bairro, [o.municipio, o.uf].filter(Boolean).join(" - "), o.cep ? `CEP ${o.cep}` : null].filter(Boolean).join(", ");
 
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -379,7 +379,7 @@ export async function painelDemandas({ avulsasAbertas = false, soAvulsas = true 
   const avMap = {};
   for (const c of await prisma.compraAvulsa.findMany({ where: { id: { in: avIds } } })) {
     let k = 0;
-    for (const it of Array.isArray(c.itens) ? c.itens : []) if (it.nome) avMap[`AV${c.id}|ITEM${++k}`] = pedidoDoItemAvulsa(c, it);
+    for (const it of Array.isArray(c.itens) ? c.itens : []) if (it.nome) avMap[`AV${c.id}|ITEM${++k}`] = pedidosDoItemAvulsa(c, it);   // v1604 — lista de pedidos
   }
   // v502 — data de criação da demanda (o item de compra mais antigo que originou a linha)
   const cisPic = await prisma.compraItem.findMany({ where: { picId: { in: [...new Set(its.map((i) => i.picId))] } }, select: { pedidoNumero: true, chave: true, createdAt: true } });
@@ -400,7 +400,7 @@ export async function painelDemandas({ avulsasAbertas = false, soAvulsas = true 
     return { id: i.id, pic: i.pic.numero, picData: i.pic.data, nome: inf.nome || `Artigo #${i.artigoId}`, det: [inf.cor, inf.codigo].filter(Boolean).join(" · "), quantidade: Number(i.quantidade), unidade: inf.unidade,
       pedidos: [...new Set((inf.pedidos || []).map((x) => (x.avulsa ? `Avulsa ${String(x.cliente || "").split("·")[0].replace("AVULSA", "").trim() || x.pedido}` : `Ped. ${x.pedido}${x.cliente ? ` · ${String(x.cliente).trim()}` : ""}`)))],   // v999 — com o cliente
       // v489 — destino: pedido(s) indexado(s) ou operação (avulsa sem pedido)
-      destinos: [...new Set((inf.pedidos || []).map((x) => { if (!x.avulsa) return `PED ${x.pedido}`; const p = avMap[`${x.pedido}|${x.chave}`]; return p ? `PED ${p}` : "OPERACAO"; }))],
+      destinos: [...new Set((inf.pedidos || []).flatMap((x) => { if (!x.avulsa) return [`PED ${x.pedido}`]; const p = avMap[`${x.pedido}|${x.chave}`] || []; return p.length ? p.map((n) => `PED ${n}`) : ["OPERACAO"]; }))],
       origens: (inf.pedidos || []).map((x) => `${x.pedido}|${x.chave}`),   // v493
       criadoEm: (inf.pedidos || []).map((x) => criadoPor[`${x.pedido}|${x.chave}`]).filter(Boolean).sort((a, b) => a - b)[0] || i.pic.data,
       fornecedor: forn[oc?.fornecedorId || i.fornecedorId] || null, etapa, previsao,
@@ -413,12 +413,12 @@ export async function painelDemandas({ avulsasAbertas = false, soAvulsas = true 
   const abertos = await prisma.compraItem.findMany({ where: { pedidoNumero: { startsWith: "AV" }, status: { in: ["LEVANTAMENTO", "ESTOQUE", "REPROVADO"] } }, orderBy: { id: "desc" } });
   const avs = Object.fromEntries((await prisma.compraAvulsa.findMany({ where: { id: { in: abertos.map((x) => Number(x.pedidoNumero.slice(2))).filter(Boolean) } }, select: { id: true, numero: true, status: true } })).map((a) => [a.id, a]));
   const avFull = Object.fromEntries((await prisma.compraAvulsa.findMany({ where: { id: { in: Object.keys(avs).map(Number) } } })).map((c) => [c.id, c]));
-  const pedAv = (num, chave) => { const c = avFull[Number(num.slice(2))]; if (!c) return null; let k = 0; for (const it of Array.isArray(c.itens) ? c.itens : []) if (it.nome && `ITEM${++k}` === chave) return pedidoDoItemAvulsa(c, it); return null; };
+  const pedAv = (num, chave) => { const c = avFull[Number(num.slice(2))]; if (!c) return null; let k = 0; for (const it of Array.isArray(c.itens) ? c.itens : []) if (it.nome && `ITEM${++k}` === chave) return pedidosDoItemAvulsa(c, it); return []; };
   const extra = abertos.filter((x) => avs[Number(x.pedidoNumero.slice(2))] && avs[Number(x.pedidoNumero.slice(2))].status !== "CANCELADA").map((x) => {
     const d = (Array.isArray(x.demanda) ? x.demanda : [])[0] || {};
     const pr = pedAv(x.pedidoNumero, x.chave);
     return { id: `C${x.id}`, pic: null, nome: x.descricao || d.nome, det: "", quantidade: Number(x.quantidade), unidade: d.unidade,
-      pedidos: [`Avulsa ${avs[Number(x.pedidoNumero.slice(2))]?.numero || x.pedidoNumero}`], destinos: [pr ? `PED ${pr}` : "OPERACAO"], origens: [`${x.pedidoNumero}|${x.chave}`],
+      pedidos: [`Avulsa ${avs[Number(x.pedidoNumero.slice(2))]?.numero || x.pedidoNumero}`], destinos: pr.length ? pr.map((n) => `PED ${n}`) : ["OPERACAO"], origens: [`${x.pedidoNumero}|${x.chave}`],
       fornecedor: d.fornecedor || null, etapa: x.status, previsao: x.entrega ? x.entrega.toISOString().slice(0, 10) : null, oc: null, rota: null, cotacoes: [], origem: "A", criadoEm: x.createdAt };
   });
   return [...extra, ...(soAvulsas ? linhas.filter((l) => l.origem !== "P") : linhas)];   // v504 — painel principal: tudo + avulsas pendentes

@@ -2,7 +2,7 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { painelDemandas } from "@/lib/pic";   // v493
-import { pedidoDoItemAvulsa } from "@/lib/compras";   // v496
+import { pedidoDoItemAvulsa, pedidosDoItemAvulsa } from "@/lib/compras";   // v496 · v1604
 import { notificar } from "@/lib/push";   // v472
 import { sincronizarAvulsa } from "@/lib/compras";   // v419 — vai para o levantamento
 
@@ -16,10 +16,14 @@ function limpar(b) {
     fornecedorId: i.fornecedorId ? Number(i.fornecedorId) : null, fornecedorNome: up(i.fornecedorNome) || null,
     bomPara: /^\d{4}-\d{2}-\d{2}$/.test(String(i.bomPara || "")) ? i.bomPara : null, recebido: !!i.recebido,
     pedidoRef: String(i.pedidoRef || "").trim() || null, pedidoCliente: String(i.pedidoCliente || "").trim() || null,   // v475 — pedido por item
+    // v1604 — sugestão #136: o mesmo item para mais pedidos (sem repetir o principal)
+    pedidosExtra: (() => { const pr = String(i.pedidoRef || "").trim(); if (!pr) return [];
+      const vis = new Set([pr]); return (Array.isArray(i.pedidosExtra) ? i.pedidosExtra : []).map((x) => ({ pedidoRef: String(x?.pedidoRef || "").trim(), pedidoCliente: String(x?.pedidoCliente || "").trim() || null }))
+        .filter((x) => x.pedidoRef && !vis.has(x.pedidoRef) && vis.add(x.pedidoRef)); })(),
     obs: String(i.obs || "").trim().slice(0, 300) || null,
   }));
   // v475 — destino vem dos itens: algum item com pedido → PEDIDO; o pedido do cabeçalho só quando todos são do mesmo
-  const peds = [...new Set(itens.map((i) => i.pedidoRef).filter(Boolean))];
+  const peds = [...new Set(itens.flatMap((i) => [i.pedidoRef, ...i.pedidosExtra.map((x) => x.pedidoRef)]).filter(Boolean))];
   if (Array.isArray(b.itens)) return {
     numero: String(b.numero || "").trim() || null, destino: peds.length ? "PEDIDO" : "OPERACAO",
     pedidoRef: peds.length === 1 ? peds[0] : null, pedidoCliente: peds.length === 1 ? itens.find((i) => i.pedidoRef === peds[0])?.pedidoCliente || null : null,
@@ -38,7 +42,7 @@ async function avisarRecebida(c, porId) {
   const us = (await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true } }))
     .filter((u) => /(^|\s)LEANDRO(\s|$)/.test(`${u.nome || ""} ${u.sobrenome || ""}`.toUpperCase()));
   if (!us.length) return;
-  const itens = (Array.isArray(c.itens) ? c.itens : []).map((i) => `${i.nome} (${String(i.quantidade).replace(".", ",")} ${String(i.unidade || "").toLowerCase()}${i.pedidoRef ? ` · pedido ${i.pedidoRef}` : ""})`);
+  const itens = (Array.isArray(c.itens) ? c.itens : []).map((i) => `${i.nome} (${String(i.quantidade).replace(".", ",")} ${String(i.unidade || "").toLowerCase()}${pedidosDoItemAvulsa(c, i).length ? ` · pedido ${pedidosDoItemAvulsa(c, i).join(", ")}` : ""})`);
   const nome = `AVULSA ${c.numero || `#${c.id}`}${c.destino === "PEDIDO" && c.pedidoRef ? ` · PEDIDO ${c.pedidoRef}` : ""}`;
   for (const u of us) {
     const de = Number(porId) || u.id;
@@ -66,8 +70,8 @@ export async function GET(req) {
     let k = 0;
     for (const it of Array.isArray(c.itens) ? c.itens : []) {
       if (!it.nome) continue;
-      const chave = `ITEM${++k}`, ref = pedidoDoItemAvulsa(c, it);
-      const certo = `AVULSA ${c.numero || `#${c.id}`} · ${ref ? `PEDIDO ${ref}` : "OPERAÇÃO"}`;
+      const chave = `ITEM${++k}`, refs = pedidosDoItemAvulsa(c, it);   // v1604
+      const certo = `AVULSA ${c.numero || `#${c.id}`} · ${refs.length ? `PEDIDO${refs.length > 1 ? "S" : ""} ${refs.join(", ")}` : "OPERAÇÃO"}`;
       const ci = cis.find((x) => x.pedidoNumero === `AV${c.id}` && x.chave === chave);
       if (ci && ci.cliente !== certo) await prisma.compraItem.update({ where: { id: ci.id }, data: { cliente: certo } }).catch(() => null);
     }

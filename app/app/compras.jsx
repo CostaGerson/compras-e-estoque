@@ -628,7 +628,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
   // v587 — clonar: abre uma avulsa nova já com os itens da original (sem nº, status, "bom para" nem recebimento)
   const clonar = (c) => { const base = c.itens ? c : ed; setEd({ numero: "", destino: base.destino || "OPERACAO", pedidoRef: base.pedidoRef || "", pedidoCliente: base.pedidoCliente || "", obs: base.obs || "", clonadaDe: base.numero || `#${base.id}`,
     itens: (base.itens || []).filter((i) => i && i.nome).map((i) => ({ nome: i.nome, quantidade: Number(i.quantidade) ? String(i.quantidade).replace(".", ",") : "", unidade: i.unidade || "UN", fornecedorId: i.fornecedorId || null, fornecedorNome: i.fornecedorNome || "",
-      pedidoRef: i.pedidoRef ?? (base.destino === "PEDIDO" ? base.pedidoRef || "" : ""), pedidoCliente: i.pedidoCliente ?? (base.destino === "PEDIDO" ? base.pedidoCliente || "" : ""), bomPara: "", obs: i.obs || "" })) }); };
+      pedidoRef: i.pedidoRef ?? (base.destino === "PEDIDO" ? base.pedidoRef || "" : ""), pedidoCliente: i.pedidoCliente ?? (base.destino === "PEDIDO" ? base.pedidoCliente || "" : ""), pedidosExtra: i.pedidosExtra || [], bomPara: "", obs: i.obs || "" })) }); };
   const novaAv = () => setEd({ numero: "", destino: "OPERACAO", pedidoRef: "", obs: "", itens: [{ nome: "", quantidade: "", unidade: "UN", fornecedorNome: "", pedidoRef: "", pedidoCliente: "", bomPara: "", obs: "" }] });
   return (
     <div>
@@ -652,7 +652,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
         return (
           <div key={c.id} className="rounded-lg mb-2" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
             <div className="flex items-center gap-2 px-4 py-2" style={{ borderBottom: `1px solid ${C.line}` }}>
-              <div className="flex-1 text-sm font-semibold" style={{ color: C.navy }}>Avulsa {c.numero || `#${c.id}`} · {(() => { const novo = (c.itens || []).some((i) => i && Object.prototype.hasOwnProperty.call(i, "pedidoRef")); const ps = [...new Set((c.itens || []).map((i) => (novo ? i.pedidoRef : c.destino === "PEDIDO" ? c.pedidoRef : null)).filter(Boolean))]; return ps.length ? `pedido${ps.length > 1 ? "s" : ""} ${ps.join(", ")}${ps.length === 1 && c.pedidoCliente ? ` · ${c.pedidoCliente}` : ""}` : "operação"; })()}
+              <div className="flex-1 text-sm font-semibold" style={{ color: C.navy }}>Avulsa {c.numero || `#${c.id}`} · {(() => { const novo = (c.itens || []).some((i) => i && Object.prototype.hasOwnProperty.call(i, "pedidoRef")); const ps = [...new Set((c.itens || []).flatMap((i) => (novo ? [i.pedidoRef, ...(i.pedidoRef ? (i.pedidosExtra || []).map((x) => x.pedidoRef) : [])] : [c.destino === "PEDIDO" ? c.pedidoRef : null])).filter(Boolean))]; return ps.length ? `pedido${ps.length > 1 ? "s" : ""} ${ps.join(", ")}${ps.length === 1 && c.pedidoCliente ? ` · ${c.pedidoCliente}` : ""}` : "operação"; })()}
                 {c.obs && <span className="font-normal text-xs" style={{ color: C.sub }}> · {c.obs}</span>}
                 <span className="font-normal text-xs" style={{ color: C.sub }}> · {new Date(c.createdAt).toLocaleDateString("pt-BR")}{c.criadoPorNome ? ` por ${c.criadoPorNome}` : ""}</span></div>
               {c._count?.anexos > 0 && <button onClick={() => abrirEdicao(c)} title="Ver anexos" className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.navy }}><Paperclip size={12} /> {c._count.anexos}</button>}   {/* v515 */}
@@ -669,8 +669,8 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
               <div key={k} className="grid gap-3 px-4 py-2 text-sm items-center" style={{ gridTemplateColumns: "minmax(0,1fr) 100px 200px 150px 190px", borderTop: k ? `1px solid ${C.line}` : "none" }}>
                 <div style={{ color: C.text }}>{i.nome}{i.obs ? <div className="text-[11px]" style={{ color: C.sub }}>{i.obs}</div> : null}</div>
                 <div className="font-semibold" style={{ color: C.accent }}>{Number(i.quantidade) > 0 ? qtdU(i.quantidade, i.unidade) : <span title="O comprador define a quantidade no PIC" style={{ color: C.yellow }}>a definir</span>}</div>
-                <div className="text-xs truncate" style={{ color: C.sub }} title={[i.fornecedorNome, i.pedidoRef ? `Pedido ${i.pedidoRef} · ${i.pedidoCliente || ""}` : null].filter(Boolean).join("\n")}>
-                  {i.pedidoRef ? <span className="font-semibold mr-1.5 px-1.5 py-0.5 rounded" style={{ background: C.blueSoft, color: C.blue }}>Ped. {i.pedidoRef}</span> : null}{i.fornecedorNome || ""}</div>
+                <div className="text-xs truncate" style={{ color: C.sub }} title={[i.fornecedorNome, ...(i.pedidoRef ? [{ pedidoRef: i.pedidoRef, pedidoCliente: i.pedidoCliente }, ...(i.pedidosExtra || [])] : []).map((x) => `Pedido ${x.pedidoRef} · ${x.pedidoCliente || ""}`)].filter(Boolean).join("\n")}>
+                  {i.pedidoRef ? [i.pedidoRef, ...(i.pedidosExtra || []).map((x) => x.pedidoRef)].filter(Boolean).map((n) => <span key={n} className="font-semibold mr-1.5 px-1.5 py-0.5 rounded" style={{ background: C.blueSoft, color: C.blue }}>Ped. {n}</span>) : null}{i.fornecedorNome || ""}</div>
                 <EtapaItemAv i={i} />   {/* v493 */}
                 {/* v470 — bom para preenchido direto na lista */}
                 <label className="flex items-center gap-1"><span className="text-[11px]" style={{ color: C.sub }}>bom para</span>
@@ -685,7 +685,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
       {ed && (
         <Modal titulo={ed.id ? `Compra avulsa ${ed.numero || `#${ed.id}`}` : ed.clonadaDe ? `Nova compra avulsa · clonada da ${ed.clonadaDe} · o nº sai ao salvar` : "Nova compra avulsa · o nº sai ao salvar"} onClose={() => setEd(null)} largo="xl">
           <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr)" }}>
-            <div className="text-xs self-end pb-2" style={{ color: C.sub }}>Cada item pode ser de um <b>pedido</b> diferente (entra na DRE dele). Sem pedido = <b>operação</b>.</div>
+            <div className="text-xs self-end pb-2" style={{ color: C.sub }}>Cada item pode ser de um <b>pedido</b> diferente (entra na DRE dele) ou de vários (<b>+ outro pedido</b>). Sem pedido = <b>operação</b>.</div>
             <label className="text-xs" style={{ color: C.sub }}>Observação<input value={ed.obs || ""} onChange={(e) => setEd({ ...ed, obs: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm mt-1" style={sel} /></label>
           </div>
           <div className="grid gap-2 text-xs mb-1" style={{ gridTemplateColumns: "minmax(0,1.8fr) 90px 80px minmax(0,1.2fr) minmax(0,1.3fr) 150px 24px", color: C.sub }}><span>Item</span><span>Quantidade</span><span>Unidade</span><span>Fornecedor (se houver)</span><span>Pedido (se houver)</span><span>Bom para</span><span /></div>
@@ -698,8 +698,20 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
                 <select value={i.unidade || "UN"} onChange={(e) => setIt(k, "unidade", e.target.value)} className="px-2 py-1.5 rounded text-sm" style={sel}>{UNIDADES_AV.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>
                 <BuscaFornecedor valor={i.fornecedorNome} idAtual={i.fornecedorId} forns={forns} estilo={sel} placeholder="opcional · buscar no cadastro"
                   onEscolher={(f, v) => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, fornecedorNome: f ? nomeFornCad(f) : v, fornecedorId: f ? f.id : null } : x)) }))} />
+                <div className="min-w-0">
                 <BuscaPedido key={`p${k}-${i.pedidoRef || ""}`} rotulo="" placeholder="operação · nº ou cliente" valor={i.pedidoRef} cliente={i.pedidoCliente} sel={sel}
-                  onEscolher={(p) => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidoRef: p?.numero || "", pedidoCliente: p?.cliente || "" } : x)) }))} />
+                  onEscolher={(p) => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidoRef: p?.numero || "", pedidoCliente: p?.cliente || "", ...(p ? {} : { pedidosExtra: [] }) } : x)) }))} />
+                {/* v1604 — sugestão #136: o mesmo item para 2 ou mais pedidos */}
+                {(i.pedidosExtra || []).map((pe, m) => (
+                  <div key={`pe${k}-${m}-${pe.pedidoRef || ""}`} className="flex items-center gap-1 mt-1">
+                    <div className="flex-1 min-w-0"><BuscaPedido rotulo="" placeholder="outro pedido · nº ou cliente" valor={pe.pedidoRef} cliente={pe.pedidoCliente} sel={sel}
+                      onEscolher={(p) => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidosExtra: (x.pedidosExtra || []).map((y, n) => (n === m ? { pedidoRef: p?.numero || "", pedidoCliente: p?.cliente || "" } : y)) } : x)) }))} /></div>
+                    <button type="button" title="Tirar este pedido" onClick={() => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidosExtra: (x.pedidosExtra || []).filter((_, n) => n !== m) } : x)) }))} style={{ color: C.sub }}><X size={13} /></button>
+                  </div>
+                ))}
+                {i.pedidoRef && <button type="button" onClick={() => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidosExtra: [...(x.pedidosExtra || []), { pedidoRef: "", pedidoCliente: "" }] } : x)) }))}
+                  className="text-[11px] font-semibold mt-0.5" style={{ color: C.accent }}>+ outro pedido</button>}
+                </div>
                 <input type="date" value={i.bomPara || ""} onChange={(e) => setIt(k, "bomPara", e.target.value)} className="px-2 py-1.5 rounded text-sm"
                   style={{ ...sel, ...(c ? { color: c[0], background: c[1], border: `1px solid ${c[0]}`, fontWeight: 600 } : {}) }} />
                 <button onClick={() => setEd((e) => ({ ...e, itens: e.itens.filter((_, j) => j !== k) }))} style={{ color: C.red }}><X size={15} /></button>
