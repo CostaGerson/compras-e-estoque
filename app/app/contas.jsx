@@ -457,7 +457,7 @@ function ContasEmpresa({ empresa, user }) {
         {aguard.map((p) => <div key={p.id} className="text-xs py-0.5" style={{ color: C.text }}><b>{p.numero}</b> · {p.clienteNome}</div>)}
       </div>}
       {tipo === "CONTAB" ? <NortContabilidade user={user} /> : contas == null ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
-        : <TitulosEmpresa key={tipo} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} />}
+        : <TitulosEmpresa key={tipo} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} rotulo={empresa === "LOJA" ? "Loja física" : "NORT"} />}
     </div>
   );
 }

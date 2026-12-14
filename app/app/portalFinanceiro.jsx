@@ -1,8 +1,8 @@
 "use client";
 // v1081 — Financeiro do portal do cliente (Loja Way): contas a pagar, contas a receber, análise mensal e plano de contas.
 // Cópia simplificada do financeiro da Meridian. As contas a pagar à Meridian chegam sozinhas (espelho dos pedidos).
-import React, { useEffect, useMemo, useState } from "react";
-import { Plus, X, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, CheckCircle2, Undo2, Search, Loader2, Lock, ArrowDownCircle, ArrowUpCircle, BarChart3, ListTree, Users, Save } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, X, ChevronLeft, ChevronRight, ChevronDown, Pencil, Trash2, CheckCircle2, Undo2, Search, Loader2, Lock, ArrowDownCircle, ArrowUpCircle, BarChart3, ListTree, Users, Save, CheckSquare, FileText, Download, Copy as CopyIco } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 
 const C = { bg: "#F5F6F8", panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", navy: "#001E41",
@@ -68,7 +68,7 @@ export default function PortalFinanceiro({ api, mobile, interno }) {
 
 // ---------- contas a pagar / a receber ----------
 // v1241 — também usado no financeiro da Meridian (seletor NORT / LOJA): simples = só PIX, cartão e dinheiro, sem pedido do portal
-export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou }) {
+export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, rotulo = "" }) {
   const pagar = tipo === "PAGAR";
   const [mes, setMes] = useState(hojeISO().slice(0, 7));
   const [d, setD] = useState(null);
@@ -87,6 +87,32 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou })
   const acao = async (t, acao, pergunta) => {
     if (pergunta && !(await confirmar(pergunta))) return;
     try { await api("/api/portal/fin", { method: "POST", body: JSON.stringify({ acao, id: t.id }) }); carregar(); } catch (e) { alerta(e.message); }
+  };
+  // v1602 — seleção de lançamentos (como na Meridian): soma, baixa/exclusão em lote e relatório (imagem / PDF)
+  const [sel, setSel] = useState(() => new Set());
+  const [rel, setRel] = useState(false);
+  const [lote, setLote] = useState(null);
+  useEffect(() => { setSel(new Set()); }, [mes, tipo]);
+  const auto = (t) => t.id && String(t.id).startsWith("M");
+  const marcados = (d?.titulos || []).filter((t) => sel.has(t.id));
+  const somaSel = marcados.reduce((s, t) => s + t.valor, 0);
+  const paraBaixar = marcados.filter((t) => t.status === "ABERTO" && !auto(t));
+  const paraExcluir = marcados.filter((t) => !auto(t));
+  const marcar = (ids, on) => setSel((x) => { const n = new Set(x); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
+  const todosMarcados = lista.length > 0 && lista.every((t) => sel.has(t.id));
+  const fazerLote = async (qual, data) => {
+    const itens = qual === "baixar" ? paraBaixar : paraExcluir;
+    let ok = 0; const erros = []; const libs = [];
+    for (const t of itens) {
+      try {
+        const r = await api("/api/portal/fin", { method: "POST", body: JSON.stringify(qual === "baixar" ? { acao: "baixar", id: t.id, data } : { acao: "excluir", id: t.id }) });
+        ok++; if (r?.liberado?.efetivado) libs.push(r.liberado.numero);
+      } catch (e) { erros.push(`${t.descricao}: ${e.message}`); }
+    }
+    setLote(null); setSel(new Set()); carregar();
+    alerta(`${ok} conta(s) ${qual === "baixar" ? (pagar ? "baixada(s)" : "recebida(s)") : "excluída(s)"}.`
+      + (libs.length ? ` Pedido(s) liberado(s) para produção: ${libs.join(", ")}.` : "")
+      + (erros.length ? `\n${erros.length} com erro:\n${erros.join("\n")}` : ""));
   };
   const r = d?.resumo || {};
   const [a, m] = mes.split("-");
@@ -131,6 +157,18 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou })
           <Search size={14} style={{ color: C.sub }} /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar descrição, fornecedor, nº…" className="bg-transparent outline-none text-sm flex-1" />
         </div>
       </div>
+      {marcados.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-3 px-4 py-2.5 rounded-xl text-sm sticky top-0 z-10" style={{ background: C.navy, color: "#fff" }}>
+          <CheckSquare size={16} style={{ color: C.accent }} />
+          <b>{marcados.length} selecionada(s)</b>
+          <span style={{ opacity: 0.8 }}>· {money(somaSel)}</span>
+          <div className="flex-1" />
+          {paraBaixar.length > 0 && <button onClick={() => setLote("baixar")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {pagar ? "Baixar" : "Receber"}{paraBaixar.length < marcados.length ? ` (${paraBaixar.length})` : ""}</button>}
+          {paraExcluir.length > 0 && <button onClick={() => setLote("excluir")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>}
+          <button onClick={() => setRel(true)} title="Relatório dos lançamentos selecionados" className="flex items-center justify-center rounded-lg text-xs font-black" style={{ width: 30, height: 30, background: "#fff", color: C.navy }}>R</button>
+          <button onClick={() => setSel(new Set())} className="px-2 py-1.5 text-xs underline" style={{ color: "#fff" }}>limpar</button>
+        </div>
+      )}
       {!d ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
         : !lista.length ? <div className="py-10 text-center rounded-xl" style={{ color: C.sub, background: C.panel, border: `1px solid ${C.line}` }}>Nenhuma conta {filtro !== "TODAS" ? "neste filtro" : "neste mês"}.{pagar ? " As contas dos pedidos à Meridian aparecem sozinhas." : ""}</div>
         : mobile ? (
@@ -138,6 +176,7 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou })
             {lista.map((t) => { const [st, cor, fundo] = situ(t); return (
               <div key={t.id} className="rounded-xl p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `4px solid ${cor}` }}>
                 <div className="flex items-start gap-2">
+                  <input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} className="mt-1" style={{ accentColor: C.accent }} />
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-sm" style={{ color: C.text }}>{t.descricao}{t.entrada && t.status === "ABERTO" && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }}>TRAVA O PEDIDO</span>}</div>
                     <div className="text-xs" style={{ color: C.sub }}>{[t.parceiro, t.conta && contaDe[t.conta]?.nome, t.numeroDoc && `nº ${t.numeroDoc}`].filter(Boolean).join(" · ")}</div>
@@ -152,11 +191,13 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou })
           <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
             <table className="w-full text-sm">
               <thead><tr style={{ background: C.panel2, color: C.sub }} className="text-xs text-left">
+                <th className="pl-3 py-2" style={{ width: 28 }}><input type="checkbox" checked={todosMarcados} onChange={(e) => marcar(lista.map((t) => t.id), e.target.checked)} title="Selecionar todas da lista" style={{ accentColor: C.accent }} /></th>
                 <th className="px-3 py-2 font-semibold">Vencimento</th><th className="px-3 py-2 font-semibold">Descrição</th><th className="px-3 py-2 font-semibold">{pagar ? "Fornecedor" : "Cliente"}</th>
                 <th className="px-3 py-2 font-semibold">Conta</th><th className="px-3 py-2 font-semibold text-right">Valor</th><th className="px-3 py-2 font-semibold">Situação</th><th className="px-3 py-2" /></tr></thead>
               <tbody>
                 {lista.map((t) => { const [st, cor, fundo] = situ(t); return (
-                  <tr key={t.id} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <tr key={t.id} style={{ borderTop: `1px solid ${C.line}`, background: sel.has(t.id) ? C.accentSoft : "transparent" }}>
+                    <td className="pl-3 py-2"><input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} style={{ accentColor: C.accent }} /></td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: t.status === "ABERTO" && t.vencimento < h ? C.red : C.text }}>{dBR(t.vencimento)}</td>
                     <td className="px-3 py-2"><div className="font-semibold" style={{ color: C.text }}>{t.descricao}{t.entrada && t.status === "ABERTO" && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded font-bold align-middle" style={{ background: C.yellowSoft, color: C.yellow }} title="Entrada de pedido: o pedido só segue para layout, compras e produção depois desta baixa">TRAVA O PEDIDO</span>}{t.formaPagamento && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded align-middle" style={{ background: C.panel2, color: C.sub }}>{NOME_FORMA[t.formaPagamento] || t.formaPagamento}</span>}</div>{(t.numeroDoc || t.observacao) && <div className="text-xs" style={{ color: C.sub }}>{[t.numeroDoc && `nº ${t.numeroDoc}`, t.observacao].filter(Boolean).join(" · ")}</div>}</td>
                     <td className="px-3 py-2" style={{ color: t.meridian ? C.navy : C.text, fontWeight: t.meridian ? 700 : 400 }}>{t.parceiro || "—"}</td>
@@ -166,14 +207,129 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou })
                     <td className="px-3 py-2"><Acoes t={t} /></td>
                   </tr>); })}
               </tbody>
-              <tfoot><tr style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}><td colSpan={4} className="px-3 py-2 text-xs" style={{ color: C.sub }}>{lista.length} conta(s){d.titulos.some((t) => t.vencimento < `${mes}-01`) ? " · inclui as em aberto de meses anteriores" : ""}</td>
+              <tfoot><tr style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}><td colSpan={5} className="px-3 py-2 text-xs" style={{ color: C.sub }}>{lista.length} conta(s){d.titulos.some((t) => t.vencimento < `${mes}-01`) ? " · inclui as em aberto de meses anteriores" : ""}</td>
                 <td className="px-3 py-2 text-right font-bold" style={{ color: C.navy }}>{money(totalLista)}</td><td colSpan={2} /></tr></tfoot>
             </table>
           </div>
         )}
+      {rel && <RelatorioSel itens={marcados} pagar={pagar} rotulo={rotulo} onClose={() => setRel(false)} />}
+      {lote && <LoteJanela qual={lote} pagar={pagar} itens={lote === "baixar" ? paraBaixar : paraExcluir} onClose={() => setLote(null)} onOk={fazerLote} />}
       {form && <TituloForm api={api} tipo={tipo} inicial={form} contas={contas} simples={simples} onClose={() => setForm(null)} onOk={() => { setForm(null); carregar(); }} />}
       {baixa && <BaixaForm api={api} t={baixa} pagar={pagar} onClose={() => setBaixa(null)} onOk={(r) => { setBaixa(null); carregar(); if (r?.liberado?.efetivado) alerta(`Entrada recebida: o pedido ${r.liberado.numero} seguiu para layout, compras e produção.`); else if (r?.liberado?.erro) alerta(`Entrada baixada, mas o pedido ${r.liberado.numero} não seguiu: ${r.liberado.erro}`); }} />}
     </div>
+  );
+}
+
+// v1602 — relatório dos lançamentos selecionados (mesmo desenho do relatório da Meridian): canvas → copiar imagem ou PDF A4
+function desenharRel(itens, pagar, rotulo) {
+  const W = 1240, PAD = 40, LH = 34;
+  const cols = [["Vencimento", 120], ["Descrição", 380], [pagar ? "Fornecedor" : "Cliente", 290], ["Nº doc.", 120], ["Situação", 130], ["Valor", 120]];
+  const H = PAD + 92 + 40 + itens.length * LH + 70 + PAD;
+  const esc = H * 2 <= 30000 ? 2 : Math.max(0.5, Math.min(1, 30000 / H));
+  const cv = document.createElement("canvas"); cv.width = W * esc; cv.height = H * esc;
+  const g = cv.getContext("2d"); g.scale(esc, esc);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const fonte = (px, peso = 400) => { g.font = `${peso} ${px}px Inter, "Segoe UI", Arial, sans-serif`; };
+  const corta = (txt, max) => { let t = String(txt ?? ""); if (g.measureText(t).width <= max) return t; while (t && g.measureText(t + "…").width > max) t = t.slice(0, -1); return t + "…"; };
+  const h = hojeISO();
+  const sit = (t) => (t.status === "PAGO" ? [`${pagar ? "Pago" : "Recebido"} ${dBR(t.dataPagamento).slice(0, 5)}`, C.green] : t.vencimento < h ? ["Vencida", C.red] : t.vencimento === h ? ["Vence hoje", C.yellow] : ["Em aberto", C.blue]);
+  g.fillStyle = C.navy; g.fillRect(0, 0, W, 8);
+  fonte(26, 800); g.fillStyle = C.navy; g.fillText(`Contas a ${pagar ? "pagar" : "receber"} — ${itens.length} lançamento(s)`, PAD, PAD + 30);
+  fonte(14); g.fillStyle = C.sub;
+  const vs = itens.map((t) => t.vencimento).filter(Boolean).sort();
+  g.fillText(`${rotulo || "Financeiro"} · vencimentos de ${dBR(vs[0])} a ${dBR(vs[vs.length - 1])} · gerado em ${new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`, PAD, PAD + 58);
+  let y = PAD + 92;
+  g.fillStyle = C.panel2; g.fillRect(PAD, y, W - 2 * PAD, 40);
+  fonte(13, 700); g.fillStyle = C.sub;
+  let x = PAD + 12;
+  for (const [n, w] of cols) { if (n === "Valor") { g.textAlign = "right"; g.fillText(n.toUpperCase(), x + w - 12, y + 25); g.textAlign = "left"; } else g.fillText(n.toUpperCase(), x, y + 25); x += w; }
+  y += 40;
+  itens.forEach((t, i) => {
+    if (i % 2) { g.fillStyle = "#FAFBFC"; g.fillRect(PAD, y, W - 2 * PAD, LH); }
+    const [st, cor] = sit(t);
+    const cel = [dBR(t.vencimento), t.descricao, t.parceiro || "—", t.numeroDoc || "—", st, money(t.valor)];
+    x = PAD + 12;
+    cols.forEach(([, w], k) => {
+      fonte(14, k === 5 || k === 1 ? 600 : 400);
+      g.fillStyle = k === 4 ? cor : C.text;
+      if (k === 5) { g.textAlign = "right"; g.fillText(cel[k], x + w - 12, y + 22); g.textAlign = "left"; }
+      else g.fillText(corta(cel[k], w - 16), x, y + 22);
+      x += w;
+    });
+    g.strokeStyle = C.line; g.beginPath(); g.moveTo(PAD, y + LH); g.lineTo(W - PAD, y + LH); g.stroke();
+    y += LH;
+  });
+  const total = itens.reduce((a, t) => a + (Number(t.valor) || 0), 0);
+  y += 14; g.fillStyle = C.navy; g.fillRect(W - PAD - 380, y, 380, 44);
+  fonte(15, 600); g.fillStyle = "#fff"; g.fillText(`TOTAL (${itens.length})`, W - PAD - 364, y + 28);
+  fonte(18, 800); g.textAlign = "right"; g.fillText(money(total), W - PAD - 16, y + 29); g.textAlign = "left";
+  return { cv, W, H };
+}
+function RelatorioSel({ itens, pagar, rotulo, onClose }) {
+  const [img, setImg] = useState(null);
+  const [msg, setMsg] = useState("");
+  const ref = useRef(null);
+  const ord = useMemo(() => [...itens].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))), []);
+  useEffect(() => { const r = desenharRel(ord, pagar, rotulo); ref.current = r; setImg(r.cv.toDataURL("image/png")); }, []);
+  const nome = `contas-a-${pagar ? "pagar" : "receber"}-${(rotulo || "").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${ord.length}-lancamentos-${hojeISO()}`;
+  const copiar = async () => {
+    try {
+      const blob = await new Promise((ok) => ref.current.cv.toBlob(ok, "image/png"));
+      await navigator.clipboard.write([new window.ClipboardItem({ "image/png": blob })]);
+      setMsg("✓ Imagem copiada — cole no WhatsApp ou e-mail.");
+    } catch { const a = document.createElement("a"); a.href = img; a.download = `${nome}.png`; a.click(); setMsg("O navegador não deixou copiar: a imagem foi baixada."); }
+    setTimeout(() => setMsg(""), 4000);
+  };
+  const pdf = async () => {
+    const { jsPDF } = await import("jspdf");
+    const { cv, W, H } = ref.current;
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pw = 210, ph = 297, mg = 8, lw = pw - 2 * mg;
+    const mmPorPx = lw / W, fatiaPx = Math.floor((ph - 2 * mg) / mmPorPx);
+    for (let y0 = 0, pg = 0; y0 < H; y0 += fatiaPx, pg++) {
+      const hh = Math.min(fatiaPx, H - y0);
+      const c = document.createElement("canvas"); c.width = cv.width; c.height = Math.ceil(hh * (cv.width / W));
+      c.getContext("2d").drawImage(cv, 0, y0 * (cv.width / W), cv.width, c.height, 0, 0, cv.width, c.height);
+      if (pg) doc.addPage();
+      doc.addImage(c.toDataURL("image/png"), "PNG", mg, mg, lw, hh * mmPorPx);
+    }
+    doc.save(`${nome}.pdf`);
+  };
+  return (
+    <Janela titulo={`Relatório · ${ord.length} lançamento(s) selecionado(s)`} onClose={onClose} largura={900}
+      rodape={<>
+        {msg && <span className="mr-auto text-xs font-semibold" style={{ color: /✓/.test(msg) ? C.green : C.sub }}>{msg}</span>}
+        <button onClick={copiar} disabled={!img} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><CopyIco size={15} /> Copiar imagem</button>
+        <Btn onClick={pdf} disabled={!img}><Download size={15} /> Baixar PDF</Btn>
+      </>}>
+      {img ? <img src={img} alt="Relatório dos lançamentos" className="w-full rounded-lg" style={{ border: `1px solid ${C.line}` }} />
+        : <div className="text-sm flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Montando…</div>}
+    </Janela>
+  );
+}
+function LoteJanela({ qual, pagar, itens, onClose, onOk }) {
+  const [dt, setDt] = useState(hojeISO());
+  const [s, setS] = useState(false);
+  const baixar = qual === "baixar";
+  const total = itens.reduce((a, t) => a + t.valor, 0);
+  return (
+    <Janela titulo={baixar ? `${pagar ? "Baixar" : "Receber"} ${itens.length} conta(s)` : `Excluir ${itens.length} conta(s)`} onClose={onClose} largura={520}
+      rodape={<><button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
+        <Btn disabled={s} onClick={async () => { setS(true); await onOk(qual, baixar ? dt : undefined); setS(false); }}>{s && <Loader2 size={14} className="animate-spin" />} Confirmar</Btn></>}>
+      <div className="text-sm mb-3" style={{ color: C.text }}>Total: <b>{money(total)}</b></div>
+      <div className="rounded-lg mb-3 overflow-y-auto" style={{ maxHeight: 220, border: `1px solid ${C.line}` }}>
+        {itens.map((t) => (
+          <div key={t.id} className="flex items-center gap-2 px-3 py-1.5 text-xs" style={{ borderBottom: `1px solid ${C.line}` }}>
+            <span className="tabular-nums" style={{ color: C.sub, width: 70 }}>{dBR(t.vencimento)}</span>
+            <span className="flex-1 truncate">{t.descricao}</span>
+            <span className="font-semibold tabular-nums">{money(t.valor)}</span>
+          </div>
+        ))}
+      </div>
+      {baixar ? <label className="block text-xs font-semibold" style={{ color: C.sub }}>{pagar ? "Data do pagamento" : "Data do recebimento"} <span className="font-normal">(cada conta é baixada pelo próprio valor)</span>
+        <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className={inp + " mt-1"} style={{ ...inpS, maxWidth: 200 }} /></label>
+        : <div className="text-xs p-2.5 rounded-lg" style={{ background: C.redSoft, color: C.red }}>As contas são excluídas e não dá para desfazer.</div>}
+    </Janela>
   );
 }
 
