@@ -3732,8 +3732,9 @@ function SugestaoConsumo({ item, tipo, det, onFechar, onSair }) {
           : <>
             <div className="rounded-lg p-4 mb-4 flex flex-wrap items-center gap-6" style={{ background: C.accentSoft, border: `1px solid ${C.accent}` }}>
               <div><div className="text-xs" style={{ color: C.sub }}>Consumo sugerido</div>
-                <div className="text-2xl font-bold" style={{ color: C.accent }}>{malha ? `${nf(d.pcKg, 2)} pç/kg` : `${nf(d.metros)} m/peça`}</div></div>
-              <div className="text-xs" style={{ color: C.sub }}>{nf(d.metros)} m/peça{malha && d.kg != null ? ` · ${nf(d.kg)} kg/peça` : ""}<br />média da grade {Object.entries(grade).filter(([, q]) => Number(q) > 0).map(([t, q]) => `${q}${t}`).join(" : ")}, com {Math.round(d.margem * 100)}% de margem</div>
+                <div className="text-2xl font-bold" style={{ color: C.accent }}>{malha ? `${nf(d.gg?.pcKg, 2)} pç/kg` : `${nf(d.gg?.metros)} m/peça`}</div></div>
+              <div className="text-xs" style={{ color: C.sub }}>encaixe só de <b>GG</b> (margem de erro) · {nf(d.gg?.metros)} m/peça{malha && d.gg?.kg != null ? ` · ${nf(d.gg.kg)} kg/peça` : ""}, com {Math.round(d.margem * 100)}% de margem
+                <br />referência: média da grade {Object.entries(grade).filter(([, q]) => Number(q) > 0).map(([t, q]) => `${q}${t}`).join(" : ")} = {malha ? `${nf(d.pcKg, 2)} pç/kg` : `${nf(d.metros)} m/peça`}</div>
             </div>
             {d.aviso && <div className="p-2 rounded mb-3 text-xs" style={{ background: "#FFF6DD", color: "#8A5A00" }}>{d.aviso}</div>}
             <div className="font-semibold mb-1" style={{ color: C.navy }}>De onde vem a conta</div>
@@ -3741,12 +3742,12 @@ function SugestaoConsumo({ item, tipo, det, onFechar, onSair }) {
               <li>Pedidos com <b>{d.palavras.join(" ")}</b>{d.palavrasItem && d.palavrasItem.length > d.palavras.length ? <> (sem "{d.palavrasItem.slice(d.palavras.length).join(" ")}", que não tinha mapa)</> : null} em {malha ? "malha" : "tecido plano"} → {d.modelagens} modelagem(ns) com mapa de tecido principal no banco do PCP ({d.base.length} referência(s), abaixo).</li>
               <li>Cada consumo vira área de {malha ? "malha" : "tecido"} por peça: largura × m/peça (tubular conta a largura em dobro). Mediana: <b>{nf(d.area)} m²/peça</b>.</li>
               <li>Na largura do artigo desta FPP ({d.largura ? `${nf(d.largura, 2)} m${d.tubular ? " tubular = " + nf(d.larguraEfetiva, 2) + " m aberta" : ""}` : "sem largura"}): {nf(d.area)} ÷ {nf(d.larguraEfetiva, 2)} = <b>{nf(d.largura ? d.area / d.larguraEfetiva : null)} m/peça</b> (consumo médio do banco ≈ tamanho G).</li>
-              <li>Entre tamanhos: {nf(d.passo * 100, 1)}% por tamanho ({d.passoDoBanco ? "dos mapas com grade" : "padrão, nenhum mapa com grade"}); média ponderada pela grade + {Math.round(d.margem * 100)}% de margem.</li>
+              <li>Entre tamanhos: {nf(d.passo * 100, 1)}% por tamanho ({d.passoDoBanco ? "dos mapas com grade" : "padrão, nenhum mapa com grade"}). Por margem de erro, o sugerido é o de um <b>encaixe só de GG</b> (G + {nf(d.passo * 100, 1)}%) + {Math.round(d.margem * 100)}% de margem; a média da grade fica como referência.</li>
               {malha && <li>Metros → kg pelo rendimento do artigo: <b>{nf(d.rendimentoM, 2)} m/kg</b>{d.rendimentoCalculado ? " (calculado: 1000 ÷ largura ÷ gramatura)" : ""}; pç/kg = m/kg ÷ m/peça.</li>}
             </ol>
             <table className="w-full text-xs mb-3"><thead><tr><th style={th}>Tamanho</th><th style={th}>Peso na grade</th><th style={th}>m/peça</th>{malha && <th style={th}>kg/peça</th>}{malha && <th style={th}>pç/kg</th>}</tr></thead>
               <tbody>{d.tamanhos.map((x) => <tr key={x.tam}><td style={td}>{x.tam}</td><td style={td}>{x.qtd}</td><td style={td}>{nf(x.metros)}</td>{malha && <td style={td}>{nf(x.kg)}</td>}{malha && <td style={td}>{nf(x.pcKg, 2)}</td>}</tr>)}
-                <tr><td style={{ ...td, fontWeight: 700 }}>Grade</td><td style={td}></td><td style={{ ...td, fontWeight: 700 }}>{nf(d.metros)}</td>{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.kg)}</td>}{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.pcKg, 2)}</td>}</tr></tbody></table>
+                <tr><td style={{ ...td, fontWeight: 700 }}>Média da grade</td><td style={td}></td><td style={{ ...td, fontWeight: 700 }}>{nf(d.metros)}</td>{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.kg)}</td>}{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.pcKg, 2)}</td>}</tr></tbody></table>
             <div className="font-semibold mb-1" style={{ color: C.navy }}>Referências usadas</div>
             <table className="w-full text-xs mb-2"><thead><tr><th style={th}>Modelagem</th><th style={th}>Exemplo</th><th style={th}>Tipo · largura</th><th style={th}>m/peça</th><th style={th}>m²/peça</th><th style={th}>Mapas</th></tr></thead>
               <tbody>{d.base.map((b, i) => <tr key={i}><td style={td}>{b.modelagem}</td><td style={{ ...td, whiteSpace: "normal" }}>{b.exemplo}</td><td style={td}>{b.tipo} {nf(b.largura, 2)} m</td><td style={td}>{nf(b.consumoMedio)}</td><td style={td}>{nf(b.area)}</td><td style={td}>{b.mapas}</td></tr>)}</tbody></table>
@@ -3755,8 +3756,8 @@ function SugestaoConsumo({ item, tipo, det, onFechar, onSair }) {
         </div>
         <div className="px-5 py-3 flex justify-end gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={() => onFechar(null)} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
-          <button onClick={() => onFechar(malha ? d.pcKg : d.metros)} disabled={!d || d.error || (malha ? d.pcKg == null : d.metros == null)} className="px-3 py-1.5 rounded text-sm font-semibold text-white"
-            style={{ background: C.accent, opacity: !d || d.error || (malha ? d.pcKg == null : d.metros == null) ? 0.5 : 1 }}>Adotar esse consumo</button>
+          <button onClick={() => onFechar(malha ? d.gg?.pcKg : d.gg?.metros)} disabled={!d || d.error || (malha ? d.gg?.pcKg == null : d.gg?.metros == null)} className="px-3 py-1.5 rounded text-sm font-semibold text-white"
+            style={{ background: C.accent, opacity: !d || d.error || (malha ? d.gg?.pcKg == null : d.gg?.metros == null) ? 0.5 : 1 }}>Adotar esse consumo</button>
         </div>
       </div>
     </div>

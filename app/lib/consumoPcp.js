@@ -153,8 +153,12 @@ export async function sugerirConsumo({ item, tipo = "MALHA", largura, rendimento
   const metros = mG != null ? r4(tamanhos.reduce((s, x) => s + x.qtd * x.metros, 0) / pesos) : null;
   const kg = metros != null && rendM ? r4(metros / rendM) : null;
   const pcKg = metros != null && rendM ? Math.round((rendM / metros) * 100) / 100 : null;
-  return { palavras: usadas, palavrasItem: palavras, modelagens: mods.length, base, area: r4(area), largura: L, tubular: tub, larguraEfetiva: largEf, passo: r4(passo), passoDoBanco: passos.length >= 2, margem: MARGEM,
+  // v1616 — margem de erro: o consumo sugerido é o de um encaixe só de GG (a média da grade fica como referência)
+  const fGG = Math.pow(1 + passo, TAMS.indexOf("GG") - iG);
+  const mGG = mG != null ? r4(mG * fGG * (1 + MARGEM)) : null;
+  const gg = { metros: mGG, kg: mGG != null && rendM ? r4(mGG / rendM) : null, pcKg: mGG != null && rendM ? Math.round((rendM / mGG) * 100) / 100 : null };
+  return { gg, palavras: usadas, palavrasItem: palavras, modelagens: mods.length, base, area: r4(area), largura: L, tubular: tub, larguraEfetiva: largEf, passo: r4(passo), passoDoBanco: passos.length >= 2, margem: MARGEM,
     rendimentoM: rendM != null ? r3(rendM) : null, rendimentoCalculado: !(Number(rendimento) > 0) && rendM != null, tamanhos, metros, kg, pcKg,
-    valor: tipo === "MALHA" ? pcKg : metros, unidade: tipo === "MALHA" ? "pç/kg" : "m/peça",
+    valor: tipo === "MALHA" ? gg.pcKg : gg.metros, unidade: tipo === "MALHA" ? "pç/kg" : "m/peça",
     aviso: !largEf ? "Sem a largura do artigo no + da matéria-prima: preencha para calcular." : tipo === "MALHA" && !rendM ? "Sem o rendimento (m/kg) ou a gramatura do artigo: não dá para passar de metros para kg." : null };
 }
