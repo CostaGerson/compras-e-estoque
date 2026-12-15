@@ -63,7 +63,37 @@ const FERRAMENTAS = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   { name: "marcar_mensagem_lida", title: "Marcar mensagem como lida", description: "Marca uma mensagem recebida como lida.",
     inputSchema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+  // v1618 — FPP para a skill de lançamento de pedido (só leitura; sem custos nem margem)
+  { name: "buscar_fpp", title: "Buscar FPP",
+    description: "Dados de uma ou mais FPPs (fichas de precificação) pelo número: item, cliente, tecido, cor, personalizações, valor unitário proposto, quantidade, condição de pagamento e lead time. Não traz custos nem margem. Só para comercial, diretoria e master.",
+    inputSchema: { type: "object", properties: { numeros: { type: "array", items: { type: "integer" }, minItems: 1, maxItems: 30, description: "números das FPPs (ex.: [175, 170])" } }, required: ["numeros"] },
+    annotations: { readOnlyHint: true } },
+  { name: "listar_fpps", title: "Listar FPPs",
+    description: "Procura FPPs por cliente, item ou negociação (as mais novas primeiro). Devolve número, item, cliente, valor proposto e data. Só para comercial, diretoria e master.",
+    inputSchema: { type: "object", properties: { busca: { type: "string" }, limite: { type: "integer", minimum: 1, maximum: 50 } }, required: ["busca"] },
+    annotations: { readOnlyHint: true } },
 ];
+
+// ---------- FPP (v1618) ----------
+async function podeVerFpp(u) {
+  const { gerencial, tipoDe } = await import("@/lib/acesso");
+  return gerencial(u) || tipoDe(u) === "COMERCIAL";
+}
+const SEL_FPP = { numero: true, tipo: true, item: true, nomeComercial: true, clienteNome: true, negociacao: true, qtde: true,
+  condicaoPagamento: true, leadTime: true, valorProposto: true, totalItem: true, entradas: true, criadoPorNome: true, createdAt: true };
+function fppSaida(f) {
+  const e = f.entradas && typeof f.entradas === "object" ? f.entradas : {};
+  const pers = (Array.isArray(e.personalizacoes) ? e.personalizacoes : []).filter((p) => p && p.metodo)
+    .map((p) => ({ metodo: p.metodo, local: p.local || null, largura: p.largura ?? null, altura: p.altura ?? null, ...(p.obs ? { obs: p.obs } : {}) }));
+  return {
+    numero: f.numero, numeroFormatado: f.numero ? String(f.numero).padStart(5, "0") : null, tipo: f.tipo, item: f.item,
+    nomeComercial: f.nomeComercial, cliente: f.clienteNome, negociacao: f.negociacao,
+    tecido: e.nomeArtigo ? String(e.nomeArtigo).toUpperCase() : null, cor: e.artigoDet?.cor || null,
+    ...(e.nomeArtigoForro ? { forro: String(e.nomeArtigoForro).toUpperCase() } : {}),
+    personalizacoes: pers, qtde: f.qtde, valorUnitario: f.valorProposto, valorTotal: f.totalItem,
+    condicaoPagamento: f.condicaoPagamento, leadTimeDias: f.leadTime, criadaPor: f.criadoPorNome, criadaEm: f.createdAt,
+  };
+}
 
 async function pessoas(busca) {
   const { usuariosParaTarefa } = await import("@/lib/tarefas");
@@ -131,6 +161,25 @@ async function executar(nome, a, u) {
     const r = await prisma.mensagem.updateMany({ where: { id: Number(a.id) || 0, paraId: u.id }, data: { lida: true } });
     return r.count ? { ok: true } : { error: "Mensagem não encontrada." };
   }
+  if (nome === "buscar_fpp" || nome === "listar_fpps") {
+    if (!(await podeVerFpp(u))) return { error: "Sem permissão para ver FPPs (só comercial, diretoria e master)." };
+    if (nome === "buscar_fpp") {
+      const nums = [...new Set((Array.isArray(a.numeros) ? a.numeros : [a.numeros]).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 30);
+      if (!nums.length) return { error: "Informe o número da FPP." };
+      await (await import("@/lib/fppNumero")).garantirNumeros();
+      const l = await prisma.fpp.findMany({ where: { numero: { in: nums } }, select: SEL_FPP });
+      const achadas = new Set(l.map((f) => f.numero));
+      const faltam = nums.filter((n) => !achadas.has(n));
+      return { fpps: nums.filter((n) => achadas.has(n)).map((n) => fppSaida(l.find((f) => f.numero === n))), ...(faltam.length ? { naoEncontradas: faltam } : {}) };
+    }
+    const b = String(a.busca || "").trim();
+    if (!b) return { error: "Informe o que procurar." };
+    const ci = { contains: b, mode: "insensitive" };
+    const l = await prisma.fpp.findMany({ where: { OR: [{ clienteNome: ci }, { item: ci }, { nomeComercial: ci }, { negociacao: ci }] },
+      orderBy: { createdAt: "desc" }, take: Math.min(50, Number(a.limite) || 20),
+      select: { numero: true, item: true, nomeComercial: true, clienteNome: true, valorProposto: true, qtde: true, createdAt: true } });
+    return { fpps: l.map((f) => ({ numero: f.numero, item: f.item, nomeComercial: f.nomeComercial, cliente: f.clienteNome, valorUnitario: f.valorProposto, qtde: f.qtde, criadaEm: f.createdAt })) };
+  }
   return { error: `Ferramenta desconhecida: ${nome}` };
 }
 
@@ -146,7 +195,7 @@ export async function tratar(msg, u) {
     const v = VERSOES.includes(params.protocolVersion) ? params.protocolVersion : VERSOES[0];
     return res(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "erp-meridian", title: "ERP Meridian", version: "1466" },
-      instructions: `Conector do ERP da Meridian, conectado como ${nomeU(u)}. Tarefas (demandas) e caixa de entrada do sistema. Datas em AAAA-MM-DD, fuso de São Paulo. Antes de enviar mensagem, criar, alterar ou concluir tarefa, confirme com o usuário.` });
+      instructions: `Conector do ERP da Meridian, conectado como ${nomeU(u)}. Tarefas (demandas), caixa de entrada e consulta de FPPs (buscar_fpp / listar_fpps, só leitura). Datas em AAAA-MM-DD, fuso de São Paulo. Antes de enviar mensagem, criar, alterar ou concluir tarefa, confirme com o usuário.` });
   }
   if (method === "ping") return res(id, {});
   if (method === "tools/list") return res(id, { tools: FERRAMENTAS });
