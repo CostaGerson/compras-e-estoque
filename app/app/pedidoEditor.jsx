@@ -519,6 +519,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
   const efetivado = !!f.efetivadoEm;
   const faturado = f.status === "FATURADO";
 
+  // v1619 — pedido NORT é sempre interno (o servidor grava assim): o formulário já nasce interno, senão mostrava o
+  //   "Prazo de pagamento" da Meridian — o que se preenchia ali era descartado e, ao reabrir, aparecia a venda NORT com 50% de entrada
+  useEffect(() => { if (nortCanal && !f.interno) setF((s) => ({ ...s, interno: true })); }, [nortCanal, f.interno]);
   // v1083 — pedido NORT: cliente NORT SPORTS automático
   useEffect(() => {
     if (!nortCanal || ppId0 || f.clienteNome || !clientes.length) return;
@@ -1468,7 +1471,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
 
       {/* ---------- Pagamento ---------- */}
       
-      {!f.interno ? veVal && (
+      {!f.interno && !nortCanal ? veVal && (
         <Card titulo="Prazo de pagamento" extra={<span className="text-sm">Total do pedido <b style={{ color: C.accent }}>{money(totalGeral)}</b>{freteV > 0 && <span className="text-xs ml-1" style={{ color: C.sub }}>(com frete {money(freteV)})</span>}</span>}>
           {/* v1319 — cliente com fechamento mensal: condição "Fechamento" (fatura e cobra no fechamento); sem ela, o pedido é excepcional e corre normal */}
           {(cliFech?.ativo || f.pagamento?.fechamento) && (

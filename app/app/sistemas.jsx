@@ -39,8 +39,8 @@ const CSS = `
 .sx-esporo{position:absolute;border-radius:50%;pointer-events:none;filter:blur(.4px);animation:sxSobe linear infinite}
 @keyframes sxSobe{0%{transform:translateY(0) translateX(0);opacity:0}10%{opacity:.9}90%{opacity:.7}100%{transform:translateY(-220px) translateX(30px);opacity:0}}
 .sx-card{position:absolute;transform:translate(-50%,-50%);width:min(280px,40%);border-radius:16px;padding:14px 16px;cursor:pointer;text-align:left;
-  background:linear-gradient(160deg,rgba(18,44,84,.82),rgba(8,22,46,.9));backdrop-filter:blur(6px);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
-.sx-card:hover{transform:translate(-50%,-50%) translateY(-4px) scale(1.02)}
+  background:linear-gradient(160deg,rgba(18,44,84,.82),rgba(8,22,46,.9));backdrop-filter:blur(6px);transition:filter .2s,box-shadow .25s}
+.sx-card:hover{filter:brightness(1.18)}   /* v1619 — destaque sem mover o card: antes ele subia e fugia do cursor, e o clique se perdia */
 .sx-dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .sx-dot.on{background:#22E58B;box-shadow:0 0 0 0 rgba(34,229,139,.7);animation:sxPing 1.8s ease-out infinite}
 .sx-dot.off{background:#5B6B82}
