@@ -47,6 +47,21 @@ async function pedidosSelecionados(clienteId, ppIds) {
   return todos.filter((p) => ids.has(Number(p.id)));
 }
 
+// v1630 — tela fiscal da Meridian: clientes com portal e os pedidos deles (para escolher o que vai na NF)
+export async function clientesEPedidosPortal(clienteId) {
+  const { clientesComPortal } = await import("@/lib/portalCliente");
+  const clientes = await clientesComPortal();
+  const cid = Number(clienteId) || (clientes.find((c) => /WAY/i.test(c.nome)) || clientes[0])?.id || null;
+  if (!cid) return { clientes, clienteId: null, pedidos: [] };
+  const { pedidosDoCliente } = await import("@/lib/portalCliente");
+  const ps = (await pedidosDoCliente(cid, null)).filter((p) => !["CANCELADO", "EM_ABERTO"].includes(p.status));
+  const emit = await emitidasDoPortal(cid);
+  const naNf = {};
+  for (const e of emit) if (e.status === "AUTORIZADA") for (const n of e.pedidos) (naNf[n] ||= []).push(`${e.numero}${e.ambiente === "PRODUCAO" ? "" : " (homolog.)"}`);
+  return { clientes, clienteId: cid, emitidas: emit,
+    pedidos: ps.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, lancadoEm: p.lancadoEm, cliente: p.cliente, itens: p.itens.map((i) => i.descricao).join(" · "), status: p.situacao || p.status, pecas: p.pecas, cmv: p.cmv, adicionais: p.custosExtrasTotal || 0, nfs: naNf[p.numero] || [] })) };
+}
+
 export async function emitidasDoPortal(clienteId) {
   const l = await prisma.nfeEmissao.findMany({ where: { origem: "PORTAL" }, orderBy: { id: "desc" }, take: 200 });
   return l.filter((x) => Number(x.dados?.portal?.clienteId) === Number(clienteId))

@@ -79,6 +79,10 @@ export async function GET(req) {
     if (!x) return Response.json({ error: "Evento não encontrado." }, { status: 404 });
     return new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } });
   }
+  if (sp.get("acao") === "pedidosPortal") {   // v1630 — NF da Meridian para o cliente do portal: escolha dos pedidos na tela fiscal
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    return Response.json(await (await import("@/lib/nfePortal")).clientesEPedidosPortal(sp.get("cliente")));
+  }
   if (sp.get("acao") === "nfePortal") {   // v1629 — NF única dos pedidos do portal (ex.: Loja Way) pelo CMV
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { rascunhoNfePortal } = await import("@/lib/nfePortal");

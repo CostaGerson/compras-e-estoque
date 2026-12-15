@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Loader2, X, Star } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
+import NfePedidoModal from "./nfePedido";   // v1630 — NF da Meridian para o cliente do portal (Loja Way)
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", accentSoft: "#FFF0E6", navy: "#001E41", green: "#12A150", red: "#D92D20" };
 const CRT = [["1", "1 · Simples Nacional"], ["2", "2 · Simples Nacional — excesso de sublimite"], ["3", "3 · Regime normal (Lucro Presumido/Real)"], ["4", "4 · MEI"]];
@@ -286,9 +287,58 @@ function Certificado({ emp, info, user, ambiente }) {
   );
 }
 
+// v1630 — NF da Meridian para o cliente do portal: escolhe o cliente e os pedidos; a nota sai pelo CMV (FPP × peças + adicionais)
+function NfPortalEscolha({ user, onClose }) {
+  const [d, setD] = useState(null), [sel, setSel] = useState([]), [abrir, setAbrir] = useState(null);
+  const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const ler = (cid) => { setD(null); fetch(`/api/tributario?u=${user.id}&acao=pedidosPortal${cid ? `&cliente=${cid}` : ""}`).then((r) => r.json())
+    .then((x) => { if (x.error) { alerta(x.error); return onClose(); } setD(x); setSel((x.pedidos || []).filter((p) => !p.nfs.length && p.cmv > 0).map((p) => p.id)); }).catch((e) => { alerta(e.message); onClose(); }); };
+  useEffect(() => { ler(); }, []);
+  if (abrir) return <NfePedidoModal numero={`portal-${abrir.join("-")}`} user={user} portal={{ clienteId: d.clienteId, ppIds: abrir }} onClose={() => { setAbrir(null); ler(d.clienteId); }} />;
+  const ps = d?.pedidos || [], esc = ps.filter((p) => sel.includes(p.id));
+  const tot = esc.reduce((a, p) => ({ pecas: a.pecas + p.pecas, cmv: a.cmv + p.cmv }), { pecas: 0, cmv: 0 });
+  const todos = ps.length > 0 && esc.length === ps.length;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4" style={{ background: "rgba(0,0,0,.45)" }}>
+      <div className="w-full max-w-3xl rounded-xl my-6 p-4 text-xs" style={{ background: C.panel, color: C.text }}>
+        <div className="flex items-center gap-2 mb-2">
+          <b className="text-sm" style={{ color: C.navy }}>NF-e da Meridian para o cliente do portal</b>
+          {d?.clientes?.length > 1 && <select value={d.clienteId || ""} onChange={(e) => ler(e.target.value)} className="px-2 py-1 rounded-md outline-none" style={{ border: `1px solid ${C.line}` }}>{d.clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
+          <button onClick={onClose} className="ml-auto"><X size={18} style={{ color: C.sub }} /></button>
+        </div>
+        <div className="mb-2" style={{ color: C.sub }}>Escolha os pedidos que entram na nota. Sai uma NF-e só, emitida pela Meridian para {d?.clientes?.find((c) => c.id === d.clienteId)?.nome || "o cliente"}, com uma linha por item de cada pedido, pelo CMV (FPP × peças + custos adicionais).</div>
+        {!d ? <div className="py-6 flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Carregando os pedidos…</div> : !ps.length ? <div className="py-6" style={{ color: C.sub }}>Nenhum pedido deste cliente.</div> : (
+          <div className="rounded-lg overflow-auto" style={{ border: `1px solid ${C.line}`, maxHeight: 460 }}>
+            <table className="w-full">
+              <thead><tr style={{ background: "#F1F3F5", color: C.sub }}>
+                <th className="px-2 py-1.5 text-left"><input type="checkbox" checked={todos} onChange={() => setSel(todos ? [] : ps.map((p) => p.id))} /></th>
+                <th className="text-left">Lançado</th><th className="text-left">Pedido</th><th className="text-left">Cliente final</th><th className="text-right">Peças</th><th className="text-right pr-2">CMV</th><th className="text-left">NF</th></tr></thead>
+              <tbody>{ps.map((p) => (
+                <tr key={p.id} style={{ borderTop: `1px solid ${C.line}` }} className="cursor-pointer" onClick={() => setSel(sel.includes(p.id) ? sel.filter((x) => x !== p.id) : [...sel, p.id])}>
+                  <td className="px-2 py-1.5"><input type="checkbox" readOnly checked={sel.includes(p.id)} /></td>
+                  <td className="whitespace-nowrap">{p.lancadoEm ? new Date(p.lancadoEm).toLocaleDateString("pt-BR") : ""}</td>
+                  <td><b style={{ color: C.navy }}>{p.numero}</b>{p.numeroMeridian && <div style={{ color: C.sub }}>PV {p.numeroMeridian}</div>}</td>
+                  <td><div className="font-semibold">{p.cliente || "—"}</div><div className="truncate" style={{ color: C.sub, maxWidth: 260 }}>{p.itens}</div></td>
+                  <td className="text-right">{p.pecas}</td>
+                  <td className="text-right pr-2 whitespace-nowrap">{brl(p.cmv)}{p.adicionais ? <div className="text-[10px]" style={{ color: C.sub }}>com {brl(p.adicionais)} adicionais</div> : null}</td>
+                  <td>{p.nfs.length ? <span style={{ color: C.amber || C.accent }}>NF {p.nfs.join(", ")}</span> : <span style={{ color: C.sub }}>—</span>}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>)}
+        <div className="flex items-center gap-2 mt-3">
+          <span><b>{esc.length}</b> pedido(s) · <b>{tot.pecas}</b> peças · <b>{brl(tot.cmv)}</b></span>
+          <button onClick={onClose} className="ml-auto px-3 py-1.5 rounded-lg" style={{ background: "#F1F3F5" }}>Cancelar</button>
+          <button onClick={() => setAbrir(esc.map((p) => p.id))} disabled={!esc.length} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent, opacity: esc.length ? 1 : 0.5 }}>Montar a NF-e</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // v1189 — NF-e emitidas pelo ERP (etapa 2: nota de teste em homologação)
 function NfeEmitidas({ emp, user }) {
   const [notas, setNotas] = useState(null), [st, setSt] = useState(""), [ult, setUlt] = useState(null), [evs, setEvs] = useState([]);
+  const [nfPortal, setNfPortal] = useState(false);   // v1630
   const carregar = () => {
     fetch(`/api/tributario?u=${user.id}&acao=nfe&empresa=${emp}`).then((r) => r.json()).then((x) => setNotas(x.notas || [])).catch(() => setNotas([]));
     fetch(`/api/tributario?u=${user.id}&acao=nfeEventos&empresa=${emp}`).then((r) => r.json()).then((x) => setEvs(x.eventos || [])).catch(() => setEvs([]));
@@ -353,7 +403,9 @@ function NfeEmitidas({ emp, user }) {
     <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>NF-e emitidas pelo ERP</div>
-        <button onClick={inutilizarNums} disabled={!!st} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Inutilizar números</button>
+        {emp === "MERIDIAN" && <button onClick={() => setNfPortal(true)} disabled={!!st} title="Uma NF-e da Meridian para o cliente do portal (ex.: Loja Way) com os pedidos escolhidos, pelo CMV" className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>NF para cliente do portal (Loja Way)</button>}
+        {nfPortal && <NfPortalEscolha user={user} onClose={() => { setNfPortal(false); carregar(); }} />}
+        <button onClick={inutilizarNums} disabled={!!st} className=" px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Inutilizar números</button>
         {emp === "MERIDIAN" && <button onClick={testesVariados} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>6 notas de teste variadas</button>}
         <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
       </div>
