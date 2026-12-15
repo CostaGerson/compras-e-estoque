@@ -1632,8 +1632,12 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
   const [filtro, setFiltro] = useState(nav0.filtro || null);          // { guia, valor } — card aberto
   const [clonando, setClonando] = useState(null);
   const [busca, setBusca] = useState(nav0.busca || "");
-  useEffect(() => { ssGravar("ce_fpp_nav", { sort, guia, filtro, busca }); }, [sort, guia, filtro, busca]);
-  if (voltarRef) voltarRef.current = () => { if (filtro) { setFiltro(null); setBusca(""); return true; } return false; };
+  // v1618 — dentro do card de um cliente: negociação aberta (cards do cliente → negociação → lista) · cards ou lista (chave seletora)
+  const [sub, setSub] = useState(nav0.sub || null);
+  const [modo, setModo] = useState(nav0.modo || "cards");
+  useEffect(() => { ssGravar("ce_fpp_nav", { sort, guia, filtro, busca, sub, modo }); }, [sort, guia, filtro, busca, sub, modo]);
+  const voltar = () => { if (sub) setSub(null); else { setFiltro(null); setBusca(""); } };
+  if (voltarRef) voltarRef.current = () => { if (filtro || sub) { voltar(); return true; } return false; };
   const [destaque, setDestaque] = useState(null);   // v513 — FPP que acabou de ser editada: rola até ela e pisca
   const rolou = useRef(false);
   const editar = (f) => { ssGravar("ce_fpp_ultima", f.id); onEditar && onEditar(f); };
@@ -1682,31 +1686,20 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
   if (!lista) return <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>;
 
   const q = busca.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  // v1230 — com busca, procura em TODAS as FPPs (ignora o card/guia aberto)
-  let dados = filtro && !q ? lista.filter((f) => guiaFpp(filtro.guia).chave(f) === filtro.valor) : lista;
-  // cards da guia (negociação / cliente / peça)
-  const g = guiaFpp(guia);
-  const cards = g.chave && !filtro && !q ? Object.values(lista.reduce((acc, f) => {
-    const k = g.chave(f);
-    const c = (acc[k] ||= { valor: k, n: 0, total: 0, qtd: 0, mc: 0, cmv: 0, volta: 0, ultima: null, clientes: new Set(), pecas: new Set(), negs: new Set() });
-    c.n++; c.total += valorFpp(f); c.qtd += Number(f.qtde) || 0; c.mc += mcFpp(f); c.cmv += cmvFpp(f); c.volta += voltaFpp(f)?.total || 0;
-    if (!c.ultima || f.createdAt > c.ultima) c.ultima = f.createdAt;
-    if (f.clienteNome) c.clientes.add(f.clienteNome); if (f.item) c.pecas.add(f.item); if (f.negociacao) c.negs.add(f.negociacao);
-    return acc;
-  }, {})).filter((c) => !q || c.valor.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q)).sort((a, b) => (a.ultima < b.ultima ? 1 : -1)) : null;
-  const abrirCard = (valor) => { setFiltro({ guia, valor }); setBusca(""); };
   async function clonar(f) {
     if (!onClonar) return;
     setClonando(f.id);
     await onClonar(f);
     setClonando(null);
   }
+  // v1230 — busca abrangente: sem acento, cada palavra pode estar em qualquer campo (inclusive os detalhes da ficha: artigo, cor, aplicações, obs.)
+  // v1618 — a busca filtra as FPPs e os cards continuam (só os cards com FPPs que casam); a lista aparece ao abrir o card
+  let base = lista;
   if (q) {
-    // v1230 — busca abrangente: sem acento, cada palavra pode estar em qualquer campo (inclusive os detalhes da ficha: artigo, cor, aplicações, obs.)
     const norm = (x) => String(x ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const palavras = q.split(/\s+/).filter(Boolean);
     const textoDe = (o, prof = 0) => (o == null || prof > 4 ? "" : typeof o === "object" ? Object.values(o).map((v) => textoDe(v, prof + 1)).join(" ") : String(o).length > 300 ? "" : String(o));   // ignora imagens/base64
-    dados = dados.filter((f) => {
+    base = lista.filter((f) => {
       const alvo = norm([textoDe(f.entradas), f.observacao, f.obs, f.status, f.tipo, f.grupoNome,
         fmtFpp(f.numero), f.item, f.nomeComercial, f.clienteNome, f.grupoNome ? `grupo ${f.grupoNome}` : "", f.negociacao, f.qtde,   // v1052 — buscar o grupo traz as FPPs de todas as empresas dele
         f.condicaoPagamento, f.leadTime, f.criadoPorNome,
@@ -1717,6 +1710,23 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
       return palavras.every((w) => alvo.includes(w));
     });
   }
+  const g = guiaFpp(guia);
+  const chaveNeg = guiaFpp("negociacao").chave;
+  // nível: sem card aberto → cards da guia · card de cliente aberto → cards das negociações dele · senão → lista
+  let dados = filtro ? base.filter((f) => guiaFpp(filtro.guia).chave(f) === filtro.valor) : base;
+  if (filtro?.guia === "cliente" && sub) dados = dados.filter((f) => chaveNeg(f) === sub);
+  const cardGuia = !filtro ? (g.chave ? guia : null) : filtro.guia === "cliente" && !sub ? "negociacao" : null;
+  const podeCards = !!cardGuia;
+  const cards = podeCards && modo === "cards" ? Object.values(dados.reduce((acc, f) => {
+    const k = guiaFpp(cardGuia).chave(f);
+    const c = (acc[k] ||= { valor: k, n: 0, total: 0, qtd: 0, mc: 0, cmv: 0, volta: 0, ultima: null, clientes: new Set(), pecas: new Set(), negs: new Set() });
+    c.n++; c.total += valorFpp(f); c.qtd += Number(f.qtde) || 0; c.mc += mcFpp(f); c.cmv += cmvFpp(f); c.volta += voltaFpp(f)?.total || 0;
+    if (!c.ultima || f.createdAt > c.ultima) c.ultima = f.createdAt;
+    if (f.clienteNome) c.clientes.add(f.clienteNome); if (f.item) c.pecas.add(f.item); if (f.negociacao) c.negs.add(f.negociacao);
+    return acc;
+  }, {})).sort((a, b) => (a.ultima < b.ultima ? 1 : -1)) : null;
+  const abrirCard = (valor) => { if (!filtro) { setFiltro({ guia, valor }); setSub(null); } else setSub(valor); setBusca(""); };
+  const negAtual = filtro?.guia === "negociacao" ? filtro.valor : filtro?.guia === "cliente" ? sub : null;   // negociação aberta (direto ou dentro do cliente)
   const col = COLS.find((c) => c.k === sort.campo) || COLS[COLS.length - 1];
   dados = [...dados].sort((a, b) => {
     let x = a[sort.campo], y = b[sort.campo];
@@ -1767,25 +1777,25 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
       <div className="flex items-center mb-5 flex-wrap gap-3">   {/* v920 — busca no canto esquerdo · v516 — mais espaço entre voltar, proposta e as guias */}
         <div className="text-sm flex items-center gap-4 flex-wrap" style={{ color: C.sub }}>
           {filtro ? (
-            <button onClick={() => setFiltro(null)} className="flex items-center gap-1" style={{ color: C.accent }}>
-              <ChevronRight size={14} style={{ transform: "rotate(180deg)" }} /> Voltar · {guiaFpp(filtro.guia).label}: <b>{filtro.valor}</b> · {dados.length} ficha(s)
+            <button onClick={voltar} className="flex items-center gap-1" style={{ color: C.accent }}>
+              <ChevronRight size={14} style={{ transform: "rotate(180deg)" }} /> Voltar · {guiaFpp(filtro.guia).label}: <b>{filtro.valor}</b>{sub ? <> › Negociação: <b>{sub}</b></> : null} · {cards ? `${cards.length} negociação(ões) · ` : ""}{dados.length} ficha(s){q ? " (busca)" : ""}
             </button>
           ) : null}
-          {filtro && dados.length > 0 && filtro.guia === "negociacao" && crmNeg[filtro.valor]?.url ? (
+          {cards && filtro ? null : filtro && dados.length > 0 && negAtual && crmNeg[negAtual]?.url ? (
             <span className="inline-flex items-center gap-2 flex-wrap">   {/* v520 — negociação com proposta enviada */}
-              <a href={crmNeg[filtro.valor].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
-                style={{ background: C.greenSoft, color: C.green, border: `1px solid ${C.green}55` }} title={crmNeg[filtro.valor].em ? `Enviada em ${new Date(crmNeg[filtro.valor].em).toLocaleString("pt-BR")}` : ""}>
+              <a href={crmNeg[negAtual].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                style={{ background: C.greenSoft, color: C.green, border: `1px solid ${C.green}55` }} title={crmNeg[negAtual].em ? `Enviada em ${new Date(crmNeg[negAtual].em).toLocaleString("pt-BR")}` : ""}>
                 <ExternalLink size={13} /> Proposta gerada · acompanhar no CRM
               </a>
-              <button onClick={() => { setProposta(dados); setPropNeg(filtro.guia === "negociacao" ? filtro.valor : null); }} className="text-[11px] underline" style={{ color: C.sub }} title="Gera e envia outra proposta desta negociação">gerar outra</button>
+              <button onClick={() => { setProposta(dados); setPropNeg(negAtual || null); }} className="text-[11px] underline" style={{ color: C.sub }} title="Gera e envia outra proposta desta negociação">gerar outra</button>
             </span>
           ) : filtro && dados.length > 0 ? (
-            <button onClick={() => { setProposta(dados); setPropNeg(filtro.guia === "negociacao" ? filtro.valor : null); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
-              <Send size={13} /> Proposta {filtro.guia === "negociacao" ? "da negociação inteira" : `de todas (${dados.length})`}
+            <button onClick={() => { setProposta(dados); setPropNeg(negAtual || null); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
+              <Send size={13} /> Proposta {negAtual ? "da negociação inteira" : `de todas (${dados.length})`}
             </button>
-          ) : cards ? `${cards.length} ${g.label.toLowerCase()}(s) · ${lista.length} ficha(s)` : `${q ? dados.length + " de " : ""}${lista.length} ficha(s)`}
+          ) : cards ? `${cards.length} ${g.label.toLowerCase()}(s) · ${q ? `${dados.length} de ` : ""}${lista.length} ficha(s)` : `${q ? dados.length + " de " : ""}${lista.length} ficha(s)`}
         </div>
-        {filtro?.guia === "negociacao" && <ObsNegociacao key={filtro.valor} nome={filtro.valor} />}
+        {negAtual && !cards && <ObsNegociacao key={negAtual} nome={negAtual} />}
         <div className="flex items-center gap-2" style={{ order: -1 }}>
           <div className="relative">
             <Search size={14} style={{ color: C.sub, position: "absolute", left: 8, top: 9 }} />
@@ -1808,18 +1818,26 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
 
       <div className="flex gap-1 mb-3" style={{ borderBottom: `1px solid ${C.line}` }}>
         {GUIAS_FPP.map((x) => (
-          <button key={x.k} onClick={() => { setGuia(x.k); setFiltro(null); setBusca(""); }} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
+          <button key={x.k} onClick={() => { setGuia(x.k); setFiltro(null); setSub(null); }} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
             style={{ color: guia === x.k ? C.accent : C.sub, borderBottom: `2px solid ${guia === x.k ? C.accent : "transparent"}`, marginBottom: -1 }}><x.Ico size={15} /> {x.label}</button>
         ))}
+        {podeCards && (   /* v1618 — chave seletora da visualização */
+          <div className="ml-auto mb-1 self-center inline-flex rounded-lg p-0.5 text-xs font-semibold" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
+            {[["cards", "Cards", Layers], ["lista", "Lista", FileText]].map(([k, t, Ico]) => (
+              <button key={k} onClick={() => setModo(k)} className="flex items-center gap-1 px-3 py-1 rounded-md"
+                style={{ background: modo === k ? "#fff" : "transparent", color: modo === k ? C.accent : C.sub, boxShadow: modo === k ? "0 1px 2px rgba(0,0,0,.08)" : "none" }}><Ico size={13} /> {t}</button>
+            ))}
+          </div>
+        )}
       </div>
       {(() => {
-        const t = somaFpps(cards ? lista : dados);
+        const t = somaFpps(dados);
         // dados gerenciais completos só dentro de uma negociação; nas demais visões, só nº de FPPs e MC média por peça
-        const completo = filtro?.guia === "negociacao";
+        const completo = !!negAtual && !cards;
         const mcPeca = <KpiFpp rotulo="MC média por peça" valor={<>{brl(t.mcPeca)} <span className="text-sm">· {pct(t.mcPecaPct)}</span></>} cor={corMc(t.mcPecaPct)} />;
         if (!completo) return (
           <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 220px))" }}>
-            <KpiFpp rotulo="FPPs" valor={nPt(t.n)} sub={filtro ? filtro.valor : "todas as salvas"} />
+            <KpiFpp rotulo="FPPs" valor={nPt(t.n)} sub={filtro ? filtro.valor : q ? "encontradas na busca" : "todas as salvas"} />
             {master && mcPeca}
           </div>
         );
@@ -1827,7 +1845,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
         return (
           <div className="mb-4">
             <div className="grid gap-3 mb-3" style={{ gridTemplateColumns: `repeat(${master ? 6 : 2}, minmax(0, 1fr))` }}>
-              <KpiFpp rotulo="FPPs" valor={nPt(t.n)} sub={filtro.valor} />
+              <KpiFpp rotulo="FPPs" valor={nPt(t.n)} sub={negAtual} />
               <KpiFpp rotulo="Peças" valor={nPt(t.pecas)} />
               {master && <KpiFpp rotulo="Valor total" valor={brl(t.valor)} sub={`preço médio ${brl(t.precoMedio)}/peça`} />}
               {master && <KpiFpp rotulo="CMV total" valor={brl(t.cmv)} sub={`${pct(t.cmvPct)} do valor · sem imposto`} />}
@@ -1866,14 +1884,14 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                 <div className="text-sm font-bold" style={{ color: C.navy }}>{c.valor}</div>
                 <span className="flex flex-col items-end gap-1">
                   <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ background: C.accentSoft, color: C.accent }}>{c.n} FPP(s)</span>
-                  {guia === "negociacao" && crmNeg[c.valor]?.url && <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ background: C.greenSoft, color: C.green }}>Proposta no CRM</span>}
+                  {cardGuia === "negociacao" && crmNeg[c.valor]?.url && <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ background: C.greenSoft, color: C.green }}>Proposta no CRM</span>}
                 </span>
               </div>
-              {master && guia !== "negociacao" && (
+              {master && cardGuia !== "negociacao" && (
                 <div className="text-xs mb-2"><div style={{ color: C.sub }}>MC média por peça</div>
                   <div className="font-bold text-sm" style={{ color: corMc(c.total ? c.mc / c.total : 0) }}>{brl(c.qtd ? c.mc / c.qtd : 0)} · {pct(c.total ? c.mc / c.total : 0)}</div></div>
               )}
-              {master && guia === "negociacao" && (
+              {master && cardGuia === "negociacao" && (
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs mb-2">
                   <div><div style={{ color: C.sub }}>Valor total</div><div className="font-bold text-sm" style={{ color: C.navy }}>{brl(c.total)}</div></div>
                   <div><div style={{ color: C.sub }}>Peças</div><div className="font-bold text-sm" style={{ color: C.navy }}>{nPt(c.qtd)}</div></div>
@@ -1886,9 +1904,9 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
               )}
               {!master && <div className="text-xs mb-2" style={{ color: C.sub }}>{nPt(c.qtd)} peça(s)</div>}
               <div className="text-[11px] pt-2 flex flex-wrap gap-x-3" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>
-                {guia !== "cliente" && c.clientes.size > 0 && <span>{c.clientes.size} cliente(s)</span>}
-                {guia !== "peca" && c.pecas.size > 0 && <span>{c.pecas.size} peça(s) diferentes</span>}
-                {guia !== "negociacao" && c.negs.size > 0 && <span>{c.negs.size} negociação(ões)</span>}
+                {cardGuia !== "cliente" && c.clientes.size > 0 && <span>{c.clientes.size} cliente(s)</span>}
+                {cardGuia !== "peca" && c.pecas.size > 0 && <span>{c.pecas.size} peça(s) diferentes</span>}
+                {cardGuia !== "negociacao" && c.negs.size > 0 && <span>{c.negs.size} negociação(ões)</span>}
                 <span>Última: {c.ultima ? new Date(c.ultima).toLocaleDateString("pt-BR") : "—"}</span>
               </div>
             </button>
