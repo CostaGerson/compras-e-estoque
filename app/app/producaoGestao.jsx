@@ -1036,6 +1036,15 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
             p.entregaModo === "TERCEIROS" && podeEmitir && ["Notas de entrega (terceiros)", "Uma por local, referentes à NF de venda + carta de correção", () => setEntregasT(true)],   // v1357
           ].filter(Boolean)} destaque={p.faturar === "A_FATURAR"} />}
           {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Contas a receber</button>}   {/* v1336 */}
+          {p && user?.isMaster && <button onClick={async () => {   /* v1651 — dispensar compras do pedido inteiro (só master): todas as solicitações de compra dele saem */
+              const motivo = await perguntar(`Dispensar as compras do pedido ${numero} (${p.cliente || ""})?\n\nTodas as solicitações de compra dele saem de Compras em qualquer etapa (levantamento, PIC, cotação). OC já enviada ao fornecedor não muda: o material que chegar vai para o estoque.\n\nMotivo (opcional):`, "");
+              if (motivo === null || motivo === false) return;
+              const r = await fetch("/api/compras/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pedidoNumero: numero, motivo: String(motivo || "").trim() || "DISPENSADO PELA OPERAÇÃO", quem: [user.nome, user.sobrenome].filter(Boolean).join(" ").toUpperCase() }) });
+              const x = await r.json().catch(() => ({}));
+              if (!r.ok) return alerta(`Não foi possível dispensar: ${x.error || "erro"}`);
+              alerta(`Compras do pedido ${numero} dispensadas.${(x.travadas || []).length ? `\n\nA ${x.travadas.join(", ")} já foi enviada ao fornecedor e não mudou: o material que chegar vai para o estoque.` : ""}`);
+            }} title="Dispensar compras: todas as solicitações de compra deste pedido saem de Compras (só master)" aria-label="Dispensar compras"
+            className="inline-flex items-center justify-center rounded-full text-[11px] font-black shrink-0" style={{ width: 22, height: 22, background: "#F5B700", color: "#fff" }}>D</button>}
           <button onClick={onClose}><X size={20} style={{ color: C.sub }} /></button>
         </div>
         {p?.critica && <div className="flex items-center gap-2 px-5 py-2 text-sm font-semibold" style={{ background: C.redSoft, color: C.red }}><AlertTriangle size={15} /> {p.critica}</div>}
