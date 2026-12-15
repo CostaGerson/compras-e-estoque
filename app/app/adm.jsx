@@ -142,7 +142,6 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   const [paramId, setParamId] = useState(null);   // v619
   const [volId, setVolId] = useState(null);   // v620
   const [devId, setDevId] = useState(null);   // v1631
-  const [ops, setOps] = useState(false);   // v1634 — "+" do título Arquivos / operações
   const [soEtq, setSoEtq] = useState(false);   // v624 — só NFs com etiquetas não emitidas
   // v876 — dispensar as etiquetas de volume de uma NF (ou desfazer)
   const dispensarEtq = async (n, desfazer = false) => {
@@ -404,8 +403,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                   onChange={(e) => setSelNf(e.target.checked ? [...new Set([...selNf, ...visiveis.filter((n) => !n.km).map((n) => n.id)])] : selNf.filter((id) => !visiveis.some((n) => n.id === id)))} style={{ accentColor: C.accent }} /></th>
                 {["Tipo", "Emissão", "Nota", "Cliente / fornecedor", "Natureza", "Valor", "Contas", "Arquivos / operações", "Obs.", ""].map((h, i) => (
                   <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : ["Contas", "Arquivos / operações", "Obs."].includes(h) ? "text-center" : "text-left"}`}>{h}
-                    {h === "Arquivos / operações" && <button onClick={() => setOps((v) => !v)} title={ops ? "Esconder as operações" : "Mostrar as operações de cada nota: copiar chave, nova CC-e, cancelar, devolução, estoque e etiquetas"}
-                      className="ml-1.5 inline-flex items-center justify-center rounded-full align-middle font-bold" style={{ width: 17, height: 17, fontSize: 13, lineHeight: 1, background: ops ? C.navy || "#001E41" : C.accent, color: "#fff" }}>{ops ? "−" : "+"}</button>}</th>   /* v1293 — título centralizado nas colunas Contas/Arquivos/Obs. */
+</th>   /* v1293 — título centralizado nas colunas Contas/Arquivos/Obs. */
                 ))}
               </tr>
             </thead>
@@ -448,13 +446,9 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       {n.temXml && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=xml&baixar=1`} download className="inline-flex items-center gap-0.5 mr-2 font-semibold" style={{ color: C.blue }}><FileCode2 size={13} /> XML</a>}
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download onClick={(e) => abrirPdf(e, `/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`)} className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.boletos?.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${n.boletos.join(",")}&baixar=1&nome=${encodeURIComponent(`Boletos NF ${n.numero}`)}`} download title={`${n.boletos.length} boleto(s) Bradesco desta nota`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><FileText size={13} /> Boleto{n.boletos.length > 1 ? `s (${n.boletos.length})` : ""}</a>}
+                      {/* v1643 — ações da nota numa listinha lateral (por cima das outras telas) */}
                       {(n.erp?.cces || []).map((c) => <a key={c.id} href={`/api/tributario?u=${user.id}&acao=cceImprimir&id=${c.id}`} target="_blank" rel="noopener" title={`Carta de correção ${c.nSeq} registrada`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e{n.erp.cces.length > 1 ? ` ${c.nSeq}` : ""}</a>)}
-                      </div>
-                      {n.estoqueStatus === "PENDENTE" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.accent }}>falta dar entrada no estoque</div>}
-                      {n.estoqueStatus === "LANCADO" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque</div>}
-                      {n.semEtiquetas && <span className="block mt-1 text-[10px] font-semibold" style={{ color: C.red }} title="Emita as etiquetas quando o material for recebido">⚠ etiquetas não emitidas</span>}
-                      {n.etqDispensa && <span className="block mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas</span>}
-                      {ops && <div className="flex flex-wrap items-center justify-center gap-1 mt-1.5 pt-1.5 text-[10px]" style={{ borderTop: `1px dashed ${C.line}` }}>
+                      <OpsMenu>
                         {/^\d{44}$/.test(String(n.chave || "")) && <BtnOp onClick={() => copiarChave(n.chave)} title={`Copiar a chave de acesso: ${n.chave}`} cor={C.navy || "#001E41"}><FileCode2 size={11} /> Copiar chave</BtnOp>}
                         {n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <>
                           {n.erp.tipo === "NF-e" ? <BtnOp onClick={() => cceNota(n)} title="Nova carta de correção (CC-e)" cor={C.navy || "#001E41"}><FilePen size={11} /> Nova CC-e</BtnOp>
@@ -469,7 +463,12 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                         {n.estoqueStatus === "LANCADO" && <BtnOp onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" cor={n.semEtiquetas ? C.red : C.text}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</BtnOp>}
                         {n.semEtiquetas && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => dispensarEtq(n)} title="Esta NF não precisa de etiquetas de volume: tira a crítica" cor={C.sub}>Dispensar etiquetas</BtnOp>}
                         {n.etqDispensa && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => dispensarEtq(n, true)} cor={C.accent}>Desfazer dispensa</BtnOp>}
-                      </div>}
+                      </OpsMenu>
+                      </div>
+                      {n.estoqueStatus === "PENDENTE" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.accent }}>falta dar entrada no estoque</div>}
+                      {n.estoqueStatus === "LANCADO" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque</div>}
+                      {n.semEtiquetas && <span className="block mt-1 text-[10px] font-semibold" style={{ color: C.red }} title="Emita as etiquetas quando o material for recebido">⚠ etiquetas não emitidas</span>}
+                      {n.etqDispensa && <span className="block mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas</span>}
                     </td>
                     {/* v1293 — Obs.: nota cancelada com o motivo do cancelamento */}
                     <td className="px-3 py-2 text-[11px]" style={{ maxWidth: 260 }}>{(n.cancelada || n.erp?.status === "CANCELADA")
@@ -494,9 +493,39 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
 }
 
 // v874 — ! amarela da observação da NF: passar o mouse mostra; clicar abre o texto
-// v1634 — botão das operações da nota (no "+" da coluna Arquivos / operações)
+// v1634/v1643 — ação da nota: item da listinha lateral aberta pelo "+" da linha
 function BtnOp({ onClick, title, cor, children }) {
-  return <button onClick={onClick} title={title} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap" style={{ border: `1px solid ${cor}`, color: cor, background: "#fff" }}>{children}</button>;
+  return <button onClick={onClick} title={title} className="w-full flex items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold whitespace-nowrap hover:bg-gray-100" style={{ color: cor, background: "transparent" }}>{children}</button>;
+}
+// v1643 — "+" da linha: abre uma listinha flutuante ao lado do botão, por cima das outras telas; fecha ao escolher, clicar fora ou Esc
+function OpsMenu({ children }) {
+  const [pos, setPos] = useState(null);
+  const ref = useRef(null);
+  const itens = React.Children.toArray(children).filter(Boolean);
+  useEffect(() => {
+    if (!pos) return;
+    const fora = (e) => { if (!ref.current?.contains(e.target)) setPos(null); };
+    const esc = (e) => { if (e.key === "Escape") setPos(null); };
+    const rolar = () => setPos(null);
+    document.addEventListener("mousedown", fora); document.addEventListener("keydown", esc); window.addEventListener("scroll", rolar, true);
+    return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", esc); window.removeEventListener("scroll", rolar, true); };
+  }, [pos]);
+  if (!itens.length) return null;
+  const abrir = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const larg = 230, alt = itens.length * 32 + 12;
+    const left = r.right + 6 + larg > window.innerWidth ? Math.max(8, r.left - larg - 6) : r.right + 6;
+    const top = Math.max(8, Math.min(r.top - 4, window.innerHeight - alt - 8));
+    setPos(pos ? null : { left, top });
+  };
+  return (
+    <>
+      <button onClick={abrir} title="Ações da nota" className="inline-flex items-center justify-center rounded-full align-middle font-bold ml-2" style={{ width: 18, height: 18, fontSize: 13, lineHeight: 1, background: pos ? C.navy || "#001E41" : C.accent, color: "#fff" }}>{pos ? "−" : "+"}</button>
+      {pos && <div ref={ref} onClick={() => setTimeout(() => setPos(null), 0)} className="fixed rounded-lg py-1.5 shadow-xl" style={{ left: pos.left, top: pos.top, width: 230, zIndex: 1000, background: "#fff", border: `1px solid ${C.line}` }}>
+        {itens}
+      </div>}
+    </>
+  );
 }
 // v1634 — observação da nota no Movimento fiscal: clicar para escrever ou alterar (grava em FiscalNota.obsNf)
 function ObsEditavel({ n, pode, user, onFeito, compacto }) {
