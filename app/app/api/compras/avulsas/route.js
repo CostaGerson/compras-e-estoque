@@ -1,6 +1,7 @@
 // v417 — compras avulsas (operação ou complemento de um pedido): itens com nome, quantidade, fornecedor e "bom para"
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { UNIDADES_COMPRA_COD } from "@/lib/unidades";   // v1650
 import { painelDemandas } from "@/lib/pic";   // v493
 import { pedidoDoItemAvulsa, pedidosDoItemAvulsa } from "@/lib/compras";   // v496 · v1604
 import { notificar } from "@/lib/push";   // v472
@@ -12,7 +13,7 @@ const STATUS = ["ABERTA", "COMPRADA", "RECEBIDA", "CANCELADA"];
 
 function limpar(b) {
   const itens = (Array.isArray(b.itens) ? b.itens : []).filter((i) => up(i.nome)).map((i) => ({
-    nome: up(i.nome), quantidade: n(i.quantidade), unidade: ["UN", "M", "KG", "PC"].includes(i.unidade) ? i.unidade : "UN",
+    nome: up(i.nome), quantidade: n(i.quantidade), unidade: UNIDADES_COMPRA_COD.includes(i.unidade) ? i.unidade : "UN",   // v1650
     fornecedorId: i.fornecedorId ? Number(i.fornecedorId) : null, fornecedorNome: up(i.fornecedorNome) || null,
     bomPara: /^\d{4}-\d{2}-\d{2}$/.test(String(i.bomPara || "")) ? i.bomPara : null, recebido: !!i.recebido,
     pedidoRef: String(i.pedidoRef || "").trim() || null, pedidoCliente: String(i.pedidoCliente || "").trim() || null,   // v475 — pedido por item

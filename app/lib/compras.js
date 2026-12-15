@@ -631,7 +631,7 @@ export async function sincronizarAvulsa(c, db = prisma) {
   const chaves = new Set();
   for (const { i, idx } of its) {
     const chave = `ITEM${idx + 1}`; chaves.add(chave);
-    const unidade = ["UN", "M", "KG", "PC"].includes(i.unidade) ? i.unidade : "UN";
+    const unidade = (await import("@/lib/unidades")).UNIDADES_COMPRA_COD.includes(i.unidade) ? i.unidade : "UN";   // v1650
     const forn = i.fornecedorId ? Number(i.fornecedorId) : null;
     let art = await db.artigo.findFirst({ where: { ativo: true, unidade, fornecedorId: forn, nome: { equals: i.nome, mode: "insensitive" } }, select: { id: true, categoria: true } });
     if (!art) art = await db.artigo.create({ data: { categoria: "OUTROS", nome: i.nome, unidade, fornecedorId: forn, origem: "AVULSA" }, select: { id: true, categoria: true } });

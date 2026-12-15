@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, ChevronDown, ChevronRight, X, Search, FileText, Link2, Unlink, RefreshCw, Layers, Merge, PackageSearch, AlertTriangle, Boxes, CheckCircle2, ShoppingCart, KeyRound, Copy, Undo2, ClipboardList, PackageCheck, Paperclip, ImagePlus, Trash2, Send, Clock, MessageSquare } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
+import { UNIDADES_COMPRA, CONTAVEIS } from "@/lib/unidades";   // v1650
 import DocsOrigem from "./docsOrigem";   // v1089 — OP · PV · FPP do pedido de origem
 import { desenharOc } from "./ocImagem";   // v1068 — OC em PNG para enviar
 import { ImportarNfs } from "./adm";   // v494 — NF subida pela OC passa pelo mesmo lançamento do movimento fiscal   // v424 — popups do sistema
@@ -15,7 +16,7 @@ const C = {
 const fmtFpp = (n) => (n ? String(n).padStart(5, "0") : "—");
 const brl = (v) => (v == null ? "—" : `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const brlU = (v) => (v == null ? "—" : `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(Number(v)) < 1 ? 6 : 4 })}`);   // v1070 — valor unitário com as casas que tiver (0,044375)
-const qtdU = (v, u) => `${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: u === "UN" ? 0 : 2, maximumFractionDigits: u === "UN" ? 0 : 2 })} ${String(u || "").toLowerCase()}`;
+const qtdU = (v, u) => { const c = CONTAVEIS.has(String(u || "").toUpperCase()) && Number.isInteger(Number(v) || 0); return `${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: c ? 0 : 2, maximumFractionDigits: c ? 0 : 2 })} ${String(u || "").toLowerCase()}`; };   // v1650
 // v405 — botão: unidades + grosas inteiras (144)
 const qtdG = (v, u, emb) => (emb ? `${qtdU(v, u)} · ${Math.ceil((Number(v) || 0) / emb - 1e-9)} grosa(s)` : qtdU(v, u));
 const tipoMat = (m) => (m.papel === "FORRO" ? "forro" : m.categoria === "MALHA" ? "malha" : m.categoria === "AVIAMENTO" ? "aviamento" : "tecido");
@@ -575,7 +576,7 @@ function EtapaItemAv({ i }) {
 // ---------- v417 — compras avulsas (operação ou complemento de pedido) ----------
 const diasAte = (iso) => { if (!iso) return null; const h = new Date(); h.setHours(0, 0, 0, 0); return Math.round((new Date(`${iso}T00:00:00`) - h) / 86400000); };
 const corBomPara = (iso) => { const dd = diasAte(iso); if (dd == null) return null; return dd <= 2 ? [C.red, C.redSoft] : dd <= 5 ? [C.yellow, C.yellowSoft] : [C.green, C.greenSoft]; };
-const UNIDADES_AV = [["UN", "un"], ["M", "m"], ["KG", "kg"], ["PC", "pç"]];
+const UNIDADES_AV = UNIDADES_COMPRA;   // v1650 — todas as unidades (grosa, milheiro, dúzia, caixa, rolo, cone…)
 let _fornAv = null;
 export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão + a janela (a lista é o painel)
   const [l, setL] = useState(null);
