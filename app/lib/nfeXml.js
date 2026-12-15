@@ -176,7 +176,8 @@ export function montarNFe(n) {
   const cobr = mod !== 65 && n.dup?.length ? `<cobr><fat><nFat>${numero}</nFat><vOrig>${f2(vNF)}</vOrig><vDesc>${f2(Math.max(0, r2(vNF - somaDup)))}</vDesc><vLiq>${f2(somaDup)}</vLiq></fat>`
     + n.dup.map((x, i) => `<dup><nDup>${String(i + 1).padStart(3, "0")}</nDup><dVenc>${x.venc}</dVenc><vDup>${f2(x.valor)}</vDup></dup>`).join("") + `</cobr>` : "";
   const pags = n.pag?.length ? n.pag : [{ tPag: "90", vPag: 0 }];
-  const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
+  // v1627 — regra YA04-10 (rej. 391): cartão (03/04) e PIX (17) exigem o grupo card; não integrado = tpIntegra 2
+  const pag = `<pag>${pags.map((p) => `<detPag>${p.indPag != null ? `<indPag>${p.indPag}</indPag>` : ""}<tPag>${p.tPag}</tPag>${p.tPag === "99" ? el("xPag", p.xPag || "OUTROS", 60) : ""}<vPag>${f2(p.tPag === "90" ? 0 : (p.vPag ?? vNF))}</vPag>${["03", "04", "17"].includes(p.tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : ""}</detPag>`).join("")}</pag>`;
   const infCpl = [n.infCpl, ufDifal && !n.difalZero ? textoDifal(ufDifal, vDifalTot, vFcpTot) : ""].filter(Boolean).join(" | ");
   const infAdic = infCpl ? `<infAdic>${el("infCpl", infCpl, 5000)}</infAdic>` : "";
   const rt = n.respTec || {};
