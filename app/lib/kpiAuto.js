@@ -90,13 +90,19 @@ export async function kpiAutomatico(ano) {
     out[m].faturamentoValor = r2(out[m].faturamentoValor + v.valor);
     out[m].pecasFaturadas += pc;
   }
+  // v1642 — NF única de vários pedidos do portal (ex.: Meridian → Loja Way): a NF já conta no faturamento; os pedidos dela
+  //   descontam essas peças e esse valor do "faturado sem nota" (não duplica)
+  const portalPed = {};
+  for (const e of await prisma.nfeEmissao.findMany({ where: { origem: "PORTAL", status: "AUTORIZADA", ambiente: "PRODUCAO" }, select: { dados: true } }).catch(() => []))
+    for (const x of e.dados?.portal?.pedidos || []) if (x.numeroMeridian) { const k = String(x.numeroMeridian); portalPed[k] = { pecas: (portalPed[k]?.pecas || 0) + (Number(x.pecas) || 0), valor: r2((portalPed[k]?.valor || 0) + (Number(x.cmv) || 0)) }; }
   // v1439/v1440 — faturamento sem NF: peças e valor que faltam do pedido além das NFs dele, no mês da marcação "sem nota"
   for (const p of sn) {
     const d = p.semNotaEm || p.faturadoEm; if (!d) continue;
     const m = Number(compDe(d).slice(5, 7)); if (!out[m]) continue;
     const nfsP = Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : [];
-    const pc = Math.max(0, pecasDoPedido(p) - nfsP.reduce((a, x) => a + (Number(x.pecas) || 0), 0));
-    const vl = r2(Math.max(0, Number(p.total || 0) - nfsP.reduce((a, x) => a + (Number(x.valor) || 0), 0)));
+    const pt = portalPed[String(p.numero)] || { pecas: 0, valor: 0 };
+    const pc = Math.max(0, pecasDoPedido(p) - nfsP.reduce((a, x) => a + (Number(x.pecas) || 0), 0) - pt.pecas);
+    const vl = r2(Math.max(0, Number(p.total || 0) - nfsP.reduce((a, x) => a + (Number(x.valor) || 0), 0) - pt.valor));
     if (!pc && !vl) continue;
     out[m].pecasFaturadas += pc;
     out[m].faturamentoValor = r2(out[m].faturamentoValor + vl);

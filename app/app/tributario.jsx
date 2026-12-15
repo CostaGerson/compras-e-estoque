@@ -292,7 +292,7 @@ function NfPortalEscolha({ user, onClose }) {
   const [d, setD] = useState(null), [sel, setSel] = useState([]), [abrir, setAbrir] = useState(null);
   const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const ler = (cid) => { setD(null); fetch(`/api/tributario?u=${user.id}&acao=pedidosPortal${cid ? `&cliente=${cid}` : ""}`).then((r) => r.json())
-    .then((x) => { if (x.error) { alerta(x.error); return onClose(); } setD(x); setSel((x.pedidos || []).filter((p) => !p.nfs.length && p.cmv > 0).map((p) => p.id)); }).catch((e) => { alerta(e.message); onClose(); }); };
+    .then((x) => { if (x.error) { alerta(x.error); return onClose(); } setD(x); setSel((x.pedidos || []).filter((p) => !p.nfs.length && p.cmv > 0 && !/LIBERADO|ABERTO|RECEBENDO/i.test(p.status || "")).map((p) => p.id));   // v1642 — pedido que ainda não foi para a produção não vem marcado }).catch((e) => { alerta(e.message); onClose(); }); };
   useEffect(() => { ler(); }, []);
   if (abrir) return <NfePedidoModal numero={`portal-${abrir.join("-")}`} user={user} portal={{ clienteId: d.clienteId, ppIds: abrir }} onClose={() => { setAbrir(null); ler(d.clienteId); }} />;
   const ps = d?.pedidos || [], esc = ps.filter((p) => sel.includes(p.id));
