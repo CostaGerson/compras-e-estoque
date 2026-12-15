@@ -5,6 +5,14 @@ import { consumosParaFpp } from "@/lib/consumoPcp";
 
 export async function GET(req) {
   const q = new URL(req.url).searchParams;
+  // v1615 — sugestão de consumo para a FPP (botão ao lado do consumo, com "alterar parâmetros")
+  if (q.get("sugerir")) {
+    const { sugerirConsumo } = await import("@/lib/consumoPcp");
+    const grade = String(q.get("grade") || "").split(",").map((x) => { const [tam, qtd] = x.split(":"); return { tam: String(tam || "").trim().toUpperCase(), qtd: Number(qtd) || 0 }; }).filter((x) => x.tam && x.qtd > 0);
+    const r = await sugerirConsumo({ item: q.get("item"), tipo: q.get("tipo") === "PLANO" ? "PLANO" : "MALHA", largura: Number(String(q.get("largura") || "").replace(",", ".")) || null,
+      rendimento: Number(String(q.get("rendimento") || "").replace(",", ".")) || null, gramatura: Number(String(q.get("gramatura") || "").replace(",", ".")) || null, tipoMalha: q.get("tipoMalha"), grade }).catch((e) => ({ error: e.message }));
+    return Response.json(r);
+  }
   // v1614 — explorar o banco de consumo do PCP: modelagens usadas nos itens de pedido cujo nome casa com ?explorar= (regex), com as referências de cada uma
   if (q.get("explorar")) {
     const { usuarioAtivoFin } = await import("@/lib/fin");

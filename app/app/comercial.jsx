@@ -409,6 +409,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
   const [f, setF] = useState(() => fichaVazia("MALHA"));
   const [over, setOver] = useState({});             // overrides só desta precificação {caminho: valor}
   const [modoOverride, setModoOverride] = useState(false);
+  const [sugCons, setSugCons] = useState(false);   // v1615 — card de sugestão de consumo
   const [paramsLocaisOpen, setParamsLocaisOpen] = useState(false);
   const [aba, setAba] = useState(abrirId ? "ficha" : "salvas");   // v514 — Orçamentação abre nas FPPs salvas (negociações e guias); ficha | banco | salvas
   const [origem, setOrigem] = useState(null);       // v513 — de onde a ficha em edição foi aberta: { aba: "salvas" } | { externo: { v: "pedido", numero } }
@@ -866,7 +867,10 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                           {r.subT.rendCons.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</div></div>
                     : aberta
                     ? <Inp full label={tipo === "MALHA" ? "Rendimento (pç/kg)" : "Consumo (m/peça)"} value={f.abRend} onChange={(v) => set("abRend", v)} />
-                    : <Ref full label={tipo === "MALHA" ? "Rendimento (pç/kg)" : "Consumo (m/peça)"} grupo="PECA" chave={f.item} campo="valor" pget={pget} over={over} setOver={setOver} modo={modoOverride} />}
+                    : <Ref full label={tipo === "MALHA" ? "Rendimento (pç/kg)" : "Consumo (m/peça)"} grupo="PECA" chave={f.item} campo="valor" pget={pget} over={over} setOver={setOver} modo={modoOverride}
+                        acao={<button type="button" onClick={() => setSugCons(true)} title="Sugerir consumo pelo banco de modelagens do PCP" className="shrink-0 flex items-center justify-center rounded"
+                          style={{ width: 30, height: 32, border: `1px solid ${C.accent}`, color: C.accent, background: C.accentSoft }}><Search size={14} /></button>} />}
+                  {sugCons && <SugestaoConsumo item={f.item} tipo={tipo} det={f.artigoDet || {}} onFechar={(v) => { const k = `PECA:${f.item}:valor`; setOver((s) => ({ ...s, [k]: v != null ? String(v).replace(".", ",") : "" })); setSugCons(false); }} onSair={() => setSugCons(false)} />}
                   {(tipo === "PLANO" || aberta) && (
                     <div>
                       <div className="text-xs mb-1" style={{ color: C.sub }}>Peça forrada</div>
@@ -3580,7 +3584,7 @@ function Sel({ label, value, onChange, children }) {
   );
 }
 // campo que mostra valor puxado do banco; permite override só nesta ficha
-function Ref({ label, grupo, chave, campo, pget, over, setOver, modo, full }) {
+function Ref({ label, grupo, chave, campo, pget, over, setOver, modo, full, acao }) {
   const path = `${grupo}:${chave}:${campo}`;
   const base = pget(grupo, chave, campo);
   const val = over[path] != null && over[path] !== "" ? over[path] : "";
@@ -3588,8 +3592,10 @@ function Ref({ label, grupo, chave, campo, pget, over, setOver, modo, full }) {
     <div>
       <div className="text-xs mb-1 flex items-center gap-1 whitespace-nowrap" title={typeof label === "string" ? label : undefined} style={{ color: C.sub }}><span className="overflow-hidden text-ellipsis">{label}</span>{modo && <Pencil size={11} className="shrink-0" />}</div>   {/* v1040 — rótulo numa linha só, alinhado aos demais */}
       {modo ? (
+        <div className="flex items-center gap-1">{/* v1615 — ação ao lado do campo (ex.: sugerir consumo) */}
         <input value={val} placeholder={String(base)} onChange={(e) => setOver((s) => ({ ...s, [path]: e.target.value }))} inputMode="decimal"
-          className={`${full ? "w-full" : "w-36"} px-2 py-1.5 rounded text-sm`} style={{ background: "#fff", border: `1px dashed ${C.accent}`, color: C.text }} />
+          className={`${full ? "w-full" : "w-36"} min-w-0 px-2 py-1.5 rounded text-sm`} style={{ background: "#fff", border: `1px dashed ${C.accent}`, color: C.text }} />
+        {acao}</div>
       ) : (
         <div className={`${full ? "w-full" : "w-36"} px-2 py-1.5 rounded text-sm`} style={{ background: C.panel2, border: `1px solid ${C.line}`, color: C.text }}>{base || "—"}</div>
       )}
@@ -3695,6 +3701,68 @@ function GolaPunhoDet({ f, set, setAvDet, sob, grupo }) {
 
 
 // v1354 — FPP × consumo do banco do PCP escolhido no levantamento de compras para este produto
+// v1615 — sugestão de consumo pelo banco de modelagens do PCP: explica a conta; Adotar preenche o campo, Cancelar deixa em branco
+function SugestaoConsumo({ item, tipo, det, onFechar, onSair }) {
+  const [grade, setGrade] = useState({ M: 1, G: 2, GG: 1 });
+  const [d, setD] = useState(null);
+  const nf = (v, c = 3) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: c }));
+  useEffect(() => {
+    setD(null);
+    const gr = Object.entries(grade).filter(([, q]) => Number(q) > 0).map(([t, q]) => `${t}:${q}`).join(",");
+    const qs = new URLSearchParams({ sugerir: "1", item: item || "", tipo, largura: det.largura || "", rendimento: det.rendimento || "", gramatura: det.gramatura || "", tipoMalha: det.tipoMalha || "", grade: gr });
+    fetch(`/api/compras/consumo-pcp?${qs}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch((e) => setD({ error: e.message }));
+  }, [item, tipo, det.largura, det.rendimento, det.gramatura, det.tipoMalha, grade.M, grade.G, grade.GG]);
+  const malha = tipo === "MALHA";
+  const th = { padding: "4px 8px", textAlign: "left", color: C.sub, fontWeight: 600, whiteSpace: "nowrap" }, td = { padding: "4px 8px", borderTop: `1px solid ${C.line}`, whiteSpace: "nowrap" };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,30,65,.35)" }} onClick={onSair}>
+      <div className="rounded-xl w-full max-w-3xl max-h-[90vh] overflow-auto" style={{ background: "#fff" }} onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-3 flex items-center" style={{ background: C.navy, color: "#fff" }}>
+          <b className="text-sm">Sugestão de consumo · {item || "—"}</b>
+          <button onClick={onSair} className="ml-auto"><X size={16} /></button>
+        </div>
+        <div className="p-5 text-sm" style={{ color: C.text }}>
+          <div className="flex flex-wrap items-center gap-2 mb-3 text-xs" style={{ color: C.sub }}>
+            Grade (proporção):
+            {["M", "G", "GG"].map((t) => <label key={t} className="flex items-center gap-1">{t}
+              <input value={grade[t]} onChange={(e) => setGrade((g) => ({ ...g, [t]: e.target.value.replace(/\D/g, "") }))} className="w-10 px-1 py-0.5 rounded text-center" style={{ border: `1px solid ${C.line}` }} /></label>)}
+          </div>
+          {!d ? <div className="py-6 text-center" style={{ color: C.sub }}><Search size={14} className="inline mr-1" />Consultando o banco de modelagens…</div>
+          : d.error ? <div className="p-3 rounded" style={{ background: C.redSoft || "#FDECEA", color: C.red }}>{d.error}</div>
+          : <>
+            <div className="rounded-lg p-4 mb-4 flex flex-wrap items-center gap-6" style={{ background: C.accentSoft, border: `1px solid ${C.accent}` }}>
+              <div><div className="text-xs" style={{ color: C.sub }}>Consumo sugerido</div>
+                <div className="text-2xl font-bold" style={{ color: C.accent }}>{malha ? `${nf(d.pcKg, 2)} pç/kg` : `${nf(d.metros)} m/peça`}</div></div>
+              <div className="text-xs" style={{ color: C.sub }}>{nf(d.metros)} m/peça{malha && d.kg != null ? ` · ${nf(d.kg)} kg/peça` : ""}<br />média da grade {Object.entries(grade).filter(([, q]) => Number(q) > 0).map(([t, q]) => `${q}${t}`).join(" : ")}, com {Math.round(d.margem * 100)}% de margem</div>
+            </div>
+            {d.aviso && <div className="p-2 rounded mb-3 text-xs" style={{ background: "#FFF6DD", color: "#8A5A00" }}>{d.aviso}</div>}
+            <div className="font-semibold mb-1" style={{ color: C.navy }}>De onde vem a conta</div>
+            <ol className="list-decimal pl-5 space-y-1 text-xs mb-3" style={{ color: C.text }}>
+              <li>Pedidos com <b>{d.palavras.join(" ")}</b>{d.palavrasItem && d.palavrasItem.length > d.palavras.length ? <> (sem "{d.palavrasItem.slice(d.palavras.length).join(" ")}", que não tinha mapa)</> : null} em {malha ? "malha" : "tecido plano"} → {d.modelagens} modelagem(ns) com mapa de tecido principal no banco do PCP ({d.base.length} referência(s), abaixo).</li>
+              <li>Cada consumo vira área de {malha ? "malha" : "tecido"} por peça: largura × m/peça (tubular conta a largura em dobro). Mediana: <b>{nf(d.area)} m²/peça</b>.</li>
+              <li>Na largura do artigo desta FPP ({d.largura ? `${nf(d.largura, 2)} m${d.tubular ? " tubular = " + nf(d.larguraEfetiva, 2) + " m aberta" : ""}` : "sem largura"}): {nf(d.area)} ÷ {nf(d.larguraEfetiva, 2)} = <b>{nf(d.largura ? d.area / d.larguraEfetiva : null)} m/peça</b> (consumo médio do banco ≈ tamanho G).</li>
+              <li>Entre tamanhos: {nf(d.passo * 100, 1)}% por tamanho ({d.passoDoBanco ? "dos mapas com grade" : "padrão, nenhum mapa com grade"}); média ponderada pela grade + {Math.round(d.margem * 100)}% de margem.</li>
+              {malha && <li>Metros → kg pelo rendimento do artigo: <b>{nf(d.rendimentoM, 2)} m/kg</b>{d.rendimentoCalculado ? " (calculado: 1000 ÷ largura ÷ gramatura)" : ""}; pç/kg = m/kg ÷ m/peça.</li>}
+            </ol>
+            <table className="w-full text-xs mb-3"><thead><tr><th style={th}>Tamanho</th><th style={th}>Peso na grade</th><th style={th}>m/peça</th>{malha && <th style={th}>kg/peça</th>}{malha && <th style={th}>pç/kg</th>}</tr></thead>
+              <tbody>{d.tamanhos.map((x) => <tr key={x.tam}><td style={td}>{x.tam}</td><td style={td}>{x.qtd}</td><td style={td}>{nf(x.metros)}</td>{malha && <td style={td}>{nf(x.kg)}</td>}{malha && <td style={td}>{nf(x.pcKg, 2)}</td>}</tr>)}
+                <tr><td style={{ ...td, fontWeight: 700 }}>Grade</td><td style={td}></td><td style={{ ...td, fontWeight: 700 }}>{nf(d.metros)}</td>{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.kg)}</td>}{malha && <td style={{ ...td, fontWeight: 700 }}>{nf(d.pcKg, 2)}</td>}</tr></tbody></table>
+            <div className="font-semibold mb-1" style={{ color: C.navy }}>Referências usadas</div>
+            <table className="w-full text-xs mb-2"><thead><tr><th style={th}>Modelagem</th><th style={th}>Exemplo</th><th style={th}>Tipo · largura</th><th style={th}>m/peça</th><th style={th}>m²/peça</th><th style={th}>Mapas</th></tr></thead>
+              <tbody>{d.base.map((b, i) => <tr key={i}><td style={td}>{b.modelagem}</td><td style={{ ...td, whiteSpace: "normal" }}>{b.exemplo}</td><td style={td}>{b.tipo} {nf(b.largura, 2)} m</td><td style={td}>{nf(b.consumoMedio)}</td><td style={td}>{nf(b.area)}</td><td style={td}>{b.mapas}</td></tr>)}</tbody></table>
+            <div className="text-[11px]" style={{ color: C.sub }}>Estimativa a partir de peças parecidas — confirme com um encaixe real quando o pedido fechar.</div>
+          </>}
+        </div>
+        <div className="px-5 py-3 flex justify-end gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
+          <button onClick={() => onFechar(null)} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
+          <button onClick={() => onFechar(malha ? d.pcKg : d.metros)} disabled={!d || d.error || (malha ? d.pcKg == null : d.metros == null)} className="px-3 py-1.5 rounded text-sm font-semibold text-white"
+            style={{ background: C.accent, opacity: !d || d.error || (malha ? d.pcKg == null : d.metros == null) ? 0.5 : 1 }}>Adotar esse consumo</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ConsumoPcpAviso({ fppId, clienteId, item, artigo, artigoForro, tipo, rendAtual, forroAtual, onUsar, user }) {
   const [l, setL] = React.useState([]);
   const [visto, setVisto] = React.useState({});
