@@ -587,3 +587,28 @@ export async function liberarItensRecebidos(ocId) {
   const peds = liberados.filter((x) => !x.avulsa);
   return { liberados: peds.length, pedidos: [...new Set(peds.map((x) => x.pedido))] };
 }
+
+// v1654 — compras ainda abertas de um pedido (PCP pergunta antes de concluir): itens de PIC/cotação/OC não recebidos
+//   (inclusive compras avulsas ligadas ao pedido) e demanda ainda no levantamento
+export async function comprasPendentesDoPedido(numero) {
+  const n = String(numero || "").replace(/\D/g, "");
+  if (!n) return [];
+  const doPed = (o) => (o.avulsa ? new RegExp(`PEDIDOS?[\\s\\d,]*\\b${n}\\b`, "i").test(String(o.cliente || "")) : String(o.pedido || "").replace(/\D/g, "") === n);
+  const pis = await prisma.picItem.findMany({ where: { pic: { status: { not: "CANCELADO" } } },
+    select: { id: true, quantidade: true, info: true, pic: { select: { numero: true } }, ocItens: { select: { oc: { select: { numero: true, status: true } } } } } });
+  const out = [];
+  for (const pi of pis) {
+    const inf = pi.info || {};
+    const ps = (Array.isArray(inf.pedidos) ? inf.pedidos : []).filter(doPed);
+    if (!ps.length) continue;
+    const ocs = pi.ocItens.map((x) => x.oc).filter((o) => o && o.status !== "CANCELADA");
+    if (ocs.some((o) => o.status === "RECEBIDA")) continue;
+    const q = ps.reduce((s, o) => s + (Number(o.quantidade) || 0), 0);
+    out.push({ nome: [inf.nome, inf.cor].filter(Boolean).join(" "), quantidade: Math.round(q * 1000) / 1000, unidade: inf.unidade || "",
+      etapa: ocs.length ? `${ocs[0].numero} (${ocs[0].status === "NF_EMITIDA" ? "NF emitida" : ocs[0].status === "ENVIADA" ? "enviada" : "aberta"})` : `${pi.pic.numero}${ps.some((o) => o.avulsa) ? " · avulsa" : ""}`, avulsa: ps.some((o) => o.avulsa) });
+  }
+  const lev = await prisma.compraItem.findMany({ where: { pedidoNumero: n, status: "LEVANTAMENTO" }, select: { chave: true, demanda: true } });
+  for (const ci of lev) for (const d of Array.isArray(ci.demanda) ? ci.demanda : [])
+    out.push({ nome: [d.nome, d.cor].filter(Boolean).join(" "), quantidade: Number(d.quantidade) || 0, unidade: d.unidade || "", etapa: "levantamento", avulsa: false });
+  return out;
+}
