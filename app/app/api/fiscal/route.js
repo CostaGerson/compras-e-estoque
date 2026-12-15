@@ -25,6 +25,12 @@ export async function POST(req) {
   // v365 — nota com crítica: lançar as contas ou vistar (tirar a crítica sem conta)
   // v408 — NF emitida no KM sem arquivo: vistar tira a crítica
   // v876 — dispensar (ou voltar a pedir) as etiquetas de volume da NF de compra: { id, motivo } · { id, desfazer: true }
+  if (b.acao === "obsNf") {   // v1634 — observação da nota escrita na lista do Movimento fiscal
+    const { prisma } = await import("@/lib/prisma");
+    const obs = String(b.obs || "").trim().slice(0, 1000) || null;
+    await prisma.fiscalNota.update({ where: { id: Number(b.id) || 0 }, data: { obsNf: obs } });
+    return Response.json({ ok: true, obs });
+  }
   if (b.acao === "dispensarEtiquetas") {
     const { prisma } = await import("@/lib/prisma");
     const quem = [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase() || u.email;

@@ -657,9 +657,11 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
   const erpDe = new Map();
   try {
     const sai = l.filter((n) => n.tipo === "SAIDA");
-    const chaves = sai.map((n) => n.chave).filter((c) => /^\d{44}$/.test(String(c || "")));
-    if (chaves.length) for (const e of await prisma.nfeEmissao.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true, status: true, ambiente: true, numero: true } }))
-      erpDe.set(e.chave, { tipo: "NF-e", id: e.id, status: e.status, ambiente: e.ambiente });
+    // v1634 — todas as notas com chave (a entrada de devolução emitida pela Meridian também é do ERP) + CC-e registradas
+    const chaves = l.map((n) => n.chave).filter((c) => /^\d{44}$/.test(String(c || "")));
+    const ems = chaves.length ? await prisma.nfeEmissao.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true, status: true, ambiente: true, numero: true } }) : [];
+    const evs = ems.length ? await prisma.nfeEvento.findMany({ where: { emissaoId: { in: ems.map((e) => e.id) }, tipo: "CCE", status: "REGISTRADO" }, select: { id: true, emissaoId: true, nSeq: true }, orderBy: { nSeq: "asc" } }).catch(() => []) : [];
+    for (const e of ems) erpDe.set(e.chave, { tipo: "NF-e", id: e.id, status: e.status, ambiente: e.ambiente, cces: evs.filter((x) => x.emissaoId === e.id).map((x) => ({ id: x.id, nSeq: x.nSeq })) });
     const nfs = sai.filter((n) => n.modelo === "NFS-e" && /^NFSE\|/.test(String(n.chaveRegistro || "")));
     if (nfs.length) {
       const es = await prisma.nfseEmissao.findMany({ where: { ambiente: "PRODUCAO", numero: { in: [...new Set(nfs.map((n) => String(n.numero)))] }, chaveAcesso: { not: null } }, select: { id: true, numero: true, chaveAcesso: true, status: true, ambiente: true } });
@@ -701,7 +703,7 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
       ...n, valor: Number(n.valor), emissao: n.emissao ? new Date(n.emissao).toISOString().slice(0, 10) : null,
       // v1259 — sem PDF guardado, o ERP gera do XML: DANFE (NF-e) e DANFSe (NFS-e de saída, padrão nacional)
       temPdf: n.temPdf || (n.temXml && (n.modelo === "NF-e" || (n.modelo === "NFS-e" && n.tipo === "SAIDA"))),
-      erp: n.tipo === "SAIDA" ? erpDe.get(n.chave) || erpDe.get(n.chaveRegistro) || null : null,
+      erp: erpDe.get(n.chave) || (n.tipo === "SAIDA" ? erpDe.get(n.chaveRegistro) : null) || null,   // v1634 — entrada emitida pelo ERP (devolução) também
       pedido: n.tipo === "SAIDA" ? (n.pedidoNumero ? { numero: n.pedidoNumero } : pedDaNf.get(String(n.numero).replace(/^0+(?=\d)/, "")) || null) : null,
       origem: n.criadoPorNome === ORIGEM_CONTAB ? "IMPORTAÇÃO CONTABILIDADE" : "MOVIMENTO FISCAL",   // v363
       cancelada: String(n.motivo || "").includes("CANCELADA"),   // v1289
