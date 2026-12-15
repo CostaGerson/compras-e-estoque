@@ -2914,7 +2914,7 @@ function ArtigoDetModal({ nome, det, categoria, botao, semQtd, onClose, onSalvar
       <input value={x[k]} onChange={(e) => s(k, ["cor", "codigo", "obs"].includes(k) ? e.target.value.toUpperCase() : e.target.value)} placeholder={ph || ""}
         className="w-full px-2 py-1.5 rounded text-sm" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text }} /></label>
   );
-  const salvar = () => {
+  const salvar = async () => {
     if (categoria === "AVIAMENTO" && !String(x.cor || "").trim()) return alerta("Informe a cor do aviamento: é com ela que ele vai para as compras.");   // v1124 — #108
     // v1143 — artigo novo (fora do cadastro): fornecedor da lista e cor são obrigatórios
     if (det.novo && !det.artigoId) {
@@ -2928,6 +2928,17 @@ function ArtigoDetModal({ nome, det, categoria, botao, semQtd, onClose, onSalvar
     if (botao || semQtd) delete out.qtdPeca;
     const vs = vars.map((v) => ({ ...(v.artigoId ? { artigoId: v.artigoId } : {}), cor: String(v.cor || "").trim().toUpperCase(), codigo: String(v.codigo || "").trim().toUpperCase() || null })).filter((v) => v.cor);
     if (!av && vs.length) out.variantes = vs; else delete out.variantes;
+    // v1626 — artigo fora do estoque com os dados completos (nome, fornecedor, cor, largura; malha: rendimento e tipo): pergunta se cria no estoque
+    const tem = (v) => v != null && String(v).trim() !== "";
+    const nm = String(nome || "").trim();
+    if (!out.artigoId && ["MALHA", "TECIDO"].includes(categoria) && nm && tem(out.fornecedorId) && tem(out.cor) && tem(out.largura)
+      && (categoria !== "MALHA" || (tem(out.rendimento) && ["RAMADA", "TUBULAR"].includes(out.tipoMalha)))) {
+      if (await confirmar(`Deseja criar o artigo ${nm.toUpperCase()} · ${String(out.cor).toUpperCase()} no estoque?\n\nEle entra no cadastro com saldo zero e já fica disponível para outras FPPs e para as compras.`)) {
+        const r = await fetch("/api/artigos/da-fpp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categoria, nome: nm, det: out }) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+        if (r.error) await alerta(`O artigo não foi criado: ${r.error}`);
+        else { out.artigoId = r.id; _artCacheEm = 0; await alerta(`Artigo ${r.nome} criado no estoque (saldo zero).`); }
+      }
+    }
     onSalvar(Object.keys(out).length ? out : null);
   };
   return (
@@ -2966,7 +2977,7 @@ function ArtigoDetModal({ nome, det, categoria, botao, semQtd, onClose, onSalvar
               ))}</div></div>
           )}
           {campo("Observação", "obs", "info para compras", true)}
-          <div className="col-span-2 text-[11px]" style={{ color: C.sub }}>Ao salvar a FPP, o artigo entra no cadastro de Artigos (origem: FPP). Campo em branco não separa este artigo de outro com o mesmo nome — compras pode juntar os volumes.</div>
+          <div className="col-span-2 text-[11px]" style={{ color: C.sub }}>Com nome, fornecedor, cor, largura (e, na malha, rendimento e tipo), o Aplicar oferece criar o artigo no estoque com saldo zero. Campo em branco não separa este artigo de outro com o mesmo nome — compras pode juntar os volumes.</div>
           <button onClick={salvar} className="col-span-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Aplicar</button>
         </div>
       </div>
