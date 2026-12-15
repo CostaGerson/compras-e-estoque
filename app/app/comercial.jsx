@@ -10,7 +10,7 @@ import {
   BookOpen,   // v1167
 } from "lucide-react";
 import FrenteCaixa from "./frenteCaixa";   // v1084
-import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
+import { alerta, confirmar, perguntar, escolher as escolherOpcao } from "./dialogo";   // v424 — popups do sistema
 import { ItemPadraoModal } from "./itensPadrao";
 import SolicitarLancamento from "./solicitarLancamento";   // v812   // v701 — tornar a FPP um item padrão do cliente
 import { abrirJanelaFpp, imprimirFpps } from "./impressaoFpp";
@@ -399,8 +399,11 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
     const l = await fetch(`/api/itens-padrao`, { cache: "no-store" }).then((r) => r.json()).catch(() => []);
     const ja = (Array.isArray(l) ? l : []).filter((i) => Number(i.fppId) === Number(fppId));
     if (ja.length) {
-      const abrir = await confirmar(`A FPP ${fmtFpp(numero)} já é item padrão: ${ja.map((i) => `${i.codigoPadrao ? i.codigoPadrao + " · " : ""}${i.nomeInterno}`).join(", ")}.\n\nOK abre o item existente; Cancelar cria outro item padrão desta FPP.`);
-      if (abrir) return setItemPadrao({ id: ja[0].id });
+      // v1621 — botões com o que fazem (antes: Confirmar/Cancelar, e fechar no X criava outro item)
+      const op = await escolherOpcao(`A FPP ${fmtFpp(numero)} já é item padrão: ${ja.map((i) => `${i.codigoPadrao ? i.codigoPadrao + " · " : ""}${i.nomeInterno}`).join(", ")}.`,
+        [{ valor: "ABRIR", texto: "Abrir o item existente" }, { valor: "NOVO", texto: "Criar outro item padrão desta FPP" }]);
+      if (!op) return;
+      if (op === "ABRIR") return setItemPadrao({ id: ja[0].id });
     }
     setItemPadrao({ fppId });
   };
