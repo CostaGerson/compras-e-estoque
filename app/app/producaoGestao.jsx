@@ -79,7 +79,7 @@ function NotasOperacao({ user }) {
   const [txt, setTxt] = useState(null);
   const [st, setSt] = useState("");
   const tm = useRef(null);
-  useEffect(() => { fetch(`/api/fin/notas?u=${user.id}&area=OPERACAO`).then((r) => r.json()).then((x) => { setTxt(x.texto || ""); if (x.em) setSt(`salvo ${new Date(x.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${x.por ? ` · ${x.por}` : ""}`); }).catch(() => setTxt("")); }, [user.id]);
+  useEffect(() => { fetch(`/api/fin/notas?u=${user.id}&area=OPERACAO`).then((r) => r.json()).then((x) => { setTxt(String(x.texto || "").replace(/\s+/g, " ").trim() === NOTA_OP_PADRAO ? "" : (x.texto || "")); if (x.em) setSt(`salvo ${new Date(x.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${x.por ? ` · ${x.por}` : ""}`); }).catch(() => setTxt("")); }, [user.id]);
   const mudar = (v) => {
     setTxt(v); setSt("…"); clearTimeout(tm.current);
     tm.current = setTimeout(async () => {
@@ -93,12 +93,14 @@ function NotasOperacao({ user }) {
       <div className="flex items-center gap-2 mb-2"><span className="font-semibold" style={{ color: C.navy }}>Caderno de notas</span>
         <span className="text-xs ml-auto" style={{ color: /não salvou/.test(st) ? C.red : C.sub }}>{st}</span></div>
       {txt == null ? <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>
-        : <textarea value={txt} onChange={(e) => mudar(e.target.value)} placeholder="Anotações da operação: combinados, pendências, lembretes… Salva sozinho."
+        : <textarea value={txt} onChange={(e) => mudar(e.target.value)} placeholder={NOTA_OP_PADRAO}
             className="w-full rounded-lg p-3 text-sm outline-none" style={{ minHeight: 140, resize: "vertical", background: "#fff", border: "1px solid #EADFAE", color: C.text, lineHeight: 1.55 }} />}
     </div>
   );
 }
 // v1261 — todos os chips do PCP no mesmo formato: fundo cinza, letra colorida, mesmo tamanho e fonte
+// v1652 — texto padrão do caderno de notas da operação (aparece acinzentado e some ao escrever)
+const NOTA_OP_PADRAO = "Esse caderno de notas está disponível para todos os usuários. Quando houver alguma informação relevante que deva ser lembrada pela operação em algum momento, registre aqui, assim sempre que o encarregado de PCP ou diretor da operação entrarem nessa página, verão o que foi escrito. Lembre-se sempre de apagar o que não mais for útil.";
 const Chip = ({ cor, children, titulo }) => <span title={titulo} className="inline-block text-[11px] leading-4 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: cor, background: C.panel2 }}>{children}</span>;
 // v450 — a faturar / NF aguardando contas · v1261 — parcial (já tem NF, com saldo) separado de a faturar (concluído, sem NF)
 const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.red} titulo="Faturado sem contas a receber que cubram o total: lance ou vincule as contas (card do pedido)">Sem contas</Chip>   // v1336
@@ -693,7 +695,7 @@ const ChipEntrega = ({ e, onClick }) => {
         <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}><Chip cor={parcial ? C.blue : C.green}>{parcial ? "Entregue parcialmente" : `Entregue ${dOnly(String(e.entregueEm).slice(0, 10))}`}</Chip></button>
         <EntregasCartao lista={lista} pendentes={e.pendentes || []} />
       </span>
-      {e.parcialEntregue && o && <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} className="text-[10px] font-semibold" style={{ color: o[2] }} title={e.texto || ""}>NF {(e.pendentes || []).join(", ")}: {o[1].toLowerCase()}</button>}
+      {e.parcialEntregue && o && <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}><Chip cor={o[2]}>NF {(e.pendentes || []).join(", ")}: {o[1].toLowerCase()}</Chip></button>}
     </span>
   );
 };
