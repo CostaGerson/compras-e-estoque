@@ -21,7 +21,7 @@ import { temDU, conferirComGrade } from "@/lib/dadosUnitarios";
 // paleta padrão do sistema Meridian (identidade visual)
 const C = { bg: "#F5F6F8", panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", navy: "#001E41", navyLine: "#0C2C52", navySub: "#9FB0C7",
   accent: "#FF6B1A", accentSoft: "#FFF0E6", green: "#12A150", greenSoft: "#E7F6EE", red: "#D92D20", redSoft: "#FDECEA", blue: "#2E7CD6", blueSoft: "#EAF2FC",
-  yellow: "#C08401", yellowSoft: "#FFF6DD", steel: "#3D6799", steelSoft: "#EEF3FB" };
+  yellow: "#C08401", yellowSoft: "#FFF6DD", steel: "#3D6799", steelSoft: "#EEF3FB", teal: "#0E8A7E", tealSoft: "#E3F5F2", purple: "#6E4BD8", purpleSoft: "#F0ECFD" };
 const inp = { background: C.panel2, color: C.text, border: `1px solid ${C.line}` };
 const readB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); });
 // v724: foto ou PDF anexado abre em nova guia (data: URL não abre direto, vira blob)
@@ -41,10 +41,12 @@ const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR") : "");
 const money = (n) => (n == null ? "—" : "R$ " + Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pctTxt = (p) => (p == null ? "" : `${String(p).replace(".", ",")}%`);
 const entregaEm = (dias) => (dias > 0 ? new Date(Date.now() + dias * 86400000).toLocaleDateString("pt-BR") : "");   // lead time em dias corridos
+// v1612 — cores por etapa: amarelo/laranja = depende do cliente, azul = fábrica (liberado → em produção), verde-água = pronto,
+//   roxo = a caminho, verde = entregue, vermelho = cancelado
 export const STATUS = {
-  EM_ABERTO: ["Em aberto", C.yellow, C.yellowSoft], RECEBENDO_DETALHES: ["Recebendo detalhes", C.accent, C.accentSoft], LIBERADO: ["Liberado para produção", C.blue, C.blueSoft],
-  EM_PRODUCAO: ["Em produção", C.green, C.greenSoft], FINALIZADO: ["Finalizado", C.navy, C.steelSoft], DISPONIVEL: ["Disponível para entrega", C.green, C.greenSoft],   // v1364 — faturado pela Meridian para a NORT
-  DESPACHADO: ["Despachado", C.accent, C.accentSoft], ENTREGUE: ["Entregue", C.green, C.greenSoft], CANCELADO: ["Cancelado", C.sub, C.panel2],   // v1074
+  EM_ABERTO: ["Em aberto", C.yellow, C.yellowSoft], RECEBENDO_DETALHES: ["Recebendo detalhes", C.accent, C.accentSoft], LIBERADO: ["Liberado para produção", C.steel, C.steelSoft],
+  EM_PRODUCAO: ["Em produção", C.blue, C.blueSoft], FINALIZADO: ["Finalizado", C.teal, C.tealSoft], DISPONIVEL: ["Disponível para entrega", C.teal, C.tealSoft],   // v1364 — faturado pela Meridian para a NORT
+  DESPACHADO: ["Despachado", C.purple, C.purpleSoft], ENTREGUE: ["Entregue", C.green, C.greenSoft], CANCELADO: ["Cancelado", C.red, C.redSoft],   // v1074
 };
 const Chip = ({ s }) => { const [t, c, f] = STATUS[s] || [s, C.sub, C.panel2]; return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: f, color: c }}>{t}</span>; };
 const paraLocal = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
