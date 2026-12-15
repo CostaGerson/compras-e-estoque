@@ -1204,6 +1204,18 @@ function NfsContraMeridian({ user, onImportar }) {
   const post = (corpo) => fetch("/api/fiscal/dfe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((r) => r.json());
   const buscar = async () => { setSt("Consultando a SEFAZ…"); const r = await post({ acao: "buscar" }).catch((e) => ({ error: e.message })); setSt(""); if (r.error) return alerta(r.error); setD(r);
     const b = r.busca || {}; alerta(b.pulou ? (b.motivo || "Consulta recente: nada novo.") : b.ok ? `${b.novas || 0} NF(s) nova(s).` : `A SEFAZ não respondeu como esperado: ${b.erro || [b.cStat, b.xMotivo].filter(Boolean).join(" · ")}`); };
+  // v1611 — NF que ainda não veio pela fila: busca direto pela chave de acesso
+  const porChave = async () => {
+    const ch = await perguntar("Cole a chave de acesso da NF (44 dígitos):", "");
+    if (ch == null || !String(ch).trim()) return;
+    if (String(ch).replace(/\D/g, "").length !== 44) return alerta("A chave de acesso tem 44 dígitos.");
+    setSt("Buscando a NF pela chave…");
+    const r = await post({ acao: "chave", chave: ch }).catch((e) => ({ error: e.message })); setSt("");
+    if (r.docs) setD(r);
+    if (r.error) return alerta(r.error);
+    if (r.id) setAberto(true);
+    alerta(r.msg);
+  };
   const importar = async (x) => {
     setSt(`Baixando o XML da NF ${x.numero || ""}…`);
     const r = await post({ acao: "importar", id: x.id }).catch((e) => ({ error: e.message })); setSt("");
@@ -1291,6 +1303,7 @@ function NfsContraMeridian({ user, onImportar }) {
         <div className="flex-1" />
         {st && <span className="text-xs flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={12} className="animate-spin" /> {st}</span>}
         <button onClick={buscar} disabled={!!st} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Buscar agora</button>
+        <button onClick={porChave} disabled={!!st} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }} title="NF que ainda não apareceu: busca direto na SEFAZ pela chave de acesso">Buscar pela chave</button>
         {docs.length > 0 && <button onClick={() => setAberto((x) => !x)} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{aberto ? "Fechar" : "Ver e importar"}</button>}
       </div>
       {aberto && docs.length > 0 && <div className="overflow-x-auto" style={{ borderTop: `1px solid ${C.line}` }}>

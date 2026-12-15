@@ -166,6 +166,30 @@ export async function rejeitar(id, { tipo, justificativa, quem } = {}) {
   return { ok: true, protocolo: r.protocolo, msg: `${tp === 210240 ? "Operação não realizada" : "Desconhecimento da operação"} registrado na SEFAZ${r.protocolo ? ` · protocolo ${r.protocolo}` : ""}.` };
 }
 
+// v1611 — busca uma NF pela chave de acesso (consChNFe), sem esperar a fila do NSU: entra na lista para importar
+export async function buscarPorChave(emp = "MERIDIAN", chave0) {
+  const chave = String(chave0 || "").replace(/\D/g, "");
+  if (chave.length !== 44) return { error: "A chave de acesso tem 44 dígitos." };
+  const ja = await prisma.nfeDistDoc.findUnique({ where: { empresa_chave: { empresa: emp, chave } } }).catch(() => null);
+  if (ja && ["IMPORTADA", "REJEITADA"].includes(ja.situacao)) return { ok: true, msg: `A NF ${ja.numero || ""} de ${ja.emitente || ja.cnpjEmit || ""} já está no sistema (${ja.situacao.toLowerCase()}).` };
+  const r = await chamarDist(emp, `<consChNFe><chNFe>${chave}</chNFe></consChNFe>`).catch((e) => ({ cStat: null, xMotivo: e.message, docs: [] }));
+  const docs = (r.docs || []).filter((x) => /^(resNFe|procNFe)/.test(x.schema));
+  if (!docs.length) {
+    const txt = [r.cStat, r.xMotivo].filter(Boolean).join(" · ") || "sem resposta";
+    return { error: r.cStat === "137" || r.cStat === "632" || r.cStat === "640"
+      ? `A SEFAZ ainda não liberou esta NF para a Meridian (${txt}). NF recém-autorizada costuma levar algumas horas para chegar ao Ambiente Nacional — tente mais tarde.`
+      : `A SEFAZ não devolveu a NF: ${txt}.` };
+  }
+  for (const d of docs) await gravarDoc(emp, d);
+  const nd = await prisma.nfeDistDoc.findUnique({ where: { empresa_chave: { empresa: emp, chave } } }).catch(() => null);
+  if (nd && nd.situacao === "IGNORADA") await prisma.nfeDistDoc.update({ where: { id: nd.id }, data: { situacao: "NOVA" } });
+  await marcarJaImportadas(emp);
+  const fim = await prisma.nfeDistDoc.findUnique({ where: { empresa_chave: { empresa: emp, chave } } }).catch(() => null);
+  if (!fim) return { error: "A SEFAZ respondeu, mas a NF não pôde ser gravada." };
+  if (!["NOVA", "CIENCIA"].includes(fim.situacao)) return { ok: true, msg: `A NF ${fim.numero || ""} de ${fim.emitente || ""} já tinha entrado no sistema.` };
+  return { ok: true, id: fim.id, msg: `NF ${fim.numero || ""} de ${fim.emitente || fim.cnpjEmit || ""} encontrada e incluída na lista para importar.` };
+}
+
 // Importar: devolve o XML completo (registra a ciência e baixa pela chave quando só havia o resumo)
 export async function xmlParaImportar(id) {
   const d = await prisma.nfeDistDoc.findUnique({ where: { id: Number(id) } });
