@@ -63,7 +63,8 @@ export async function clientesComPortal() {
   const us = await prisma.usuario.findMany({ where: { setor: "CLIENTE", portalClienteId: { not: null } }, select: { portalClienteId: true } });
   const ids = [...new Set(us.map((x) => x.portalClienteId))];
   const cs = ids.length ? await prisma.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, nomeFantasia: true, razaoSocial: true } }) : [];
-  return cs.map((c) => ({ id: c.id, nome: nomeCliente(c) })).sort((a, b) => a.nome.localeCompare(b.nome));
+  const { encerramentoDe } = await import("@/lib/portalEncerrado");   // v1644 — parceria encerrada: sai da Gestão › S depois do prazo de consulta
+  return cs.filter((c) => !encerramentoDe(c.id)?.fora).map((c) => ({ id: c.id, nome: nomeCliente(c), encerrado: encerramentoDe(c.id) })).sort((a, b) => a.nome.localeCompare(b.nome));
 }
 // v1076 — interno: troca a data de despacho do pedido do portal (portal + pedido de venda, se já efetivado)
 export async function alterarDespacho(cliente, ppId, data, u) {

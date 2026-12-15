@@ -234,7 +234,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [portalPend, setPortalPend] = useState([]);
   const [rascunhos, setRascunhos] = useState([]);   // v777 — #62: pedidos em elaboração (fora da produção e dos indicadores)
   const lerPortalPend = () => fetch("/api/pp", { cache: "no-store", headers: { "x-usuario-id": String(user?.id || "") } }).then((r) => r.json())   // v1471 — quem não lança também vê os aguardando o financeiro
-    .then((l) => { const a = Array.isArray(l) ? l : []; setPortalPend(podeLancar ? a.filter((p) => p.portalClienteId && p.portalStatus === "LIBERADO" && !p.efetivadoEm) : []); setRascunhos(a.filter((p) => (p.status === "RASCUNHO" || p.status === "AGUARDANDO_APROVACAO" || p.status === "AGUARDANDO_ENTRADA") && !p.efetivadoEm)); }).catch(() => {});
+    .then((l) => { const a = Array.isArray(l) ? l : []; setPortalPend(podeLancar ? a.filter((p) => p.portalClienteId && p.portalStatus === "LIBERADO" && !p.efetivadoEm && !p.portalEncerrado) : []); setRascunhos(a.filter((p) => (p.status === "RASCUNHO" || p.status === "AGUARDANDO_APROVACAO" || p.status === "AGUARDANDO_ENTRADA") && !p.efetivadoEm)); }).catch(() => {});
   useEffect(() => { lerPortalPend(); const t = setInterval(lerPortalPend, 60000); return () => clearInterval(t); }, []);
   const editarPp = (ppId) => window.dispatchEvent(new CustomEvent("ce:ir", { detail: ppId ? { v: "editarPedido", ppId } : { v: "editarPedido", novo: true } }));
   const [erro, setErro] = useState("");

@@ -276,6 +276,7 @@ export async function efetivarPedido(id, quem) {
   const pp = await prisma.pp.findUnique({ where: { id: Number(id) }, include: { itens: { orderBy: { id: "asc" } } } });
   if (!pp) throw new Error("Pedido não encontrado.");
   const { erros, avisos } = criticas(pp);
+  if (!pp.efetivadoEm && pp.portalClienteId) { const { encerramentoDe } = await import("@/lib/portalEncerrado"); const e = encerramentoDe(pp.portalClienteId); if (e) erros.push(`Pedido do portal ${e.nome}: ${e.texto} Pedido novo não é efetivado.`); }   // v1644
   if (!pp.efetivadoEm && pp.portalStatus === "EM_ABERTO") erros.push("Pedido do portal ainda em aberto: o cliente não terminou de montar nem enviou o pedido.");   // v711
   if (!pp.efetivadoEm) {   // v707 — fase "recebendo detalhes": o link aberto segura o pedido fora da produção
     const { ppsRecebendoDetalhes } = await import("@/lib/dadosLink");

@@ -195,7 +195,7 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
   const catalogo = (d?.itens || []).filter((p) => !n || [p.nome, p.nomeNf, p.codigo].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(n));
   const val = calcValores(itens);
 
-  const ABAS = soFinanceiro ? [["FINANCEIRO", "Financeiro", Wallet]] : [["NOVO", ppId ? "Editar pedido" : "Novo pedido", Package], ["PEDIDOS", `Pedidos${d ? ` (${d.pedidos.length})` : ""}`, ClipboardList], ["FINANCEIRO", "Financeiro", Wallet]];
+  const ABAS = soFinanceiro ? [["FINANCEIRO", "Financeiro", Wallet]] : [...(d?.encerrado ? [] : [["NOVO", ppId ? "Editar pedido" : "Novo pedido", Package]]), ["PEDIDOS", `Pedidos${d ? ` (${d.pedidos.length})` : ""}`, ClipboardList], ["FINANCEIRO", "Financeiro", Wallet]];
   const nomeUser = [user.nome, user.sobrenome].filter(Boolean).join(" ");
   const tituloAba = aba === "NOVO" ? (ppId ? `Editar pedido ${ppNum}` : "Novo pedido") : aba === "FINANCEIRO" ? "Financeiro" : "Pedidos";
   return (
@@ -257,8 +257,10 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
         <div key={aba} className={`anim-entrar ${mobile ? "p-3" : "px-6 py-5"}`}>
         {erro && <div className="p-3 rounded mb-3" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
         {!d && !erro && <div style={{ color: C.sub }}>Carregando…</div>}
+        {d?.encerrado && <div className="p-3 rounded-lg mb-3 text-sm font-semibold" style={{ background: "#FEF0C7", color: "#B54708", border: "1px solid #F5C26B" }}>{d.encerrado.texto} Só consulta: nada pode ser lançado ou alterado.</div>}   {/* v1644 */}
+        {d?.encerrado && aba === "NOVO" && <EncerradoIr onIr={() => setAba("PEDIDOS")} />}
 
-        {d && aba === "NOVO" && (
+        {d && !d.encerrado && aba === "NOVO" && (
           <>
             {ppId && <div className="mb-3 p-3 rounded-lg text-xs flex items-center gap-2" style={{ background: C.steelSoft, color: C.text }}>
               <Pencil size={14} style={{ color: C.steel }} /> Editando o pedido <b>{ppNum}</b>. Salve como "em aberto" ou envie de novo.
@@ -691,3 +693,6 @@ function ItemPE({ p, it, idx, user, tamanhos, nomeCliente, salvar }) {
     </div>
   );
 }
+
+// v1644 — portal encerrado abre direto em Pedidos (a aba Novo pedido some)
+function EncerradoIr({ onIr }) { useEffect(() => { onIr(); }, []); return null; }

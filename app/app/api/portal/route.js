@@ -46,13 +46,15 @@ export async function GET(req) {
   const ed = new URL(req.url).searchParams.get("editar");
   if (ed) { const r = await pedidoParaEditar(p.cliente, ed); return Response.json(r, { status: r.error ? 400 : 200 }); }
   const [itens, pedidos] = await Promise.all([itensDoCliente(p.cliente.id), pedidosDoCliente(p.cliente.id, p.cliente)]);
-  return Response.json({ cliente: { id: p.cliente.id, nome: nomeCliente(p.cliente) }, itens, pedidos, interno: !!p.interno });
+  const { encerramentoDe } = await import("@/lib/portalEncerrado");   // v1644
+  return Response.json({ cliente: { id: p.cliente.id, nome: nomeCliente(p.cliente) }, itens, pedidos, interno: !!p.interno, encerrado: encerramentoDe(p.cliente.id) });
 }
 
 // POST { acao: "rascunho" | "enviar", ppId?, clienteFinal, itens: [{ itemPadraoId, grade, artes, dadosUnitarios, valorVenda }], obs, oc, modo?, limite? }
 export async function POST(req) {
   const p = await usuarioPortal(req);
   if (!p) return negadoPortal();
+  { const { clienteEncerrado, respostaConsulta } = await import("@/lib/portalEncerrado"); if (clienteEncerrado(p.cliente.id)) return respostaConsulta(p.cliente.id); }   // v1644 — parceria encerrada: só consulta
   const b = await req.json().catch(() => null);
   if (!b) return Response.json({ error: "Requisição inválida." }, { status: 400 });
   try {

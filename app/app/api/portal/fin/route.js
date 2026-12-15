@@ -24,6 +24,7 @@ export async function GET(req) {
 export async function POST(req) {
   const p = await usuarioPortal(req);
   if (!p) return negadoPortal();
+  { const { clienteEncerrado, respostaConsulta } = await import("@/lib/portalEncerrado"); if (clienteEncerrado(p.cliente.id)) return respostaConsulta(p.cliente.id); }   // v1644
   const b = await req.json().catch(() => ({}));
   try {
     if (b.acao === "salvar") return resp(await salvarTitulo(p.cliente, b.titulo || {}, p.u));

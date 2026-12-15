@@ -30,7 +30,8 @@ export async function GET(req) {
   const [pv, op, pc, lanc] = await Promise.all([tem("arquivoPedidoPdf"), tem("arquivoOpPdf"), tem("arquivoPcPdf"), tem("arquivoLancPdf")]);
   const { ppsRecebendoDetalhes } = await import("@/lib/dadosLink");   // v707
   const rec = await ppsRecebendoDetalhes(pps.filter((p) => !p.efetivadoEm).map((p) => p.id));
-  return Response.json(pps.map((p) => ppParaUsuario({ ...p, temPv: pv.has(p.id), temOp: op.has(p.id), temPc: pc.has(p.id), temLanc: lanc.has(p.id), recebendoDetalhes: !!rec[p.id] }, u)));
+  const { clienteEncerrado } = await import("@/lib/portalEncerrado");   // v1644 — pedido de portal encerrado não entra no aviso "liberados que não entraram"
+  return Response.json(pps.map((p) => ppParaUsuario({ ...p, temPv: pv.has(p.id), temOp: op.has(p.id), temPc: pc.has(p.id), temLanc: lanc.has(p.id), recebendoDetalhes: !!rec[p.id], portalEncerrado: !!p.portalClienteId && clienteEncerrado(p.portalClienteId) }, u)));
 }
 
 const dec = (v) => {
