@@ -33,7 +33,7 @@ function soProntos(x, soItens) {
   }
   return { ...x.nota, itens, dup };
 }
-export default function NfePedidoModal({ numero, user, onClose, soItens = null, empresa = "MERIDIAN", remessa = false }) {   // v1574 — remessa: NF de remessa (natureza REMESSA, sem duplicatas)   // v1381 — empresa: NORT abre já na NF da NORT ao cliente
+export default function NfePedidoModal({ numero, user, onClose, soItens = null, empresa = "MERIDIAN", remessa = false, portal = null }) {   // v1629 — portal: { clienteId, ppIds } → NF única dos pedidos do portal (Loja Way) pelo CMV   // v1574 — remessa: NF de remessa (natureza REMESSA, sem duplicatas)   // v1381 — empresa: NORT abre já na NF da NORT ao cliente
   const [transps, setTransps] = useState([]);   // v1245 — transportadoras cadastradas (Dados › Tributário)
   useEffect(() => { fetch(`/api/tributario?u=${user.id}&acao=transportadoras`).then((r) => r.json()).then((x) => setTransps(x.transportadoras || [])).catch(() => {}); }, []);
   const [dupMan, setDupMan] = useState(false);   // v1193 — duplicatas editadas à mão: não recalcula mais
@@ -47,15 +47,17 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     alerta(`Cadastro do cliente atualizado${r.lancamentos || r.pedidos ? ` · ${r.pedidos} pedido(s) em andamento e ${r.lancamentos} lançamento(s) atualizados` : ""}.`);
   };
   const [entregas, setEntregas] = useState(false);   // v1357
+  const urlRasc = (e) => (portal ? `/api/tributario?u=${user.id}&acao=nfePortal&cliente=${portal.clienteId}&pps=${(portal.ppIds || []).join(",")}`
+    : `/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}${remessa ? "&remessa=1" : ""}`);
   const [d, setD] = useState(null), [n, setN] = useState(null), [emp, setEmp] = useState(empresa === "NORT" ? "NORT" : "MERIDIAN"), [st, setSt] = useState(""), [res, setRes] = useState(null);
   const carregar = async (e = emp) => {
     setD(null);
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${e}${remessa ? "&remessa=1" : ""}`).then((r) => r.json()).catch((er) => ({ error: er.message }));
+    const x = await fetch(urlRasc(e)).then((r) => r.json()).catch((er) => ({ error: er.message }));
     if (x.error) { await alerta(x.error); return onClose(); }
     setD(x); setN(soProntos(x, soItens)); setDupMan(false);
   };
   useEffect(() => { carregar(); }, [numero]);
-  if (!d || !n) return <Moldura onClose={onClose}><div className="p-8 flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Montando a NF-e do pedido {numero}…</div></Moldura>;
+  if (!d || !n) return <Moldura onClose={onClose}><div className="p-8 flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Montando a NF-e {portal ? "dos pedidos" : `do pedido ${numero}`}…</div></Moldura>;
 
   const set = (k, v) => setN((o) => ({ ...o, [k]: v }));
   // v1273 — completa o cadastro do cliente (Receita + SEFAZ) e o destinatário desta nota; contribuinte decide IE/CFOP/DIFAL
@@ -67,7 +69,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     setCompletando(false);
     if (r.error) return alerta(r.error);
     setN((o) => ({ ...o, dest: { ...o.dest, ...Object.fromEntries(Object.entries(r.dest).filter(([, v]) => v !== "" && v != null)), ie: r.dest.ie }, contribuinte: r.situacao && !r.situacao.error ? r.situacao : o.contribuinte }));
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
+    const x = await fetch(urlRasc(emp)).then((y) => y.json()).catch(() => null);
     if (x?.nota) { setD(x); setN((o) => ({ ...x.nota, itens: o.itens, dup: o.dup, volumes: o.volumes, transportadora: o.transportadora, modFrete: o.modFrete, vFrete: o.vFrete, ambiente: o.ambiente })); }
     alerta(`Cadastro do cliente atualizado (${r.fonte}).${r.situacao && !r.situacao.error ? `\nICMS: ${r.situacao.contribuinte ? "contribuinte" : "NÃO contribuinte"} (${r.situacao.fonte}).` : ""}`);
   };
@@ -110,7 +112,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
       if (r.nota?.status === "AUTORIZADA") { await carregar(emp); window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank"); }
       return;
     }
-    if (!(await confirmar(`Emitir a NF-e${remessa ? " de REMESSA (sem contas, não fatura o pedido)" : ""} do pedido ${numero} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.${n.itens.some((i) => num(i.qtd) < Math.max(0, (i.pedida || 0) - (i.faturada || 0))) ? " Faturamento PARCIAL: o restante continua no pedido." : ""}`))) return;
+    if (!(await confirmar(`Emitir a NF-e${remessa ? " de REMESSA (sem contas, não fatura o pedido)" : ""} ${portal ? `dos pedidos ${d.pedido.numero}` : `do pedido ${numero}`} pela ${emp} em ${hom ? "HOMOLOGAÇÃO (sem valor fiscal)" : "PRODUÇÃO"}? ${pecasNota} peça(s), ${brl(total)}.${n.itens.some((i) => num(i.qtd) < Math.max(0, (i.pedida || 0) - (i.faturada || 0))) ? " Faturamento PARCIAL: o restante continua no pedido." : ""}`))) return;
     // v1404 — antes de fechar a emissão: os volumes estão corretos?
     { const vs = Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : [];
       const txtV = vs.length ? vs.map((v) => `• ${num(v.qVol) || 0} ${String(v.esp || "CAIXA").toLowerCase()}(s)${num(v.pesoB) > 0 ? ` · ${String(v.pesoB).replace(".", ",")} kg` : " · sem peso"}`).join("\n") : "• nenhum volume informado";
@@ -118,13 +120,13 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
       if (!(await confirmar(`Os volumes estão corretos?\n\n${txtV}${vs.length > 1 ? `\nTotal: ${tv} volume(s)` : ""}`, { titulo: "Conferir volumes", cancelar: "Alterar volumes na nota", okTexto: "Volumes corretos · emitir" }))) { setTimeout(() => document.getElementById("nf-volumes")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50); return; }
     }
     setSt("Montando, assinando e enviando à SEFAZ-MG…");
-    const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "emitirPedido", numero, nota: { ...n, empresa: emp } }) })
+    const r = await fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(portal ? { usuarioId: user.id, acao: "emitirPortal", clienteId: portal.clienteId, ppIds: portal.ppIds, nota: { ...n, empresa: "MERIDIAN" } } : { usuarioId: user.id, acao: "emitirPedido", numero, nota: { ...n, empresa: emp } }) })
       .then((x) => x.json()).catch((e) => ({ error: e.message }));
     setSt("");
     if (r.error) return alerta(r.error);
     setRes({ ...r.nota, faturamento: r.faturamento, terceiros: !!r.terceiros });
     if (r.nota?.status === "AUTORIZADA") { await carregar(emp); }
-    const x = await fetch(`/api/tributario?u=${user.id}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
+    const x = await fetch(urlRasc(emp)).then((y) => y.json()).catch(() => null);
     if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     if (r.nota?.status === "AUTORIZADA") window.open(`/api/tributario?u=${user.id}&acao=danfe&id=${r.nota.id}`, "_blank");
     // v1381 — NF da Meridian para a NORT (produção para cliente da NORT): em seguida, a NF da NORT para o cliente final
@@ -168,7 +170,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
         if (e.nota?.status !== "AUTORIZADA") { await alerta(`Nota de envio não autorizada: ${e.nota?.cStat || ""} · ${e.nota?.xMotivo || ""}`); continue; }
         notasEnvio.push(e.nota);
       }
-      const x = await fetch(`/api/tributario?u=${u}&acao=nfePedido&numero=${encodeURIComponent(numero)}&empresa=${emp}${remessa ? "&remessa=1" : ""}`).then((y) => y.json()).catch(() => null);
+      const x = await fetch(urlRasc(emp)).then((y) => y.json()).catch(() => null);
       if (x?.emitidas) setD((o) => ({ ...o, emitidas: x.emitidas }));
     }
     if (notasEnvio.length && await confirmar(`Nota(s) de envio autorizada(s): ${notasEnvio.map((x) => x.numero).join(", ")}.\n\nDeseja imprimir o documento de envio (2 vias)?`))
@@ -202,10 +204,10 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   const I = (v, on, est = {}) => <input value={v ?? ""} onChange={(e) => on(e.target.value)} className={inp} style={{ ...iS, ...est }} />;
 
   return (
-    <Moldura onClose={onClose} titulo={`${remessa ? "NF-e de REMESSA" : "NF-e"} do pedido ${numero} · ${d.pedido.cliente}`}>
+    <Moldura onClose={onClose} titulo={portal ? `NF-e dos pedidos ${d.pedido.numero} · ${d.pedido.cliente}` : `${remessa ? "NF-e de REMESSA" : "NF-e"} do pedido ${numero} · ${d.pedido.cliente}`}>
       <div className="p-4 space-y-3 text-xs" style={{ color: C.text }}>
         <div className="flex flex-wrap items-center gap-2">
-          {["MERIDIAN", "NORT"].map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? C.navy : C.panel2, color: emp === e ? "#fff" : C.text }}>{e}</button>)}
+          {(portal ? ["MERIDIAN"] : ["MERIDIAN", "NORT"]).map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? C.navy : C.panel2, color: emp === e ? "#fff" : C.text }}>{e}</button>)}
           <button type="button" title="Clique para trocar o ambiente desta nota" onClick={async () => { if (hom && !(await confirmar("Emitir esta nota em PRODUÇÃO (vale como nota fiscal)?"))) return; set("ambiente", hom ? "PRODUCAO" : "HOMOLOGACAO"); }} className="px-2 py-1 rounded-md font-bold" style={{ background: hom ? "#FEF0C7" : "#E7F6EE", color: hom ? C.amber : C.green }}>{hom ? "HOMOLOGAÇÃO · sem valor fiscal" : "PRODUÇÃO"} ⇄</button>
           <span className="ml-auto" style={{ color: C.sub }}>Pedido {brl(d.pedido.total)}{d.pedido.condicao ? ` · ${d.pedido.condicao}` : ""}{d.pedido.entrada ? ` · entrada ${brl(d.pedido.entrada)}${d.pedido.entradaRestante < d.pedido.entrada ? ` (falta abater ${brl(d.pedido.entradaRestante)})` : " (abatida das duplicatas)"}` : ""}</span>
         </div>
@@ -302,16 +304,16 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
         {res && (
           <div className="rounded-lg px-3 py-2 text-sm" style={{ background: res.status === "AUTORIZADA" ? "#E7F6EE" : "#FDECEA", color: res.status === "AUTORIZADA" ? C.green : C.red }}>
             {res.status === "AUTORIZADA" ? <>✓ NF-e <b>{res.numero}</b> série {res.serie} autorizada · protocolo {res.protocolo}
-              {res.ambiente === "PRODUCAO" ? (res.faturamento?.erro ? <div style={{ color: C.red }}>{res.faturamento.erro}</div> : <div>Entrou no faturamento do pedido (contas a receber e saldo do pedido atualizados).</div>)
+              {res.ambiente === "PRODUCAO" ? (res.faturamento?.erro ? <div style={{ color: C.red }}>{res.faturamento.erro}</div> : <div>{portal ? "Entrou no movimento fiscal da Meridian." : "Entrou no faturamento do pedido (contas a receber e saldo do pedido atualizados)."}</div>)
                 : <div style={{ color: C.sub }}>Homologação: não mexe no faturamento do pedido nem nas contas.</div>}
               {res.terceiros && <div className="mt-1"><button onClick={() => setEntregas(true)} className="px-3 py-1 rounded font-semibold text-xs" style={{ background: C.accent, color: "#fff" }}>Emitir as notas de entrega (terceiros)</button></div>}</> : <>NF-e não autorizada: <b>{res.cStat} · {res.xMotivo}</b></>}
           </div>
         )}
         {d.emitidas?.length > 0 && (
-          <Sec t="NF-e já emitidas para este pedido">
+          <Sec t={portal ? "NF-e já emitidas para os pedidos deste cliente" : "NF-e já emitidas para este pedido"}>
             {d.emitidas.map((x) => (
               <div key={x.id} className="flex flex-wrap items-center gap-3 py-0.5">
-                <b>{x.empresa} · nº {x.numero}/{x.serie}</b><span>{x.ambiente === "PRODUCAO" ? "produção" : "homologação"}</span><span>{brl(x.valor)}</span>
+                <b>{x.empresa} · nº {x.numero}/{x.serie}</b>{x.pedidos?.length > 0 && <span style={{ color: C.sub }}>pedidos {x.pedidos.join(", ")}</span>}<span>{x.ambiente === "PRODUCAO" ? "produção" : "homologação"}</span><span>{brl(x.valor)}</span>
                 <b style={{ color: x.status === "AUTORIZADA" ? C.green : C.red }}>{x.status}</b>{x.status !== "AUTORIZADA" && <span style={{ color: C.sub }}>{x.cStat} · {x.xMotivo}</span>}
                 <span className="ml-auto flex items-center"><LinkHtml href={`/api/tributario?u=${user.id}&acao=danfe&id=${x.id}`} /><LinkXml href={`/api/tributario?u=${user.id}&acao=nfeXml&id=${x.id}`} /><LinkPdf href={`/api/tributario?u=${user.id}&acao=danfePdf&id=${x.id}`} /></span>
               </div>))}

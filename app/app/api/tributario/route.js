@@ -79,6 +79,12 @@ export async function GET(req) {
     if (!x) return Response.json({ error: "Evento não encontrado." }, { status: 404 });
     return new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } });
   }
+  if (sp.get("acao") === "nfePortal") {   // v1629 — NF única dos pedidos do portal (ex.: Loja Way) pelo CMV
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const { rascunhoNfePortal } = await import("@/lib/nfePortal");
+    const r = await rascunhoNfePortal(sp.get("cliente"), String(sp.get("pps") || "").split(",").map(Number).filter(Boolean));
+    return Response.json(r, { status: r.error ? 404 : 200 });
+  }
   if (sp.get("acao") === "nfePedido") {   // v1192 — rascunho da NF-e do pedido + NF-e já emitidas para ele
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { rascunhoNfePedido, nfesDoPedido } = await import("@/lib/nfePedido");
@@ -168,6 +174,11 @@ export async function POST(req) {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const r = await (await import("@/lib/nortFaturamento")).faturarNortSemNf(b.numero, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase());
     return Response.json(r, { status: r.error ? 400 : 200 });
+  }
+  if (b.acao === "emitirPortal") {   // v1629
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const { emitirNfePortal } = await import("@/lib/nfePortal"); const r = await emitirNfePortal(b.clienteId, b.ppIds || [], b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
   if (b.acao === "emitirPedido") {   // v1192
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });

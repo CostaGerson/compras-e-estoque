@@ -343,7 +343,7 @@ export async function emitirNfePedido(numero, nota, u) {
   return r;
 }
 
-async function registrarNoFaturamento(emissaoId, p, entradaAbate, u, op = {}) {
+export async function registrarNoFaturamento(emissaoId, p, entradaAbate, u, op = {}) {
   const x = await prisma.nfeEmissao.findUnique({ where: { id: emissaoId } });
   if (!x?.xmlProc) return { erro: "NF sem protocolo." };
   const { analisar, gravar } = await import("@/lib/fiscal");

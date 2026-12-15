@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { LogOut, ChevronsLeft, ChevronsRight, Plus, X, Paperclip, Send, Package, ClipboardList, Image as Img, FileText, RotateCcw, Save, Pencil, Search, CalendarClock, Factory, Trash2, Copy, Printer, Wallet } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import PortalFinanceiro from "./portalFinanceiro";   // v1081 — financeiro da loja
+import NfePedidoModal from "./nfePedido";   // v1629 — NF única dos pedidos do portal (acesso interno)
 const perguntarVol = async () => { const v = await perguntar("Quantos volumes (caixas)? Sai uma etiqueta por volume.", "1"); if (v == null) return null; const n = Math.round(Number(String(v).replace(",", "."))); return n > 0 ? Math.min(n, 50) : 1; };
 import { useMobile } from "./useMobile";
 import { GradeEditor } from "./pedidoEditor";
@@ -388,7 +389,7 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
         )}
 
         {d && aba === "FINANCEIRO" && <PortalFinanceiro api={api} mobile={mobile} interno={!!interno} />}   {/* v1081 */}
-        {d && aba === "PEDIDOS" && <ListaPedidos pedidos={d.pedidos} mobile={mobile} onAbrir={setDetalhe} onExcluir={excluirPedido} interno={!!interno} onDespacho={mudarDespacho} />}
+        {d && aba === "PEDIDOS" && <ListaPedidos pedidos={d.pedidos} mobile={mobile} onAbrir={setDetalhe} onExcluir={excluirPedido} interno={!!interno} onDespacho={mudarDespacho} user={user} clienteId={interno} />}
         </div>
         </div>
       </main>
@@ -407,6 +408,34 @@ export default function PortalCliente({ user, onSair, tamanhos, interno = null, 
             try { const j = await api("/api/portal", { method: "POST", body: JSON.stringify({ acao: "entregue", ppId: p.id, valor }) }); setD((x) => ({ ...x, pedidos: j.pedidos })); } catch (e) { alerta(e.message); }
           }} /> : null;
       })()}
+    </div>
+  );
+}
+
+// v1629 — escolher os pedidos que vão na NF única da Meridian (padrão: os da lista, sem cancelado / em aberto)
+function NfPedidosEscolha({ pedidos, sel, setSel, onFechar, onMontar }) {
+  const tem = (id) => sel.includes(id);
+  const esc = pedidos.filter((p) => tem(p.id));
+  const tot = esc.reduce((a, p) => ({ pecas: a.pecas + p.pecas, cmv: a.cmv + p.cmv }), { pecas: 0, cmv: 0 });
+  return (
+    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4" style={{ background: "rgba(0,0,0,.45)" }}>
+      <div className="w-full max-w-2xl rounded-xl my-6 p-4 text-xs" style={{ background: C.panel }}>
+        <div className="flex items-center mb-2"><b className="text-sm" style={{ color: C.navy }}>NF da Meridian · pedidos que entram na nota</b><button onClick={onFechar} className="ml-auto"><X size={18} style={{ color: C.sub }} /></button></div>
+        <div className="mb-2" style={{ color: C.sub }}>Uma NF-e só, com uma linha por item de cada pedido, pelo CMV do pedido (FPP × peças + custos adicionais).</div>
+        <div className="rounded-lg overflow-auto" style={{ border: `1px solid ${C.line}`, maxHeight: 420 }}>
+          {pedidos.map((p) => (
+            <label key={p.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer" style={{ borderTop: `1px solid ${C.line}` }}>
+              <input type="checkbox" checked={tem(p.id)} onChange={() => setSel(tem(p.id) ? sel.filter((x) => x !== p.id) : [...sel, p.id])} />
+              <b style={{ color: C.navy, width: 40 }}>{p.numero}</b><span className="flex-1 truncate">{p.cliente || "—"}</span>
+              <span className="tabular-nums" style={{ width: 50, textAlign: "right" }}>{p.pecas} pç</span><span className="tabular-nums font-semibold" style={{ width: 90, textAlign: "right" }}>{money(p.cmv)}</span>
+            </label>))}
+        </div>
+        <div className="flex items-center gap-2 mt-3">
+          <span><b>{esc.length}</b> pedido(s) · <b>{tot.pecas}</b> peças · <b>{money(tot.cmv)}</b></span>
+          <button onClick={onFechar} className="ml-auto px-3 py-1.5 rounded-lg" style={{ background: C.panel2 }}>Cancelar</button>
+          <button onClick={onMontar} disabled={!esc.length} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent, opacity: esc.length ? 1 : 0.5 }}>Montar a NF-e</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -513,8 +542,9 @@ function EnvioModal({ envio, setEnvio, val, st, onEnviar, onFechar }) {
 }
 
 // v711 — lista no estilo do painel de produção
-function ListaPedidos({ pedidos, mobile, onAbrir, onExcluir, interno, onDespacho }) {
+function ListaPedidos({ pedidos, mobile, onAbrir, onExcluir, interno, onDespacho, user, clienteId }) {
   const [filtro, setFiltro] = useState("TODOS");
+  const [nfSel, setNfSel] = useState(null), [nfAbrir, setNfAbrir] = useState(null);   // v1629 — NF única da Meridian com os pedidos escolhidos
   const [busca, setBusca] = useState("");
   const cont = useMemo(() => pedidos.reduce((m, p) => ({ ...m, [p.status]: (m[p.status] || 0) + 1 }), {}), [pedidos]);
   const n = busca.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -528,6 +558,10 @@ function ListaPedidos({ pedidos, mobile, onAbrir, onExcluir, interno, onDespacho
             style={filtro === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
             {t} <span style={{ opacity: 0.7 }}>{k === "TODOS" ? pedidos.length : cont[k] || 0}</span></button>
         ))}
+        {interno && clienteId && <button onClick={() => setNfSel(lista.filter((p) => !["CANCELADO", "EM_ABERTO"].includes(p.status) && p.cmv > 0).map((p) => p.id))}
+          title="Uma NF-e da Meridian para este cliente com os pedidos escolhidos, pelo CMV (FPP × peças + adicionais)" className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={{ background: C.navy, color: "#fff" }}><FileText size={13} /> Emitir NF dos pedidos</button>}
+        {nfSel && <NfPedidosEscolha pedidos={lista.filter((p) => !["CANCELADO", "EM_ABERTO"].includes(p.status))} sel={nfSel} setSel={setNfSel} onFechar={() => setNfSel(null)} onMontar={() => { setNfAbrir(nfSel); setNfSel(null); }} />}
+        {nfAbrir && <NfePedidoModal numero={`portal-${nfAbrir.join("-")}`} user={user} portal={{ clienteId, ppIds: nfAbrir }} onClose={() => setNfAbrir(null)} />}
         <div className="relative" style={{ order: -1 }}>
           <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pedido, cliente, item…" className="rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none" style={{ ...inp, width: mobile ? 180 : 240 }} />
