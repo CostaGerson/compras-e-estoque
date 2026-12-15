@@ -51,6 +51,41 @@ export async function gerarPic(quem) {
   return { ok: true, id: pic.id, numero, itens: compra.length, artigos: linhas.length, liberados: libNoPic };
 }
 
+// v1653 — valor da FPP de cada item do PIC (todos os artigos, não só aviamento):
+//   1) média ponderada do valor da demanda (FPP) dos itens de pedido que geraram o PIC;
+//   2) compra avulsa ligada a pedido(s): procura o artigo (ou um de nome parecido) na demanda das FPPs desses pedidos.
+const normNome = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+export async function previstoFppPorPicItem(pis) {
+  const out = {};
+  if (!pis?.length) return out;
+  const cis = await prisma.compraItem.findMany({ where: { picId: { in: [...new Set(pis.map((x) => x.picId))] } }, select: { picId: true, demanda: true } });
+  for (const pi of pis) {
+    let q = 0, v = 0;
+    for (const ci of cis) if (ci.picId === pi.picId) for (const d of Array.isArray(ci.demanda) ? ci.demanda : [])
+      if ((d.equiparadoA || d.artigoId) === pi.artigoId && Number(d.valorUnitario) > 0) { q += Number(d.quantidade) || 0; v += (Number(d.quantidade) || 0) * Number(d.valorUnitario); }
+    if (q > 0) out[pi.id] = { q, v };
+  }
+  // avulsas ligadas a pedido: "AVULSA 00035 · PEDIDO 26115040"
+  const pedsDe = (pi) => [...new Set((pi.info?.pedidos || []).flatMap((o) => (o.avulsa ? [...String(o.cliente || "").matchAll(/PEDIDOS?\s+([\d,\s]+)/gi)].flatMap((m) => m[1].split(/[,\s]+/)) : [o.pedido])).map((x) => String(x).trim()).filter((x) => /^\d{5,}$/.test(x)))];
+  const falta = pis.filter((pi) => !out[pi.id] && pedsDe(pi).length);
+  if (!falta.length) return out;
+  const nums = [...new Set(falta.flatMap(pedsDe))];
+  const cps = await prisma.compraItem.findMany({ where: { pedidoNumero: { in: nums } }, select: { pedidoNumero: true, demanda: true } });
+  for (const pi of falta) {
+    const ps = new Set(pedsDe(pi)), nome = normNome(pi.info?.nome);
+    const ds = cps.filter((c) => ps.has(c.pedidoNumero)).flatMap((c) => (Array.isArray(c.demanda) ? c.demanda : [])).filter((d) => Number(d.valorUnitario) > 0);
+    let m = ds.filter((d) => (d.equiparadoA || d.artigoId) === pi.artigoId);
+    if (!m.length && nome.length >= 4) {   // nome parecido (ex.: "RIP STOP PRETO" × "RIPSTOP"): só se apontar para um artigo só
+      const c = ds.filter((d) => { const n = normNome(d.nome); return n.length >= 4 && (nome.startsWith(n) || n.startsWith(nome)); });
+      if (new Set(c.map((d) => d.equiparadoA || d.artigoId)).size === 1) m = c;
+    }
+    let q = 0, v = 0;
+    for (const d of m) { const qq = Number(d.quantidade) || 1; q += qq; v += qq * Number(d.valorUnitario); }
+    if (q > 0) out[pi.id] = { q, v };
+  }
+  return out;
+}
+
 export async function listarPics() {
   const pics = await prisma.pic.findMany({ where: { status: { not: "CANCELADO" } }, orderBy: { id: "desc" }, take: 60,
     include: { itens: { orderBy: { id: "asc" }, include: { ocItens: { select: { ocId: true, oc: { select: { numero: true } } } } } } } });
@@ -61,10 +96,12 @@ export async function listarPics() {
   const cotPorItem = {};
   for (const c of cots) for (const i of Array.isArray(c.itens) ? c.itens : []) for (const pid of i.picItemIds || [])
     (cotPorItem[pid] ||= []).push({ numero: c.numero, fornecedor: c.fornecedorNome, situacao: i.naoTem ? "NAO_TEM" : i.valorUnitario != null ? "VALOR" : "AGUARDANDO", valor: i.valorUnitario ?? null });
+  const prevF = await previstoFppPorPicItem(pics.flatMap((p) => p.itens.filter((i) => !i.ocItens.length)));   // v1653
+  const prevDe = (id) => (prevF[id] ? Math.round((prevF[id].v / prevF[id].q) * 10000) / 10000 : null);
   return pics.map((p) => ({ id: p.id, numero: p.numero, data: p.data, status: p.status, criadoPorNome: p.criadoPorNome, obs: p.obs,
     itens: p.itens.map((i) => ({ id: i.id, artigoId: i.artigoId, quantidade: Number(i.quantidade), fornecedorId: i.fornecedorId, fornecedor: forn[i.fornecedorId] || null, fornecedoresCotacao: Array.isArray(i.fornecedoresCotacao) ? i.fornecedoresCotacao : [],
       cotacoes: cotPorItem[i.id] || [], semCotacao: !!(cotPorItem[i.id]?.length && cotPorItem[i.id].every((x) => x.situacao === "NAO_TEM")),
-      valorUnitario: i.valorUnitario != null ? Number(i.valorUnitario) : null, info: i.info || {}, oc: i.ocItens[0] ? { id: i.ocItens[0].ocId, numero: i.ocItens[0].oc.numero } : null })) }));
+      valorUnitario: i.valorUnitario != null ? Number(i.valorUnitario) : null, previstoFpp: prevDe(i.id), info: i.info || {}, oc: i.ocItens[0] ? { id: i.ocItens[0].ocId, numero: i.ocItens[0].oc.numero } : null })) }));
 }
 
 // comprador preenche fornecedor, valor e quantidade: [{ id, fornecedorId, valorUnitario, quantidade }]

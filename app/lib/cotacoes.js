@@ -1,6 +1,6 @@
 // v478 — cotações: geradas no PIC (uma por fornecedor), resposta do fornecedor e aplicação do preço nos itens do PIC
 import { prisma } from "@/lib/prisma";
-import { gerarOcsItens, rotasDeColeta } from "@/lib/pic";   // v479 · v486
+import { gerarOcsItens, rotasDeColeta, previstoFppPorPicItem } from "@/lib/pic";   // v479 · v486
 
 const num = (v) => { if (v === "" || v == null) return null; const n = Number(String(v).replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const out = (c) => ({ ...c, prazoEntrega: c.prazoEntrega ? c.prazoEntrega.toISOString().slice(0, 10) : null });
@@ -88,14 +88,7 @@ export async function listarCotacoes() {
   // v528 — valor previsto na FPP de cada item (média ponderada da demanda dos itens de pedido que geraram o PIC)
   const pids = [...new Set(l.flatMap((c) => (Array.isArray(c.itens) ? c.itens : []).flatMap((i) => i.picItemIds || [])))];
   const pis = pids.length ? await prisma.picItem.findMany({ where: { id: { in: pids } }, select: { id: true, picId: true, artigoId: true, info: true } }) : [];
-  const cis = pis.length ? await prisma.compraItem.findMany({ where: { picId: { in: [...new Set(pis.map((x) => x.picId))] } }, select: { picId: true, demanda: true } }) : [];
-  const prev = {};   // picItemId → { q, v }
-  for (const pi of pis) {
-    let q = 0, v = 0;
-    for (const ci of cis) if (ci.picId === pi.picId) for (const d of Array.isArray(ci.demanda) ? ci.demanda : [])
-      if ((d.equiparadoA || d.artigoId) === pi.artigoId && Number(d.valorUnitario) > 0) { q += Number(d.quantidade) || 0; v += (Number(d.quantidade) || 0) * Number(d.valorUnitario); }
-    if (q > 0) prev[pi.id] = { q, v };
-  }
+  const prev = await previstoFppPorPicItem(pis);   // v1653 — inclui avulsas ligadas a pedido
   // v913 — pedidos de origem de cada item (para dispensar compras pela cotação)
   const origens = (i) => { const m = new Map(); for (const id of i.picItemIds || []) for (const o of (pis.find((x) => x.id === id)?.info?.pedidos || [])) m.set(`${o.pedido}|${o.chave}`, { pedido: o.pedido, chave: o.chave, cliente: o.cliente || null, quantidade: o.quantidade, avulsa: !!o.avulsa }); return [...m.values()]; };
   // v1059 — categoria do artigo (unidade comercial padrão: tecido plano = rolo de 100 m, malha = peça de 20 kg)

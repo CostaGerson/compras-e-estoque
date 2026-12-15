@@ -1514,6 +1514,8 @@ export function PicCompras({ user, fases, ir }) {
               <div className="text-right"><div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: C.sub }}>Total</div><div className="text-base font-bold" style={{ color: C.navy }}>{brl(tot)}</div></div>
               <Chip cor={corPic} fundo={fundoPic}>{abertos.length ? `${abertos.length} sem cotação` : "em cotação / OC"}</Chip>
               {editados(p.id).length > 0 && <button onClick={(e) => { e.stopPropagation(); salvarEdicoes(p.id); }} disabled={salvando} title="Salvar as alterações deste PIC" className="text-xs px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><CheckCircle2 size={13} /> Salvar ({editados(p.id).length})</button>}   {/* v1061 */}
+              {(() => { const fx = abertos.filter((i) => i.previstoFpp != null && !lerNum(val(i).valor));   // v1653 — preenche os sem valor com o da FPP
+                return fx.length > 0 && <button onClick={(e) => { e.stopPropagation(); fx.forEach((i) => set(i, "valor", numBR(i.previstoFpp))); }} title="Preenche os itens sem valor com o valor previsto na FPP (depois salve)" className="text-xs px-2.5 py-1.5 rounded-md font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: C.panel }}>Valores da FPP ({fx.length})</button>; })()}
               <button onClick={(e) => { e.stopPropagation(); setFotoPic({ ...p, itens: p.itens.map((i) => ({ ...i, _forn: val(i).fornecedor, _valor: lerNum(val(i).valor), _qtd: lerNum(val(i).qtd) ?? Number(i.quantidade) })) }); }} title="Card do PIC em imagem (copiar, PNG ou PDF)" className="text-xs px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.line}`, color: C.text, background: C.panel }}><ImagePlus size={13} /> Card</button>   {/* v1054 */}
               {abertos.length > 0 && (() => {   // v527 — cotação e OC deste PIC: os marcados dele, ou todos os sem OC
                 const doPic = abertos.map((i) => ({ ...i, picNumero: p.numero }));
@@ -1568,7 +1570,12 @@ export function PicCompras({ user, fases, ir }) {
                             <button type="button" onClick={() => set(i, "extras", v.extras.filter((_, k2) => k2 !== j))} title="Tirar" className="shrink-0 flex items-center justify-center" style={{ width: 26, height: 26, color: C.sub }}><X size={13} /></button></div>
                         ))}
                       </div>}</div>
-                  <div className="w-28 shrink-0 text-right">{trav ? brlU(i.valorUnitario) : <input value={v.valor} onChange={(e) => set(i, "valor", e.target.value)} placeholder="0,00" className={`${inp} w-24 text-right`} style={{ border: `1px solid ${C.line}` }} />}</div>
+                  <div className="w-28 shrink-0 text-right">{trav ? brlU(i.valorUnitario) : <><input value={v.valor} onChange={(e) => set(i, "valor", e.target.value)} placeholder="0,00" className={`${inp} w-24 text-right`} style={{ border: `1px solid ${C.line}` }} />
+                    {i.previstoFpp != null && (() => {   // v1653 — valor da FPP em todos os artigos: usar com um clique
+                      const ok = lerNum(v.valor) != null && Math.abs(lerNum(v.valor) - i.previstoFpp) < 0.00005;
+                      return <div className="text-[10px] mt-0.5 leading-tight" style={{ color: C.sub }}>FPP {brl(i.previstoFpp)}{ok ? <span className="font-semibold" style={{ color: C.green }}> ✓</span>
+                        : <button type="button" onClick={() => set(i, "valor", numBR(i.previstoFpp))} title="Trazer o valor previsto na FPP" className="ml-1 px-1 rounded font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green }}>usar</button>}</div>;
+                    })()}</>}</div>
                   <div className="w-28 shrink-0 text-right font-semibold" style={{ color: C.navy }}>{lerNum(v.valor) && lerNum(v.qtd) ? brl(lerNum(v.valor) * lerNum(v.qtd)) : "—"}</div>
                   <div className="w-7 shrink-0 flex justify-end"><BotaoDispensar origens={inf.pedidos} user={user} onFeito={carregar} artigo={{ id: i.artigoId, nome: inf.nome }} /></div>   {/* v1054 — D à direita do valor */}
                 </div>
