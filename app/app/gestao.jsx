@@ -595,43 +595,60 @@ function Relatorio({ user, master, money, anoInicial, abrirMetas }) {
   );
 }
 
+// v1610 — cards do relatório de KPIs no mesmo padrão dos da Gestão: rosca contra a meta do ano, borda na cor da meta e os 12 meses
 function ResumoAno({ d, master }) {
-  const cx = (meta, real) => (meta ? real / meta : null);
+  const fim = Math.max(1, Math.min(12, d.calendario?.decorridos || 12));
+  const L = d.linhas || [];
+  const tk = (l) => (l.faturamento.atual != null && l.faturamento.pecas ? l.faturamento.atual / l.faturamento.pecas : null);
   const itens = [
-    { rot: "Vendas", real: d.totais.vendas, meta: d.metas.vendas, gap: d.gap.vendas, un: "R$" },
-    { rot: "Faturamento", real: d.totais.faturamento, meta: d.metas.faturamento, gap: d.gap.faturamento, un: "R$" },
-    { rot: "Receita", real: d.totais.receita, meta: d.metas.receita, gap: d.gap.receita, un: "R$" },
+    { rot: "Vendas", un: "R$", real: d.totais.vendas, meta: d.metas.vendas, gap: d.gap.vendas,
+      serie: L.map((l) => l.vendas.atual ?? null), metaSerie: L.map((l) => metaMesGestao(l.metaVendasValor, d.metas.vendas)), fonte: "Pedidos lançados no ano" },
+    { rot: "Faturamento", un: "R$", real: d.totais.faturamento, meta: d.metas.faturamento, gap: d.gap.faturamento,
+      serie: L.map((l) => l.faturamento.atual ?? null), metaSerie: L.map((l) => metaMesGestao(l.faturamento.metaValor, d.metas.faturamento)), fonte: "NFs de venda + faturados sem nota no ano" },
+    { rot: "Receita", un: "R$", real: d.totais.receita, meta: d.metas.receita, gap: d.gap.receita,
+      serie: L.map((l) => l.receita.total ?? null), metaSerie: L.map((l) => metaMesGestao(l.metaReceitaValor, d.metas.receita)), fonte: "Cobranças recebidas no ano" },
+    { rot: "Ticket médio", un: "R$", real: d.ticketMedio, meta: d.metas.ticketMedio, ticket: true,
+      serie: L.map(tk), metaSerie: L.map(() => d.metas.ticketMedio ?? null),
+      fonte: `${inteiro(d.totais.pecasFaturadas)} peças faturadas · média de ${d.mediaMensal.pecasFaturadas == null ? "—" : inteiro(d.mediaMensal.pecasFaturadas)}/mês` },
   ];
   return (
     <div className="grid gap-4 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
-      {itens.map((it) => {
-        const p = cx(it.meta, it.real);
-        const [cor, trilho] = corMeta(p);
-        return (
-          <div key={it.rot} className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-            <div className="text-xs font-semibold" style={{ color: C.sub }}>{it.rot} acumulado</div>
-            <div className="mt-1 font-semibold" style={{ fontSize: 24, color: C.text }}>{master ? compacto(it.real, it.un) : "•••••"}</div>
-            <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: trilho }}>
-              <div style={{ width: `${Math.min(100, Math.max(0, (p || 0) * 100))}%`, height: "100%", background: cor, borderRadius: 999 }} />
+      {itens.map((it) => <CardAno key={it.rot} it={it} fim={fim} master={master} ano={d.ano} />)}
+    </div>
+  );
+}
+
+function CardAno({ it, fim, master, ano }) {
+  const [hover, setHover] = useState(null);
+  const temValor = it.real != null;
+  const p = temValor && it.meta ? it.real / it.meta : null;
+  const [cor, trilho] = corMeta(p);
+  const v = (x) => (master ? (it.ticket ? `R$ ${brl(x)}` : compacto(x, it.un)) : "•••••");
+  const i = hover;
+  return (
+    <div className="rounded-xl p-4 flex flex-col" style={{ background: C.panel, border: `1px solid ${C.line}`, borderTop: `3px solid ${cor}` }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-xs font-semibold" style={{ color: C.sub }}>{it.rot} <span style={{ fontWeight: 400 }}>{it.ticket ? "do ano" : "acumulado"} (R$)</span></div>
+        <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0" style={{ background: C.panel2, color: C.sub }}>{ano} até {MESES[fim - 1].toLowerCase()}</span>
+      </div>
+      <div className="mt-2 flex items-center gap-4">
+        <Rosca p={p} cor={cor} trilho={trilho} />
+        <div className="min-w-0">
+          <div className="font-semibold whitespace-nowrap" style={{ fontSize: 21, lineHeight: 1.15, color: temValor ? C.text : C.sub }}>{temValor ? v(it.real) : "—"}</div>
+          <div className="text-[11px] mt-0.5" style={{ color: C.sub }}>{it.meta ? `meta ${it.ticket ? "" : "do ano "}${v(it.meta)}` : "sem meta no ano"}</div>
+          {p !== null && (
+            <div className="text-[11px]" style={{ color: p >= 1 ? C.green : C.sub }}>
+              {p >= 1 ? `${v(it.real - it.meta)} acima` : `faltam ${v(it.meta - it.real)}`}
             </div>
-            <div className="text-[11px] mt-1" style={{ color: C.sub }}>
-              {it.meta ? `${pct(p)} da meta de ${master ? compacto(it.meta, it.un) : "•••••"}` : "sem meta cadastrada"}
-            </div>
-            {it.gap?.gap != null && (
-              <div className="text-[11px] mt-0.5" style={{ color: it.gap.gap > 0 ? C.sub : C.green }}>
-                {it.gap.gap > 0
-                  ? `faltam ${master ? compacto(it.gap.gap, it.un) : "•••••"}${it.gap.mtg ? ` · ${master ? compacto(it.gap.mtg, it.un) : "•••••"} por mês até dezembro` : ""}`
-                  : `meta batida — ${master ? compacto(-it.gap.gap, it.un) : "•••••"} acima`}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="text-xs font-semibold" style={{ color: C.sub }}>Ticket médio do ano</div>
-        <div className="mt-1 font-semibold" style={{ fontSize: 24, color: C.text }}>{master ? `R$ ${brl(d.ticketMedio)}` : "•••••"}</div>
-        <div className="text-[11px] mt-2" style={{ color: C.sub }}>
-          {inteiro(d.totais.pecasFaturadas)} peças faturadas · média de {d.mediaMensal.pecasFaturadas == null ? "—" : inteiro(d.mediaMensal.pecasFaturadas)}/mês em {mesesTxt(d.mediaMensal.bases?.pecasFaturadas || 0)}
+          )}
+          {!it.ticket && it.gap?.gap > 0 && it.gap?.mtg ? <div className="text-[11px]" style={{ color: C.sub }}>{v(it.gap.mtg)}/mês até dezembro</div> : null}
+        </div>
+      </div>
+      <div className="mt-3">
+        <MiniColunas serie={it.serie} metaSerie={it.metaSerie} destaque={fim - 1} hover={hover} setHover={setHover} cor={cor} faixa={fim} />
+        <div className="text-[11px] mt-1" style={{ color: C.sub, minHeight: 16 }}>
+          {i === null ? it.fonte
+            : `${MESES[i]}: ${it.serie[i] == null ? "sem lançamento" : master ? (it.ticket ? `R$ ${brl(it.serie[i])}` : valorCheio(it.serie[i], it.un)) : "•••••"}${it.metaSerie[i] ? ` · meta ${master ? (it.ticket ? `R$ ${brl(it.metaSerie[i])}` : valorCheio(it.metaSerie[i], it.un)) : "•••••"}` : ""}`}
         </div>
       </div>
     </div>
