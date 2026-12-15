@@ -1933,7 +1933,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
           </thead>
           <tbody>
             {linhas.map(({ f, grupo, n, filho }) => (
-              <tr key={f.id} data-fpp={f.id} style={{ borderTop: `1px solid ${C.line}`, background: destaque === f.id ? C.accentSoft : padroes[f.id] ? "#FFF8F2" : filho ? C.panel2 : undefined, boxShadow: padroes[f.id] ? `inset 3px 0 0 ${C.accent}` : undefined, transition: "background .6s" }}>
+              <tr key={f.id} data-fpp={f.id} style={{ borderTop: `1px solid ${C.line}`, background: destaque === f.id ? C.accentSoft : filho ? C.panel2 : undefined, transition: "background .6s" }}>
                 <td className="px-2 py-2 whitespace-nowrap">
                   {/* v977 — caixa de seleção sempre na mesma posição; a seta das variações de cor vem depois */}
                   <span className="inline-flex items-center gap-1">
