@@ -1643,7 +1643,10 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
   const [imprimindo, setImprimindo] = useState(false);
   const [gruposAbertos, setGruposAbertos] = useState(() => new Set());   // v968 — grupos de cores abertos na lista
 
-  function carregar() { fetch("/api/fpp").then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d : [])).catch(() => setLista([])); }
+  function carregar() { fetch("/api/fpp").then((r) => r.json()).then((d) => setLista(Array.isArray(d) ? d : [])).catch(() => setLista([]));
+    // v1617 — FPPs que são item padrão do cliente: selo na lista
+    fetch("/api/itens-padrao", { cache: "no-store" }).then((r) => r.json()).then((l) => { const m = {}; for (const i of Array.isArray(l) ? l : []) if (i.fppId) (m[i.fppId] ||= []).push(i.codigoPadrao || i.nomeInterno); setPadroes(m); }).catch(() => {}); }
+  const [padroes, setPadroes] = useState({});
   useEffect(carregar, []);
   // v520 — negociações com proposta já enviada ao CRM
   const [crmNeg, setCrmNeg] = useState({});
@@ -1909,7 +1912,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
           </thead>
           <tbody>
             {linhas.map(({ f, grupo, n, filho }) => (
-              <tr key={f.id} data-fpp={f.id} style={{ borderTop: `1px solid ${C.line}`, background: destaque === f.id ? C.accentSoft : filho ? C.panel2 : undefined, transition: "background .6s" }}>
+              <tr key={f.id} data-fpp={f.id} style={{ borderTop: `1px solid ${C.line}`, background: destaque === f.id ? C.accentSoft : padroes[f.id] ? "#FFF8F2" : filho ? C.panel2 : undefined, boxShadow: padroes[f.id] ? `inset 3px 0 0 ${C.accent}` : undefined, transition: "background .6s" }}>
                 <td className="px-2 py-2 whitespace-nowrap">
                   {/* v977 — caixa de seleção sempre na mesma posição; a seta das variações de cor vem depois */}
                   <span className="inline-flex items-center gap-1">
@@ -1926,7 +1929,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                 {cols.map((c) => {
                   let v = f[c.k];
                   if (c.k === "createdAt") v = new Date(v).toLocaleDateString("pt-BR");
-                  else if (c.k === "numero") return <td key={c.k} className="px-3 py-2 font-bold tabular-nums whitespace-nowrap text-center" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{fmtFpp(v)}{paramsAlterados(f) && <AlertaParams />}</td>;
+                  else if (c.k === "numero") return <td key={c.k} className="px-3 py-2 font-bold tabular-nums whitespace-nowrap text-center" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{fmtFpp(v)}{paramsAlterados(f) && <AlertaParams />}{padroes[f.id] && <span title={`Item padrão do cliente: ${padroes[f.id].join(", ")}`} className="ml-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold align-middle" style={{ background: C.accent, color: "#fff" }}><Star size={9} fill="#fff" />PADRÃO</span>}</td>;
                   else if (c.k === "totalItem") return <td key={c.k} className="px-3 py-2 text-center font-semibold whitespace-nowrap" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{brl(valorFpp(f))}</td>;
                   else if (c.k === "valorProposto") v = v != null ? brl(v) : "—";
                   else if (c.k === "margem") v = v != null ? pct(v) : "—";
@@ -1939,7 +1942,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                   <button onClick={() => imprimirFicha(f, master)} title="Imprimir FPP (PDF)" className="p-1 rounded mr-1" style={{ color: C.text }}><Printer size={15} /></button>
                   <button onClick={() => setProposta([f])} title="Gerar proposta" className="p-1 rounded mr-1" style={{ color: C.accent }}><FileText size={15} /></button>
                   <button onClick={() => clonar(f)} disabled={clonando === f.id} title="Clonar FPP (abre a cópia para edição)" className="p-1 rounded mr-1" style={{ color: C.blue, opacity: clonando === f.id ? 0.5 : 1 }}><Copy size={15} /></button>
-                  {onItemPadrao && <button onClick={() => onItemPadrao(f)} title="Tornar item padrão do cliente" className="p-1 rounded mr-1" style={{ color: C.accent }}><Star size={15} /></button>}
+                  {onItemPadrao && <button onClick={() => onItemPadrao(f)} title={padroes[f.id] ? `Item padrão do cliente: ${padroes[f.id].join(", ")} (abrir)` : "Tornar item padrão do cliente"} className="p-1 rounded mr-1" style={{ color: C.accent }}><Star size={15} fill={padroes[f.id] ? C.accent : "none"} /></button>}
                   <button onClick={() => excluir(f.id)} title="Excluir" className="p-1 rounded" style={{ color: "#E5484D" }}><Trash2 size={15} /></button>
                 </td>
               </tr>
