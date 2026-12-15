@@ -76,9 +76,9 @@ export default function Acompanhamento({ user }) {
     const v = fVend.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), c = fCli.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     return (d?.pedidos || []).filter((p) => (!fSit || p.situacao === fSit)
       && (!v || String(p.vendedor || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(v))
-      && (!c || String(p.cliente || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(c))
+      && (!c || `${p.cliente || ""} ${p.grupoCliente || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(c))
       && (!de || String(p.emissao || "").slice(0, 10) >= de) && (!ate || String(p.emissao || "").slice(0, 10) <= ate)
-      && (!b || b.split(/\s+/).every((t) => `${p.numero} ${p.cliente} ${p.vendedor || ""} ${p.situacao || ""} ${p.etapa || ""} ${dBR(p.emissao)} ${dBR(p.entrega)} ${brl(p.total)} ${p.oc || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t))));
+      && (!b || b.split(/\s+/).every((t) => `${p.numero} ${p.cliente} ${p.grupoCliente || ""} ${p.vendedor || ""} ${p.situacao || ""} ${p.etapa || ""} ${dBR(p.emissao)} ${dBR(p.entrega)} ${brl(p.total)} ${p.oc || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t))));
   }, [d, busca, fSit, fVend, fCli, de, ate]);
   const vendedores = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.vendedor).filter(Boolean))].sort(), [d]);
   const clientes = useMemo(() => [...new Set((d?.pedidos || []).map((p) => p.cliente).filter(Boolean))].sort(), [d]);

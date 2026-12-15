@@ -325,7 +325,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
     if (fFase.length) l = l.filter((p) => fFase.includes(p.fase) || (fFase.includes("FPD") && p.prontos?.length > 0));   // v1441 — FPD independe do status PCP
     if (fStatus.length) l = l.filter((p) => statusDe(p).some((x) => fStatus.includes(x)));
     if (fEnt.length) l = l.filter((p) => fEnt.includes(etapaEnt(p.entrega) || "SEM"));
-    if (termos.length) l = l.filter((p) => { const hay = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt} ${p.total.toFixed(2)} ${p.total.toFixed(2).replace(".", ",")}`); return termos.every((t) => hay.includes(t)); });
+    if (termos.length) l = l.filter((p) => { const hay = sem(`${p.numero} ${p.cliente} ${p.grupoCliente || ""} ${p.oc || ""} ${p.itensTxt} ${p.total.toFixed(2)} ${p.total.toFixed(2).replace(".", ",")}`); return termos.every((t) => hay.includes(t)); });
     const val = { fase: (p) => (p.faseIdx < 0 ? 99 : p.faseIdx), numero: (p) => p.numero, lancamento: (p) => p.lancamento || "", cliente: (p) => p.cliente || "", pecas: (p) => p.pecas, total: (p) => p.total,
       prazo: (p) => p.prazo || "9", previsto: (p) => p.previsto || "9", status: (p) => (p.status === "ATRASADO" ? 0 : 1),
       entrega: (p) => { const k = etapaEnt(p.entrega); return k ? ENT_OPC.findIndex((o) => o[0] === k) : 9; } };
@@ -460,7 +460,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           <div className="flex items-center gap-2 mb-2">
             <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}>
               <Search size={14} style={{ color: C.sub }} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, valor ou item…" className="py-1.5 text-sm outline-none w-72" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, grupo, nº do pedido, valor ou item…" className="py-1.5 text-sm outline-none w-72" />
               {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
             </div>
             {comercial && gerCom && <AutoCampo valor={fVend || ""} setValor={setFVend} opcoes={vendedores} placeholder="VENDEDOR" largura={190} />}
@@ -1411,7 +1411,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
   const lista = useMemo(() => {
     const l = pedidosFaturaveis(d);
     const termos = sem(q).split(/\s+/).filter(Boolean);
-    return (termos.length ? l.filter((p) => { const h = sem(`${p.numero} ${p.cliente} ${p.oc || ""} ${p.itensTxt || ""}`); return termos.every((t) => h.includes(t)); }) : l)
+    return (termos.length ? l.filter((p) => { const h = sem(`${p.numero} ${p.cliente} ${p.grupoCliente || ""} ${p.oc || ""} ${p.itensTxt || ""}`); return termos.every((t) => h.includes(t)); }) : l)
       .sort((a, b) => (a.faturar === "A_FATURAR" ? 0 : 1) - (b.faturar === "A_FATURAR" ? 0 : 1) || String(a.previsto || a.prazo || "9").localeCompare(String(b.previsto || b.prazo || "9")));
   }, [d, q]);
   const fechar = () => { setAcao(null); recarregar?.(); avisarFaturamento(); };
@@ -1421,7 +1421,7 @@ export function FaturamentoDisponivel({ user, d, erro, recarregar, componentes =
       <div className="flex flex-wrap items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
         <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}>
           <Search size={14} style={{ color: C.sub }} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, nº do pedido, OC ou item…" className="py-1.5 text-xs outline-none w-64" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, grupo, nº do pedido, OC ou item…" className="py-1.5 text-xs outline-none w-64" />
           {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
         </div>
         <span className="text-xs" style={{ color: C.sub }}>{lista.length} pedido(s) · {brl(lista.reduce((a, p) => a + valorDisponivel(p), 0))} disponível para faturar</span>

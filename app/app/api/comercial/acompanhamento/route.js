@@ -100,5 +100,6 @@ export async function GET(req) {
       situacao, etapa: min === 2 ? pior?.etapa || null : null, entrega: iso(p.entregaPrevista) || iso(p.despacho), status: p.status,
       parcial: Array.isArray(p.nfsFaturadas) && p.nfsFaturadas.length > 0 && p.status === "ANDAMENTO", nf: p.nfNumero || null };
   });
+  try { await (await import("@/lib/grupoPedidos")).anexarGrupos(pedidos); } catch {}   // v1609 — busca pelo grupo de clientes
   return Response.json({ todos: a.todos, vendedor: a.todos ? null : `${a.u.nome}`, pedidos });
 }

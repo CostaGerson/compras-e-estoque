@@ -252,6 +252,7 @@ export async function gestaoProducao() {
     try { const { estadosEntrega, sincronizarTarefasEntrega } = await import("@/lib/pedidoEntrega"); const est = await estadosEntrega([...ps, ...fs]); for (const p of lista) if (est[p.numero]) p.entrega = est[p.numero];
       await sincronizarTarefasEntrega(lista).catch((e) => console.log("producao/tarefa entrega:", e.message)); await (await import("@/lib/pedidoEntrega")).tarefasRotasConcluidas(lista).catch((e) => console.log("producao/tarefa rota:", e.message));   /* v1430 */ } catch (e) { console.log("producao/entrega:", e.message); }   // v1280
   } catch (e) { console.log("producao/faturados:", e.message); }
+  try { await (await import("@/lib/grupoPedidos")).anexarGrupos(lista); } catch {}   // v1609 — busca pelo grupo de clientes
   return {
     hoje, sync: sync ? { ok: sync.ok !== false, erro: sync.erro || null, em: sync.em || null } : null, pcp: sync?.pcp || null,   // v1419 — em produção pelas regras do quadro do PCP
     // v1417 — todos os cards contam sobre o mesmo conjunto (em andamento): em dia + atrasados = andamento.

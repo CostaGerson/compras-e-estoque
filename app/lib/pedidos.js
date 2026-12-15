@@ -748,6 +748,7 @@ export async function listarPedidos({ competencia, todos = false, comOcultos = f
   resumo.qtdForaPcp = ocultos.length;   // v389 — antigos fora do PCP, ocultos
   resumo.foraPcp = ocultos.map((p) => p.numero);
   resumo.qtdInternos = pedidos.filter((p) => p.status === "ANDAMENTO" && p.interno && !p.oculto && !p.semNota && !p.foraOperacao).length;
+  try { await (await import("@/lib/grupoPedidos")).anexarGrupos(pedidos); } catch {}   // v1609 — busca pelo grupo de clientes
   return { resumo, pedidos, crono };
 }
 

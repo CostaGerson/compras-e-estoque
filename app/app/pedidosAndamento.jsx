@@ -122,7 +122,7 @@ export default function PedidosAndamento({ user }) {
   };
   const tog = (k) => setVista(vista === k ? null : k);
   const base = (d?.pedidos || []).filter(vista && VISTAS[vista] ? VISTAS[vista][1] : (p) => !p.oculto && !(p.interno && p.status === "ANDAMENTO"));
-  const lista = base.filter((p) => !f || `${p.numero} ${p.cliente} ${p.vendedor || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(f))
+  const lista = base.filter((p) => !f || `${p.numero} ${p.cliente} ${p.grupoCliente || ""} ${p.vendedor || ""}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(f))
     .map((p, i) => [p, i]).sort((a, b) => (b[0].previsao.atrasado ? 1 : 0) - (a[0].previsao.atrasado ? 1 : 0) || a[1] - b[1]).map(([p]) => p);   // v322 — vencidos no topo
 
   // v395 — exporta para Excel exatamente o que a lista mostra (filtro do card/aviso, busca e ordem escolhida no título da coluna)
@@ -170,7 +170,7 @@ export default function PedidosAndamento({ user }) {
           <button onClick={() => setComp(somaMes(comp, 1))} className="px-2 text-sm font-bold" style={{ color: C.navy }}>›</button>
         </div>
         <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> mostrar faturados e cancelados</label>
-        <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar pedido, cliente, vendedor…" className="px-3 py-1.5 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, minWidth: 240 }} />
+        <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar pedido, cliente, grupo, vendedor…" className="px-3 py-1.5 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, minWidth: 240 }} />
         <button onClick={exportar} disabled={!lista.length} title="Baixa em Excel o que a lista está mostrando (filtro, busca e ordem)" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold"
           style={{ color: C.green, border: `1px solid ${C.green}`, background: C.panel, opacity: lista.length ? 1 : 0.4 }}><Download size={14} /> Excel{lista.length ? ` (${lista.length})` : ""}</button>
         <div className="flex-1" />
