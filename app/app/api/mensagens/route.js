@@ -62,7 +62,7 @@ async function ligarTarefas(ms) {
     if (m.tarefaId || m.conviteTarefaId) { m.tarefaId = m.tarefaId || m.conviteTarefaId; continue; }
     const t = String(m.texto || "");
     let k = null;
-    const h = t.match(/\(#(\d+)\)/); if (h) k = `ID|${h[1]}`;
+    const h = t.match(/\(#(\d+)\)/) || t.match(/\bTAREFA\s+(?:N[º°O.]?\s*)?#\s*(\d+)/i); if (h) k = `ID|${h[1]}`;   // v1628 — também "tarefa #N"
     const l = !k && semAc(t).match(/(CRIACAO DE LAYOUT|APROVACAO DE LAYOUT|LAYOUT REPROVADO|LAYOUT APROVADO)\s*[—-]\s*PEDIDO\s+(\d+)/);
     if (l) k = `LAY|${/APROVACAO DE|APROVADO/.test(l[1]) && !/REPROVADO/.test(l[1]) ? "APROVA" : "CRIA"}|${l[2]}`;
     const d = !k && t.match(/^(?:📌 NOVA DEMANDA(?: URGENTE)?|📌 DEMANDA PASSADA PARA VOCÊ|✅ DEMANDA CONCLUÍDA|✅ APROVADO|↩ REPROVADO|🖼 .+? enviou para aprovação)[^:]*:\s*(.+?)(?:\s+\(\d+ arquivo|\s+—\s|\s+\(|$)/);

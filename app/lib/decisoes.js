@@ -12,7 +12,7 @@ const dUTC = (s) => new Date(`${s}T00:00:00Z`);
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
 const hojeSP = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const uid = () => Math.random().toString(36).slice(2, 10);
-const avisar = (deId, paraId, texto) => (paraId && deId !== paraId ? prisma.mensagem.create({ data: { deId, paraId, texto: String(texto).slice(0, 2000) } }).catch(() => null) : null);
+const avisar = (deId, paraId, texto, tarefaId) => (paraId && deId !== paraId ? prisma.mensagem.create({ data: { deId, paraId, texto: String(texto).slice(0, 2000), ...(tarefaId ? { tarefaId } : {}) } }).catch(() => null) : null);   // v1628 — tarefaId: a mensagem abre a tarefa
 
 export const PAUTAS_FIXAS = ["Demonstração de resultados financeiros", "Demonstração de resultados operacionais", "Demonstração de resultados comerciais", "RH"];
 export const HORA_REUNIAO = "14:00";
@@ -96,7 +96,7 @@ export async function salvarDecisao(t, d, u) {
     const us = await prisma.usuario.findMany({ where: { id: { in: novos }, ativo: true }, select: { id: true, nome: true, sobrenome: true } });
     for (const x of us) {
       await prisma.tarefaConvite.create({ data: { tarefaId: t.id, usuarioId: x.id, usuarioNome: nomeU(x), status: "CONFIRMADO", respondidoEm: new Date() } }).catch(() => null);
-      await avisar(u.id, x.id, `🗳️ DECISÃO de ${nomeU(u)}: ${t.titulo} — marque sua opção na Agenda.`);
+      await avisar(u.id, x.id, `🗳️ DECISÃO de ${nomeU(u)}: ${t.titulo} — marque sua opção na Agenda.`, t.id);
     }
   }
 }
@@ -115,8 +115,8 @@ export async function votar(id, u, opcao) {
     const escolhas = [...new Set(Object.values(votos).map((v) => v.opcao))];
     if (escolhas.length === 1) {
       nova.resultado = { tipo: "UNANIME", opcao: escolhas[0], em: new Date().toISOString() };
-      await avisar(u.id, t.responsavelId, `🗳️ DECISÃO UNÂNIME: ${t.titulo} → "${escolhas[0]}". Tome a decisão.`);
-      if (t.criadoPorId !== t.responsavelId) await avisar(u.id, t.criadoPorId, `🗳️ DECISÃO UNÂNIME: ${t.titulo} → "${escolhas[0]}".`);
+      await avisar(u.id, t.responsavelId, `🗳️ DECISÃO UNÂNIME: ${t.titulo} → "${escolhas[0]}". Tome a decisão.`, t.id);
+      if (t.criadoPorId !== t.responsavelId) await avisar(u.id, t.criadoPorId, `🗳️ DECISÃO UNÂNIME: ${t.titulo} → "${escolhas[0]}".`, t.id);
     } else {
       const r = await proximaReuniao();
       if (r) {
@@ -125,7 +125,7 @@ export async function votar(id, u, opcao) {
         await prisma.tarefa.update({ where: { id: r.id }, data: { reuniao: { ...R, pautas: [...(R.pautas || []), { id: uid(), texto: `Decisão #${t.id}: ${t.titulo} (${resumo})`, origem: "DECISAO", decisaoId: t.id, autor: "AUTOMÁTICO" }] } } });
         nova.resultado = { tipo: "PAUTA", reuniaoId: r.id, reuniaoData: iso(r.prazo), em: new Date().toISOString() };
       } else nova.resultado = { tipo: "PAUTA", em: new Date().toISOString() };
-      await avisar(u.id, t.responsavelId, `🗳️ DECISÃO SEM UNANIMIDADE: ${t.titulo} — foi para a pauta da próxima reunião de gestão${r ? ` (${iso(r.prazo).split("-").reverse().join("/")})` : ""}.`);
+      await avisar(u.id, t.responsavelId, `🗳️ DECISÃO SEM UNANIMIDADE: ${t.titulo} — foi para a pauta da próxima reunião de gestão${r ? ` (${iso(r.prazo).split("-").reverse().join("/")})` : ""}.`, t.id);
     }
   }
   await prisma.tarefa.update({ where: { id: t.id }, data: { decisao: nova } });

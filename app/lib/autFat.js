@@ -38,7 +38,7 @@ async function criarTarefa(a, p, vend) {
     setor: "COMERCIAL", responsavelId: vend.id, responsavelNome: nomeU(vend), criadoPorId: sist?.id || vend.id, criadoPorNome: "SISTEMA",
     prazo: dUTC(hojeISO()), tipo: "URGENTE", publica: false, natureza: "FUNCIONAL", lembreteMin: null, autFat: { id: a.id, numero: p.numero } } });
   await prisma.pedidoAutFat.update({ where: { id: a.id }, data: { tarefaId: t.id } });
-  try { await prisma.mensagem.create({ data: { deId: sist?.id || vend.id, paraId: vend.id, texto: `DELIBERAR FATURAMENTO DO PEDIDO ${p.numero} (${p.cliente || ""}): autorize ou negue na tarefa #${t.id}.` } }); } catch {}
+  try { await prisma.mensagem.create({ data: { deId: sist?.id || vend.id, paraId: vend.id, texto: `DELIBERAR FATURAMENTO DO PEDIDO ${p.numero} (${p.cliente || ""}): autorize ou negue na tarefa #${t.id}.`, tarefaId: t.id } }); } catch {}   // v1628 — vínculo: abre a tarefa na caixa de entrada
   return t;
 }
 
