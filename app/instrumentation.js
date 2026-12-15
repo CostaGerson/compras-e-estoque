@@ -30,6 +30,7 @@ export async function register() {
     const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
     agendarVigiaBoletos();
     setTimeout(async () => { try { const { regularizarHiperativa } = await import("./lib/fixV1440"); await regularizarHiperativa(); } catch (e) { console.error("[v1440]", e.message); } }, 35 * 1000);   // v1440 — Hiperativa: NFs 2100/2104 + sem nota em nov
+    setTimeout(async () => { try { const { anacDuplicado } = await import("./lib/fixV1658"); await anacDuplicado(); } catch (e) { console.error("[v1658]", e.message); } }, 45 * 1000);   // v1658 — ANAC: NF 2156 no 26100016, 26100017 duplicado
     setTimeout(async () => { try { const { cadastroWay } = await import("./lib/fixV1635"); await cadastroWay(); } catch (e) { console.error("[v1635]", e.message); } }, 30 * 1000);   // v1635 — dados de NF da Loja Way
     setTimeout(async () => { try { const { desfazerDuplicadas } = await import("./lib/fixV1599"); await desfazerDuplicadas(); } catch (e) { console.error("[v1599]", e.message); } }, 40 * 1000);   // v1599 — comprovante que baixou duas parcelas
     const { agendarApiBradesco } = await import("./lib/bradescoApi");   // v1438 — fila de instruções pela API de Cobrança (quando ligada)
