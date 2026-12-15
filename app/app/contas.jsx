@@ -218,7 +218,7 @@ function BotaoProtesto({ t, user, onFeito }) {
   }
   return (
     <>
-      <button onClick={() => setAb(true)} title={pr ? `Protestado no ${pr.cartorio}º Tabelionato · pagar até ${pr.prazo.split("-").reverse().join("/")}` : "Protesto (conta vencida)"} className="mr-2 text-[11px] font-black" style={{ color: pr ? C.red : "#B0B7C3" }}>P</button>
+      <button onClick={() => setAb(true)} title={pr ? `Protestado no ${pr.cartorio}º Tabelionato · pagar até ${pr.prazo.split("-").reverse().join("/")}` : "Protesto (conta vencida)"} className="mr-2 inline-flex items-center justify-center align-middle font-black uppercase" style={{ color: pr ? C.red : "#B0B7C3", width: 15, height: 15, fontSize: 14, lineHeight: 1, fontFamily: "Arial, Helvetica, sans-serif" }}>P</button>
       {ab && <Modal titulo={`Protesto · ${t.titulo}`} onClose={() => setAb(false)} largura={480}
         rodape={<>{pr && <button onClick={() => salvar(true)} disabled={st} className="mr-auto text-sm font-semibold" style={{ color: C.red }}>Sustar / retirar protesto</button>}
           <BtnS onClick={() => setAb(false)}>Cancelar</BtnS>
@@ -1026,7 +1026,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                       </>
                     )}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="px-3 py-2 whitespace-nowrap"><div className="flex items-center">{/* v1632 — ações alinhadas no meio */}
                     {P && t.status !== "PAGO" && t.status !== "CANCELADO" && t.chavePix && <span className="ce-tab-pc mr-2"><BotaoPix chave={t.chavePix} /></span>}
                     <BotaoObs t={t} user={user} onFeito={onMudou} />
                     {P && <BotaoProtesto t={t} user={user} onFeito={onMudou} />}
@@ -1037,7 +1037,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                     {t.status === "CANCELADO" ? <button onClick={() => onAcao(t, "reabrir")} title="Reabrir" className="mr-2" style={{ color: C.sub }}><Undo2 size={15} /></button>
                       : <button onClick={() => onEditar(t)} title="Editar" className="mr-2" style={{ color: C.sub }}><Pencil size={14} /></button>}
                     {t.status !== "PAGO" && t.status !== "CANCELADO" && <button onClick={() => onExcluir(t)} title={t.recorrenciaId ? "Cancelar este mês" : "Excluir"} style={{ color: C.sub }}>{t.recorrenciaId ? <Ban size={14} /> : <Trash2 size={14} />}</button>}
-                  </td>
+                  </div></td>
                 </tr>
               );
             })}</tbody>
