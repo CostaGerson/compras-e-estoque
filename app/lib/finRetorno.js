@@ -110,9 +110,62 @@ const MOTIVOS_REJEICAO = {   // ocorrências 03, 24, 27, 30, 32 — entrada / in
   "69": "débito não agendado — pagador não consta do cadastro de autorizante", "70": "débito não agendado — beneficiário não autorizado pelo pagador",
   "71": "débito não agendado — beneficiário não participa do débito automático", "74": "débito não agendado — conforme seu pedido, título não registrado",
 };
+// v1640 — motivos das rejeições de baixa (27), alteração de dados (30) e instrução (32), pelo manual CNAB 400 do Bradesco
+const M60 = "título não cadastrado na carteira de cobrança do banco — em geral porque foi antecipado (transferido para desconto)";
+const MOTIVOS_27 = { "04": "código de ocorrência não permitido para a carteira", "07": "agência/conta/dígito inválidos", "08": "nosso número inválido", "10": "carteira inválida",
+  "15": "carteira, agência, conta ou nosso número inválidos", "40": "título com ordem de protesto emitida", "42": "código de baixa/devolução inválido", "60": M60,
+  "77": "transferência para desconto não permitida para a carteira", "85": "título com pagamento vinculado" };
+const MOTIVOS_30 = { "01": "código do banco inválido", "04": "código de ocorrência não permitido para a carteira", "05": "código da ocorrência não numérico", "08": "nosso número inválido",
+  "15": "característica da cobrança incompatível", "16": "data de vencimento inválida", "17": "vencimento anterior à data de emissão", "18": "vencimento fora do prazo de operação",
+  "24": "data de emissão inválida", "26": "código de juros de mora inválido", "27": "valor ou taxa de juros de mora inválido", "28": "código de desconto inválido",
+  "29": "valor do desconto igual ou maior que o do título", "30": "desconto a conceder não confere", "31": "já existe concessão de desconto", "32": "valor do IOF inválido",
+  "33": "valor do abatimento inválido", "34": "abatimento igual ou maior que o valor do título", "38": "prazo para protesto inválido", "39": "protesto não permitido para o título",
+  "40": "título com ordem de protesto emitida", "42": "código de baixa/devolução inválido", "46": "tipo/número de inscrição do pagador inválido", "48": "CEP inválido",
+  "53": "tipo/número de inscrição do sacador/avalista inválido", "54": "sacador/avalista não informado", "57": "código da multa inválido", "58": "data da multa inválida",
+  "60": M60, "79": "data de juros de mora inválida", "80": "data do desconto inválida", "85": "título com pagamento vinculado",
+  "88": "e-mail do pagador não lido em 5 dias", "91": "e-mail do pagador não recebido" };
+const MOTIVOS_32 = { "01": "código do banco inválido", "02": "código do registro detalhe inválido", "04": "código de ocorrência não permitido para a carteira",
+  "05": "código de ocorrência não numérico", "07": "agência/conta/dígito inválidos", "08": "nosso número inválido", "10": "carteira inválida",
+  "15": "características da cobrança incompatíveis", "16": "data de vencimento inválida", "17": "vencimento anterior à data de emissão", "18": "vencimento fora do prazo de operação",
+  "20": "valor do título inválido", "21": "espécie do título inválida", "22": "espécie não permitida para a carteira", "24": "data de emissão inválida",
+  "28": "código de desconto inválido", "29": "valor do desconto igual ou maior que o do título", "30": "desconto a conceder não confere", "31": "já existe desconto anterior",
+  "33": "valor do abatimento inválido", "34": "abatimento igual ou maior que o valor do título", "36": "já existe abatimento anterior", "38": "prazo para protesto inválido",
+  "39": "protesto não permitido para o título", "40": "título com ordem de protesto emitida", "41": "pedido de cancelamento/sustação para título sem instrução de protesto",
+  "42": "código de baixa/devolução inválido", "45": "nome do pagador não informado", "46": "tipo/número de inscrição do pagador inválido", "47": "endereço do pagador não informado",
+  "48": "CEP inválido", "50": "CEP de banco correspondente", "53": "tipo de inscrição do sacador/avalista inválido", "60": M60, "85": "título com pagamento vinculado",
+  "86": "seu número inválido", "94": "título penhorado — instrução não liberada pela agência" };
 function textoMotivos(r) {
-  const tabela = ["09", "10"].includes(r.ocorrencia) ? MOTIVOS_BAIXA : LIQ.includes(r.ocorrencia) ? MOTIVOS_LIQ : MOTIVOS_REJEICAO;
-  return r.motivos.map((m) => `motivo ${m}${tabela[m] ? `: ${tabela[m]}` : ""}`).join("; ");
+  const tabela = ["09", "10"].includes(r.ocorrencia) ? MOTIVOS_BAIXA : LIQ.includes(r.ocorrencia) ? MOTIVOS_LIQ
+    : r.ocorrencia === "27" ? MOTIVOS_27 : r.ocorrencia === "30" ? MOTIVOS_30 : r.ocorrencia === "32" ? MOTIVOS_32 : { ...MOTIVOS_32, ...MOTIVOS_REJEICAO };
+  return r.motivos.map((m) => `motivo ${m}: ${tabela[m] || "código não descrito no manual do Bradesco"}`).join("; ");
+}
+// v1640 — o que NÃO aconteceu (ou o que o banco fez), em vez de "a conta não foi baixada" para tudo
+const dBRc = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+const brlR = (v) => `R$ ${Number(v || 0).toFixed(2).replace(".", ",")}`;
+export function efeitoInstrucao(tipo, dados = {}, rejeita) {
+  if (!rejeita) return null;
+  return {
+    VENCIMENTO: `O vencimento NÃO foi alterado no banco${dados.de ? ` (continua ${dBRc(dados.de)}; o ERP volta a conta para essa data)` : ""}.`,
+    VALOR: `O valor NÃO foi alterado no banco${dados.de != null ? ` (continua ${brlR(dados.de)}; o ERP volta a conta para esse valor)` : ""}.`,
+    ABATIMENTO: `O abatimento${dados.abatimento ? ` de ${brlR(dados.abatimento)}` : ""} NÃO foi concedido no banco (o ERP volta o valor da conta).`,
+    CANC_ABATIMENTO: "O abatimento NÃO foi cancelado no banco (o ERP volta o valor da conta).",
+    BAIXA: "O boleto NÃO foi baixado no banco: continua registrado e pode ser pago.",
+    PROTESTO: "O título NÃO foi enviado a protesto.",
+    SUSTAR: "O protesto NÃO foi sustado.",
+    REGISTRO: "O boleto NÃO foi registrado no banco.",
+  }[tipo] || "A instrução NÃO foi cumprida pelo banco.";
+}
+function efeitoOcorrencia(r) {
+  const v = r.vencimento ? dBRc(r.vencimento) : "";
+  return {
+    "03": "O boleto NÃO foi registrado no banco.", "24": "O boleto NÃO foi registrado no banco (CEP).", "27": "O boleto NÃO foi baixado no banco.",
+    "30": "A alteração de dados NÃO foi feita no banco.", "32": "A instrução enviada NÃO foi cumprida pelo banco.",
+    "33": "O banco confirmou a alteração de dados do boleto; não houve pagamento.", "14": `O banco confirmou o vencimento${v ? ` ${v}` : ""}; não houve pagamento.`,
+    "12": "O banco confirmou o abatimento; não houve pagamento.", "13": "O banco cancelou o abatimento; não houve pagamento.",
+    "09": "O boleto foi baixado no banco sem pagamento: a conta continua em aberto no ERP.", "10": "O boleto foi baixado pela agência sem pagamento: a conta continua em aberto no ERP.",
+    "19": "O banco confirmou a instrução de protesto.", "20": "O banco confirmou a sustação do protesto.", "23": "O título entrou em cartório.",
+    "22": "O banco cancelou o pagamento: a conta continua em aberto.", "40": "O banco estornou o pagamento: confira se a conta deve voltar a ficar em aberto.",
+  }[r.ocorrencia] || "Não houve pagamento: a conta não foi baixada.";
 }
 
 // SÓ pagamento baixa a conta (06, 15, 16, 17). Entrada confirmada registra; tarifa vira conta a pagar.
@@ -126,7 +179,7 @@ function acaoDe(r) {
   if (r.ocorrencia === "28") return { acao: "TARIFA" };
   const nome = OCORRENCIAS[r.ocorrencia] || `OCORRÊNCIA ${r.ocorrencia}`;
   const mot = textoMotivos(r);
-  return { acao: "CRITICA", aviso: `${nome} (ocorrência ${r.ocorrencia})${mot ? ` — ${mot}` : ""}. A conta NÃO foi baixada — confira.` };
+  return { acao: "CRITICA", aviso: `${nome} (ocorrência ${r.ocorrencia})${mot ? ` — ${mot}` : ""}. ${efeitoOcorrencia(r)} Confira.` };
 }
 
 // v231 — casador de contas a receber (usado pelo retorno e pela remessa): seu número → NF + parcela → nosso número
@@ -202,7 +255,7 @@ export async function analisarRetornos(arquivos) {
   const { TIPOS, REJEICAO } = await import("@/lib/boletos");
   const env = await prisma.boletoInstrucao.findMany({ where: { status: "ENVIADA" }, orderBy: { id: "asc" } }).catch(() => []);
   const envPor = {}; for (const i of env) (envPor[i.tituloId] ||= []).push(i);
-  const instrDe = (t, oc) => { const l = t ? envPor[t.id] || [] : []; if (!l.length) return null; if (REJEICAO.includes(oc)) return { id: l[0].id, tipo: l[0].tipo, nome: TIPOS[l[0].tipo]?.nome, rejeita: true };
+  const instrDe = (t, oc) => { const l = t ? envPor[t.id] || [] : []; if (!l.length) return null; if (REJEICAO.includes(oc)) return { id: l[0].id, tipo: l[0].tipo, nome: TIPOS[l[0].tipo]?.nome, rejeita: true, dados: l[0].dados || {} };
     const i = l.find((x) => TIPOS[x.tipo]?.confirma.includes(oc)); return i ? { id: i.id, tipo: i.tipo, nome: TIPOS[i.tipo]?.nome, rejeita: false } : null; };
   const out = lidos.map((f) => ({
     arquivo: f.arquivo, sequencia: f.sequencia, dataArquivo: f.dataArquivo, empresa: f.empresa, tarifa: f.tarifa, hash: f.hash,
@@ -212,7 +265,8 @@ export async function analisarRetornos(arquivos) {
       const cs = casar(r);
       const t = cs.t;
       const instrucao = instrDe(t, r.ocorrencia);
-      if (instrucao && acao === "CRITICA") { acao = "INSTRUCAO"; aviso = instrucao.rejeita ? `Banco REJEITOU "${instrucao.nome}" — ${aviso}` : `Confirma a instrução enviada: ${instrucao.nome}.`; }
+      if (instrucao && acao === "CRITICA") { acao = "INSTRUCAO"; const mot = textoMotivos(r);
+        aviso = instrucao.rejeita ? `Banco REJEITOU "${instrucao.nome}" — ${OCORRENCIAS[r.ocorrencia] || `ocorrência ${r.ocorrencia}`} (ocorrência ${r.ocorrencia})${mot ? ` — ${mot}` : ""}. ${efeitoInstrucao(instrucao.tipo, instrucao.dados, true)} Confira no banco.` : `Confirma a instrução enviada: ${instrucao.nome}.`; }
       let criar = null;
       let situacao = "OK", msg = aviso || null;
       if (["REGISTRAR", "LIQUIDAR", "CRITICA", "DESCONTAR"].includes(acao)) {
@@ -287,9 +341,9 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
         const ins = await prisma.boletoInstrucao.findUnique({ where: { id: Number(it.instrucao.id) } });
         if (ins && ins.status === "ENVIADA") {
           const txt = `Retorno ${f.sequencia || f.arquivo}: ${OCORRENCIAS[reg.ocorrencia] || reg.ocorrencia}${reg.motivos.length ? ` — ${textoMotivos(reg)}` : ""}`;
-          await aplicarInstrucaoRetorno(ins, !!it.instrucao.rejeita, txt);
+          const volta = await aplicarInstrucaoRetorno(ins, !!it.instrucao.rejeita, txt);
           r.instrucoes = (r.instrucoes || 0) + 1;
-          r.linhas.push(`${t.titulo}: ${it.instrucao.nome} ${it.instrucao.rejeita ? "REJEITADA pelo banco" : "confirmada"}`);
+          r.linhas.push(`${t.titulo}: ${it.instrucao.nome} ${it.instrucao.rejeita ? `REJEITADA pelo banco${volta ? ` · ${volta}` : ""}` : "confirmada"}`);
         }
         if (acao !== "REGISTRAR") continue;
       }

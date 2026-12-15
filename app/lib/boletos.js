@@ -246,7 +246,44 @@ export async function aplicarInstrucaoRetorno(i, rejeita, texto) {
   await prisma.boletoInstrucao.update({ where: { id: i.id }, data: { status: rejeita ? "REJEITADA" : "CONFIRMADA", retornoTxt: String(texto || "").slice(0, 500) } });
   const cob = { BAIXA: "BAIXADO", SUSTAR: "BAIXADO", PROTESTO: "EM PROTESTO" }[i.tipo];
   if (!rejeita && cob) await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { cobranca: cob } }).catch(() => null);
-  if (rejeita) await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { critica: `Banco rejeitou "${TIPOS[i.tipo]?.nome}": ${texto}`.slice(0, 500) } }).catch(() => null);
+  if (!rejeita) return null;
+  const volta = await voltarInstrucaoRejeitada(i).catch((e) => `não voltei a conta: ${e.message}`);
+  const { efeitoInstrucao } = await import("@/lib/finRetorno");
+  await prisma.finTitulo.update({ where: { id: i.tituloId }, data: { critica: `Banco rejeitou "${TIPOS[i.tipo]?.nome}": ${texto}. ${efeitoInstrucao(i.tipo, i.dados || {}, true)}${volta ? ` ${volta}.` : ""}`.slice(0, 500) } }).catch(() => null);
+  return volta;
+}
+// v1640 — instrução rejeitada pelo banco: a conta volta para como estava antes da instrução (só se ninguém mexeu depois)
+async function voltarInstrucaoRejeitada(i) {
+  const t = await prisma.finTitulo.findUnique({ where: { id: i.tituloId } });
+  if (!t || t.status === "CANCELADO" || (t.status === "PAGO" && !(t.antecipadoForma || t.cobranca === "DESCONTADO"))) return null;   // antecipado (motivo 60) também volta
+  const d = i.dados || {};
+  const marca = (campo, txt) => [...(Array.isArray(t.alteracoes) ? t.alteracoes : []), { campo, txt, em: new Date().toISOString(), por: "RETORNO DO BANCO" }].slice(-50);
+  if (i.tipo === "VENCIMENTO" && d.de && d.vencimento) {
+    if (dISO(t.vencimento) !== d.vencimento) return `vencimento não voltou: a conta já está com ${dISO(t.vencimento).split("-").reverse().join("/")}`;
+    const rep = Array.isArray(t.reprogramacoes) ? t.reprogramacoes : [];
+    const orig = t.vencimentoOriginal && dISO(t.vencimentoOriginal) === d.de ? null : t.vencimentoOriginal;
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { vencimento: dataUTC(d.de), competencia: mesDe(d.de), vencimentoBoleto: dataUTC(d.de), vencimentoOriginal: orig,
+      reprogramacoes: [...rep, { de: d.vencimento, para: d.de, em: new Date().toISOString(), por: "RETORNO DO BANCO", motivo: "BANCO REJEITOU A ALTERAÇÃO DE VENCIMENTO: VOLTOU PARA A DATA ANTERIOR" }],
+      alteracoes: marca("vencimento", `Vencimento ${d.vencimento.split("-").reverse().join("/")} → ${d.de.split("-").reverse().join("/")} (banco rejeitou a alteração)`) } });
+    return `vencimento voltou para ${d.de.split("-").reverse().join("/")}`;
+  }
+  if (i.tipo === "VALOR" && d.de != null && d.valor != null) {
+    if (Math.abs(Number(t.valorBruto || t.valor) - Number(d.valor)) > 0.009) return "valor não voltou: a conta já foi alterada de novo";
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { valor: r2(d.de), valorBruto: r2(d.de), alteracoes: marca("valor", `Valor ${Number(d.valor).toFixed(2)} → ${Number(d.de).toFixed(2)} (banco rejeitou a alteração)`) } });
+    return `valor voltou para R$ ${Number(d.de).toFixed(2).replace(".", ",")}`;
+  }
+  if ((i.tipo === "ABATIMENTO" || i.tipo === "CANC_ABATIMENTO") && d.abatimento) {
+    const v = r2(Number(t.valor) + (i.tipo === "ABATIMENTO" ? 1 : -1) * Number(d.abatimento));
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { valor: v, alteracoes: marca("valor", `${i.tipo === "ABATIMENTO" ? "Abatimento" : "Cancelamento do abatimento"} de ${Number(d.abatimento).toFixed(2)} rejeitado pelo banco: valor volta para ${v.toFixed(2)}`) } });
+    return `valor voltou para R$ ${v.toFixed(2).replace(".", ",")}`;
+  }
+  const sol = { BAIXA: "BAIXA SOLICITADA", PROTESTO: "PROTESTO SOLICITADO", SUSTAR: "SUSTAÇÃO SOLICITADA" }[i.tipo];
+  if (sol && t.cobranca === sol) {
+    const ant = i.tipo === "SUSTAR" ? "EM PROTESTO" : t.registradoEm ? "REGISTRADO" : "EMITIDO";
+    await prisma.finTitulo.update({ where: { id: t.id }, data: { cobranca: ant } });
+    return `cobrança voltou para ${ant}`;
+  }
+  return null;
 }
 
 // ---------- v1275 — boleto automático na emissão da NF, PDF anexado, alterações viram instrução da próxima remessa ----------
