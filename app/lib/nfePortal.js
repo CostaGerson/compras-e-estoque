@@ -1,6 +1,6 @@
 // v1629 — NF-e da Meridian para o cliente do portal (ex.: Loja Way) com VÁRIOS pedidos numa nota só.
 //   Uso: encerramento da parceria — uma NF com os pedidos produzidos, pelo CMV do portal (FPP × peças + custos adicionais).
-//   Uma linha por item de cada pedido ("… - PEDIDO WAY 0012"); os adicionais do pedido entram rateados nas linhas dele.
+//   Itens somados por produto e preço (a NF é para o cliente do portal, não para os clientes finais); os adicionais de cada pedido entram como outras despesas (vOutro).
 //   Destinatário = cadastro do cliente do portal (Cliente.id = portalClienteId). Pagamento padrão PIX (tPag 17).
 //   Contas a receber: se os pedidos já têm contas a receber na Meridian (PED|nº|…), a NF não cria outras.
 import { prisma } from "@/lib/prisma";
@@ -101,7 +101,18 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
   // itens
   const ordem = [...pps].sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
   const itens = [];
-  for (const p of ordem) for (const l of linhasDoPedido({ ...p, rotulo })) itens.push({ ...l, codigo: `${rotulo}${p.numero}`.slice(0, 60), codigoProduto: "", tam: "", gtin: "", cfop, unidade: "UN", pedida: l.qtd, faturada: 0 });
+  // v1641 — a NF é da Meridian para o cliente do portal, não para os clientes finais: uma linha por produto e preço,
+  //   somando os pedidos (os números dos pedidos vão nas informações complementares)
+  const porProd = new Map();
+  for (const p of ordem) for (const l of linhasDoPedido({ ...p, rotulo })) {
+    const desc = l.descricao.replace(/\s+-\s+PEDIDO\s+.*$/i, "").trim();
+    const k = `${desc}|${l.ncm}|${l.valorUnit}`;
+    const g = porProd.get(k) || { ...l, descricao: desc, qtd: 0, outros: 0, pedidos: [] };
+    g.qtd += l.qtd; g.outros = r2(g.outros + (l.outros || 0)); if (!g.pedidos.includes(p.numero)) g.pedidos.push(p.numero);
+    porProd.set(k, g);
+  }
+  let nProd = 0;
+  for (const g of porProd.values()) itens.push({ ...g, codigo: `${rotulo}-${String(++nProd).padStart(2, "0")}`, codigoProduto: "", tam: "", gtin: "", cfop, unidade: "UN", pedida: g.qtd, faturada: 0 });
   const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) + (i.outros || 0), 0));
   const totalCmv = r2(pps.reduce((s, p) => s + Number(p.cmv || 0), 0));   // v1636 — itens + adicionais (vOutro)
   if (Math.abs(total - totalCmv) > 0.005) avisos.push(`Soma das linhas (${brl(total)}) diferente do CMV dos pedidos (${brl(totalCmv)}): confira.`);

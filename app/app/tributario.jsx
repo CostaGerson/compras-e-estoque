@@ -306,19 +306,19 @@ function NfPortalEscolha({ user, onClose }) {
           {d?.clientes?.length > 1 && <select value={d.clienteId || ""} onChange={(e) => ler(e.target.value)} className="px-2 py-1 rounded-md outline-none" style={{ border: `1px solid ${C.line}` }}>{d.clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
           <button onClick={onClose} className="ml-auto"><X size={18} style={{ color: C.sub }} /></button>
         </div>
-        <div className="mb-2" style={{ color: C.sub }}>Escolha os pedidos que entram na nota. Sai uma NF-e só, emitida pela Meridian para {d?.clientes?.find((c) => c.id === d.clienteId)?.nome || "o cliente"}, com uma linha por item de cada pedido, pelo valor da FPP × peças; os custos adicionais do pedido entram como outras despesas acessórias.</div>
+        <div className="mb-2" style={{ color: C.sub }}>Escolha os pedidos que entram na nota. Sai uma NF-e só, emitida pela Meridian para {d?.clientes?.find((c) => c.id === d.clienteId)?.nome || "o cliente"}, com os itens dos pedidos somados por produto, pelo valor da FPP × peças; os custos adicionais do pedido entram como outras despesas acessórias.</div>
         {!d ? <div className="py-6 flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Carregando os pedidos…</div> : !ps.length ? <div className="py-6" style={{ color: C.sub }}>Nenhum pedido deste cliente.</div> : (
           <div className="rounded-lg overflow-auto" style={{ border: `1px solid ${C.line}`, maxHeight: 460 }}>
             <table className="w-full">
               <thead><tr style={{ background: "#F1F3F5", color: C.sub }}>
                 <th className="px-2 py-1.5 text-left"><input type="checkbox" checked={todos} onChange={() => setSel(todos ? [] : ps.map((p) => p.id))} /></th>
-                <th className="text-left">Lançado</th><th className="text-left">Pedido</th><th className="text-left">Cliente final</th><th className="text-right">Peças</th><th className="text-right pr-2">CMV</th><th className="text-left">NF</th></tr></thead>
+                <th className="text-left">Lançado</th><th className="text-left">Pedido</th><th className="text-left">Itens</th><th className="text-right">Peças</th><th className="text-right pr-2">CMV</th><th className="text-left">NF</th></tr></thead>
               <tbody>{ps.map((p) => (
                 <tr key={p.id} style={{ borderTop: `1px solid ${C.line}` }} className="cursor-pointer" onClick={() => setSel(sel.includes(p.id) ? sel.filter((x) => x !== p.id) : [...sel, p.id])}>
                   <td className="px-2 py-1.5"><input type="checkbox" readOnly checked={sel.includes(p.id)} /></td>
                   <td className="whitespace-nowrap">{p.lancadoEm ? new Date(p.lancadoEm).toLocaleDateString("pt-BR") : ""}</td>
                   <td><b style={{ color: C.navy }}>{p.numero}</b>{p.numeroMeridian && <div style={{ color: C.sub }}>PV {p.numeroMeridian}</div>}</td>
-                  <td><div className="font-semibold">{p.cliente || "—"}</div><div className="truncate" style={{ color: C.sub, maxWidth: 260 }}>{p.itens}</div></td>
+                  <td><div className="truncate" style={{ maxWidth: 280 }}>{p.itens}</div></td>
                   <td className="text-right">{p.pecas}</td>
                   <td className="text-right pr-2 whitespace-nowrap">{brl(p.cmv)}{p.adicionais ? <div className="text-[10px]" style={{ color: C.sub }}>com {brl(p.adicionais)} de custos adicionais</div> : null}</td>
                   <td>{p.nfs.length ? <span style={{ color: C.amber || C.accent }}>NF {p.nfs.join(", ")}</span> : <span style={{ color: C.sub }}>—</span>}</td>
