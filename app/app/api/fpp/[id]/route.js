@@ -13,6 +13,8 @@ export async function GET(_req, { params }) {
 }
 
 export async function DELETE(_req, { params }) {
+  // v1623 — FPP excluída: os itens padrão dela saem de uso (somem do lançamento de pedido e do portal do cliente)
+  await prisma.itemPadrao.updateMany({ where: { fppId: Number(params.id), ativo: true }, data: { ativo: false, atualizadoPorNome: "FPP EXCLUÍDA" } }).catch(() => null);
   await prisma.fpp.delete({ where: { id: Number(params.id) } });
   return NextResponse.json({ ok: true });
 }

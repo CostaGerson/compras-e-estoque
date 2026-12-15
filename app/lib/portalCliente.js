@@ -144,7 +144,10 @@ export async function itensDoCliente(clienteId) {
   const fppIds = [...new Set(l.map((i) => i.fppId).filter(Boolean))];
   const fpps = fppIds.length ? await prisma.fpp.findMany({ where: { id: { in: fppIds } }, select: { id: true, leadTime: true, valorProposto: true } }) : [];
   const F = Object.fromEntries(fpps.map((f) => [f.id, f]));
-  return l.map((i) => {
+  // v1623 — item padrão cuja FPP foi excluída: sai de uso e não aparece no portal
+  const orfaos = l.filter((i) => i.fppId && !F[i.fppId]).map((i) => i.id);
+  if (orfaos.length) await prisma.itemPadrao.updateMany({ where: { id: { in: orfaos } }, data: { ativo: false, atualizadoPorNome: "FPP EXCLUÍDA" } }).catch(() => null);
+  return l.filter((i) => !orfaos.includes(i.id)).map((i) => {
     const f = i.fppId ? F[i.fppId] : null;
     const cmv = f?.valorProposto != null ? r2(f.valorProposto) : i.precoAtual != null ? r2(i.precoAtual) : null;
     return { id: i.id, codigo: i.codigoPadrao || i.codigo || null, nome: i.nomeInterno, nomeNf: i.nomeNf, tipoPeca: i.tipoPecaNome || null, foto: foto[i.id] || null,
