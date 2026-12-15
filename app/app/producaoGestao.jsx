@@ -139,7 +139,7 @@ const FASES_UI = ["DESIGN", "COMPRAS", "PROGRAMAR", "CORTE", "PERSONALIZACAO", "
 const STATUS_OPC = [["EM DIA", "Em dia"], ["ATRASADO", "Atrasado"], ["A_FATURAR", "A faturar"], ["PARCIAL", "Faturamento parcial"], ["FATURADO", "Faturado"], ["NF_SEM_CONTAS", "NF sem contas"], ["AAF", "AAF"], ["FECHAMENTO", "Fechamento"], ["INTERNO", "Interno (não fatura)"], ["CRITICA", "Com crítica"]];   // v1279 faturado e interno
 const statusDe = (p) => [...new Set([p.status, p.faturar === "SEM_NOTA" ? "FATURADO" : p.faturar,   /* v1561 — sem nota conta como faturado */ p.semFaturar && !p.faturar ? "INTERNO" : null, p.critica ? "CRITICA" : null   /* v1409 — atraso de prazo não é crítica: só a data em vermelho */].filter(Boolean))];
 // v1279 — coluna Entrega: providenciar → aguardando rota / coleta / retirada → entregue
-const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["AGUARD_CR", "Aguardando CR", C.red], ["ENTREGUE_PARCIAL", "Parcialmente entregue", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
+const ENT_OPC = [["PROVIDENCIAR", "Providenciar entrega", C.yellow], ["AGUARD_ROTA", "Aguardando rota", C.blue], ["AGUARD_COLETA", "Aguardando coleta", C.navy], ["AGUARD_RETIRADA", "Aguardando retirada", C.accent], ["AGUARD_CR", "Aguardando CR", C.red], ["ENTREGUE_PARCIAL", "Entregue parcialmente", C.blue], ["ENTREGUE", "Entregue", C.green]];   // v1399
 const etapaEnt = (e) => (!e ? null : e.etapa === "ENTREGUE" ? "ENTREGUE" : e.etapa === "ENTREGUE_PARCIAL" ? "ENTREGUE_PARCIAL" : e.etapa === "CONFIRMAR" && e.rotaConcluida ? "AGUARD_CR" : e.etapa === "EM_ROTA" || (e.etapa === "CONFIRMAR" && e.modo === "ROTA") ? "AGUARD_ROTA"
   : e.etapa === "AGENDAR_COLETA" || (e.etapa === "CONFIRMAR" && e.modo === "COLETA") ? "AGUARD_COLETA" : e.etapa === "CONFIRMAR" && e.modo === "RETIRADA" ? "AGUARD_RETIRADA" : "PROVIDENCIAR");
 // v1022 — NF já emitida no KM (livsaida ou Monta notas): total ou parcial
@@ -678,8 +678,47 @@ function SemNfModal({ numero, user, onClose, onFim }) {
 
 // ---------- pedido em tela grande ----------
 // v1272 — entrega do pedido faturado: chip (gerenciar → em rota / coleta a agendar → confirmar → entregue) e card
-const ChipEntrega = ({ e, onClick }) => (!e ? null : <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}>
-  <Chip cor={ENT_OPC.find((o) => o[0] === etapaEnt(e))?.[2] || C.sub}>{ENT_OPC.find((o) => o[0] === etapaEnt(e))?.[1] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>);
+// v1649 — entrega parcial: chip "Entregue parcialmente" com a bolinha do nº de entregas (abre cada entrega com data e NF);
+//   havendo NF nova a entregar, embaixo vai o andamento dela (Providenciar entrega, Aguardando rota…)
+const ChipEntrega = ({ e, onClick }) => {
+  if (!e) return null;
+  const k = etapaEnt(e), o = ENT_OPC.find((x) => x[0] === k);
+  const lista = Array.isArray(e.lista) ? e.lista : [];
+  const parcial = e.parcialEntregue || e.etapa === "ENTREGUE_PARCIAL";
+  if (!parcial && !(e.etapa === "ENTREGUE" && lista.length > 1))
+    return <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}><Chip cor={o?.[2] || C.sub}>{o?.[1] || e.etapa}{e.etapa === "ENTREGUE" && e.entregueEm ? ` ${dOnly(String(e.entregueEm).slice(0, 10))}` : ""}</Chip></button>;
+  return (
+    <span className="inline-flex flex-col items-center gap-0.5">
+      <span className="inline-flex items-center gap-1">
+        <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} title={e.texto || ""}><Chip cor={parcial ? C.blue : C.green}>{parcial ? "Entregue parcialmente" : `Entregue ${dOnly(String(e.entregueEm).slice(0, 10))}`}</Chip></button>
+        <EntregasCartao lista={lista} pendentes={e.pendentes || []} />
+      </span>
+      {e.parcialEntregue && o && <button type="button" onClick={(ev) => { ev.stopPropagation(); onClick?.(); }} className="text-[10px] font-semibold" style={{ color: o[2] }} title={e.texto || ""}>NF {(e.pendentes || []).join(", ")}: {o[1].toLowerCase()}</button>}
+    </span>
+  );
+};
+const MODO_ENT = { ROTA: "rota", RETIRADA: "retirada", COLETA: "coleta" };
+function EntregasCartao({ lista, pendentes }) {
+  const [pos, setPos] = useState(null);
+  useEffect(() => { if (!pos) return; const f = () => setPos(null); window.addEventListener("scroll", f, true); window.addEventListener("resize", f); document.addEventListener("mousedown", f);
+    return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); document.removeEventListener("mousedown", f); }; }, [pos]);
+  return (
+    <>
+      <button type="button" onClick={(ev) => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); setPos(pos ? null : { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); }}
+        title={`${lista.length} entrega(s) — clique para ver`} className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{lista.length}</button>
+      {pos && <div onMouseDown={(ev) => ev.stopPropagation()} onClick={(ev) => ev.stopPropagation()} className="fixed z-50 p-2 rounded-lg shadow-xl text-left text-xs" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 240, top: pos.top, right: pos.right }}>
+        <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>Entregas do pedido</span><button onClick={() => setPos(null)}><X size={13} style={{ color: C.sub }} /></button></div>
+        <div className="flex flex-col gap-1">{lista.map((x, k) => (
+          <div key={k} className="flex items-center justify-between gap-3 px-2 py-1 rounded-full font-semibold" style={{ background: C.panel2, color: C.green }}>
+            <span>{k + 1}ª · {x.data ? dOnly(x.data) : "—"}</span>
+            <span className="font-normal" style={{ color: C.sub }}>{x.nfs.length ? `NF ${x.nfs.join(", ")}` : x.semNota ? "sem nota" : "—"}{x.modo ? ` · ${MODO_ENT[x.modo] || x.modo.toLowerCase()}` : ""}</span>
+          </div>))}
+          {pendentes.length > 0 && <div className="px-2 py-1 rounded-full font-semibold" style={{ background: "#FEF0C7", color: C.yellow }}>a entregar · NF {pendentes.join(", ")}</div>}
+        </div>
+      </div>}
+    </>
+  );
+}
 const lerB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); });
 function EntregaModal({ numero, user, onClose, onFeito }) {
   const [d, setD] = useState(null), [modo, setModo] = useState(null), [f, setF] = useState({}), [busy, setBusy] = useState(false), [trocar, setTrocar] = useState(false);
