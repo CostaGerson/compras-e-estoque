@@ -1950,7 +1950,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                 {cols.map((c) => {
                   let v = f[c.k];
                   if (c.k === "createdAt") v = new Date(v).toLocaleDateString("pt-BR");
-                  else if (c.k === "numero") return <td key={c.k} className="px-3 py-2 font-bold tabular-nums whitespace-nowrap text-center" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{fmtFpp(v)}{paramsAlterados(f) && <AlertaParams />}{padroes[f.id] && <span title={`Item padrão do cliente: ${padroes[f.id].join(", ")}`} className="ml-1.5 inline-flex align-middle"><Star size={14} fill={C.accent} style={{ color: C.accent }} /></span>}</td>;
+                  else if (c.k === "numero") return <td key={c.k} className="px-3 py-2 font-bold tabular-nums whitespace-nowrap text-center" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{fmtFpp(v)}{padroes[f.id] && <span title={`Item padrão do cliente: ${padroes[f.id].join(", ")}`} className="ml-1.5 inline-flex align-middle"><Star size={14} fill={C.accent} style={{ color: C.accent }} /></span>}</td>;
                   else if (c.k === "totalItem") return <td key={c.k} className="px-3 py-2 text-center font-semibold whitespace-nowrap" style={{ color: C.navy, cursor: "pointer" }} onClick={() => editar(f)}>{brl(valorFpp(f))}</td>;
                   else if (c.k === "valorProposto") v = v != null ? brl(v) : "—";
                   else if (c.k === "margem") v = v != null ? pct(v) : "—";
