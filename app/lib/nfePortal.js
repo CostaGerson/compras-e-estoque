@@ -20,7 +20,7 @@ const brl = (v) => `R$ ${Number(v || 0).toFixed(2).replace(".", ",").replace(/\B
 export function linhasDoPedido(p, ncmPadrao = "61091000") {
   const its = (p.itens || []).map((it, k) => ({ it, q: Number(it.quantidade ?? it.pecas) || 0, cmv: Number(p.linhas?.[k]?.cmv ?? it.cmv) || 0 })).filter((x) => x.q > 0);
   const base = its.reduce((a, x) => a + x.cmv, 0);
-  const alvo = r2(p.cmv);   // CMV do pedido no portal (itens + adicionais)
+  const alvo = r2(base);   // v1635 — NF pelo valor da FPP × peças (sem os custos adicionais do portal)
   let ac = 0;
   const out = [];
   its.forEach((x, k) => {
@@ -59,7 +59,7 @@ export async function clientesEPedidosPortal(clienteId) {
   const naNf = {};
   for (const e of emit) if (e.status === "AUTORIZADA") for (const n of e.pedidos) (naNf[n] ||= []).push(`${e.numero}${e.ambiente === "PRODUCAO" ? "" : " (homolog.)"}`);
   return { clientes, clienteId: cid, emitidas: emit,
-    pedidos: ps.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, lancadoEm: p.lancadoEm, cliente: p.cliente, itens: p.itens.map((i) => i.descricao).join(" · "), status: p.situacao || p.status, pecas: p.pecas, cmv: p.cmv, adicionais: p.custosExtrasTotal || 0, nfs: naNf[p.numero] || [] })) };
+    pedidos: ps.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, lancadoEm: p.lancadoEm, cliente: p.cliente, itens: p.itens.map((i) => i.descricao).join(" · "), status: p.situacao || p.status, pecas: p.pecas, cmv: p.cmvItens ?? p.cmv, adicionais: p.custosExtrasTotal || 0, nfs: naNf[p.numero] || [] })) };
 }
 
 export async function emitidasDoPortal(clienteId) {
@@ -99,7 +99,7 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
   const itens = [];
   for (const p of ordem) for (const l of linhasDoPedido({ ...p, rotulo })) itens.push({ ...l, codigo: `${rotulo}${p.numero}`.slice(0, 60), codigoProduto: "", tam: "", gtin: "", cfop, unidade: "UN", pedida: l.qtd, faturada: 0 });
   const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit), 0));
-  const totalCmv = r2(pps.reduce((s, p) => s + Number(p.cmv || 0), 0));
+  const totalCmv = r2(pps.reduce((s, p) => s + Number(p.cmvItens ?? p.cmv ?? 0), 0));   // v1635 — sem os adicionais
   if (Math.abs(total - totalCmv) > 0.005) avisos.push(`Soma das linhas (${brl(total)}) diferente do CMV dos pedidos (${brl(totalCmv)}): confira.`);
   if (itens.some((i) => /^padrão camiseta/.test(i.ncmFonte))) avisos.push("Há produto não identificado com NCM de camiseta (6109.10.00): confira.");
   const semCmv = pps.filter((p) => !(Number(p.cmv) > 0)); if (semCmv.length) avisos.push(`Pedido sem CMV: ${semCmv.map((p) => p.numero).join(", ")}.`);
@@ -125,12 +125,13 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
     if (!pd) avisos.push(`Sem a tabela de DIFAL da UF ${difalUf}: fale com a contabilidade antes de emitir.`);
     else { const est = difalItem(total, difalUf); difal = { uf: difalUf, tipo: pd.tipo, inter: pd.inter, interna: pd.interna, fcp: pd.fcp, guia: pd.guia, link: pd.link, vICMSUFDest: est.vICMSUFDest, vFCPUFDest: est.vFCPUFDest }; }
   }
-  avisos.push(`NF única de ${ordem.length} pedido(s), ${itens.reduce((s, i) => s + i.qtd, 0)} peças, pelo CMV do portal (FPP × peças + adicionais rateados). Não muda o status dos pedidos.`);
+  const extras = r2(pps.reduce((s, p) => s + Number(p.custosExtrasTotal || 0), 0));
+  avisos.push(`NF única de ${ordem.length} pedido(s), ${itens.reduce((s, i) => s + i.qtd, 0)} peças, pelo valor da FPP × peças${extras ? ` (os custos adicionais do portal, ${brl(extras)}, ficam fora da nota)` : ""}. Não muda o status dos pedidos.`);
   const contribuinte = sit && !sit.error ? { contribuinte: contrib, ie: sit.ie || null, situacao: sit.situacao, fonte: sit.fonte, em: sit.em } : { contribuinte: contrib, situacao: "NÃO CONFIRMADO" };
   return {
     pedido: { numero: `${rotulo} ${ordem.map((p) => p.numero).join(", ")}`, cliente: dest.nome, total, entrada: 0, entradaRestante: 0, status: null },
     estrutura: jaReceber > 0 ? [] : [{ dias: 0, uteis: false, fr: 1, venc: hojeBR() }], pcp: null,
-    portal: { clienteId: c.id, ppIds: ordem.map((p) => p.id), pedidos: ordem.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, cmv: p.cmv, pecas: p.pecas })), jaReceber },
+    portal: { clienteId: c.id, ppIds: ordem.map((p) => p.id), pedidos: ordem.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, cmv: p.cmvItens ?? p.cmv, pecas: p.pecas })), jaReceber },
     nota: { empresa: "MERIDIAN", ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
       pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "17", formaPedido: "PIX", modFrete: 9, volumes: [], transportadora: null, vFrete: 0, infCpl },
     avisos, emitidas,

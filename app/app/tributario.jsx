@@ -306,7 +306,7 @@ function NfPortalEscolha({ user, onClose }) {
           {d?.clientes?.length > 1 && <select value={d.clienteId || ""} onChange={(e) => ler(e.target.value)} className="px-2 py-1 rounded-md outline-none" style={{ border: `1px solid ${C.line}` }}>{d.clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>}
           <button onClick={onClose} className="ml-auto"><X size={18} style={{ color: C.sub }} /></button>
         </div>
-        <div className="mb-2" style={{ color: C.sub }}>Escolha os pedidos que entram na nota. Sai uma NF-e só, emitida pela Meridian para {d?.clientes?.find((c) => c.id === d.clienteId)?.nome || "o cliente"}, com uma linha por item de cada pedido, pelo CMV (FPP × peças + custos adicionais).</div>
+        <div className="mb-2" style={{ color: C.sub }}>Escolha os pedidos que entram na nota. Sai uma NF-e só, emitida pela Meridian para {d?.clientes?.find((c) => c.id === d.clienteId)?.nome || "o cliente"}, com uma linha por item de cada pedido, pelo valor da FPP × peças (os custos adicionais do portal ficam fora).</div>
         {!d ? <div className="py-6 flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Carregando os pedidos…</div> : !ps.length ? <div className="py-6" style={{ color: C.sub }}>Nenhum pedido deste cliente.</div> : (
           <div className="rounded-lg overflow-auto" style={{ border: `1px solid ${C.line}`, maxHeight: 460 }}>
             <table className="w-full">
@@ -320,7 +320,7 @@ function NfPortalEscolha({ user, onClose }) {
                   <td><b style={{ color: C.navy }}>{p.numero}</b>{p.numeroMeridian && <div style={{ color: C.sub }}>PV {p.numeroMeridian}</div>}</td>
                   <td><div className="font-semibold">{p.cliente || "—"}</div><div className="truncate" style={{ color: C.sub, maxWidth: 260 }}>{p.itens}</div></td>
                   <td className="text-right">{p.pecas}</td>
-                  <td className="text-right pr-2 whitespace-nowrap">{brl(p.cmv)}{p.adicionais ? <div className="text-[10px]" style={{ color: C.sub }}>com {brl(p.adicionais)} adicionais</div> : null}</td>
+                  <td className="text-right pr-2 whitespace-nowrap">{brl(p.cmv)}{p.adicionais ? <div className="text-[10px]" style={{ color: C.sub }}>+ {brl(p.adicionais)} adicionais (fora da NF)</div> : null}</td>
                   <td>{p.nfs.length ? <span style={{ color: C.amber || C.accent }}>NF {p.nfs.join(", ")}</span> : <span style={{ color: C.sub }}>—</span>}</td>
                 </tr>))}</tbody>
             </table>
