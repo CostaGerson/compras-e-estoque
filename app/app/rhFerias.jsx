@@ -53,7 +53,7 @@ export default function PlanoFerias({ user, onMudou }) {
         </div>
         <button onClick={() => setModal({})} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Lançar férias</button>
         <button onClick={() => setModal({ coletiva: true })} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Users2 size={15} /> Férias coletivas</button>
-        <button onClick={() => setModal({ importar: true })} title="Recibos de férias e relatórios de médias da contabilidade (PDF): registra as férias e cria a conta a pagar" className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Upload size={15} /> Recibos de férias</button>
+        <button onClick={() => setModal({ importar: true })} title="Recibos de férias e relatórios de médias da contabilidade (PDF): registra as férias e cria a conta a pagar" className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Upload size={15} /> Recibos e médias de férias</button>
         <div className="text-xs flex-1" style={{ color: C.sub, minWidth: 240 }}>Os dias de férias saem da assiduidade, da pontualidade e da crítica do ponto. Alerta quando mais de {d?.limiteSetor || 30}% de um setor sai junto.</div>
       </div>
       {aviso && <div className="p-3 rounded-lg mb-3 text-sm" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}
@@ -274,7 +274,7 @@ function ImportarFerias({ user, d, onClose, onOk }) {
       const todos = [...arqs.filter((x) => !novos.some((n) => n.nome === x.nome)), ...novos];
       setArqs(todos);
       const j = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "analisarDocs", arquivos: todos });
-      setRes(j); setItens(j.itens.map((x) => ({ ...x, incluir: !x.ja?.conta })));
+      setRes(j); setItens(j.itens.map((x) => ({ ...x, incluir: !x.ja?.conta || !!x.soMedias })));   // v1633 — médias depois do recibo entram marcadas
       if (j.itens.length < 2) setColetiva(false);
     } catch (e) { setErro(e.message); }
     setSt(false);
@@ -286,12 +286,12 @@ function ImportarFerias({ user, d, onClose, onOk }) {
     setSt(true); setErro("");
     try {
       const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "aplicarDocs", coletiva, itens: sel });
-      onOk(`${r.ferias} férias registradas · ${r.documentos} PDF(s) nos documentos · ${r.lancamentos} lançamento(s) em ${r.contas.map((c) => `#${c.id} (${brl(c.total)}, vence ${dBR(c.vencimento)})`).join(", ") || "nenhuma conta"}${r.semPix ? ` · ${r.semPix} sem chave PIX` : ""}${r.pulados.length ? ` · ${r.pulados.join("; ")}` : ""}.`);
+      onOk(`${r.ferias} férias registradas · ${r.documentos} PDF(s) nos documentos${r.anexadas ? ` · ${r.anexadas} relatório(s) de médias anexado(s) à conta de férias` : ""} · ${r.lancamentos} lançamento(s) em ${r.contas.map((c) => `#${c.id} (${brl(c.total)}, vence ${dBR(c.vencimento)})`).join(", ") || "nenhuma conta"}${r.semPix ? ` · ${r.semPix} sem chave PIX` : ""}${r.pulados.length ? ` · ${r.pulados.join("; ")}` : ""}.`);
     } catch (e) { setErro(e.message); setSt(false); }
   };
   const pessoas = res?.pessoas || d.pessoas;
   return (
-    <Modal titulo="Recibos de férias" icone={Upload} onClose={onClose} largura={980}
+    <Modal titulo="Recibos e médias de férias" icone={Upload} onClose={onClose} largura={980}
       rodape={<>
         {res && <label className="mr-auto flex items-center gap-2 text-xs" style={{ color: C.text }}><input type="checkbox" checked={coletiva} onChange={(e) => setColetiva(e.target.checked)} /> Férias coletivas da empresa</label>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>

@@ -87,7 +87,8 @@ export async function analisarFerias(arquivos) {
     const m = casarTrct({ nome: g.nome }, pessoas);
     const p = m.pessoaId ? pessoas.find((x) => x.id === m.pessoaId) : null;
     const avisos = [];
-    if (!g.arquivos.some((x) => x.tipo === "RECIBO")) avisos.push("Sem recibo: as férias são registradas, mas a conta a pagar só é criada com o recibo.");
+    const soMedias = !g.arquivos.some((x) => x.tipo === "RECIBO");   // v1633 — médias subidas depois do recibo
+    if (soMedias) avisos.push("Só o relatório de médias: vai para os documentos do funcionário e é anexado à conta de férias dele (se já existir).");
     if (!g.arquivos.some((x) => x.tipo === "MEDIAS")) avisos.push("Sem relatório de médias.");
     if (!m.pessoaId) avisos.push("Funcionário não encontrado na Matriz: escolha na lista.");
     if (m.duvida) avisos.push("Casado só pelo primeiro nome — confira.");
@@ -97,10 +98,10 @@ export async function analisarFerias(arquivos) {
       const f = await prisma.rhFerias.findFirst({ where: { pessoaId: m.pessoaId, inicio: dUTC(g.inicio), status: { not: "CANCELADA" } }, select: { id: true } });
       const it = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(g.nome), descricao: { contains: dBR(g.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true } });
       if (f || it) ja = { ferias: !!f, conta: it?.tituloId || null };
-      if (it) avisos.push(`Já está na conta de férias #${it.tituloId}: não lança de novo.`);
+      if (it && !soMedias) avisos.push(`Já está na conta de férias #${it.tituloId}: não lança de novo.`);
     }
     itens.push({ ...g, arquivos: g.arquivos.map(({ nome, tipo, conteudo }) => ({ nome, tipo, conteudo })), pessoaId: m.pessoaId, por: m.por, depto: p?.depto || null,
-      vencimento: g.inicio ? vencimentoFerias(g.inicio) : null, ja, avisos });
+      vencimento: g.inicio ? vencimentoFerias(g.inicio) : null, ja, soMedias, avisos });
   }
   itens.sort((a, b) => a.nome.localeCompare(b.nome));
   return { itens, erros, pessoas: pessoas.filter((x) => x.ativo).map(({ id, nome, depto, empresa, nomeCompleto }) => ({ id, nome, depto, empresa, nomeCompleto })) };
@@ -192,6 +193,16 @@ export async function aplicarFerias(b, u) {
     const rc = await recalcular(tit.id);
     await prisma.rhEnvio.create({ data: { competencia: mesDe(g.venc), empresa: g.empresa, categoria: "FERIAS", arquivo: `${g.itens.length} recibo(s) de férias`, tituloId: tit.id, valor: rc.total, criadoPorNome: quem } }).catch(() => null);
     out.contas.push({ id: tit.id, titulo: tit.titulo, vencimento: g.venc, total: rc.total, pessoas: rc.itens });
+  }
+  // v1633 — relatório de médias subido sem o recibo: anexa na conta de férias já lançada da pessoa
+  for (const it of itens.filter((x) => !(Number(x.liquido) > 0))) {
+    const fi = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(it.nome), descricao: { contains: dBR(it.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true } });
+    if (!fi) continue;
+    for (const a of (it.arquivos || []).filter((x) => x.conteudo)) {
+      if (await prisma.finTituloAnexo.findFirst({ where: { tituloId: fi.tituloId, nome: a.nome }, select: { id: true } })) continue;
+      await prisma.finTituloAnexo.create({ data: { tituloId: fi.tituloId, nome: String(a.nome).slice(0, 200), mime: "application/pdf", tamanho: Math.floor(a.conteudo.length * 3 / 4), conteudo: a.conteudo, hash: hashB64(a.conteudo), criadoPorNome: quem } });
+      out.anexadas = (out.anexadas || 0) + 1;
+    }
   }
   return { ok: true, ...out };
 }

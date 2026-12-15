@@ -1064,8 +1064,10 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
     if (!pdfs.length) return setErro("Escolha arquivos PDF (ou o TXT do PIX).");
     setErro(""); setSt("Lendo os documentos…");
     try {
-      const lista = [];
-      for (const f of pdfs) lista.push({ nome: f.name, conteudo: await readB64(f) });
+      const novos = [];
+      for (const f of pdfs) novos.push({ nome: f.name, conteudo: await readB64(f) });
+      // v1633 — "Adicionar arquivos" depois da primeira leitura: soma aos que já estão (mesmo nome = substitui)
+      const lista = r ? [...arqs.filter((a) => !novos.some((n) => n.nome === a.nome)), ...novos] : novos;
       await analisar(lista);
     } catch (e) { setErro(e.message); }
     setSt("");
@@ -1173,12 +1175,17 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
           <div className="text-sm mb-1" style={{ color: C.text }}>Envie os PDFs: <b>folha de pagamento</b> e <b>resumo de líquidos</b> (Meridian ou NORT), <b>recibos</b>, guias, <b>comprovantes do banco</b> (baixa das contas), e também <b>extratos, faturas de cartão e relatórios do banco</b> da análise mensal…</div>
           <div className="text-xs mb-4" style={{ color: C.sub }}>O sistema reconhece cada documento, acha a conta certa, atualiza o valor e anexa o arquivo. Nada é gravado antes de você confirmar.</div>
           <BtnP onClick={() => ref.current?.click()} disabled={!!st}>{st ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {st || "Escolher PDFs"}</BtnP>
-          <input ref={ref} type="file" accept=".pdf,.txt" multiple className="hidden" onChange={(e) => { ler(e.target.files); e.target.value = ""; }} />
-          <div className="text-[11px] mt-2" style={{ color: C.sub }}>ou arraste os PDFs para cá</div>
+          <div className="text-[11px] mt-2" style={{ color: C.sub }}>ou arraste os PDFs para cá · pode escolher vários de uma vez</div>
         </Soltar>
       )}
+      <input ref={ref} type="file" accept=".pdf,.txt" multiple className="hidden" onChange={(e) => { ler(e.target.files); e.target.value = ""; }} />
       {r && (
         <div className="flex flex-col gap-3">
+          {/* v1633 — mais arquivos depois da primeira leitura (ex.: folha + resumo de líquidos do 13º) */}
+          <Soltar onArquivos={ler} className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs" style={{ border: `1px dashed ${C.line}`, color: C.sub }}>
+            <FileText size={14} style={{ color: C.accent }} /><span className="flex-1">{arqs.length} arquivo(s) lidos: {arqs.map((a) => a.nome).join(", ")}</span>
+            <button onClick={() => ref.current?.click()} disabled={!!st} className="flex items-center gap-1 font-semibold px-2.5 py-1 rounded-lg" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>{st ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Adicionar arquivos</button>
+          </Soltar>
           {r.naoReconhecidos?.length > 0 && (
             <div className="text-xs p-2.5 rounded-lg" style={{ background: C.yellowSoft, color: C.text }}>
               {r.naoReconhecidos.map((x) => <div key={x.nome}><b>{x.nome}</b>: {x.erro}</div>)}

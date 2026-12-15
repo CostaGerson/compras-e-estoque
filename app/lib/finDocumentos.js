@@ -25,7 +25,7 @@ const empresaDe = (txt) => (/\bNORT\b/.test(normRegra(txt)) ? "NORT" : "MERIDIAN
 //   a rubrica "606 Adiantamento" que aparece como desconto na folha do 5º dia útil não conta)
 const ehAdiantamento = (L) => L.slice(0, 14).some((l) => /ADIANTAMENTO/.test(normRegra(l)) && !/^\d{3}\s/.test(l.trim()));
 // v1139 — fopag do 13º (mesmo formato Alterdata): 1ª parcela (vence 30/11) ou 2ª (vence 15/12)
-const RE13 = /13\s*[º°ªO]?\s*SAL|D[EÉ]CIMO\s+TERCEIRO|13\s*[º°ªO]\s*\(/i;
+const RE13 = /13\s*[º°ªO]?\.?\s*SAL|D[EÉ]CIMO\s+TERCEIRO|13\s*[º°ªO]\.?\s*\(|PARCELA\s+(DO\s+)?13|\b13\s*[º°ª]\s*(PARC|INTEGRAL|$)/i;   // v1633 — "13o. Salário", "2ª Parcela 13º"
 const eh13 = (L) => L.slice(0, 16).some((l) => RE13.test(l.toUpperCase()) && !/^\d{3}\s/.test(l.trim()));
 function parcela13(L, r) {
   if (!eh13(L)) return null;
@@ -245,7 +245,14 @@ export async function lerDocumento(nome, buf, senha) {
   const L = await textoDoc(buf, senha);
   const d = DETECTORES.find((x) => x.casa(L));
   if (!d) return { arquivo: nome, tipo: "DESCONHECIDO", texto: L.slice(0, 120), erro: "Não reconheci este documento (folha, resumo de líquidos, recibo, guia de INSS ou FGTS, borderô de cheques)." };
-  return { ...d.ler(L), arquivo: nome, tipo: d.tipo };
+  const r = { ...d.ler(L), arquivo: nome, tipo: d.tipo };
+  // v1633 — folha/líquidos do 13º sem o título no PDF: o nome do arquivo diz (ex.: "Liquido 13 2a parcela.pdf", "decimo terceiro")
+  if ((d.tipo === "LIQUIDOS" || d.tipo === "FOLHA") && !r.decimo && /(^|[^\d])13([^\d]|$)|d[eé]cimo/i.test(String(nome || ""))) {
+    const n = String(nome).toLowerCase();
+    r.decimo = /1\s*[ªaº°o]?\s*parc|primeira|adiant/.test(n) ? 1 : /2\s*[ªaº°o]?\s*parc|segunda|final|integral/.test(n) ? 2 : (r.ref?.comp || "").slice(5, 7) === "11" ? 1 : 2;
+    r.adiantamento = false;
+  }
+  return r;
 }
 
 // ---------------- conta de destino ----------------
