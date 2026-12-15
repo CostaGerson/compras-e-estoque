@@ -25,13 +25,13 @@ const empresaDe = (txt) => (/\bNORT\b/.test(normRegra(txt)) ? "NORT" : "MERIDIAN
 //   a rubrica "606 Adiantamento" que aparece como desconto na folha do 5º dia útil não conta)
 const ehAdiantamento = (L) => L.slice(0, 14).some((l) => /ADIANTAMENTO/.test(normRegra(l)) && !/^\d{3}\s/.test(l.trim()));
 // v1139 — fopag do 13º (mesmo formato Alterdata): 1ª parcela (vence 30/11) ou 2ª (vence 15/12)
-const RE13 = /13\s*[º°ªO]?\.?\s*SAL|D[EÉ]CIMO\s+TERCEIRO|13\s*[º°ªO]\.?\s*\(|PARCELA\s+(DO\s+)?13|\b13\s*[º°ª]\s*(PARC|INTEGRAL|$)/i;   // v1633 — "13o. Salário", "2ª Parcela 13º"
+const RE13 = /13\s*[º°ªO]?\.?\s*SAL|D[EÉ]C(IMO|\.)\s*TERCEIRO|13\s*[º°ªO]\.?\s*\(|PARCELA\s+(DO\s+)?13|\b13\s*[º°ª]\s*(PARC|INTEGRAL|$)/i;   // v1633 — "13o. Salário", "2ª Parcela 13º"
 const eh13 = (L) => L.slice(0, 16).some((l) => RE13.test(l.toUpperCase()) && !/^\d{3}\s/.test(l.trim()));
 function parcela13(L, r) {
   if (!eh13(L)) return null;
   const cab = L.slice(0, 16).join(" ").toUpperCase();
-  if (/2\s*[ªA°º]\s*PARC|SEGUNDA\s+PARC|PARCELA\s*(FINAL|2)|INTEGRAL/.test(cab)) return 2;
-  if (/1\s*[ªA°º]\s*PARC|PRIMEIRA\s+PARC|PARCELA\s*1|ADIANTAMENTO/.test(cab)) return 1;
+  if (/2\s*[ªA°º]\.?\s*PARC|SEGUNDA\s+PARC|PARCELA\s*(FINAL|2)|INTEGRAL/.test(cab)) return 2;   // v1638 — "2a. Parc."
+  if (/1\s*[ªA°º]\.?\s*PARC|PRIMEIRA\s+PARC|PARCELA\s*1|ADIANTAMENTO/.test(cab)) return 1;
   return r?.comp && r.comp.slice(5, 7) === "12" ? 2 : 1;
 }
 const ref = (txt) => {   // "01/09/2026 a 30/09/2026" → { de, ate, comp }
