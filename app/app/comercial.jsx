@@ -2309,7 +2309,7 @@ function PersAplicacoes({ lista, onChange, params, qtde, item, fppId, user, subT
                 : a.metodo === "DTF"   // v1062 — arte de DTF da lista (custo das Análises operacionais) ou "Outros" com o valor digitado
                   ? lbl("Arte DTF · R$/peça", <div className="flex gap-1 w-full h-full">
                       <select value={a.dtfArte || (a.valor ? "__outros" : "")} onChange={(e) => { const v = e.target.value; const x = artesDtf.find((y) => y.nome === v);
-                          onChange(lista.map((b, j) => (j !== i ? b : v === "__outros" ? { ...b, dtfArte: null } : x ? { ...b, dtfArte: x.nome, valor: String(x.custo).replace(".", ",") } : { ...b, dtfArte: null, valor: "" }))); }}
+                          onChange(lista.map((b, j) => (j !== i ? b : v === "__outros" ? { ...b, dtfArte: null } : x ? { ...b, dtfArte: x.nome, valor: String(x.custo).replace(".", ","), ...(x.larguraCm ? { largura: String(x.larguraCm).replace(".", ",") } : {}), ...(x.alturaCm ? { altura: String(x.alturaCm).replace(".", ",") } : {}) }   /* v1613 — a estampa já vem com as medidas da arte (editável) */ : { ...b, dtfArte: null, valor: "" }))); }}
                         className={`${a.dtfArte ? "w-full" : "w-3/5"} min-w-0 h-full px-1 rounded text-xs`} style={sel} title="Artes de DTF com o custo por peça (Análises operacionais › DTF)">
                         <option value="">— arte —</option>
                         {artesDtf.map((x) => <option key={x.nome} value={x.nome}>{x.nome} · {brl(x.custo)}</option>)}

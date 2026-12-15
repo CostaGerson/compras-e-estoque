@@ -22,7 +22,8 @@ export async function GET(req) {
     const d = await ler(t);
     const { calcLinha } = await import("@/lib/custoImpressao");
     const totalM = calcMetro(t, d.params).c.total;
-    return Response.json({ tipo: t, artes: d.linhas.filter((l) => String(l.nome || "").trim() && !/METRO LINEAR/i.test(l.nome)).map((l) => ({ nome: String(l.nome).trim().toUpperCase(), custo: Math.round(calcLinha(l, totalM).total * 10000) / 10000 })) });
+    return Response.json({ tipo: t, artes: d.linhas.filter((l) => String(l.nome || "").trim() && !/METRO LINEAR/i.test(l.nome)).map((l) => ({ nome: String(l.nome).trim().toUpperCase(), custo: Math.round(calcLinha(l, totalM).total * 10000) / 10000,
+      larguraCm: Number(l.largura) > 0 ? Math.round(Number(l.largura) * 1000) / 10 : null, alturaCm: Number(l.altura) > 0 ? Math.round(Number(l.altura) * 1000) / 10 : null })) });   // v1613 — dimensões da arte para a estampa
   }
   if (!u || !gerencial(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
   const tipo = TIPOS.includes(sp.get("tipo")) ? sp.get("tipo") : "SUBLIMACAO";
