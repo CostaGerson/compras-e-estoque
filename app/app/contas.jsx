@@ -2,6 +2,8 @@
 import { useAtualizaSozinho } from "./atualizacao";   // v1376
 import NortContabilidade from "./nortContab";   // v1383
 import BotaoDia from "./botaoDia";   // v1567
+import dynamic from "next/dynamic";
+const TransmissaoC = dynamic(() => import("./transmissao"), { ssr: false });   // v1657 — transmissão também nas contas a pagar/receber
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { PrestadorModal } from "./prestadores";
 import { podeImportar } from "@/lib/acesso";
@@ -697,7 +699,8 @@ function ContasMeridian({ user, inicial = null }) {
         }} />}
         {!P && <BtnS onClick={() => setModal({ t: "boletos" })} cor={C.navy}><FileCode2 size={15} /> Boletos{marcados.length ? ` (${marcados.length})` : ""}</BtnS>}
         <BtnS onClick={() => setModal({ t: "ia" })} cor={C.roxo}><Wand2 size={15} /> Analisar com IA</BtnS>
-        {/* v171 — importações saíram daqui: tudo entra pela Transmissão de arquivos (painel do Financeiro) */}
+        {/* v171 — importações saíram daqui: tudo entra pela Transmissão de arquivos · v1657 — atalho para ela aqui também */}
+        <BtnS onClick={() => setModal({ t: "transmissao" })} cor={C.accent}><Upload size={15} /> Transmissão</BtnS>
         <BtnP onClick={() => setModal({ t: "titulo", item: null })}><Plus size={15} /> Nova conta</BtnP>
       </div>
       {aviso && <div className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}
@@ -848,6 +851,9 @@ function ContasMeridian({ user, inicial = null }) {
       {modal?.t === "boletos" && <BoletosModal user={user} marcados={marcados} onClose={() => { setModal(null); carregar(); }} />}
       {modal?.t === "retorno" && <RetornoModal user={user} onClose={() => setModal(null)} onSalvo={(m) => { setModal(null); ok(m); }} />}
       {modal?.t === "posicao" && <PosicaoModal user={user} contas={d?.contas || []} onClose={() => setModal(null)} onSalvo={(m) => { setModal(null); ok(m); }} />}
+      {modal?.t === "transmissao" && <Modal titulo="Transmissão de arquivos" icone={Upload} onClose={() => { setModal(null); carregar(); }} largura={980}>
+        <TransmissaoC user={user} onMudou={carregar} />
+      </Modal>}
       {modal?.t === "ia" && <AnaliseTitulosModal user={user} tipo={tipo} dIni={dIni} dFim={dFim < dIni ? dIni : dFim} contas={d?.contas || []} contasPorId={contasPorId}
         onEditar={(t) => setModal({ t: "titulo", item: t })} onClose={() => { setModal(null); carregar(); }} />}
       {lote && <LoteModal acao={lote} P={P} itens={marcados} onClose={() => setLote(null)} onOk={fazerLote} />}
