@@ -53,6 +53,15 @@ export async function docsDosPedidos(numeros) {
   }
   // 3) NF do pedido (KM ou casada) sem registro no ERP: chip sem link
   for (const x of porNum) if (x.num && !(out[x.ped] || []).some((d) => semZ(d.numero) === x.num)) add(x.ped, { tipo: "NF-e", numero: x.num, cancelada: !!x.km?.cancelada, km: true });
+  // v1648 — peças de cada NF: as que o faturamento do pedido registrou (nfsFaturadas) ou, na emitida pelo ERP, os itens da nota
+  const pecasNf = {};
+  for (const p of pvs) for (const x of Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []) if (x?.numero && Number(x.pecas) > 0) pecasNf[`${p.numero}|${semZ(x.numero)}`] = Number(x.pecas);
+  const idsErp = nfe.map((x) => x.id);
+  if (idsErp.length) for (const e of await prisma.nfeEmissao.findMany({ where: { id: { in: idsErp } }, select: { numero: true, pedidoNumero: true, dados: true } }).catch(() => [])) {
+    const k = `${e.pedidoNumero}|${semZ(e.numero)}`, its = Array.isArray(e.dados?.itensPedido) ? e.dados.itensPedido : [];
+    if (!pecasNf[k] && its.length) pecasNf[k] = Math.round(its.reduce((a, i) => a + (Number(i.qtd) || 0), 0));
+  }
+  for (const [ped, l] of Object.entries(out)) for (const d of l) if (d.tipo !== "CR" && d.tipo !== "NFS-e" && pecasNf[`${ped}|${semZ(d.numero)}`]) d.pecas = pecasNf[`${ped}|${semZ(d.numero)}`];
   // v1430 — CR: comprovante de recebimento (NF escaneada com o recebido / assinada) subido na entrega
   const crs = await prisma.pedidoArquivo.findMany({ where: { pedidoNumero: { in: ns }, tipo: "COMPROVANTE_ENTREGA" }, select: { id: true, pedidoNumero: true, nome: true }, orderBy: { id: "asc" } }).catch(() => []);
   for (const a of crs) (out[a.pedidoNumero] ||= []).push({ tipo: "CR", numero: (String(a.nome || "").match(/NF ([\d, ]+)/) || [])[1]?.trim() || "", arquivoId: a.id, nome: a.nome });

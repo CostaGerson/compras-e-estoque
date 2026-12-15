@@ -169,10 +169,10 @@ const DocChip = ({ d, u, cheio, numero }) => {
   }
   const href = d.pdf ? `/api/tributario?u=${u}&acao=${d.pdf.acao}&id=${d.pdf.id}` : d.fiscalId ? `/api/fiscal/${d.fiscalId}?u=${u}&arq=pdf` : null;
   const rot = `${d.tipo === "NFS-e" ? "NFS-e" : d.tipo === "NFC-e" ? "NFC" : "NF"} ${d.numero}${d.empresa === "NORT" ? " NORT" : ""}`;   // v1402 — cupom (NFC-e) e nota da NORT identificados
-  const tit = `${d.remessa ? "NF de REMESSA · " : ""}${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
+  const tit = `${d.remessa ? "NF de REMESSA · " : ""}${d.tipo} ${d.numero}${d.cancelada ? " · CANCELADA" : ""}${d.pecas ? ` · ${d.pecas} pç` : ""}${d.valor ? ` · ${brlK(d.valor)}` : ""}${href ? " · abrir o PDF" : d.km ? " · emitida no KM (sem arquivo no ERP)" : ""}`;
   const est = { background: C.panel2, color: d.cancelada ? C.sub : C.green, opacity: d.cancelada ? 0.5 : 1, textDecoration: d.cancelada ? "line-through" : "none" };
   const cls = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap${cheio ? " w-full justify-between" : ""}`;
-  const corpo = <>{d.remessa && <span title="NF de remessa (acompanha o transporte)" className="font-black" style={{ color: C.blue }}>R</span>}{rot}{cheio && <span className="font-normal" style={{ color: C.sub }}>{d.cancelada ? "cancelada" : d.valor ? brlK(d.valor) : ""}</span>}</>;
+  const corpo = <>{d.remessa && <span title="NF de remessa (acompanha o transporte)" className="font-black" style={{ color: C.blue }}>R</span>}{rot}{cheio && <span className="font-normal" style={{ color: C.sub }}>{d.cancelada ? "cancelada" : [d.pecas ? `${d.pecas} pç` : null, d.valor ? brlK(d.valor) : null].filter(Boolean).join(" · ")}</span>}</>;   /* v1648 — peças da NF */
   return href ? <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={tit} className={cls} style={est}>{corpo}</a>
     : <span title={tit} className={cls} style={est}>{corpo}</span>;
 };
@@ -197,11 +197,38 @@ const DocsCartao = ({ docs, u, aberto: ab0, setAberto: set0, validas, rotulo = "
     <span className="relative inline-block">
       <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPosNfs({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }); setAberto(!aberto); }} title={rotulo === "CR" ? `${docs.length} comprovantes de entrega` : `${docs.length} notas (${validas} válida(s))`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: "#344054" }}>
         {rotulo} <span className="inline-flex items-center justify-center rounded-full text-[10px] font-bold" style={{ background: "#475467", color: "#fff", width: 16, height: 16, lineHeight: "16px" }}>{docs.length}</span></button>
-      {aberto && <div onClick={(e) => e.stopPropagation()} className="fixed z-50 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 200, top: posNfs.top, right: posNfs.right, maxHeight: "60vh", overflowY: "auto" }}>   {/* v1537 — fora da tabela (que rola para o lado) para não ficar escondido */}
+      {aberto && <div onClick={(e) => e.stopPropagation()} className="fixed z-50 p-2 rounded-lg shadow-xl text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 240, top: posNfs.top, right: posNfs.right, maxHeight: "60vh", overflowY: "auto" }}>   {/* v1537 — fora da tabela (que rola para o lado) para não ficar escondido */}
         <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>{titulo}</span><button onClick={() => setAberto(false)}><X size={13} style={{ color: C.sub }} /></button></div>
         <div className="flex flex-col gap-1">{docs.map((d, k) => <DocChip key={k} d={d} u={u} cheio numero={numero} />)}</div>
       </div>}
     </span>
+  );
+};
+// v1648 — FPD: clicar mostra o que está disponível para faturar (peças concluídas sem NF, itens prontos) e só então monta a NF
+const FpdCartao = ({ p, onMontar }) => {
+  const [pos, setPos] = useState(null);
+  useEffect(() => { if (!pos) return; const f = () => setPos(null); window.addEventListener("scroll", f, true); window.addEventListener("resize", f); document.addEventListener("mousedown", f);
+    return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); document.removeEventListener("mousedown", f); }; }, [pos]);
+  const emProc = Math.max(0, (p.pecasTotal || 0) - (p.pecasConcluidas || 0));
+  const L = ({ r, v, cor, b }) => <div className="flex justify-between gap-4 py-0.5"><span style={{ color: C.sub }}>{r}</span><span className={b ? "font-bold" : "font-semibold"} style={{ color: cor || C.text }}>{v}</span></div>;
+  return (
+    <>
+      <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setPos(pos ? null : { top: r.bottom + 6, left: Math.min(r.left, window.innerWidth - 300) }); }}
+        title={`FPD · ${p.pecasSemNf} peça(s) disponível(is) para faturar — clique para ver`}
+        className="absolute left-full ml-1.5 top-1/2 -translate-y-1/2 inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>
+      {pos && <div onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="fixed z-50 p-3 rounded-lg shadow-xl text-left text-xs" style={{ background: C.panel, border: `1px solid ${C.line}`, width: 290, top: pos.top, left: pos.left }}>
+        <div className="flex items-center mb-2"><span className="font-semibold flex-1" style={{ color: C.navy }}>Disponível para faturar · {p.numero}</span><button onClick={() => setPos(null)}><X size={13} style={{ color: C.sub }} /></button></div>
+        <L r="Concluídas na expedição" v={`${p.pecasConcluidas || 0} pç`} />
+        <L r="Já faturadas" v={`${p.pecasFaturadas || 0} pç`} />
+        <L r="Disponível para faturar" v={`${p.pecasSemNf} pç`} cor={C.green} b />
+        {emProc > 0 && <L r="Ainda em processo" v={`${emProc} pç`} cor={C.sub} />}
+        {p.prontos.some((x) => !x.saldo) && <div className="mt-2 pt-2" style={{ borderTop: `1px solid ${C.line}` }}>
+          <div className="text-[10px] font-semibold uppercase mb-1" style={{ color: C.sub }}>Itens concluídos na expedição</div>
+          <div className="flex flex-col gap-0.5" style={{ maxHeight: 180, overflowY: "auto" }}>{p.prontos.filter((x) => !x.saldo).map((x, k) => <div key={k} className="flex justify-between gap-3"><span className="truncate" title={x.produto || x.itemCode || ""}>{x.produto || x.itemCode || "item"}</span><b className="shrink-0">{x.pecas} pç</b></div>)}</div>
+        </div>}
+        <button onClick={() => { setPos(null); onMontar(); }} className="w-full mt-3 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.green }}>Montar a NF com as peças disponíveis</button>
+      </div>}
+    </>
   );
 };
 // v1268 — pedido com NF ativa (emitida pelo ERP, casada ou faturado) não pode ser excluído
@@ -494,9 +521,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}</span></td>
-                    <td className="px-3 py-2 text-center"><span className="relative inline-flex items-center whitespace-nowrap justify-center">{p.aguardandoPg ? <Chip cor={C.yellow} titulo="Travado até o financeiro baixar a entrada (pagamento)">Aguardando financeiro</Chip> : <ChipFase f={p.fase} />}{p.prontos?.length > 0 && <button onClick={(e) => { e.stopPropagation(); setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }}
-                      title={`FPD · faturamento parcial disponível: ${p.pecasSemNf} peça(s) concluída(s) na expedição sem NF${p.pecasFaturadas ? ` · ${p.pecasFaturadas} já faturada(s)` : ""}${p.pecas ? ` · ${Math.max(0, p.pecas - (p.pecasConcluidas || 0))} em processo` : ""} — clique para montar a NF`}
-                      className="absolute left-full ml-1.5 top-1/2 -translate-y-1/2 inline-block text-[9px] leading-3 px-1.5 py-0.5 rounded-full font-bold" style={{ color: "#fff", background: C.green }}>FPD</button>}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
+                    <td className="px-3 py-2 text-center"><span className="relative inline-flex items-center whitespace-nowrap justify-center">{p.aguardandoPg ? <Chip cor={C.yellow} titulo="Travado até o financeiro baixar a entrada (pagamento)">Aguardando financeiro</Chip> : <ChipFase f={p.fase} />}{p.prontos?.length > 0 && <FpdCartao p={p} onMontar={() => { setNfAuto({ numero: p.numero, itens: p.fase === "CONCLUIDO" || p.prontos.some((x) => x.saldo) ? null : p.prontos }); setAberto(p.numero); }} />}</span>{/^Aguardando layout/i.test(String(p.layout?.texto || "")) && <div className="text-[10px] mt-0.5" style={{ color: "#7E3AF2" }}>Aguardando layout</div>}</td>   {/* v1294 — sem nome do arte-finalista nem "itens sem layout" */}
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}{p.faturar === "AAF" ? <ChipAaf p={p} user={user} onMudou={() => carregar()} /> : <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center">{p.faturar === "SEM_NOTA" && !(p.docs || []).some((x) => x.tipo !== "CR") ? <span className="inline-flex items-center gap-1"><Chip cor={C.sub} titulo="Faturado sem NF">Sem nota</Chip><DocsChips numero={p.numero} docs={(p.docs || []).filter((x) => x.tipo === "CR")} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></span> : <DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} />}</td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>

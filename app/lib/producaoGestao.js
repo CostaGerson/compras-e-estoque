@@ -112,7 +112,7 @@ function resumoPedido(p, hoje) {
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
       const b = l.length ? l : nk.length ? nk.map((x) => String(x.numero)) : String(p.nfNumero || "").split(/[,\s]+/).filter(Boolean);
       return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
-    nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf,
+    nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf, pecasTotal: pecasPed,   // v1648 — total do pedido (cartão do FPD)
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
     // v1375 — também no faturado parcial de pedido já concluído: o saldo continua pronto no PCP (FPD)
     prontos: semNf > 0 && !p.semNota && p.status !== "FATURADO" && faturar !== "A_FATURAR" && ((fase !== "CONCLUIDO" && !p.cronoConcluido) || faturar === "PARCIAL")
