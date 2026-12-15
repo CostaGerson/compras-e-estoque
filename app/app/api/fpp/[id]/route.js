@@ -41,7 +41,16 @@ export async function PATCH(req, { params }) {
   if (b.valorProposto !== undefined) data.valorProposto = b.valorProposto != null ? Number(b.valorProposto) : null;
   if (b.margem !== undefined) data.margem = b.margem != null ? Number(b.margem) : null;
   if (b.totalItem !== undefined) data.totalItem = b.totalItem != null ? Number(b.totalItem) : null;
+  const antes = data.nomeComercial !== undefined ? await prisma.fpp.findUnique({ where: { id: Number(params.id) }, select: { nomeComercial: true } }).catch(() => null) : null;
   const f = await prisma.fpp.update({ where: { id: Number(params.id) }, data });
+  // v1620 — nome comercial mudou: os itens padrão desta FPP que usavam o nome antigo passam a usar o novo (o portal do cliente lê o item padrão)
+  try {
+    const nrm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+    if (antes && f.nomeComercial && nrm(antes.nomeComercial) !== nrm(f.nomeComercial)) {
+      const ips = await prisma.itemPadrao.findMany({ where: { fppId: f.id }, select: { id: true, nomeInterno: true } });
+      for (const ip of ips) if (!antes.nomeComercial || nrm(ip.nomeInterno) === nrm(antes.nomeComercial)) await prisma.itemPadrao.update({ where: { id: ip.id }, data: { nomeInterno: f.nomeComercial } });
+    }
+  } catch (e) { console.error("item padrão da FPP", e); }
   await registrarNegociacao(f.negociacao);
   let mudouArt = false;
   try { mudouArt = await sincronizarArtigosFpp(f); } catch (e) { console.error("artigos da FPP", e); }
