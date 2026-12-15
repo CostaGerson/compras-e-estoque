@@ -14,6 +14,7 @@ import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 �
 import ParametrizarNf, { VolumesNf } from "./parametrizarNf";
 import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371
 import NfePedidoModal from "./nfePedido";
+import NfDevolucaoModal from "./nfDevolucao";   // v1631 — NF de devolução (compra ao fornecedor · entrada de devolução de venda)
 import { abrirPdf } from "./docLinks";   // v1391 — PDF compartilhável no celular   // v1381 — NF da NORT ao cliente (faturamento tardio)   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -140,6 +141,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   const [importar, setImportar] = useState(null);   // null | [] (abre vazio) | arquivos soltos
   const [paramId, setParamId] = useState(null);   // v619
   const [volId, setVolId] = useState(null);   // v620
+  const [devId, setDevId] = useState(null);   // v1631
   const [soEtq, setSoEtq] = useState(false);   // v624 — só NFs com etiquetas não emitidas
   // v876 — dispensar as etiquetas de volume de uma NF (ou desfazer)
   const dispensarEtq = async (n, desfazer = false) => {
@@ -447,6 +449,11 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                         {n.erp.tipo === "NF-e" && <button onClick={() => cceNota(n)} title="Carta de correção (CC-e)" className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e</button>}
                         <button onClick={() => cancelarNota(n)} title={`Cancelar a ${n.erp.tipo} ${n.numero}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><Ban size={13} /> Cancelar</button>
                       </>}
+                      {/* v1631 — NF de devolução: entrada → devolver ao fornecedor · saída → cliente devolveu */}
+                      {!n.km && (n.empresa || "MERIDIAN") === "MERIDIAN" && n.modelo === "NF-e" && (n.temXml || n.erp) && !n.cancelada && n.erp?.status !== "CANCELADA" && !/DEVOLU/i.test(n.natureza || "")
+                        && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => setDevId(n.id)}
+                        title={n.tipo === "ENTRADA" ? "Emitir NF de devolução desta compra para o fornecedor" : "Cliente devolveu a mercadoria: emitir a NF de entrada de devolução"}
+                        className="block mx-auto mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.navy || "#001E41"}`, color: C.navy || "#001E41", background: "#fff" }}>↩ {n.tipo === "ENTRADA" ? "Devolver ao fornecedor" : "Devolução do cliente"}</button>}
                       {n.estoqueStatus === "PENDENTE" && <button onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" className="block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Dar entrada no estoque</button>}
                       {n.estoqueStatus === "LANCADO" && <span className="flex items-center justify-center gap-1 mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque
                         <button onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" className="px-1.5 py-0.5 rounded font-semibold" style={{ border: `1px solid ${n.semEtiquetas ? C.red : C.line}`, color: n.semEtiquetas ? C.red : C.text, background: "#fff" }}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</button>
@@ -468,6 +475,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         </div>
       </div>
       {volId && <VolumesNf user={user} id={volId} onFim={() => setVolId(null)} />}
+      {devId && <NfDevolucaoModal id={devId} user={user} onClose={() => { setDevId(null); carregar(); }} />}
       {paramId && <ParametrizarNf user={user} id={paramId} onFim={(x) => { setParamId(null); if (x) carregar(); }} />}
       {importar && <ImportarNfs user={user} iniciais={importar} onClose={() => setImportar(null)} onFim={(m) => { setImportar(null); setMsg(m); carregar(); }} />}
       {casarNota && <CasarNotaModal user={user} fiscalNotaId={casarNota} onClose={() => setCasarNota(null)} onFeito={carregar} />}

@@ -52,6 +52,24 @@ export function impostosItem(crt, it, aliq = {}) {
         + `<PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>`
         + `<COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` };
   }
+  // v1631 — NF de devolução (finNFe 4): ICMS com a alíquota da nota de origem (sem ICMS na origem → CST 90 sem destaque),
+  //   PIS/COFINS sem tributação (CST 49 na saída, 98 na entrada), IPI não tributado (53 saída / 03 entrada) e o IPI da origem em impostoDevol
+  if (it.devol) {
+    const dv = it.devol, entrada = !!dv.entrada;
+    const pI = Number(dv.pICMS) || 0, bICMS = pI > 0 ? r2(base * (dv.fatorBase ?? 1)) : 0, vI = r2(bICMS * pI / 100);
+    const pIBSd = aliq.ibsUf ?? 0.1, pIBSmd = aliq.ibsMun ?? 0, pCBSd = aliq.cbs ?? 0.9;
+    const bI = r2(base - vI), vU = r2(bI * pIBSd / 100), vM = r2(bI * pIBSmd / 100), vC = r2(bI * pCBSd / 100);
+    const cstPC = entrada ? "98" : "49";
+    return { vProd, vDesc, base, vBC: bICMS, vICMS: vI, vPIS: 0, vCOFINS: 0, vIBSUF: vU, vIBSMun: vM, vIBS: r2(vU + vM), vCBS: vC, bIBS: bI, vIPI: 0, vIPIDevol: r2(dv.vIPIDevol || 0),
+      xml: (pI > 0 ? `<ICMS><ICMS00><orig>${orig}</orig><CST>00</CST><modBC>3</modBC><vBC>${f2(bICMS)}</vBC><pICMS>${f2(pI)}</pICMS><vICMS>${f2(vI)}</vICMS></ICMS00></ICMS>`
+          : `<ICMS><ICMS90><orig>${orig}</orig><CST>90</CST></ICMS90></ICMS>`)
+        + `<IPI><cEnq>999</cEnq><IPINT><CST>${entrada ? "03" : "53"}</CST></IPINT></IPI>`
+        + `<PIS><PISOutr><CST>${cstPC}</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>`
+        + `<COFINS><COFINSOutr><CST>${cstPC}</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>`
+        + `<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>${f2(bI)}</vBC>`
+        + `<gIBSUF><pIBSUF>${f2(pIBSd)}</pIBSUF><vIBSUF>${f2(vU)}</vIBSUF></gIBSUF><gIBSMun><pIBSMun>${f2(pIBSmd)}</pIBSMun><vIBSMun>${f2(vM)}</vIBSMun></gIBSMun>`
+        + `<vIBS>${f2(vU + vM)}</vIBS><gCBS><pCBS>${f2(pCBSd)}</pCBS><vCBS>${f2(vC)}</vCBS></gCBS></gIBSCBS></IBSCBS>` };
+  }
   // v1357 — nota de entrega (remessa por conta e ordem / remessa): sem destaque de ICMS (CST 41), PIS/COFINS não tributados (CST 08)
   if (it.tributacao === "SEM_DESTAQUE") {
     const pIBS0 = aliq.ibsUf ?? 0.1, pIBSm0 = aliq.ibsMun ?? 0, pCBS0 = aliq.cbs ?? 0.9;
@@ -111,7 +129,7 @@ export function montarNFe(n) {
   if (mod === 65 && idDest !== 1) throw new Error("NFC-e só para venda dentro de MG.");
   if (!n.itens?.length) throw new Error("NF-e sem itens.");
 
-  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0 };
+  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0, vIPIDevol: 0 };   // v1631 — vIPIDevol
   // v1245 — valor do frete cobrado na nota: rateado pelos itens (entra na base do ICMS) e somado ao total
   const freteTot = r2(n.vFrete || 0);
   if (freteTot > 0) {
@@ -144,9 +162,9 @@ export function montarNFe(n) {
       + `${raw("CFOP", cfop)}${el("uCom", it.unidade || "UN", 6)}<qCom>${f4(it.qtd)}</qCom><vUnCom>${f4(it.valorUnit)}</vUnCom><vProd>${f2(im.vProd)}</vProd>`
       + `<cEANTrib>${/^\d{8}$|^\d{12,14}$/.test(String(it.gtin || "")) ? it.gtin : "SEM GTIN"}</cEANTrib>${el("uTrib", it.unidade || "UN", 6)}<qTrib>${f4(it.qtd)}</qTrib><vUnTrib>${f4(it.valorUnit)}</vUnTrib>`
       + `${it.frete ? `<vFrete>${f2(it.frete)}</vFrete>` : ""}${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
-      + `<imposto>${im.xml}</imposto></det>`;
+      + `<imposto>${im.xml}</imposto>${it.devol && Number(it.devol.vIPIDevol) > 0 ? `<impostoDevol><pDevol>${f2(Math.min(100, Number(it.devol.pDevol) || 100))}</pDevol><IPI><vIPIDevol>${f2(it.devol.vIPIDevol)}</vIPIDevol></IPI></impostoDevol>` : ""}</det>`;
   });
-  const vNF = r2(T.vProd - T.vDesc + T.vFrete);
+  const vNF = r2(T.vProd - T.vDesc + T.vFrete + T.vIPIDevol);   // v1631 — IPI devolvido soma no total
   const ide = `<ide><cUF>31</cUF><cNF>${cNF}</cNF>${el("natOp", n.natOp, 60)}<mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF>`
     + `<dhEmi>${dhEmi}</dhEmi>${mod === 65 ? "" : `<dhSaiEnt>${dhEmi}</dhSaiEnt>`}<tpNF>${n.tpNF ?? 1}</tpNF><idDest>${idDest}</idDest><cMunFG>${dig(e.codigoMunicipio) || "3106200"}</cMunFG>`
     + `<tpImp>${mod === 65 ? 4 : 1}</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${hom ? 2 : 1}</tpAmb><finNFe>${n.finNFe || 1}</finNFe><indFinal>${indFinal}</indFinal>`
@@ -158,7 +176,7 @@ export function montarNFe(n) {
     + `${d.logradouro ? ender("enderDest", { ...d, uf: ufDest }, d.telefone) : ""}<indIEDest>${indIEDest}</indIEDest>${indIEDest === 1 ? raw("IE", ieDest) : ""}${el("email", d.email, 60)}</dest>` : "";
   const tot = `<total><ICMSTot><vBC>${f2(T.vBC)}</vBC><vICMS>${f2(T.vICMS)}</vICMS><vICMSDeson>0.00</vICMSDeson>${ufDifal ? `<vFCPUFDest>${f2(vFcpTot)}</vFCPUFDest><vICMSUFDest>${f2(vDifalTot)}</vICMSUFDest><vICMSUFRemet>0.00</vICMSUFRemet>` : ""}<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>`
     + `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${f2(T.vProd)}</vProd><vFrete>${f2(T.vFrete)}</vFrete><vSeg>0.00</vSeg><vDesc>${f2(T.vDesc)}</vDesc><vII>0.00</vII>`
-    + `<vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>0.00</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
+    + `<vIPI>0.00</vIPI><vIPIDevol>${f2(T.vIPIDevol)}</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>0.00</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
     + (crt === "3" ? `<IBSCBSTot><vBCIBSCBS>${f2(T.bIBS)}</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>${f2(T.vIBSUF)}</vIBSUF></gIBSUF>`
       + `<gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>${f2(T.vIBSMun)}</vIBSMun></gIBSMun><vIBS>${f2(T.vIBSUF + T.vIBSMun)}</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>`
       + `<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>${f2(T.vCBS)}</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot>` : "")

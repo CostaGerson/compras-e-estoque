@@ -79,6 +79,11 @@ export async function GET(req) {
     if (!x) return Response.json({ error: "Evento não encontrado." }, { status: 404 });
     return new Response(x.xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${x.nome}"` } });
   }
+  if (sp.get("acao") === "devolucao") {   // v1631 — rascunho da NF de devolução a partir de uma nota do Movimento fiscal
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    const r = await (await import("@/lib/nfeDevolucao")).rascunhoDevolucao(sp.get("id"));
+    return Response.json(r, { status: r.error ? 400 : 200 });
+  }
   if (sp.get("acao") === "pedidosPortal") {   // v1630 — NF da Meridian para o cliente do portal: escolha dos pedidos na tela fiscal
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     return Response.json(await (await import("@/lib/nfePortal")).clientesEPedidosPortal(sp.get("cliente")));
@@ -178,6 +183,11 @@ export async function POST(req) {
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const r = await (await import("@/lib/nortFaturamento")).faturarNortSemNf(b.numero, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase());
     return Response.json(r, { status: r.error ? 400 : 200 });
+  }
+  if (b.acao === "emitirDevolucao") {   // v1631
+    if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
+    try { const r = await (await import("@/lib/nfeDevolucao")).emitirDevolucao(b.id, b.nota || {}, u); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    catch (e) { return Response.json({ error: e.message }, { status: 500 }); }
   }
   if (b.acao === "emitirPortal") {   // v1629
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
