@@ -518,7 +518,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
                     <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
-                    <td className="px-3 py-2 tabular-nums text-center">{p.pecas}</td>
+                    <td className="px-3 py-2 tabular-nums text-center" title={p.servico ? "Pedido de serviço: as peças são do cliente e não contam como peças em andamento nem faturadas" : undefined}>{p.pecas}{p.servico && <div className="text-[9px] font-semibold" style={{ color: C.sub }}>serviço</div>}</td>
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center">{brl(p.total)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>

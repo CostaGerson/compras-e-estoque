@@ -93,6 +93,7 @@ function resumoPedido(p, hoje) {
   // v1271 — NFS-e não traz peças: conta as peças pela fração do valor faturado
   const pecasTot = pecasPed || ciP.reduce((a, i) => a + (Number(i.pecas ?? i.qtd) || 0), 0) || 0;
   const fatPecas = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).reduce((a, n) => a + (Number(n.pecas) || (n.modo === "NFSE" && Number(p.total) > 0 ? Math.round(pecasTot * Math.min(1, (Number(n.valor) || 0) / Number(p.total))) : 0)), 0);
+  const servico = String(p.tipoPedido || "").trim().toUpperCase() === "SERVIÇO";   // v1659 — pedido de serviço: está no PCP, mas não é peça (não conta peças em andamento nem faturadas)
   const fatTudo = p.status === "FATURADO";   // v1318 — faturado sem nota também não critica NF casada · v1271 — pedido faturado não tem "peças sem NF" nem fica parcial
   const fech = !!p.pagamento?.fechamento;   // v1319 — pedido de fechamento mensal: fatura no fechamento do cliente
   const semNf = !fatTudo && !fech && !p.semNota && !p.faturamentoPendente && concl > fatPecas ? concl - fatPecas : 0;
@@ -112,7 +113,7 @@ function resumoPedido(p, hoje) {
     nfsTxt: (() => { const l = (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).map((x) => String(x?.numero || "")).filter(Boolean);
       const b = l.length ? l : nk.length ? nk.map((x) => String(x.numero)) : String(p.nfNumero || "").split(/[,\s]+/).filter(Boolean);
       return [...new Set(b)].map((x) => (/^NF/i.test(x) ? x : `NF ${x}`)).join(", ") || null; })(),
-    nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: fatPecas, pecasSemNf: semNf, pecasTotal: pecasPed,   // v1648 — total do pedido (cartão do FPD)
+    nfKm, faturar, critica, parcial, nfCancelada, pecasConcluidas: concl, pecasFaturadas: servico ? 0 : fatPecas, servico, pecasSemNf: semNf, pecasTotal: pecasPed,   // v1648 — total do pedido (cartão do FPD)
     // v1300 — itens já concluídos na expedição enquanto o pedido ainda está em produção: faturamento parcial disponível
     // v1375 — também no faturado parcial de pedido já concluído: o saldo continua pronto no PCP (FPD)
     prontos: semNf > 0 && !p.semNota && p.status !== "FATURADO" && faturar !== "A_FATURAR" && ((fase !== "CONCLUIDO" && !p.cronoConcluido) || faturar === "PARCIAL")
@@ -123,11 +124,11 @@ function resumoPedido(p, hoje) {
     aFaturar: p.vlEntregar != null ? r2(p.vlEntregar) : r2(p.total),
     pecas: itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0), nItens: itens.length,
     // v1346 — em operação: só as peças ainda não faturadas (faturado na totalidade ou sem NF = 0; parcial = o saldo)
-    pecasAberto: fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas),
+    pecasAberto: servico || fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas),
     itensTxt: itens.map((i) => `${i.codigo || ""} ${i.descricao || ""}`).join(" | "),
     // v1424 — peças em aberto por etapa (item a item; o que não está no PCP fica na fase do pedido; o faturado sai primeiro do concluído). Soma = pecasAberto
     pecasPorFase: (() => {
-      const aberto = fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas);
+      const aberto = servico || fatTudo || p.semNota ? 0 : Math.max(0, itens.reduce((s, i) => s + (Number(i.qtd) || 0), 0) - fatPecas);
       if (!aberto) return {};
       const etp = (i, f) => { if (f !== "COSTURA") return f; const e = sem(i.etapa); return /ARREMATE|ACABAMENTO|PASSADORIA/.test(e) ? "ARREMATE" : "COSTURA"; };
       const d = {}; const add = (k, n) => { if (n > 0) d[k] = (d[k] || 0) + n; };

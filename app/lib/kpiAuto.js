@@ -80,13 +80,15 @@ export async function kpiAutomatico(ano) {
   const numsPed = [...new Set(Object.values(doPedido))];
   const pedsTeto = numsPed.length ? await prisma.pedidoVenda.findMany({ where: { numero: { in: numsPed } }, select: { numero: true, qtd: true, itens: true, tipoPedido: true } }).catch(() => []) : [];
   const teto = Object.fromEntries(pedsTeto.map((p) => [p.numero, pecasDoPedido(p)]));
+  const servPed = new Set(pedsTeto.filter((p) => p.tipoPedido === "SERVIÇO").map((p) => p.numero));
   const usado = {};
   for (const n of nfsOrd) {
     const m = Number(compDe(n.emissao).slice(5, 7)); if (!out[m]) continue;
     const v = vendaDaNf(n); if (!v) continue;
     let pc = v.pecas;
     const ped = doPedido[semZ(n.numero)];
-    if (ped && teto[ped] > 0) { pc = Math.max(0, Math.min(pc, teto[ped] - (usado[ped] || 0))); usado[ped] = (usado[ped] || 0) + pc; }
+    if (ped && servPed.has(ped)) pc = 0;   // v1659 — NF de pedido de serviço não soma peças faturadas
+    else if (ped && teto[ped] > 0) { pc = Math.max(0, Math.min(pc, teto[ped] - (usado[ped] || 0))); usado[ped] = (usado[ped] || 0) + pc; }
     out[m].faturamentoValor = r2(out[m].faturamentoValor + v.valor);
     out[m].pecasFaturadas += pc;
   }
