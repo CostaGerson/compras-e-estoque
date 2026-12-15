@@ -62,6 +62,26 @@ enum Unidade {
   L      // v1152 — litro
   CONE   // v1152
   PCT    // v1152 — pacote (unidades por pacote no volume)
+  // v1650 — unidades de compra (avulsas): contáveis, embalagens, medida e peso
+  PAR
+  JG
+  KIT
+  DZ
+  CENTO
+  GROSA
+  MILHEIRO
+  CX
+  FD
+  CARTELA
+  FOLHA
+  ROLO
+  BOBINA
+  TUBO
+  CARRETEL
+  NOVELO
+  M2
+  G
+  ML
 }
 
 enum TipoMov {
