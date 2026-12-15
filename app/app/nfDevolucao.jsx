@@ -60,6 +60,13 @@ export default function NfDevolucaoModal({ id, user, onClose }) {
             className="px-3 py-1 rounded-lg font-semibold" style={{ background: hom ? "#FEF0C7" : "#E7F6EE", color: hom ? C.amber : C.green }}>{hom ? "Homologação (teste)" : "Produção"}</button>
           <span className="ml-auto" style={{ color: C.sub }}>Origem: NF {d.origem.numero}{d.origem.serie ? `/${d.origem.serie}` : ""} de {String(d.origem.emissao).split("-").reverse().join("/")} · {brl(d.origem.valor)} · {d.origem.natOp}</span>
         </div>
+        {d.controle && <div className="rounded-lg px-3 py-2 flex flex-wrap gap-x-5 gap-y-1" style={{ background: C.panel2 }}>   {/* v1645 — controle do saldo devolvível */}
+          <span>Nota de origem <b>{brl(d.controle.valorOrigem)}</b></span>
+          <span>Já devolvido <b style={{ color: d.controle.jaDevolvidoValor ? C.amber : C.text }}>{brl(d.controle.jaDevolvidoValor)}</b>{d.controle.fontes?.length ? ` (${d.controle.fontes.length} nota${d.controle.fontes.length > 1 ? "s" : ""})` : ""}</span>
+          <span>Saldo devolvível <b style={{ color: C.green }}>{brl(d.controle.saldoValor)}</b></span>
+          <span style={{ color: !d.controle.sefaz || d.controle.sefaz.pulada ? C.sub : d.controle.sefaz.ok ? C.green : C.red }}>SEFAZ: {!d.controle.sefaz || d.controle.sefaz.pulada ? "não consultada (homologação)" : d.controle.sefaz.ok ? "origem conferida agora" : "sem resposta — a emissão consulta de novo"}</span>
+          {total > d.controle.saldoValor + 0.01 && <span className="font-semibold" style={{ color: C.red }}>Esta devolução ({brl(total)}) passa do saldo devolvível.</span>}
+        </div>}
         {d.avisos?.length > 0 && <div className="rounded-lg px-3 py-2 space-y-0.5" style={{ background: "#FEF0C7", color: C.amber }}>{d.avisos.map((a, i) => <div key={i} className="flex gap-1"><AlertTriangle size={13} /> {a}</div>)}</div>}
 
         <Sec t={compra ? "Destinatário (fornecedor da nota de origem)" : "Remetente da mercadoria (cliente da nota de origem)"}>

@@ -75,7 +75,52 @@ export async function devolucoesDaNota(chave) {
     valor: Number(x.valor), createdAt: x.createdAt, itens: x.dados?.devolucao?.itens || [] }));
 }
 
-export async function rascunhoDevolucao(id) {
+// v1645 — tudo que já foi devolvido de uma NF, de todas as fontes (o ERP e a SEFAZ), item a item e em valor:
+//   1) NF de devolução emitidas pelo ERP (autorizadas, no mesmo ambiente)
+//   2) Movimento fiscal: NF com finNFe 4 que referencia a chave (devolução do KM/Bling, ou a NF de devolução que o cliente/fornecedor emitiu)
+//   3) SEFAZ (Distribuição DF-e): NF emitidas contra a Meridian que referenciam a chave (ex.: devolução emitida pelo cliente), fora as canceladas
+//   e a própria situação da NF de origem na SEFAZ (cancelada = não cabe devolução)
+const semAc = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+function casarItem(oItens, di) {
+  return oItens.find((o) => o.codigo && di.codigo && o.codigo === di.codigo && semAc(o.descricao) === semAc(di.descricao))
+    || oItens.find((o) => o.codigo && di.codigo && o.codigo === di.codigo)
+    || oItens.find((o) => semAc(o.descricao) === semAc(di.descricao)) || null;
+}
+export async function jaDevolvido(o, ambiente) {
+  const amb = ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
+  const porItem = {}; let valor = 0; const fontes = []; const semCasar = [];
+  const somar = (docXml, rotulo, origem) => {
+    const d = lerNfeOrigem(docXml);
+    if (d.finNFe !== "4") return;
+    if (!d.chave || fontes.some((f) => f.chave === d.chave)) return;
+    for (const di of d.itens) {
+      const oi = casarItem(o.itens, di);
+      if (oi) porItem[oi.nItem] = Math.round(((porItem[oi.nItem] || 0) + di.qtd) * 10000) / 10000; else semCasar.push(`${di.descricao} (${di.qtd})`);
+    }
+    valor = r2(valor + (d.vNF || d.itens.reduce((a, x) => a + x.vProd, 0)));
+    fontes.push({ chave: d.chave, numero: d.numero, emissao: d.emissao, valor: d.vNF, rotulo, origem });
+  };
+  // 1) ERP
+  const erp = await prisma.nfeEmissao.findMany({ where: { origem: { in: ["DEVOLUCAO_COMPRA", "DEVOLUCAO_VENDA"] }, status: { in: ["AUTORIZADA", "PENDENTE"] }, ambiente: amb }, select: { chave: true, numero: true, xml: true, xmlProc: true, status: true, dados: true } }).catch(() => []);
+  for (const e of erp) if (e.dados?.devolucao?.chaveOrigem === o.chave) somar(e.xmlProc || e.xml, `NF ${e.numero} emitida pelo ERP${e.status === "PENDENTE" ? " (pendente na SEFAZ)" : ""}`, "ERP");
+  if (amb === "PRODUCAO") {
+    // 2) Movimento fiscal
+    const fns = await prisma.fiscalNota.findMany({ where: { xml: { contains: o.chave }, NOT: { motivo: { contains: "CANCELADA" } } }, select: { xml: true, numero: true, tipo: true, parceiro: true } }).catch(() => []);
+    for (const f of fns) if (new RegExp(`<refNFe>${o.chave}</refNFe>`).test(f.xml || "")) somar(f.xml, `NF ${f.numero} no Movimento fiscal (${f.tipo === "SAIDA" ? "saída" : "entrada"} · ${f.parceiro})`, "MOVIMENTO");
+    // 3) SEFAZ — Distribuição DF-e (atualiza antes, respeitando o intervalo que a SEFAZ exige entre consultas)
+    try { await (await import("@/lib/nfeDistribuicao")).buscarNovas("MERIDIAN"); } catch (e) { console.log("devolução/DF-e:", e.message); }
+    const dfe = await prisma.nfeDistDoc.findMany({ where: { xml: { contains: o.chave }, NOT: { situacaoSefaz: "3" } }, select: { xml: true, numero: true, emitente: true } }).catch(() => []);
+    for (const x of dfe) if (new RegExp(`<refNFe>${o.chave}</refNFe>`).test(x.xml || "")) somar(x.xml, `NF ${x.numero} na SEFAZ (emitida por ${x.emitente || "terceiro"})`, "SEFAZ");
+  }
+  return { porItem, valor, fontes, semCasar };
+}
+export async function situacaoSefazOrigem(chave, ambiente) {
+  if (ambiente !== "PRODUCAO") return { ok: true, pulada: true };
+  try { const { consultarChave } = await import("@/lib/nfeSefaz"); return await consultarChave(chave, "MERIDIAN", "PRODUCAO"); }
+  catch (e) { return { ok: false, erro: e.message }; }
+}
+
+export async function rascunhoDevolucao(id, { sefaz = true } = {}) {
   const r0 = await notaOrigem(id);
   if (r0.error) return r0;
   const { fn, o } = r0;
@@ -94,12 +139,22 @@ export async function rascunhoDevolucao(id) {
     logradouro: p.logradouro, numero: p.numero, complemento: p.complemento, bairro: p.bairro, municipio: p.municipio, uf: (p.uf || "MG").toUpperCase(), cep: dig(p.cep),
     codigoMunicipio: p.codigoMunicipio || ibgeMunicipio(p.municipio, p.uf), telefone: dig(p.telefone).slice(0, 11) };
   const fora = dest.uf !== "MG";
-  // o que já foi devolvido desta nota (NF autorizadas no mesmo ambiente)
+  // v1645 — o que já foi devolvido desta nota: ERP, Movimento fiscal e SEFAZ; e a situação da origem na SEFAZ
   const ja = await devolucoesDaNota(o.chave);
-  const jaQ = {};
-  for (const d of ja.filter((x) => x.status === "AUTORIZADA" && x.ambiente === (emit.ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO")))
-    for (const i of d.itens) jaQ[i.nItem] = (jaQ[i.nItem] || 0) + (Number(i.qtd) || 0);
-  if (Object.keys(jaQ).length) avisos.push(`Já há devolução autorizada desta nota (${ja.filter((x) => x.status === "AUTORIZADA").map((x) => `NF ${x.numero}`).join(", ")}): as quantidades abaixo são o saldo.`);
+  const amb = emit.ambiente === "PRODUCAO" ? "PRODUCAO" : "HOMOLOGACAO";
+  const dev = await jaDevolvido(o, amb);
+  const jaQ = dev.porItem;
+  const saldoValor = r2(Math.max(0, (o.vNF || 0) - dev.valor));
+  if (dev.fontes.length) avisos.push(`Já devolvido desta nota: ${dev.fontes.map((f) => `${f.rotulo} — R$ ${Number(f.valor || 0).toFixed(2).replace(".", ",")}`).join("; ")}. As quantidades abaixo são o saldo (valor ainda devolvível: R$ ${saldoValor.toFixed(2).replace(".", ",")}).`);
+  if (dev.semCasar.length) avisos.push(`Itens de devoluções anteriores que não casei com os itens da nota (só contam no valor): ${dev.semCasar.join(", ")}.`);
+  let sefazInfo = null;
+  if (sefaz) {
+    sefazInfo = await situacaoSefazOrigem(o.chave, amb);
+    if (sefazInfo.ok && sefazInfo.cancelada) return { error: `A NF de origem ${o.numero} está CANCELADA na SEFAZ: não cabe devolução.` };
+    if (sefazInfo.ok && !sefazInfo.pulada) avisos.push(`SEFAZ: NF de origem ${sefazInfo.cStat === "100" ? "autorizada" : `${sefazInfo.cStat} · ${sefazInfo.xMotivo}`} (consultada agora).`);
+    if (!sefazInfo.ok) avisos.push(`Não consegui consultar a SEFAZ agora (${sefazInfo.erro}): a emissão vai tentar de novo e só sai com a consulta feita.`);
+  }
+  if (amb === "PRODUCAO" && saldoValor <= 0.009) return { error: `A NF ${o.numero} já foi devolvida por inteiro (R$ ${dev.valor.toFixed(2).replace(".", ",")} em devoluções): ${dev.fontes.map((f) => f.rotulo).join("; ")}.` };
   const uso = compra ? USOS_COMPRA[0] : null;
   const itens = o.itens.map((i) => {
     const saldo = Math.max(0, Math.round((i.qtd - (jaQ[i.nItem] || 0)) * 10000) / 10000);
@@ -114,6 +169,7 @@ export async function rascunhoDevolucao(id) {
   return {
     origem: { id: fn.id, tipo: fn.tipo, numero: o.numero, serie: o.serie, emissao: o.emissao, chave: o.chave, valor: o.vNF, parceiro: p.nome, natOp: o.natOp },
     tipo: compra ? "DEVOLUCAO_COMPRA" : "DEVOLUCAO_VENDA", usos: compra ? USOS_COMPRA : null, uso: uso?.k || null, emitidas: ja,
+    controle: { valorOrigem: o.vNF, jaDevolvidoValor: dev.valor, saldoValor, fontes: dev.fontes, sefaz: sefazInfo ? { ok: !!sefazInfo.ok, pulada: !!sefazInfo.pulada, cStat: sefazInfo.cStat || null, erro: sefazInfo.erro || null } : null },
     nota: { empresa: "MERIDIAN", ambiente: emit.ambiente, natOp: compra ? uso.natOp : "DEVOLUCAO DE VENDA", dest, itens, modFrete: 9, volumes: [], transportadora: null,
       infCpl: `${compra ? "Devolucao de compra" : "Devolucao de venda"} referente a ${ref}. Motivo: ` },
     avisos,
@@ -124,6 +180,8 @@ export async function emitirDevolucao(id, nota, u) {
   const quem = u?.nome || null;
   const rasc = await rascunhoDevolucao(id);
   if (rasc.error) return rasc;
+  // v1645 — em produção só emite com a SEFAZ consultada (origem autorizada) e dentro do saldo de valor
+  if ((nota.ambiente || rasc.nota.ambiente) === "PRODUCAO" && rasc.controle?.sefaz && !rasc.controle.sefaz.ok) return { error: `Não consegui consultar a NF de origem na SEFAZ (${rasc.controle.sefaz.erro}). Tente de novo em instantes: a devolução só sai com a consulta feita.` };
   const compra = rasc.tipo === "DEVOLUCAO_COMPRA";
   const d = { ...(nota.dest || {}) };
   d.uf = String(d.uf || "MG").toUpperCase();
@@ -148,6 +206,8 @@ export async function emitirDevolucao(id, nota, u) {
       devol: { entrada: !compra, pICMS: b.pICMS, fatorBase: b.fatorBase, vIPIDevol: r2(b.ipiOrigem * fr), pDevol: r2(fr * 100) }, _nItem: b.nItem });
   }
   if (!itens.length) return { error: "Nenhum item com quantidade a devolver." };
+  { const vDev = r2(itens.reduce((a, i) => a + r2(i.qtd * i.valorUnit) - i.desconto + i.frete + (i.devol?.vIPIDevol || 0), 0));
+    if (rasc.controle && vDev > rasc.controle.saldoValor + 0.01) return { error: `Esta devolução soma R$ ${vDev.toFixed(2).replace(".", ",")}, mas o saldo devolvível da NF ${rasc.origem.numero} é R$ ${rasc.controle.saldoValor.toFixed(2).replace(".", ",")} (nota R$ ${Number(rasc.controle.valorOrigem).toFixed(2).replace(".", ",")} − já devolvido R$ ${Number(rasc.controle.jaDevolvidoValor).toFixed(2).replace(".", ",")}).` }; }
   const n = { natOp: nota.natOp || rasc.nota.natOp, tpNF: compra ? 1 : 0, finNFe: 4, refNFe: [rasc.origem.chave], indPres: 0, indFinal: compra ? 0 : (comIe ? 0 : 1),
     dest: d, itens: itens.map(({ _nItem, ...x }) => x), difalUf, difalZero: !!difalUf, modFrete: Number(nota.modFrete ?? 9),
     volumes: (Array.isArray(nota.volumes) ? nota.volumes : []).filter((v) => num(v.qVol) > 0), transportadora: nota.transportadora?.nome ? nota.transportadora : null, vFrete: 0,
