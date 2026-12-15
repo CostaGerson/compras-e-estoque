@@ -66,7 +66,12 @@ export async function POST(req) {
       for (const it of itens) {
         it.hashes = it.arquivos.map((n) => hashDe[n] || null);
         const dup = it.hashes.map((h) => ja[h]).find(Boolean);
-        if (dup && it.hashes.every((h) => ja[h])) {
+        // v1637 — o mesmo arquivo anexado em OUTRA conta (ex.: líquido do 13º lido antes como folha do mês) não trava:
+        //   avisa e deixa aplicar na conta certa
+        if (dup && it.hashes.every((h) => ja[h]) && it.alvo?.id && !it.hashes.some((h) => ja[h]?.tituloId === it.alvo.id)) {
+          it.avisos = [...(it.avisos || []), `Este arquivo já está anexado na conta "${dup.titulo}" (#${dup.tituloId}), de ${new Date(dup.em).toLocaleDateString("pt-BR")} — provavelmente lançado lá por engano. Ao aplicar, ele vai para a conta certa e sai daquela; confira o valor e os lançamentos da conta #${dup.tituloId}.`];
+          it.outraConta = dup.tituloId;
+        } else if (dup && it.hashes.every((h) => ja[h])) {
           it.jaImportado = dup;
           it.avisos = [`Este documento já foi importado em ${new Date(dup.em).toLocaleDateString("pt-BR")} na conta "${dup.titulo}" — não será aplicado de novo.`];
         }

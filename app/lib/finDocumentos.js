@@ -580,6 +580,11 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
   const ja = await jaImportados(itens.flatMap((it) => it.hashes || []));
   for (const it of itens) {
     // trava no servidor: arquivo já anexado numa conta ativa não atualiza nada de novo
+    // v1637 — anexado em outra conta (lançado lá por engano): tira o anexo de lá e aplica nesta
+    const outra = Number(it.alvoId) && (it.hashes || []).length && it.hashes.every((h) => h && ja[h]) && !it.hashes.some((h) => ja[h].tituloId === Number(it.alvoId));
+    if (outra) {
+      for (const h of it.hashes) { const t0 = ja[h].tituloId; await prisma.finTituloAnexo.deleteMany({ where: { tituloId: t0, hash: h } }).catch(() => null); r.linhas.push(`${ja[h].nome}: tirado da conta #${t0} (${ja[h].titulo}) — confira o valor dela`); delete ja[h]; }
+    }
     if ((it.hashes || []).length && it.hashes.every((h) => h && ja[h])) {
       r.ids.push(null); r.repetidos++;
       r.linhas.push(`${it.descricao}: já importado antes — ignorado`);
