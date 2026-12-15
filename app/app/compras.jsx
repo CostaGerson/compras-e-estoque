@@ -2006,7 +2006,9 @@ const fatorC = (i) => (i?.comercial && Number(i.comercial.qtd) > 0 && Number(i.c
 const porEmb = (i) => (i?.comercial ? `por ${String(i.comercial.tipo || "").toLowerCase()}` : null);
 const qBase = (i) => (i?.comercial && Number(i.comercial.qtd) > 0 && Number(i.comercial.fator) > 0 ? Number(i.comercial.qtd) * Number(i.comercial.fator) : Number(i?.quantidade) || 0);
 const txtComercial = (c) => `${String(c.qtd).replace(".", ",")} ${c.tipo}${Number(c.qtd) > 1 && !/S$/.test(c.tipo) ? "S" : ""} × ${String(c.fator).replace(".", ",")} ${c.unidade}`;
-const EMBALAGENS = ["ROLO", "PEÇA", "UNIDADE", "CAIXA", "PACOTE", "CONE", "GROSA", "MILHEIRO", "FARDO", "BOBINA"];
+const EMBALAGENS = ["ROLO", "PEÇA", "UNIDADE", "CAIXA", "PACOTE", "CONE", "GROSA", "MILHEIRO", "CENTO", "DÚZIA", "FARDO", "BOBINA"];
+// v1646 — embalagens com quantidade fixa: um clique preenche embalagem, quantidade por embalagem e unidade
+const EMB_FIXAS = [["MILHEIRO", 1000], ["CENTO", 100], ["GROSA", 144], ["DÚZIA", 12]];
 function padraoComercial(i) {
   const cat = String(i.categoria || "").toUpperCase(), un = String(i.unidade || "").toUpperCase();
   if (cat === "TECIDO") return { tipo: "ROLO", fator: "100", unidade: un === "KG" ? "KG" : "M" };
@@ -2032,11 +2034,18 @@ function ComercialEditor({ i, onSalvar, onTirar, onFechar }) {
         <label>Unidade<select value={f.unidade} onChange={(e) => setF({ ...f, unidade: e.target.value })} className={`${inpC} block mt-1`} style={{ border: `1px solid ${C.line}` }}>{[...new Set(["M", "KG", "UN", "CM", "PC", String(f.unidade || "")].filter(Boolean))].map((u) => <option key={u} value={u}>{u}</option>)}</select></label>
         <label className="ml-2">Comprar (nº de {f.tipo ? f.tipo.toLowerCase() : "embalagens"})<input value={qtdMexida ? f.qtd : sugerida ?? ""} onChange={(e) => { setQtdMexida(true); setF({ ...f, qtd: e.target.value }); }} inputMode="decimal" className={`${inpC} block mt-1 w-24 text-right font-semibold`} style={{ border: `1px solid ${C.accent}` }} /></label>
       </div>
+      {!["TECIDO", "MALHA"].includes(String(i.categoria || "").toUpperCase()) && <div className="flex flex-wrap items-center gap-1.5 mt-2 text-xs" style={{ color: C.sub }}>
+        <span>Atalhos:</span>
+        {EMB_FIXAS.map(([t, n]) => { const on = f.tipo === t && lerNum(f.fator) === n; return (
+          <button key={t} type="button" onClick={() => { setF({ ...f, tipo: t, fator: String(n), unidade: "UN", qtd: "" }); setQtdMexida(false); }}
+            className="px-2 py-0.5 rounded-full font-semibold" style={on ? { background: C.accent, color: "#fff" } : { border: `1px solid ${C.accent}`, color: C.accent }}>{t.charAt(0) + t.slice(1).toLowerCase()} ({n} un)</button>); })}
+        <span>· depois ajuste "Comprar" se quiser mais embalagens</span>
+      </div>}
       <div className="flex flex-wrap gap-3 mt-3 text-sm">
         <div className="rounded-md px-3 py-1.5" style={{ background: C.panel2 }}><div className="text-[10px] font-semibold uppercase" style={{ color: C.sub }}>Demanda real</div><b style={{ color: C.navy }}>{qtdU(real, i.unidade)}</b></div>
         <div className="rounded-md px-3 py-1.5" style={{ background: C.accentSoft }}><div className="text-[10px] font-semibold uppercase" style={{ color: C.accent }}>Comercial (vai para a OC)</div>
           <b style={{ color: C.navy }}>{base ? `${txtComercial({ tipo: f.tipo || "EMB.", fator, unidade: f.unidade, qtd })} = ${qtdU(base, f.unidade)}` : "—"}</b>
-          {base && real > 0 && Math.abs(base - real) > 1e-9 && <span className="text-xs ml-1" style={{ color: base > real ? C.sub : C.red }}>({base > real ? "+" : ""}{qtdU(base - real, f.unidade)})</span>}</div>
+          {base && real > 0 && Math.abs(base - real) > 1e-9 && <span className="text-xs ml-1" style={{ color: base > real ? C.green : C.red }}>({base > real ? `+${qtdU(base - real, f.unidade)} além do pedido · sobra vai para o estoque` : `faltam ${qtdU(real - base, f.unidade)} para o pedido`})</span>}</div>
       </div>
       <div className="flex justify-end gap-2 mt-3">
         {i.comercial && <button onClick={onTirar} className="text-xs px-2.5 py-1.5 rounded-md mr-auto" style={{ color: C.red }}>Voltar à unidade padrão</button>}
@@ -2323,7 +2332,8 @@ export function Cotacoes({ user, fases, ir }) {
                         </div>
                       </div>
                       <div className="w-36 text-right whitespace-nowrap" style={{ color: C.text }}>   {/* v1059 — real × comercial · v1066 — comercial numa linha só */}
-                        {i.comercial ? <><div className="text-[11px]" style={{ color: C.sub }} title="Demanda real">{qtdU(i.quantidade, i.unidade)}</div><div className="font-semibold" style={{ color: C.accent }} title="Quantidade comercial (vai para a OC)">{txtComercial(i.comercial)}</div></> : qtdU(i.quantidade, i.unidade)}
+                        {i.comercial ? <><div className="text-[11px]" style={{ color: C.sub }} title="Demanda real">{qtdU(i.quantidade, i.unidade)}</div><div className="font-semibold" style={{ color: C.accent }} title="Quantidade comercial (vai para a OC)">{txtComercial(i.comercial)}</div>
+                          {qBase(i) > (Number(i.quantidade) || 0) + 1e-9 && <div className="text-[10px] font-semibold" style={{ color: C.green }} title="Compra maior que o pedido: a sobra entra no estoque">+{qtdU(qBase(i) - (Number(i.quantidade) || 0), i.comercial.unidade || i.unidade)} além do pedido</div>}</> : qtdU(i.quantidade, i.unidade)}
                         {!comOc && <button type="button" onClick={() => setEdCom(`${c.id}|${k}`)} className="text-[10px] underline decoration-dotted" style={{ color: C.accent }}>{i.comercial ? "editar unidade" : "unidade comercial"}</button>}
                       </div>
                       <div className="w-28 text-right relative">{di.naoTem ? <span className="text-xs font-semibold" style={{ color: C.red }}>não tem</span> : (() => { const kb = `${c.id}|${k}`, pb = porEmb(i) ? porBase[kb] : null, fat = fatorC(i);   // v1100 — valor por embalagem (rolo) ou pela unidade inicial (m)
