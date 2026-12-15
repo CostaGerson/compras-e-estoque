@@ -508,14 +508,19 @@ function BuscaFornecedor({ valor, idAtual, forns, onEscolher, estilo, placeholde
     return x.slice(0, 40);
   }, [forns, t]);
   const semCad = !!(valor || "").trim() && !idAtual;
+  // v1655 — a lista abre por cima de tudo (posição fixa): não fica mais escondida dentro do card do PIC
+  const ref = React.useRef(null), [pos, setPos] = useState(null);
+  const medir = () => { const r = ref.current?.getBoundingClientRect(); if (!r) return; const baixo = window.innerHeight - r.bottom; setPos({ left: r.left, w: Math.max(r.width, 340), ...(baixo < 270 && r.top > baixo ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) }); };
+  useEffect(() => { if (!ab) return; medir(); const f = () => medir(); window.addEventListener("scroll", f, true); window.addEventListener("resize", f); return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); }; }, [ab]);
+  const caixa = pos ? { position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom, zIndex: 1000 } : { position: "absolute", left: 0, zIndex: 30 };
   return (
-    <div className="relative">
+    <div className="relative" ref={ref}>
       <input value={valor || ""} onFocus={() => setAb(true)} onBlur={() => setTimeout(() => setAb(false), 200)}
         onChange={(e) => { const v = e.target.value; const f = forns.find((x) => norm(nomeFornCad(x)) === norm(v)); onEscolher(f || null, v); setAb(true); }}
         placeholder={placeholder} className="w-full px-2 py-1.5 rounded text-sm" title={semCad ? "Fornecedor não encontrado no cadastro" : ""}
         style={{ ...(estilo || {}), ...(semCad ? { border: `1px solid ${C.red}` } : idAtual ? { border: `1px solid ${C.green}` } : {}) }} />
       {ab && l.length > 0 && (
-        <div className="absolute z-30 left-0 mt-1 rounded-md shadow-lg max-h-64 overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: "100%", width: 340 }}>
+        <div className="rounded-md shadow-lg max-h-64 overflow-auto" style={{ ...caixa, background: C.panel, border: `1px solid ${C.line}`, width: pos ? pos.w : 340 }}>
           {l.map((f) => (
             <button key={f.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onEscolher(f, nomeFornCad(f)); setAb(false); }}
               className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50" style={{ borderBottom: `1px solid ${C.line}` }}>
@@ -525,7 +530,7 @@ function BuscaFornecedor({ valor, idAtual, forns, onEscolher, estilo, placeholde
           ))}
         </div>
       )}
-      {ab && !l.length && <div className="absolute z-30 left-0 mt-1 rounded-md shadow-lg px-3 py-2 text-xs" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sub, width: 300 }}>Nenhum fornecedor com esse nome. Cadastre em Artigos &amp; Fornec.</div>}
+      {ab && !l.length && <div className="rounded-md shadow-lg px-3 py-2 text-xs" style={{ ...caixa, background: C.panel, border: `1px solid ${C.line}`, color: C.sub, width: 300 }}>Nenhum fornecedor com esse nome. Cadastre em Artigos &amp; Fornec.</div>}
     </div>
   );
 }
