@@ -20,20 +20,24 @@ const brl = (v) => `R$ ${Number(v || 0).toFixed(2).replace(".", ",").replace(/\B
 export function linhasDoPedido(p, ncmPadrao = "61091000") {
   const its = (p.itens || []).map((it, k) => ({ it, q: Number(it.quantidade ?? it.pecas) || 0, cmv: Number(p.linhas?.[k]?.cmv ?? it.cmv) || 0 })).filter((x) => x.q > 0);
   const base = its.reduce((a, x) => a + x.cmv, 0);
-  const alvo = r2(base);   // v1635 — NF pelo valor da FPP × peças (sem os custos adicionais do portal)
-  let ac = 0;
+  const alvo = r2(base);   // v1635 — NF pelo valor da FPP × peças
+  // v1636 — custos adicionais do pedido: "outras despesas acessórias" (vOutro) nas linhas dele, rateados pelo valor
+  const extras = r2(p.custosExtrasTotal || 0);
+  let ac = 0, acO = 0;
   const out = [];
   its.forEach((x, k) => {
     const v = k === its.length - 1 ? r2(alvo - ac) : r2(base > 0 ? (x.cmv / base) * alvo : alvo / its.length);
     ac = r2(ac + v);
+    const outros = extras ? (k === its.length - 1 ? r2(extras - acO) : r2(base > 0 ? (x.cmv / base) * extras : extras / its.length)) : 0;
+    acO = r2(acO + outros);
     const n = ncmPeloNome(x.it.descricao) || { ncm: ncmPadrao, fonte: "padrão camiseta (produto não identificado)" };
     const desc = `${String(x.it.descricao || "PECA").toUpperCase()} - PEDIDO ${p.rotulo} ${p.numero}`.slice(0, 120);
     // até 99 peças a linha fecha no centavo com o unitário de 4 casas; acima disso, 1 peça vai numa linha de ajuste
     const u4 = Math.round((v / x.q) * 10000) / 10000;
-    if (r2(x.q * u4) === v || x.q === 1) out.push({ descricao: desc, qtd: x.q, valorUnit: u4, ncm: n.ncm, ncmFonte: n.fonte, ppId: p.id });
+    if (r2(x.q * u4) === v || x.q === 1) out.push({ descricao: desc, qtd: x.q, valorUnit: u4, outros, ncm: n.ncm, ncmFonte: n.fonte, ppId: p.id });
     else {
       const u = Math.round((v / x.q) * 100) / 100, resto = r2(v - r2((x.q - 1) * u));
-      out.push({ descricao: desc, qtd: x.q - 1, valorUnit: u, ncm: n.ncm, ncmFonte: n.fonte, ppId: p.id });
+      out.push({ descricao: desc, qtd: x.q - 1, valorUnit: u, outros, ncm: n.ncm, ncmFonte: n.fonte, ppId: p.id });
       out.push({ descricao: desc, qtd: 1, valorUnit: resto, ncm: n.ncm, ncmFonte: n.fonte, ppId: p.id });
     }
   });
@@ -59,7 +63,7 @@ export async function clientesEPedidosPortal(clienteId) {
   const naNf = {};
   for (const e of emit) if (e.status === "AUTORIZADA") for (const n of e.pedidos) (naNf[n] ||= []).push(`${e.numero}${e.ambiente === "PRODUCAO" ? "" : " (homolog.)"}`);
   return { clientes, clienteId: cid, emitidas: emit,
-    pedidos: ps.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, lancadoEm: p.lancadoEm, cliente: p.cliente, itens: p.itens.map((i) => i.descricao).join(" · "), status: p.situacao || p.status, pecas: p.pecas, cmv: p.cmvItens ?? p.cmv, adicionais: p.custosExtrasTotal || 0, nfs: naNf[p.numero] || [] })) };
+    pedidos: ps.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, lancadoEm: p.lancadoEm, cliente: p.cliente, itens: p.itens.map((i) => i.descricao).join(" · "), status: p.situacao || p.status, pecas: p.pecas, cmv: p.cmv, adicionais: p.custosExtrasTotal || 0, nfs: naNf[p.numero] || [] })) };
 }
 
 export async function emitidasDoPortal(clienteId) {
@@ -98,8 +102,8 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
   const ordem = [...pps].sort((a, b) => String(a.numero).localeCompare(String(b.numero)));
   const itens = [];
   for (const p of ordem) for (const l of linhasDoPedido({ ...p, rotulo })) itens.push({ ...l, codigo: `${rotulo}${p.numero}`.slice(0, 60), codigoProduto: "", tam: "", gtin: "", cfop, unidade: "UN", pedida: l.qtd, faturada: 0 });
-  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit), 0));
-  const totalCmv = r2(pps.reduce((s, p) => s + Number(p.cmvItens ?? p.cmv ?? 0), 0));   // v1635 — sem os adicionais
+  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) + (i.outros || 0), 0));
+  const totalCmv = r2(pps.reduce((s, p) => s + Number(p.cmv || 0), 0));   // v1636 — itens + adicionais (vOutro)
   if (Math.abs(total - totalCmv) > 0.005) avisos.push(`Soma das linhas (${brl(total)}) diferente do CMV dos pedidos (${brl(totalCmv)}): confira.`);
   if (itens.some((i) => /^padrão camiseta/.test(i.ncmFonte))) avisos.push("Há produto não identificado com NCM de camiseta (6109.10.00): confira.");
   const semCmv = pps.filter((p) => !(Number(p.cmv) > 0)); if (semCmv.length) avisos.push(`Pedido sem CMV: ${semCmv.map((p) => p.numero).join(", ")}.`);
@@ -117,7 +121,9 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
     ? `Os pedidos já têm ${contas.length} conta(s) a receber na Meridian (${brl(jaReceber)}): a NF entra no movimento fiscal SEM criar contas novas.`
     : `Sem contas a receber dos pedidos: a NF cria uma conta a receber à vista (PIX) de ${brl(total)}.`);
   const crt3 = String(emit.crt) === "3";
+  const extrasTxt = ordem.filter((p) => p.custosExtrasTotal).map((p) => `${p.numero}: ${(p.custosExtras || []).map((x) => `${String(x.descricao || "custo adicional").toUpperCase()} ${brl(x.valor)}`).join(", ")}`).join("; ");
   const infCpl = [`Pedidos ${rotulo === "WAY" ? "Loja Way" : "do portal"}: ${ordem.map((p) => `${p.numero}${p.numeroMeridian ? ` (PV ${p.numeroMeridian})` : ""}`).join(", ")}`,
+    ...(extrasTxt ? [`Custos adicionais (outras despesas acessorias): ${extrasTxt}`] : []),
     crt3 ? "Empresa detentora de Regime Especial de Tributacao do Estado de Minas Gerais conforme e-PTA-RE 45.000047072-14" : "Documento emitido por ME ou EPP optante pelo Simples Nacional."].join(" | ");
   let difal = null;
   if (difalUf) {
@@ -126,12 +132,12 @@ export async function rascunhoNfePortal(clienteId, ppIds) {
     else { const est = difalItem(total, difalUf); difal = { uf: difalUf, tipo: pd.tipo, inter: pd.inter, interna: pd.interna, fcp: pd.fcp, guia: pd.guia, link: pd.link, vICMSUFDest: est.vICMSUFDest, vFCPUFDest: est.vFCPUFDest }; }
   }
   const extras = r2(pps.reduce((s, p) => s + Number(p.custosExtrasTotal || 0), 0));
-  avisos.push(`NF única de ${ordem.length} pedido(s), ${itens.reduce((s, i) => s + i.qtd, 0)} peças, pelo valor da FPP × peças${extras ? ` (os custos adicionais do portal, ${brl(extras)}, ficam fora da nota)` : ""}. Não muda o status dos pedidos.`);
+  avisos.push(`NF única de ${ordem.length} pedido(s), ${itens.reduce((s, i) => s + i.qtd, 0)} peças, pelo valor da FPP × peças${extras ? ` + custos adicionais de ${brl(extras)} como outras despesas acessórias (vOutro) nas linhas dos pedidos ${pps.filter((p) => p.custosExtrasTotal).map((p) => p.numero).join(", ")}` : ""}. Não muda o status dos pedidos.`);
   const contribuinte = sit && !sit.error ? { contribuinte: contrib, ie: sit.ie || null, situacao: sit.situacao, fonte: sit.fonte, em: sit.em } : { contribuinte: contrib, situacao: "NÃO CONFIRMADO" };
   return {
     pedido: { numero: `${rotulo} ${ordem.map((p) => p.numero).join(", ")}`, cliente: dest.nome, total, entrada: 0, entradaRestante: 0, status: null },
     estrutura: jaReceber > 0 ? [] : [{ dias: 0, uteis: false, fr: 1, venc: hojeBR() }], pcp: null,
-    portal: { clienteId: c.id, ppIds: ordem.map((p) => p.id), pedidos: ordem.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, cmv: p.cmvItens ?? p.cmv, pecas: p.pecas })), jaReceber },
+    portal: { clienteId: c.id, ppIds: ordem.map((p) => p.id), pedidos: ordem.map((p) => ({ id: p.id, numero: p.numero, numeroMeridian: p.numeroMeridian, cmv: p.cmv, pecas: p.pecas })), jaReceber },
     nota: { empresa: "MERIDIAN", ambiente: emit.ambiente, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
       pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: "17", formaPedido: "PIX", modFrete: 9, volumes: [], transportadora: null, vFrete: 0, infCpl },
     avisos, emitidas,
@@ -151,10 +157,10 @@ export async function emitirNfePortal(clienteId, ppIds, nota, u) {
   if (difalUf) { d.indIEDest = 9; d.ie = ""; }
   for (const [k, rot] of [["logradouro", "endereço"], ["bairro", "bairro"], ["municipio", "município"], ["codigoMunicipio", "código IBGE do município"], ["cep", "CEP"]]) if (!String(d[k] || "").trim()) return { error: `Destinatário sem ${rot}.` };
   const itens = (nota.itens || []).filter((i) => num(i.qtd) > 0).map((i) => ({ tam: "", codigo: i.codigo, gtin: "", descricao: i.descricao, ncm: dig(i.ncm),
-    cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN", qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), pICMS: foraUf ? aliquotaIcms("MG", d.uf) : num(nota.pICMS) || 12 }));
+    cfop: difalUf ? ({ "6101": "6107", "6102": "6108" }[String(i.cfop)] || i.cfop) : i.cfop, unidade: i.unidade || "UN", qtd: num(i.qtd), valorUnit: num(i.valorUnit), desconto: num(i.desconto), outros: num(i.outros), pICMS: foraUf ? aliquotaIcms("MG", d.uf) : num(nota.pICMS) || 12 }));
   if (!itens.length) return { error: "Nenhum item com quantidade nesta nota." };
   if (itens.some((i) => i.ncm.length !== 8)) return { error: "Há item sem NCM (8 dígitos)." };
-  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto, 0) + num(nota.vFrete));
+  const total = r2(itens.reduce((s, i) => s + r2(i.qtd * i.valorUnit) - i.desconto + (i.outros || 0), 0) + num(nota.vFrete));
   const dup = (nota.dup || []).map((x) => ({ venc: x.venc, valor: num(x.valor) })).filter((x) => x.valor > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.venc));
   if (r2(dup.reduce((s, x) => s + x.valor, 0)) > total + 0.01) return { error: "As duplicatas passam do total da nota." };
   const aprazo = dup.some((x) => x.venc > hojeBR());

@@ -129,7 +129,7 @@ export function montarNFe(n) {
   if (mod === 65 && idDest !== 1) throw new Error("NFC-e só para venda dentro de MG.");
   if (!n.itens?.length) throw new Error("NF-e sem itens.");
 
-  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0, vIPIDevol: 0 };   // v1631 — vIPIDevol
+  let det = "", T = { vBC: 0, vICMS: 0, vProd: 0, vDesc: 0, vPIS: 0, vCOFINS: 0, vIPI: 0, bIBS: 0, vIBSUF: 0, vIBSMun: 0, vCBS: 0, vFrete: 0, vIPIDevol: 0, vOutro: 0 };   // v1631 — vIPIDevol
   // v1245 — valor do frete cobrado na nota: rateado pelos itens (entra na base do ICMS) e somado ao total
   const freteTot = r2(n.vFrete || 0);
   if (freteTot > 0) {
@@ -154,6 +154,7 @@ export function montarNFe(n) {
       im.xml = im.xml.includes("<IBSCBS>") ? im.xml.replace("<IBSCBS>", `${g}<IBSCBS>`) : im.xml + g;
     }
     T.vFrete = r2(T.vFrete + (it.frete || 0));
+    T.vOutro = r2(T.vOutro + (it.outros || 0));   // v1636 — outras despesas acessórias (ex.: custos adicionais do pedido)
     for (const k of Object.keys(T)) T[k] = r2(T[k] + (im[k] || 0));
     const cfop = String(it.cfop || "");
     if (!/^\d{4}$/.test(cfop)) throw new Error(`Item ${i + 1}: CFOP inválido.`);
@@ -161,10 +162,10 @@ export function montarNFe(n) {
     det += `<det nItem="${i + 1}"><prod>${el("cProd", it.codigo || String(i + 1), 60)}<cEAN>${/^\d{8}$|^\d{12,14}$/.test(String(it.gtin || "")) ? it.gtin : "SEM GTIN"}</cEAN>${el("xProd", it.descricao, 120)}${raw("NCM", dig(it.ncm))}`
       + `${raw("CFOP", cfop)}${el("uCom", it.unidade || "UN", 6)}<qCom>${f4(it.qtd)}</qCom><vUnCom>${f4(it.valorUnit)}</vUnCom><vProd>${f2(im.vProd)}</vProd>`
       + `<cEANTrib>${/^\d{8}$|^\d{12,14}$/.test(String(it.gtin || "")) ? it.gtin : "SEM GTIN"}</cEANTrib>${el("uTrib", it.unidade || "UN", 6)}<qTrib>${f4(it.qtd)}</qTrib><vUnTrib>${f4(it.valorUnit)}</vUnTrib>`
-      + `${it.frete ? `<vFrete>${f2(it.frete)}</vFrete>` : ""}${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
+      + `${it.frete ? `<vFrete>${f2(it.frete)}</vFrete>` : ""}${im.vDesc ? `<vDesc>${f2(im.vDesc)}</vDesc>` : ""}${it.outros ? `<vOutro>${f2(it.outros)}</vOutro>` : ""}<indTot>1</indTot>${el("xPed", it.xPed, 15)}${raw("nItemPed", it.nItemPed)}</prod>`
       + `<imposto>${im.xml}</imposto>${it.devol && Number(it.devol.vIPIDevol) > 0 ? `<impostoDevol><pDevol>${f2(Math.min(100, Number(it.devol.pDevol) || 100))}</pDevol><IPI><vIPIDevol>${f2(it.devol.vIPIDevol)}</vIPIDevol></IPI></impostoDevol>` : ""}</det>`;
   });
-  const vNF = r2(T.vProd - T.vDesc + T.vFrete + T.vIPIDevol);   // v1631 — IPI devolvido soma no total
+  const vNF = r2(T.vProd - T.vDesc + T.vFrete + T.vOutro + T.vIPIDevol);   // v1631 — IPI devolvido soma no total
   const ide = `<ide><cUF>31</cUF><cNF>${cNF}</cNF>${el("natOp", n.natOp, 60)}<mod>${mod}</mod><serie>${serie}</serie><nNF>${numero}</nNF>`
     + `<dhEmi>${dhEmi}</dhEmi>${mod === 65 ? "" : `<dhSaiEnt>${dhEmi}</dhSaiEnt>`}<tpNF>${n.tpNF ?? 1}</tpNF><idDest>${idDest}</idDest><cMunFG>${dig(e.codigoMunicipio) || "3106200"}</cMunFG>`
     + `<tpImp>${mod === 65 ? 4 : 1}</tpImp><tpEmis>1</tpEmis><cDV>${cDV}</cDV><tpAmb>${hom ? 2 : 1}</tpAmb><finNFe>${n.finNFe || 1}</finNFe><indFinal>${indFinal}</indFinal>`
@@ -176,7 +177,7 @@ export function montarNFe(n) {
     + `${d.logradouro ? ender("enderDest", { ...d, uf: ufDest }, d.telefone) : ""}<indIEDest>${indIEDest}</indIEDest>${indIEDest === 1 ? raw("IE", ieDest) : ""}${el("email", d.email, 60)}</dest>` : "";
   const tot = `<total><ICMSTot><vBC>${f2(T.vBC)}</vBC><vICMS>${f2(T.vICMS)}</vICMS><vICMSDeson>0.00</vICMSDeson>${ufDifal ? `<vFCPUFDest>${f2(vFcpTot)}</vFCPUFDest><vICMSUFDest>${f2(vDifalTot)}</vICMSUFDest><vICMSUFRemet>0.00</vICMSUFRemet>` : ""}<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>`
     + `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>${f2(T.vProd)}</vProd><vFrete>${f2(T.vFrete)}</vFrete><vSeg>0.00</vSeg><vDesc>${f2(T.vDesc)}</vDesc><vII>0.00</vII>`
-    + `<vIPI>0.00</vIPI><vIPIDevol>${f2(T.vIPIDevol)}</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>0.00</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
+    + `<vIPI>0.00</vIPI><vIPIDevol>${f2(T.vIPIDevol)}</vIPIDevol><vPIS>${f2(T.vPIS)}</vPIS><vCOFINS>${f2(T.vCOFINS)}</vCOFINS><vOutro>${f2(T.vOutro)}</vOutro><vNF>${f2(vNF)}</vNF></ICMSTot>`
     + (crt === "3" ? `<IBSCBSTot><vBCIBSCBS>${f2(T.bIBS)}</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>${f2(T.vIBSUF)}</vIBSUF></gIBSUF>`
       + `<gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>${f2(T.vIBSMun)}</vIBSMun></gIBSMun><vIBS>${f2(T.vIBSUF + T.vIBSMun)}</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>`
       + `<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>${f2(T.vCBS)}</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot>` : "")

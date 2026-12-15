@@ -77,7 +77,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   // v1193 — mudou quantidade/preço: refaz as duplicatas pela condição do pedido (até alguém editá-las à mão)
   const refaz = (o, forca = false) => {
     if ((dupMan && !forca) || !d?.estrutura?.length) return o;
-    const V = o.itens.reduce((s2, i) => s2 + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100, 0);
+    const V = o.itens.reduce((s2, i) => s2 + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100 + num(i.outros), 0);   // v1636 — + outras despesas (custos adicionais)
     const liq = Math.max(0, V - Math.min(d.pedido.entradaRestante || 0, V)); let ac = 0;
     const dup = d.estrutura.map((x, k) => { const v = k === d.estrutura.length - 1 ? Math.round((liq - ac) * 100) / 100 : Math.round(liq * x.fr * 100) / 100; ac = Math.round((ac + v) * 100) / 100; return { venc: x.venc, valor: v }; }).filter((x) => x.valor > 0);
     return { ...o, dup };
@@ -86,7 +86,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   const setDup = (i, k, v) => { setDupMan(true); setN((o) => ({ ...o, dup: o.dup.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })); };
   const todos = (modo) => setN((o) => refaz({ ...o, itens: o.itens.map((x) => ({ ...x, qtd: modo === "saldo" ? Math.max(0, (x.pedida || 0) - (x.faturada || 0)) : 0 })) }));
   const pecasNota = n.itens.reduce((s2, i) => s2 + num(i.qtd), 0);
-  const total = n.itens.reduce((s, i) => s + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100, 0) + num(n.vFrete);   // v1245 — com o frete cobrado
+  const total = n.itens.reduce((s, i) => s + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100 + num(i.outros), 0) + num(n.vFrete);   // v1636 — + outras despesas   // v1245 — com o frete cobrado
   const somaDup = n.dup.reduce((s, x) => s + num(x.valor), 0);
   const hom = n.ambiente !== "PRODUCAO";
   const trocaEmp = (e) => { setEmp(e); carregar(e); };
@@ -256,7 +256,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
                 <td className="text-center whitespace-nowrap" style={{ width: 70, color: C.sub }}>{it.pedida ?? "—"} / {it.faturada || 0}</td>
                 <td style={{ width: 60 }}>{I(it.qtd, (v) => setIt(i, "qtd", v), passa ? { borderColor: C.red, color: C.red } : { fontWeight: 700 })}</td>
                 <td style={{ width: 72 }}>{I(String(it.valorUnit).replace(".", ","), (v) => setIt(i, "valorUnit", v))}</td>
-                <td className="text-right whitespace-nowrap px-1" style={{ width: 84 }}>{brl(num(it.qtd) * num(it.valorUnit))}</td>
+                <td className="text-right whitespace-nowrap px-1" style={{ width: 84 }}>{brl(num(it.qtd) * num(it.valorUnit))}{num(it.outros) > 0 && <div className="text-[10px]" style={{ color: C.amber }} title="Custos adicionais do pedido: outras despesas acessórias (vOutro)">+ {brl(it.outros)} adic.</div>}</td>
                 <td style={{ width: 20 }}><button onClick={() => setN((o) => refaz({ ...o, itens: o.itens.filter((_, j) => j !== i) }))}><Trash2 size={13} style={{ color: C.sub }} /></button></td>
               </tr>); })}</tbody>
           </table>
