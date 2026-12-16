@@ -45,11 +45,24 @@ export function diasDaCondicao(t) {
   const ns = (s.match(/\d+/g) || []).map(Number).filter((n) => n >= 0 && n <= 365);
   return ns.length ? ns : null;
 }
+// v1662 — palavra parecida também conta (TITNA × TINTA, PRETA × PRETO, BRANCA × BRANCO, PAPEL × PAPERPRIME não)
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length]; };
+const tokSim = (x, y) => (x === y ? 1 : x.length >= 4 && y.length >= 4 && (x.slice(0, 4) === y.slice(0, 4) || lev(x, y) <= 1) ? 0.8 : 0);
 const parecido = (a, b) => {
-  const A = new Set(norm(a).split(" ").filter((x) => x.length > 1)), B = new Set(norm(b).split(" ").filter((x) => x.length > 1));
-  if (!A.size || !B.size) return 0;
-  let c = 0; for (const x of A) if (B.has(x)) c++;
-  return c / Math.max(A.size, B.size);
+  const A = [...new Set(norm(a).split(" ").filter((x) => x.length > 1))], B = [...new Set(norm(b).split(" ").filter((x) => x.length > 1))];
+  if (!A.length || !B.length) return 0;
+  let c = 0; for (const x of A) c += Math.max(...B.map((y) => tokSim(x, y)));
+  return c / Math.max(A.length, B.length);
+};
+// v1662 — quantidade/valor iguais só pesam quando o nome tem alguma coisa em comum (antes o papel casava com a tinta branca só por ter 2 un)
+const pontos = (o, n) => {
+  const p = parecido(`${o.nome} ${o.det}`, `${n.nome} ${n.codigo || ""}`);
+  if (p <= 0) return 0;
+  const tOc = o.quantidade * o.valorUnitario, tNf = Number(n.total || 0);
+  return p + (Math.abs(o.quantidade - n.quantidade) < 1e-6 ? 0.3 : 0) + (Math.abs(o.valorUnitario - n.valorUnitario) < 0.005 ? 0.2 : 0)
+    + (tOc > 0 && Math.abs(tOc - tNf) / tOc <= 0.1 ? 0.15 : 0);   // mesmo total (unidade diferente: 1000 m × 2 rolos de 500 m)
 };
 
 export async function conferirOc(ocId) {
@@ -69,11 +82,11 @@ export async function conferirOc(ocId) {
     if (!x) { criticas.push({ tipo: "SEM_XML", nf: r.numero, texto: `NF ${r.numero} sem XML: suba o XML para conferir itens e prazos.` }); continue; }
     x.itens.forEach((it, k) => nfItens.push({ nf: r.numero, nfId: r.id, idx: k, nome: it.xProd, codigo: it.cProd, unidade: it.uCom, quantidade: it.qCom, valorUnitario: it.vUn, total: it.vProd }));
   }
-  // casa os itens da NF com os da OC (nome parecido + mesma quantidade)
+  // casa os itens de TODAS as NFs da OC com os da OC (nome parecido + mesma quantidade/valor/total)
   const ocIts = oc.itens.map((i) => ({ id: i.id, nfItem: i.nfItem || null, nome: i.artigo.nome, det: [i.artigo.cor, i.artigo.codigo].filter(Boolean).join(" · "), unidade: i.artigo.unidade, quantidade: Number(i.quantidade), valorUnitario: Number(i.valorUnitario) }));
   const pares = [], usados = new Set();
   const cand = [];
-  for (const o of ocIts) for (const n of nfItens) cand.push({ o, n, s: parecido(`${o.nome} ${o.det}`, `${n.nome} ${n.codigo || ""}`) + (Math.abs(o.quantidade - n.quantidade) < 1e-6 ? 0.3 : 0) + (Math.abs(o.valorUnitario - n.valorUnitario) < 0.005 ? 0.2 : 0) });
+  for (const o of ocIts) for (const n of nfItens) cand.push({ o, n, s: pontos(o, n) });
   cand.sort((a, b) => b.s - a.s);
   const ocUsado = new Set();
   // v535 — item ligado na correção pela NF: fica casado mesmo com nome diferente

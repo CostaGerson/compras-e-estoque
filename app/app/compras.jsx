@@ -1756,8 +1756,9 @@ export function OrdensCompra({ user, fases, ir }) {
                 <div className="text-xs mt-0.5" style={{ color: C.sub }}>{new Date(o.createdAt).toLocaleDateString("pt-BR")}{o.cotacao ? ` · ${o.cotacao}` : ""}{o.pic ? ` · ${o.pic}` : ""} · {o.itens.length} item(ns){o.formaRecebimento ? ` · ${(FORMAS_REC.find((x) => x[0] === o.formaRecebimento) || [])[1]}` : ""}{o.nfNumero ? ` · NF ${o.nfNumero}` : ""}{o.condicaoFaturamento ? ` · ${o.condicaoFaturamento}` : ""}{o.prazoFabrica ? ` · fábrica ${new Date(o.prazoFabrica).toLocaleDateString("pt-BR", { timeZone: "UTC" })}` : ""}</div>
               </div>
               <div className="text-right"><div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: C.sub }}>Total</div><div className="text-base font-bold" style={{ color: C.navy }}>{brl(o.total)}</div></div>
-              <Chip cor={cor} fundo={fundo}>{txt}</Chip>
-              {o.status !== "RECEBIDA" && <ChipEntrega e={o.entrega} />}   {/* v497 · v534: baixada mostra só a tag recebida, sem previsão */}
+              {/* v1662 — chips em colunas de largura fixa e na mesma linha (a previsão fica embaixo, sem empurrar o chip) */}
+              <span className="flex flex-col items-center leading-tight shrink-0" style={{ width: 110 }}><Chip cor={cor} fundo={fundo}>{txt}</Chip><span className="text-[10px] mt-0.5 invisible">·</span></span>
+              <span className="flex justify-center shrink-0" style={{ width: 190 }}>{o.status !== "RECEBIDA" && <ChipEntrega e={o.entrega} />}</span>   {/* v497 · v534: baixada mostra só a tag recebida, sem previsão */}
             </button>
             {aberto && (
               <div className="px-4 pb-3">
