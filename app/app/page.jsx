@@ -2222,6 +2222,12 @@ function EntradasNfPendentes({ onMudou }) {
             <span style={{ color: C.sub }}>{n.emissao ? String(n.emissao).slice(0, 10).split("-").reverse().join("/") : ""}</span>
             <span className="font-semibold" style={{ minWidth: 90, textAlign: "right" }}>{n.valor != null ? Number(n.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : ""}</span>
             <button onClick={() => setAbrir(n.id)} disabled={!Param} className="px-2.5 py-1 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff" }}>Sincronizar</button>
+            <button onClick={async () => {   /* v1695 — a NF não precisa entrar no estoque */
+              const m = await perguntar(`Ignorar a NF ${n.numero} (${n.parceiro || ""}) no estoque?\nEla sai desta lista e não entra no estoque (a nota e as contas continuam no Movimento fiscal).\n\nMotivo (opcional):`, "Coberta pelo inventário de 27/11");
+              if (m === null) return;
+              const r = await fetch("/api/fiscal/estoque", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId(), acao: "ignorar", id: n.id, motivo: m }) });
+              const x = await r.json().catch(() => ({})); if (!r.ok) return alerta(x.error || "Erro."); ler();
+            }} className="px-2.5 py-1 rounded-lg font-semibold" style={{ background: "#fff", color: C.sub, border: `1px solid ${C.line}` }}>Ignorar</button>
           </div>))}
       </div>
       {abrir && Param && <Param user={{ id: sessaoId() }} id={abrir} onFim={(x) => { setAbrir(null); ler(); if (x) onMudou?.(); }} />}

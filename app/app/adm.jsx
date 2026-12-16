@@ -459,6 +459,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       {(n.erp?.cces || []).map((c) => <a key={c.id} href={`/api/tributario?u=${user.id}&acao=cceImprimir&id=${c.id}`} target="_blank" rel="noopener" title={`Carta de correção ${c.nSeq} registrada`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e{n.erp.cces.length > 1 ? ` ${c.nSeq}` : ""}</a>)}
                       </div>
                       {n.estoqueStatus === "PENDENTE" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.accent }}>falta dar entrada no estoque</div>}
+                      {n.estoqueStatus === "IGNORADO" && <div className="mt-1 text-[10px]" style={{ color: C.sub }}>estoque ignorado</div>}
                       {n.estoqueStatus === "LANCADO" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque</div>}
                     </td>
                     <td className="px-2 py-2 text-center">   {/* v1660 — operações numa coluna própria */}
@@ -473,7 +474,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                         {!n.km && (n.empresa || "MERIDIAN") === "MERIDIAN" && n.modelo === "NF-e" && (n.temXml || n.erp) && !n.cancelada && n.erp?.status !== "CANCELADA" && !/DEVOLU/i.test(n.natureza || "")
                           && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => setDevId(n.id)} cor={C.navy || "#001E41"}
                           title={n.tipo === "ENTRADA" ? "Emitir NF de devolução desta compra para o fornecedor" : "Cliente devolveu a mercadoria: emitir a NF de entrada de devolução"}>↩ {n.tipo === "ENTRADA" ? "Devolver ao fornecedor" : "Devolução do cliente"}</BtnOp>}
-                        {n.estoqueStatus === "PENDENTE" && <BtnOp onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" cor={C.accent}>Dar entrada no estoque</BtnOp>}
+                        {["PENDENTE", "IGNORADO"].includes(n.estoqueStatus) && <BtnOp onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" cor={C.accent}>Dar entrada no estoque</BtnOp>}
                         {n.estoqueStatus === "LANCADO" && <BtnOp onClick={() => setVolId(n.id)} title="Identificar volumes e imprimir etiquetas" cor={n.semEtiquetas ? C.red : C.text}>{n.semEtiquetas ? "Emitir etiquetas" : "Etiquetas"}</BtnOp>}
                         {n.semEtiquetas && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => dispensarEtq(n)} title="Esta NF não precisa de etiquetas de volume: tira a crítica" cor={C.sub}>Dispensar etiquetas</BtnOp>}
                         {n.etqDispensa && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => dispensarEtq(n, true)} cor={C.accent}>Desfazer dispensa</BtnOp>}
