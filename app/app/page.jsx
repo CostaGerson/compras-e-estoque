@@ -12,7 +12,8 @@ import {
   Bell, Inbox, LogOut, Send, AlertTriangle, Briefcase, Landmark, Compass, Factory, Truck, Building2, Tags, ChevronDown,
 } from "lucide-react";
 import { ThO, BuscaLista, SEL_BRANCO } from "./listaPadrao";   // v994
-import CatalogoCard from "./catalogoCard";   // v1165
+import CatalogoCard from "./catalogoCard";
+import { CardFmeModal } from "./fmeCard";   // v1705   // v1165
 import ArtesLayouts from "./artesLayouts";   // v1003
 import { Image as ImageIco, Tag as TagIco, Search } from "lucide-react";
 import { RotateCw } from "lucide-react";   // v1340
@@ -659,6 +660,7 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
   const [fme, setFme] = useState(null);   // { artigos, usuarios, fornecedores }
   const [tick, setTick] = useState(0);
   const [lix, setLix] = useState(false);   // v1702
+  const [card, setCard] = useState(null);   // v1705 — FME em card PNG
   const abrirFme = async () => {
     const [a, u, fo] = await Promise.all(["/api/artigos", "/api/usuarios/lista", "/api/fornecedores"].map((x) => fetch(x, { cache: "no-store" }).then((r) => r.json()).catch(() => [])));
     setFme({ artigos: Array.isArray(a) ? a : [], usuarios: Array.isArray(u) ? u : [], fornecedores: Array.isArray(fo) ? fo : [] });
@@ -690,7 +692,8 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
       {fme && <NovaFmeModal user={user} perfil={perfil} artigos={fme.artigos} usuarios={fme.usuarios} fornecedores={fme.fornecedores}
         onArtigosChanged={async () => { const a = await fetch("/api/artigos").then((r) => r.json()).catch(() => []); setFme((x) => (x ? { ...x, artigos: Array.isArray(a) ? a : x.artigos } : x)); }}
         onClose={() => setFme(null)}
-        onSalvo={async (r) => { setFme(null); await gerarPdfFme(r, `${user.nome} ${user.sobrenome || ""}`.trim()); setTick((t) => t + 1); }} />}
+        onSalvo={(r) => { setFme(null); setCard({ fme: r, resp: `${user.nome} ${user.sobrenome || ""}`.trim() }); setTick((t) => t + 1); }} />}
+      {card && <CardFmeModal fme={card.fme} responsavel={card.resp} onClose={() => setCard(null)} />}
       {(PODE.estoque(user) || soEstoque(user)) && <Estoque key={tick} money={money} master={master} />}
     </div>
   );
@@ -2459,6 +2462,7 @@ function FME({ user, perfil }) {
   const [q, setQ] = useState("");
   const [ocup, setOcup] = useState(null);
   const [lixo, setLixo] = useState(null);   // v1699 — FMEs na lixeira
+  const [card, setCard] = useState(null);   // v1705 — FME em card PNG
 
   const verLixeira = () => fetch("/api/fme?lixeira=1", { cache: "no-store" }).then((r) => r.json()).then((l) => setLixo(Array.isArray(l) ? l : [])).catch(() => setLixo([]));
   const excluirFme = async (f) => {
@@ -2556,7 +2560,7 @@ function FME({ user, perfil }) {
                 {l.ret - l.dev > 0.0001
                   ? <button disabled={ocup === l.it.id} onClick={() => devolver(l)} title="Devolução: o que sobrou volta para o estoque (e sai do custo do pedido)" className="inline-flex items-center justify-center rounded-full" style={{ width: 26, height: 26, background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><IcoSubst size={13} /></button>
                   : <span className="text-[10px]" style={{ color: C.sub }}>devolvido</span>}
-                <button onClick={() => gerarPdfFme(l.f, nomeResp(l.f.responsavelEstoque))} title="PDF da FME" style={{ color: C.sub }}><Printer size={14} /></button>
+                <button onClick={() => setCard({ fme: l.f, resp: nomeResp(l.f.responsavelEstoque) })} title="Card da FME (PNG)" style={{ color: C.sub }}><Printer size={14} /></button>
                 <button onClick={() => excluirFme(l.f)} title="Excluir a FME (lixeira): o material volta ao estoque e o custo sai do pedido" style={{ color: C.sub }}><Trash2 size={14} /></button>
               </div>
             </div>
@@ -2567,7 +2571,8 @@ function FME({ user, perfil }) {
       {novo && <NovaFmeModal user={user} perfil={perfil} artigos={artigos} usuarios={usuarios} fornecedores={fornecedores}
         onArtigosChanged={recarregarArtigos}
         onClose={() => setNovo(false)}
-        onSalvo={async (fme) => { setNovo(false); await gerarPdfFme(fme, `${user.nome} ${user.sobrenome || ""}`.trim()); carregar(); }} />}
+        onSalvo={(fme) => { setNovo(false); setCard({ fme, resp: `${user.nome} ${user.sobrenome || ""}`.trim() }); carregar(); }} />}
+      {card && <CardFmeModal fme={card.fme} responsavel={card.resp} onClose={() => setCard(null)} />}
       {hist && <HistoricoFmeModal fmeId={hist} usuarios={usuarios} onClose={() => setHist(null)} />}
       {lixo && (
         <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.4)", paddingTop: 16 }} onClick={() => setLixo(null)}>
@@ -2852,10 +2857,10 @@ function NovaFmeModal({ user, perfil, artigos, usuarios, fornecedores, onArtigos
           {erro && <div className="text-xs mt-2" style={{ color: "#D64545" }}>{erro}</div>}
         </div>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}>
-          <div className="text-xs" style={{ color: C.sub }}>Ao salvar: saída do estoque, custo da matéria-prima no pedido + PDF meia folha</div>
+          <div className="text-xs" style={{ color: C.sub }}>Ao salvar: saída do estoque, custo da matéria-prima no pedido + card da FME (PNG)</div>
           <div className="flex gap-2">
             <button onClick={onClose} className="px-4 py-2 rounded" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-            <button onClick={salvar} disabled={salvando || !itens.length} className="px-4 py-2 rounded font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando || !itens.length ? 0.6 : 1 }}>{salvando ? "Salvando…" : "Salvar e gerar PDF"}</button>
+            <button onClick={salvar} disabled={salvando || !itens.length} className="px-4 py-2 rounded font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando || !itens.length ? 0.6 : 1 }}>{salvando ? "Salvando…" : "Salvar e gerar card"}</button>
           </div>
         </div>
       </div>
