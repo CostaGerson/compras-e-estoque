@@ -795,12 +795,16 @@ model FmeItem {
   solicitaAjuste Boolean @default(false)
   justificativa  String?
   pedidoProducao String?
+  pedidoNumero   String?                       // v1698 — pedido atendido pela retirada (custo da matéria-prima vai para a DRE do pedido)
+  valorUnitario  Decimal? @db.Decimal(14, 4)    // v1698 — custo unitário do artigo na hora da retirada
   nomeItem       String?
   cor            String?
   unidade        String?
 
   fme    Fme    @relation(fields: [fmeId], references: [id], onDelete: Cascade)
   artigo Artigo @relation(fields: [artigoId], references: [id])
+
+  @@index([pedidoNumero])
 }
 
 model Cliente {

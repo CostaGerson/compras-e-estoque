@@ -1,6 +1,6 @@
 "use client";
 import EntradaManualEstoque, { EtiquetasArtigo, LixeiraEstoque } from "./estoqueManual";   // v1152 · v1173 etiquetas do artigo
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import AnaliticoArtigo, { BotaoA } from "./estoqueAnalitico";   // v1205
 import { useMobile, useGaveta } from "./useMobile";   // v550
 import { COMPONENTES, TAMANHOS } from "@/lib/componentesPedido";   // v1006
@@ -14,7 +14,7 @@ import {
 import { ThO, BuscaLista, SEL_BRANCO } from "./listaPadrao";   // v994
 import CatalogoCard from "./catalogoCard";   // v1165
 import ArtesLayouts from "./artesLayouts";   // v1003
-import { Image as ImageIco, Tag as TagIco } from "lucide-react";
+import { Image as ImageIco, Tag as TagIco, Search } from "lucide-react";
 import { RotateCw } from "lucide-react";   // v1340
 import Comercial from "./comercial";
 import Financeiro, { DadosFinanceiros } from "./financeiro";
@@ -2311,7 +2311,6 @@ async function gerarPdfFme(fme, responsavelNome) {
   // dados
   doc.setFontSize(9); doc.setFont(undefined, "normal"); doc.setTextColor(40, 40, 40);
   doc.text(`Data: ${data}`, M, y);
-  doc.text(`Setor demandante: ${fme.setorDemandante || ""}`, M + 55, y);
   doc.text(`Solicitante: ${fme.responsavelSetor || "—"}`, M + 130, y);
   y += 5;
   doc.text(`Responsável estoque: ${responsavelNome || "—"}`, M, y);
@@ -2321,7 +2320,7 @@ async function gerarPdfFme(fme, responsavelNome) {
   const cols = [
     { t: "Item", x: 10, w: 54 },
     { t: "Cor", x: 64, w: 22 },
-    { t: "OP", x: 86, w: 20 },
+    { t: "Pedido", x: 86, w: 20 },
     { t: "Un", x: 106, w: 9 },
     { t: "Qtd retir.", x: 115, w: 22 },
     { t: "Qtd devol.", x: 137, w: 22 },
@@ -2344,7 +2343,7 @@ async function gerarPdfFme(fme, responsavelNome) {
     cols.forEach((c) => { if (c.x > M) doc.line(c.x, y, c.x, y + rowH); });
     doc.text(doc.splitTextToSize(nome, cols[0].w - 3)[0] || "", cols[0].x + 1.5, y + 5.2);
     doc.text(doc.splitTextToSize(cor, cols[1].w - 3)[0] || "", cols[1].x + 1.5, y + 5.2);
-    doc.text(String(it.pedidoProducao || ""), cols[2].x + 1.5, y + 5.2);
+    doc.text(String(it.pedidoNumero || it.pedidoProducao || ""), cols[2].x + 1.5, y + 5.2);
     doc.text(String(un), cols[3].x + 1.5, y + 5.2);
     doc.text(qtd, cols[4].x + 1.5, y + 5.2);
     // Qtd devolvida e Obs ficam EM BRANCO (preenchimento à mão)
@@ -2365,16 +2364,18 @@ async function gerarPdfFme(fme, responsavelNome) {
   doc.save(`${fme.numero || "FME"}.pdf`);
 }
 
-function AutocompleteArtigo({ artigos, onPick, onNovo }) {
+function AutocompleteArtigo({ artigos, onPick, onNovo, prioritarios = [], fornecedores = [] }) {   // v1698 — prioritarios: artigos das FPPs do pedido (vêm primeiro)
   const [q, setQ] = useState("");
   const [aberto, setAberto] = useState(false);
   const norm = (s) => (s == null ? "" : String(s)).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  // busca por qualquer palavra: todos os termos digitados precisam aparecer (em qualquer ordem/campo)
+  // busca por qualquer palavra: todos os termos digitados precisam aparecer (em qualquer ordem/campo) · v1698 — fornecedor também
   const tokens = norm(q).trim().split(/\s+/).filter(Boolean);
-  const disp = artigos.filter((a) => (Number(a.quantidade) || 0) > 0);
+  const pri = new Set((prioritarios || []).map(Number));
+  const nomeForn = (a) => { const f = a.fornecedor || (fornecedores || []).find((x) => x.id === a.fornecedorId); return f ? `${f.nome || ""} ${f.nomeFantasia || ""} ${f.razaoSocial || ""}` : ""; };
+  const disp = artigos.filter((a) => (Number(a.quantidade) || 0) > 0).sort((x, y) => (pri.has(y.id) ? 1 : 0) - (pri.has(x.id) ? 1 : 0));
   const matches = (tokens.length
     ? disp.filter((a) => {
-        const hay = norm(`${a.nome} ${a.artigoInterno || ""} ${a.cor || ""} ${a.composicao || ""} ${a.codigo || ""} ${a.especificacao || ""} ${a.unidade || ""}`);
+        const hay = norm(`${a.nome} ${a.artigoInterno || ""} ${a.cor || ""} ${a.composicao || ""} ${a.codigo || ""} ${a.especificacao || ""} ${a.unidade || ""} ${a.categoria || ""} ${nomeForn(a)}`);
         return tokens.every((t) => hay.includes(t));
       })
     : disp).slice(0, 40);
@@ -2389,9 +2390,9 @@ function AutocompleteArtigo({ artigos, onPick, onNovo }) {
           {matches.map((a) => (
             <button key={a.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(a); setQ(""); setAberto(false); }}
               className="w-full text-left px-3 py-2" style={{ borderBottom: `1px solid ${C.line}` }}>
-              <div className="text-sm font-medium" style={{ color: C.text }}>{a.nome}{a.artigoInterno ? ` · ${a.artigoInterno}` : ""}</div>
+              <div className="text-sm font-medium" style={{ color: C.text }}>{pri.has(a.id) && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded mr-1.5" style={{ background: C.accentSoft, color: C.accent }}>DO PEDIDO</span>}{a.nome}{a.artigoInterno ? ` · ${a.artigoInterno}` : ""}</div>
               <div className="text-xs flex items-center gap-1" style={{ color: C.sub }}>
-                <Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> {a.cor || "—"} · saldo {Number(a.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {a.unidade}
+                <Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> {a.cor || "—"}{nomeForn(a).trim() ? ` · ${(a.fornecedor?.nome || a.fornecedor?.nomeFantasia || (fornecedores || []).find((x) => x.id === a.fornecedorId)?.nome || "")}` : ""} · saldo {Number(a.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {a.unidade}
               </div>
             </button>
           ))}
@@ -2408,20 +2409,21 @@ function AutocompleteArtigo({ artigos, onPick, onNovo }) {
 }
 
 function FME({ user, perfil }) {
+  // v1698 — FME por item: cada material retirado é uma linha (pedido, material, retirado, devolvido, consumido, custo) com a devolução no fim
   const [fmes, setFmes] = useState([]);
   const [artigos, setArtigos] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [fornecedores, setFornecedores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [novo, setNovo] = useState(false);
-  const [devol, setDevol] = useState(null);   // fme para registrar devolução
   const [hist, setHist] = useState(null);     // fme id para ver histórico
+  const [q, setQ] = useState("");
+  const [ocup, setOcup] = useState(null);
 
   const carregar = async () => {
-    setLoading(true);
     try {
       const [f, a, u, fo] = await Promise.all([
-        fetch("/api/fme").then((r) => r.json()),
+        fetch("/api/fme", { cache: "no-store" }).then((r) => r.json()),
         fetch("/api/artigos").then((r) => r.json()),
         fetch("/api/usuarios/lista").then((r) => r.json()),
         fetch("/api/fornecedores").then((r) => r.json()),
@@ -2433,7 +2435,6 @@ function FME({ user, perfil }) {
     } catch {}
     setLoading(false);
   };
-  // recarrega só os artigos (sem "Carregando…", pra não fechar o modal aberto)
   const recarregarArtigos = async () => {
     try { const a = await fetch("/api/artigos").then((r) => r.json()); setArtigos(Array.isArray(a) ? a : []); } catch {}
   };
@@ -2441,43 +2442,68 @@ function FME({ user, perfil }) {
 
   const nomeResp = (id) => { const u = usuarios.find((x) => x.id === id); return u ? `${u.nome} ${u.sobrenome || ""}`.trim() : ""; };
   const quando = (d) => { try { return new Date(d).toLocaleDateString("pt-BR"); } catch { return ""; } };
-  const temDevolucao = (f) => (f.itens || []).some((it) => (Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0) > 0.0001);
+  const fmtNum = (n) => Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const brlN = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const normB = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+  const linhas = useMemo(() => fmes.flatMap((f) => (f.itens || []).map((it) => {
+    const ret = Number(it.qtdRetirada) || 0, dev = Number(it.qtdDevolvida) || 0, vu = Number(it.valorUnitario ?? it.artigo?.valorUnitario ?? 0) || 0;
+    return { f, it, ret, dev, cons: ret - dev, custo: (ret - dev) * vu, pedido: it.pedidoNumero || it.pedidoProducao || "" };
+  })), [fmes]);
+  const toks = normB(q).split(/\s+/).filter(Boolean);
+  const vis = toks.length ? linhas.filter((l) => { const h = normB([l.f.numero, l.f.responsavelSetor, l.pedido, l.it.nomeItem, l.it.artigo?.nome, l.it.cor].join(" ")); return toks.every((t) => h.includes(t)); }) : linhas;
+
+  const devolver = async (l) => {
+    const resta = l.ret - l.dev;
+    const v = await perguntar(`Devolução ao estoque · ${l.it.nomeItem || l.it.artigo?.nome}${l.it.cor ? ` · ${l.it.cor}` : ""}${l.pedido ? ` · pedido ${l.pedido}` : ""}\nRetirado ${fmtNum(l.ret)} ${l.it.unidade || ""} · já devolvido ${fmtNum(l.dev)} · pode devolver até ${fmtNum(resta)}.\n\nQuantidade devolvida:`, "");
+    if (v === null || !String(v).trim()) return;
+    setOcup(l.it.id);
+    const r = await fetch(`/api/fme/${l.f.id}/devolucao`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itens: [{ fmeItemId: l.it.id, qtd: v }], usuarioId: user.id, perfil, quem: `${user.nome || ""} ${user.sobrenome || ""}`.trim().toUpperCase() }) });
+    setOcup(null);
+    if (!r.ok) { const j = await r.json().catch(() => ({})); return alerta(j.error || "Erro ao registrar a devolução."); }
+    carregar();
+  };
 
   if (loading) return <div style={{ color: C.sub }}>Carregando…</div>;
+  const G = { display: "grid", gridTemplateColumns: "90px 90px minmax(0,1fr) 100px minmax(0,1.6fr) 110px 110px 110px 110px 90px", columnGap: 12, alignItems: "center" };
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-3">
-        <div className="text-xs" style={{ color: C.sub }}>{fmes.length} FME(s) · saída de material do estoque</div>
+      <div className="flex justify-between items-center gap-3 mb-3">
+        <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel, width: 320 }}>
+          <Search size={14} style={{ color: C.sub }} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: FME, pedido, material, cor, solicitante…" className="py-1.5 text-sm outline-none flex-1 bg-transparent" />
+          {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
+        </div>
+        <div className="text-xs flex-1" style={{ color: C.sub }}>{linhas.length} retirada(s) em {fmes.length} FME(s) · saída por FME e volta por devolução, tudo como movimento do estoque</div>
         <button onClick={() => setNovo(true)} className="px-3 py-1.5 rounded-md font-medium text-sm flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Nova FME</button>
       </div>
 
       <div style={{ background: C.panel, border: `1px solid ${C.line}` }} className="rounded-lg overflow-x-auto">
-        <div style={{ minWidth: 900 }}>
-          <div className="flex px-4 py-2 text-xs font-semibold" style={{ color: C.sub, borderBottom: `1px solid ${C.line}`, background: C.panel2, textTransform: "uppercase" }}>
-            <div className="w-24">Nº</div><div className="w-24">Data</div><div className="w-32">Setor</div><div className="flex-1">Solicitante</div><div className="w-48">Totais (retirado)</div><div className="w-64 text-right">Ações</div>
+        <div style={{ minWidth: 1100 }}>
+          <div className="px-4 py-2 text-xs font-semibold text-center" style={{ ...G, color: C.sub, borderBottom: `1px solid ${C.line}`, background: C.panel2, textTransform: "uppercase" }}>
+            <div>FME</div><div>Data</div><div>Solicitante</div><div>Pedido</div><div>Material</div><div>Retirado</div><div>Devolvido</div><div>Consumido</div><div>Custo</div><div>Ações</div>
           </div>
-          {fmes.length === 0 && <div className="px-4 py-6 text-sm" style={{ color: C.sub }}>Nenhuma FME ainda. Clique em “Nova FME”.</div>}
-          {fmes.map((f) => {
-            const t = totaisFmeUn(f.itens);
-            return (
-              <div key={f.id} onClick={() => setHist(f.id)} className="flex px-4 py-3 items-center cursor-pointer" style={{ borderBottom: `1px solid ${C.line}` }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = C.panel2)} onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>
-                <div className="w-24 font-semibold" style={{ color: C.accent }}>{f.numero}</div>
-                <div className="w-24 text-sm" style={{ color: C.sub }}>{quando(f.data || f.createdAt)}</div>
-                <div className="w-32"><span className="text-xs px-2 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{f.setorDemandante}</span></div>
-                <div className="flex-1 text-sm" style={{ color: C.text }}>{f.responsavelSetor || "—"}</div>
-                <div className="w-48 text-sm font-medium" style={{ color: C.text }}>{fmtUn(t.ret)}</div>
-                <div className="w-64 flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                  {temDevolucao(f)
-                    ? <button onClick={() => setDevol(f)} className="text-xs px-2 py-1 rounded flex items-center gap-1 font-medium" style={{ background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><ArrowLeftRight size={13} /> Devolução</button>
-                    : <span className="text-xs px-2 py-1" style={{ color: C.sub }}>devolvido ✓</span>}
-                  <button onClick={() => setHist(f.id)} className="text-xs px-2 py-1 rounded" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>Histórico</button>
-                  <button onClick={() => gerarPdfFme(f, nomeResp(f.responsavelEstoque))} className="text-xs px-2 py-1 rounded flex items-center gap-1" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}><Printer size={13} /> PDF</button>
-                </div>
+          {vis.length === 0 && <div className="px-4 py-6 text-sm" style={{ color: C.sub }}>{linhas.length ? "Nada com essa busca." : "Nenhuma FME ainda. Clique em “Nova FME”."}</div>}
+          {vis.map((l) => (
+            <div key={l.it.id} className="px-4 py-2.5 text-sm text-center" style={{ ...G, borderBottom: `1px solid ${C.line}` }}>
+              <button onClick={() => setHist(l.f.id)} className="font-semibold hover:underline" style={{ color: C.accent }} title="Histórico da FME">{l.f.numero}</button>
+              <div style={{ color: C.sub }}>{quando(l.f.data || l.f.createdAt)}</div>
+              <div className="truncate" style={{ color: C.text }} title={l.f.responsavelSetor || ""}>{l.f.responsavelSetor || "—"}</div>
+              <div className="font-semibold" style={{ color: l.pedido ? C.navy || C.text : C.sub }}>{l.pedido || "—"}</div>
+              <div className="min-w-0 flex items-center justify-center gap-1"><span className="truncate" title={l.it.nomeItem || l.it.artigo?.nome}>{l.it.nomeItem || l.it.artigo?.nome}</span>{(l.it.cor || l.it.artigo?.cor) && <span className="text-xs shrink-0" style={{ color: C.sub }}>· {l.it.cor || l.it.artigo?.cor}</span>}</div>
+              <div style={{ color: C.text }}>{fmtNum(l.ret)} {l.it.unidade}</div>
+              <div style={{ color: l.dev ? C.green : C.sub }}>{l.dev ? `${fmtNum(l.dev)} ${l.it.unidade || ""}` : "—"}</div>
+              <div className="font-semibold" style={{ color: C.accent }}>{fmtNum(l.cons)} {l.it.unidade}</div>
+              <div style={{ color: C.text }}>{l.custo ? brlN(l.custo) : "—"}</div>
+              <div className="flex items-center justify-center gap-2">
+                {l.ret - l.dev > 0.0001
+                  ? <button disabled={ocup === l.it.id} onClick={() => devolver(l)} title="Devolução: o que sobrou volta para o estoque (e sai do custo do pedido)" className="inline-flex items-center justify-center rounded-full" style={{ width: 26, height: 26, background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><IcoSubst size={13} /></button>
+                  : <span className="text-[10px]" style={{ color: C.sub }}>devolvido</span>}
+                <button onClick={() => gerarPdfFme(l.f, nomeResp(l.f.responsavelEstoque))} title="PDF da FME" style={{ color: C.sub }}><Printer size={14} /></button>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -2485,7 +2511,6 @@ function FME({ user, perfil }) {
         onArtigosChanged={recarregarArtigos}
         onClose={() => setNovo(false)}
         onSalvo={async (fme) => { setNovo(false); await gerarPdfFme(fme, `${user.nome} ${user.sobrenome || ""}`.trim()); carregar(); }} />}
-      {devol && <DevolucaoModal fme={devol} user={user} perfil={perfil} onClose={() => setDevol(null)} onSalvo={() => { setDevol(null); carregar(); }} />}
       {hist && <HistoricoFmeModal fmeId={hist} usuarios={usuarios} onClose={() => setHist(null)} />}
     </div>
   );
@@ -2636,107 +2661,110 @@ function HistoricoFmeModal({ fmeId, usuarios, onClose }) {
   );
 }
 
+// v1698 — Nova FME: solicitante = usuário logado · pedido (autocompletar) → material (primeiro os das FPPs do pedido) → quantidade; vários materiais
 function NovaFmeModal({ user, perfil, artigos, usuarios, fornecedores, onArtigosChanged, onClose, onSalvo }) {
-  const [solicitanteId, setSolicitanteId] = useState("");
-  const [setor, setSetor] = useState("CORTE");
-  const [itens, setItens] = useState([]); // { artigo, qtd, pp }
+  const solicitanteNome = `${user?.nome || ""} ${user?.sobrenome || ""}`.trim().toUpperCase();
+  const [pedidos, setPedidos] = useState([]);
+  const [pedido, setPedido] = useState(null);       // { numero, cliente }
+  const [qPed, setQPed] = useState("");
+  const [abPed, setAbPed] = useState(false);
+  const [doPedido, setDoPedido] = useState([]);     // ids dos artigos das FPPs do pedido
+  const [itens, setItens] = useState([]);           // { artigo, qtd, pedido }
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [novoArtigo, setNovoArtigo] = useState(false);
-
-  const escolherSolicitante = (id) => {
-    setSolicitanteId(id);
-    const u = (usuarios || []).find((x) => String(x.id) === String(id));
-    if (u && u.setor) setSetor(u.setor); // setor vem automático do usuário
+  const normB = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  useEffect(() => { fetch("/api/fme?pedidos=1").then((r) => r.json()).then((l) => setPedidos(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
+  const escolherPedido = (p) => {
+    setPedido(p); setQPed(""); setAbPed(false); setDoPedido([]);
+    if (p) fetch(`/api/fme?artigosPedido=${encodeURIComponent(p.numero)}`).then((r) => r.json()).then((x) => setDoPedido(Array.isArray(x.ids) ? x.ids : [])).catch(() => {});
   };
-  const solicitanteNome = (() => { const u = (usuarios || []).find((x) => String(x.id) === String(solicitanteId)); return u ? `${u.nome} ${u.sobrenome || ""}`.trim() : ""; })();
+  const tp = normB(qPed).split(/\s+/).filter(Boolean);
+  const pedLista = (tp.length ? pedidos.filter((p) => { const h = normB(`${p.numero} ${p.cliente}`); return tp.every((t) => h.includes(t)); }) : pedidos).slice(0, 30);
 
   const addItem = (a) => {
-    if (itens.some((it) => it.artigo.id === a.id)) return;
-    setItens((s) => [...s, { artigo: a, qtd: "", pp: "" }]);
+    if (!pedido) return setErro("Escolha primeiro o pedido que será atendido.");
+    setErro("");
+    if (itens.some((it) => it.artigo.id === a.id && it.pedido === pedido.numero)) return;
+    setItens((s) => [...s, { artigo: a, qtd: "", pedido: pedido.numero }]);
   };
   const setItem = (i, k, v) => setItens((s) => s.map((it, idx) => (idx === i ? { ...it, [k]: v } : it)));
   const remover = (i) => setItens((s) => s.filter((_, idx) => idx !== i));
-  const decLocal = (v) => { let s = String(v).replace(/\s/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = parseFloat(s); return isNaN(n) ? null : n; };
+  const decLocal = (v) => { let t = String(v).replace(/\s/g, ""); if (t.includes(",")) t = t.replace(/\./g, "").replace(",", "."); const n = parseFloat(t); return isNaN(n) ? null : n; };
 
   const salvar = async () => {
     setErro("");
     if (!itens.length) return setErro("Inclua ao menos um material.");
     for (const it of itens) {
       const q = decLocal(it.qtd);
-      if (!q || q <= 0) return setErro(`Informe a quantidade de ${it.artigo.nome}.`);
+      if (!q || q <= 0) return setErro(`Informe a quantidade retirada de ${it.artigo.nome}.`);
       if (q > (Number(it.artigo.quantidade) || 0)) return setErro(`Saldo insuficiente de ${it.artigo.nome} (disponível ${Number(it.artigo.quantidade).toLocaleString("pt-BR")} ${it.artigo.unidade}).`);
     }
     setSalvando(true);
-    const body = {
-      setorDemandante: setor, solicitante: solicitanteNome, responsavelEstoque: user.id, perfil,
-      itens: itens.map((it) => ({ artigoId: it.artigo.id, qtdRetirada: it.qtd, pedidoProducao: it.pp })),
-    };
+    const body = { solicitante: solicitanteNome, solicitanteId: user.id, responsavelEstoque: user.id, perfil,
+      itens: itens.map((it) => ({ artigoId: it.artigo.id, qtdRetirada: it.qtd, pedidoNumero: it.pedido })) };
     const res = await fetch("/api/fme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     setSalvando(false);
     if (!res.ok) { const j = await res.json().catch(() => ({})); return setErro(j.error || "Erro ao salvar."); }
-    const fme = await res.json();
-    onSalvo(fme);
+    onSalvo(await res.json());
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.4)", paddingTop: 16 }} onClick={onClose}>
-      <div className="rounded-xl w-full max-w-3xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
+      <div className="rounded-xl w-full max-w-4xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="font-semibold">Nova FME · saída de material</div>
           <button onClick={onClose} style={{ color: C.sub }}><X size={18} /></button>
         </div>
-
         <div className="p-5">
           <div className="grid grid-cols-2 gap-3 mb-4">
-            <Sel label="Solicitante" value={solicitanteId} onChange={(e) => escolherSolicitante(e.target.value)}>
-              <option value="">Selecione o solicitante…</option>
-              {(usuarios || []).map((u) => <option key={u.id} value={u.id}>{u.nome} {u.sobrenome} · {u.setor}</option>)}
-            </Sel>
-            <Sel label="Setor (automático)" value={setor} onChange={(e) => setSetor(e.target.value)}>
-              {FME_SETORES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </Sel>
+            <div><div className="text-xs mb-1" style={{ color: C.sub }}>Solicitante</div>
+              <div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ background: C.panel2, border: `1px solid ${C.line}`, color: C.text }}>{solicitanteNome || "—"}</div></div>
+            <div style={{ position: "relative" }}><div className="text-xs mb-1" style={{ color: C.sub }}>Pedido atendido</div>
+              {pedido && !abPed
+                ? <button onClick={() => setAbPed(true)} className="w-full text-left px-2 py-1.5 rounded text-sm" style={{ background: C.accentSoft, border: `1px solid ${C.accent}`, color: C.text }}><b>{pedido.numero}</b> · {pedido.cliente} <span className="text-xs" style={{ color: C.accent }}>(trocar)</span></button>
+                : <input autoFocus value={qPed} onChange={(e) => { setQPed(e.target.value); setAbPed(true); }} onFocus={() => setAbPed(true)} onBlur={() => setTimeout(() => setAbPed(false), 150)}
+                    placeholder="Nº do pedido ou cliente…" className="w-full px-2 py-1.5 rounded outline-none text-sm" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}` }} />}
+              {abPed && (
+                <div style={{ position: "absolute", left: 0, right: 0, top: 58, maxHeight: 300, overflowY: "auto", background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, zIndex: 30, boxShadow: "0 8px 24px rgba(0,0,0,.12)" }}>
+                  {!pedLista.length && <div className="px-3 py-2 text-xs" style={{ color: C.sub }}>Nenhum pedido.</div>}
+                  {pedLista.map((p) => <button key={p.numero} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => escolherPedido(p)} className="w-full text-left px-3 py-2 text-sm" style={{ borderBottom: `1px solid ${C.line}` }}><b>{p.numero}</b> · {p.cliente}</button>)}
+                </div>)}
+            </div>
           </div>
 
-          <div className="text-xs mb-1 font-semibold" style={{ color: C.sub, textTransform: "uppercase" }}>Incluir material</div>
-          <div className="mb-3"><AutocompleteArtigo artigos={artigos} onPick={addItem} onNovo={() => setNovoArtigo(true)} /></div>
+          <div className="text-xs mb-1 font-semibold" style={{ color: C.sub, textTransform: "uppercase" }}>Incluir material {pedido ? `· primeiro os das FPPs do pedido ${pedido.numero}` : "· escolha o pedido antes"}</div>
+          <div className="mb-3"><AutocompleteArtigo artigos={artigos} prioritarios={doPedido} fornecedores={fornecedores} onPick={addItem} onNovo={() => setNovoArtigo(true)} /></div>
 
           {itens.length > 0 && (
             <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }} className="overflow-hidden mb-2">
-              <div className="flex px-3 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2, textTransform: "uppercase" }}>
-                <div className="flex-1">Material</div><div className="w-24">Cor</div><div className="w-32">Qtd</div><div className="w-28">PP</div><div className="w-8"></div>
+              <div className="px-3 py-2 text-xs font-semibold text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 150px 36px", columnGap: 10, color: C.sub, background: C.panel2, textTransform: "uppercase" }}>
+                <div>Pedido</div><div>Material</div><div>Cor</div><div>Qtd retirada</div><div />
               </div>
               {itens.map((it, i) => (
-                <div key={it.artigo.id} className="flex px-3 py-2 items-center gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
-                  <div className="flex-1">
-                    <div className="text-sm font-medium" style={{ color: C.text }}>{it.artigo.nome}</div>
+                <div key={`${it.pedido}|${it.artigo.id}`} className="px-3 py-2 text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 150px 36px", columnGap: 10, alignItems: "center", borderTop: `1px solid ${C.line}` }}>
+                  <div className="text-sm font-semibold" style={{ color: C.text }}>{it.pedido}</div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate" style={{ color: C.text }}>{it.artigo.artigoInterno || it.artigo.nome}</div>
                     <div className="text-xs" style={{ color: C.sub }}>saldo {Number(it.artigo.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {it.artigo.unidade}</div>
                   </div>
-                  <div className="w-24 text-sm flex items-center gap-1" style={{ color: C.sub }}><Bolinha cor={it.artigo.cor} /> {it.artigo.cor || "—"}</div>
-                  <div className="w-32">
-                    <input value={it.qtd} onChange={(e) => setItem(i, "qtd", e.target.value)} inputMode="decimal" placeholder={rotuloQtd(it.artigo.unidade)} className="w-full px-2 py-1 rounded outline-none text-sm" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}` }} />
-                  </div>
-                  <div className="w-28">
-                    <input value={it.pp} onChange={(e) => setItem(i, "pp", e.target.value)} placeholder="OP" className="w-full px-2 py-1 rounded outline-none text-sm" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}`, textTransform: "uppercase" }} />
-                  </div>
-                  <button onClick={() => remover(i)} className="w-8 flex justify-end" style={{ color: "#C77" }}><Trash2 size={15} /></button>
+                  <div className="text-sm flex items-center justify-center gap-1" style={{ color: C.sub }}><Bolinha cor={it.artigo.cor} /> {it.artigo.cor || "—"}</div>
+                  <input value={it.qtd} onChange={(e) => setItem(i, "qtd", e.target.value)} inputMode="decimal" placeholder={rotuloQtd(it.artigo.unidade)} className="w-full px-2 py-1 rounded outline-none text-sm text-center" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}` }} />
+                  <button onClick={() => remover(i)} className="flex justify-center" style={{ color: "#C77" }}><Trash2 size={15} /></button>
                 </div>
               ))}
             </div>
           )}
-
           {erro && <div className="text-xs mt-2" style={{ color: "#D64545" }}>{erro}</div>}
         </div>
-
         <div className="flex items-center justify-between px-5 py-3" style={{ borderTop: `1px solid ${C.line}`, background: C.panel2 }}>
-          <div className="text-xs" style={{ color: C.sub }}>Ao salvar: baixa do estoque + PDF meia folha</div>
+          <div className="text-xs" style={{ color: C.sub }}>Ao salvar: saída do estoque, custo da matéria-prima no pedido + PDF meia folha</div>
           <div className="flex gap-2">
             <button onClick={onClose} className="px-4 py-2 rounded" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
             <button onClick={salvar} disabled={salvando || !itens.length} className="px-4 py-2 rounded font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando || !itens.length ? 0.6 : 1 }}>{salvando ? "Salvando…" : "Salvar e gerar PDF"}</button>
           </div>
         </div>
       </div>
-
       {novoArtigo && (
         <div className="fixed inset-0 z-[60] flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.5)", paddingTop: 16 }} onClick={(e) => { e.stopPropagation(); }}>
           <div className="rounded-xl w-full max-w-3xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>

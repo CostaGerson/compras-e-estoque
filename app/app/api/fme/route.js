@@ -13,7 +13,29 @@ const dec = (v) => {
 
 const selArtigo = { id: true, nome: true, artigoInterno: true, cor: true, unidade: true, quantidade: true };
 
-export async function GET() {
+export async function GET(req) {
+  const sp = new URL(req.url).searchParams;
+  // v1698 — pedidos para a FME (autocompletar)
+  if (sp.get("pedidos")) {
+    const ps = await prisma.pedidoVenda.findMany({ where: { status: { not: "CANCELADO" } }, orderBy: { numero: "desc" }, take: 1500, select: { numero: true, cliente: true, status: true, emissao: true } });
+    return Response.json(ps);
+  }
+  // v1698 — artigos das FPPs do pedido (aparecem primeiro na busca do material)
+  if (sp.get("artigosPedido")) {
+    const cis = await prisma.compraItem.findMany({ where: { pedidoNumero: String(sp.get("artigosPedido")) }, select: { demanda: true } });
+    const ids = new Set();
+    for (const c of cis) for (const d of Array.isArray(c.demanda) ? c.demanda : []) { if (d?.artigoId) ids.add(Number(d.artigoId)); if (d?.equiparadoA) ids.add(Number(d.equiparadoA)); }
+    return Response.json({ ids: [...ids] });
+  }
+  // v1698 — matéria-prima retirada para um pedido (DRE do pedido)
+  if (sp.get("pedido")) {
+    const its = await prisma.fmeItem.findMany({ where: { pedidoNumero: String(sp.get("pedido")) }, orderBy: { id: "asc" },
+      include: { fme: { select: { numero: true, data: true, responsavelSetor: true } }, artigo: { select: { nome: true, artigoInterno: true, cor: true, unidade: true, valorUnitario: true } } } });
+    const l = its.map((i) => { const ret = Number(i.qtdRetirada) || 0, dev = Number(i.qtdDevolvida) || 0, vu = Number(i.valorUnitario ?? i.artigo?.valorUnitario ?? 0) || 0;
+      return { id: i.id, fme: i.fme.numero, data: i.fme.data, solicitante: i.fme.responsavelSetor, material: i.artigo?.artigoInterno || i.nomeItem || i.artigo?.nome, cor: i.cor || i.artigo?.cor, unidade: i.unidade || i.artigo?.unidade,
+        retirado: ret, devolvido: dev, consumido: Math.round((ret - dev) * 1000) / 1000, valorUnitario: vu, custo: Math.round((ret - dev) * vu * 100) / 100 }; });
+    return Response.json({ itens: l, total: Math.round(l.reduce((s0, x) => s0 + x.custo, 0) * 100) / 100 });
+  }
   const fmes = await prisma.fme.findMany({
     orderBy: { createdAt: "desc" },
     include: { itens: { include: { artigo: { select: selArtigo } } } },
@@ -31,7 +53,11 @@ async function proximoNumero() {
 
 export async function POST(req) {
   const b = await req.json();
-  const setor = b.setorDemandante || b.setor;
+  // v1698 — solicitante = usuário logado; o setor sai do cadastro dele (sem campo na tela)
+  const SETORES = ["FINANCEIRO", "PCP", "COMPRAS", "ESTOQUE", "CORTE", "EXPEDICAO", "ADMINISTRATIVO", "RH", "PRODUCAO", "COMERCIAL", "BORDADO", "SILK"];
+  let setor = b.setorDemandante || b.setor;
+  if (!setor && b.solicitanteId) { const us = await prisma.usuario.findUnique({ where: { id: Number(b.solicitanteId) || 0 }, select: { setor: true } }).catch(() => null); setor = us?.setor; }
+  if (!SETORES.includes(setor)) setor = "PRODUCAO";
   const solicitante = up(b.solicitante || b.responsavelSetor);
   const responsavelEstoque = b.responsavelEstoque ? Number(b.responsavelEstoque) : null;
   const itens = Array.isArray(b.itens) ? b.itens : [];
@@ -49,7 +75,7 @@ export async function POST(req) {
     if (!art || !art.ativo) return Response.json({ error: "Material inexistente no estoque" }, { status: 400 });
     const saldo = Number(art.quantidade) || 0;
     if (qtd > saldo) return Response.json({ error: `Saldo insuficiente de ${art.nome} (disponível ${saldo})` }, { status: 400 });
-    prep.push({ art, qtd, pp: up(it.pedidoProducao) });
+    prep.push({ art, qtd, pp: up(it.pedidoProducao), ped: it.pedidoNumero ? String(it.pedidoNumero).trim() : null });
   }
 
   const numero = await proximoNumero();
@@ -63,11 +89,12 @@ export async function POST(req) {
       await tx.fmeItem.create({
         data: {
           fmeId: novo.id, artigoId: p.art.id, qtdRetirada: p.qtd,
-          pedidoProducao: p.pp, nomeItem: p.art.nome, cor: p.art.cor, unidade: p.art.unidade,
+          pedidoProducao: p.pp || p.ped, pedidoNumero: p.ped, valorUnitario: p.art.valorUnitario ?? null, nomeItem: p.art.artigoInterno || p.art.nome, cor: p.art.cor, unidade: p.art.unidade,
         },
       });
       await tx.estoqueMovimentacao.create({
-        data: { artigoId: p.art.id, tipo: "SAIDA", quantidade: p.qtd, fmeId: novo.id, usuarioId: responsavelEstoque, perfil: b.perfil || null },
+        data: { artigoId: p.art.id, tipo: "SAIDA", quantidade: p.qtd, fmeId: novo.id, usuarioId: responsavelEstoque, perfil: b.perfil || null, criadoPorNome: solicitante || null,
+          observacao: `${numero}${p.ped ? ` · PEDIDO ${p.ped}` : ""}`.slice(0, 300) },
       });
       await tx.artigo.update({ where: { id: p.art.id }, data: { quantidade: (Number(p.art.quantidade) || 0) - p.qtd } });
     }

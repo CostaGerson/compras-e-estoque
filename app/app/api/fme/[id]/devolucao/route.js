@@ -35,7 +35,8 @@ export async function POST(req, { params }) {
       await tx.artigo.update({ where: { id: p.item.artigoId }, data: { quantidade: (Number(p.item.artigo.quantidade) || 0) + p.qtd } });
       await tx.fmeItem.update({ where: { id: p.item.id }, data: { qtdDevolvida: (Number(p.item.qtdDevolvida) || 0) + p.qtd } });
       await tx.estoqueMovimentacao.create({
-        data: { artigoId: p.item.artigoId, tipo: "RETORNO", quantidade: p.qtd, fmeId, usuarioId, perfil: b.perfil || null },
+        data: { artigoId: p.item.artigoId, tipo: "RETORNO", quantidade: p.qtd, fmeId, usuarioId, perfil: b.perfil || null, criadoPorNome: b.quem || null,
+          observacao: `DEVOLUÇÃO${p.item.pedidoNumero ? ` · PEDIDO ${p.item.pedidoNumero}` : ""}`.slice(0, 300) },
       });
     }
   });

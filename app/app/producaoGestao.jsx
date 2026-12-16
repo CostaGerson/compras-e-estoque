@@ -799,6 +799,35 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
     </div>
   );
 }
+// v1698 — DRE do pedido: receita × matéria-prima retirada do estoque por FME (o devolvido sai do custo)
+function DrePedido({ p }) {
+  const [d, setD] = useState(null);
+  useEffect(() => { fetch(`/api/fme?pedido=${encodeURIComponent(p.numero)}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch(() => setD({ itens: [], total: 0 })); }, [p.numero]);
+  const n3 = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const receita = Number(p.total) || 0, mp = Number(d?.total) || 0, margem = receita - mp;
+  return (
+    <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+      <div className="text-sm font-bold mb-2" style={{ color: C.navy }}>DRE do pedido</div>
+      <div className="grid gap-3 text-sm mb-3" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
+        {[["Receita (valor do pedido)", brl(receita), C.text], ["Matéria-prima (FME)", d ? `− ${brl(mp)}` : "…", C.red], ["Margem sobre a matéria-prima", d ? brl(margem) : "…", margem >= 0 ? C.green : C.red], ["% da receita em matéria-prima", d && receita ? `${((mp / receita) * 100).toFixed(1).replace(".", ",")}%` : "—", C.text]].map(([l, v, c]) => (
+          <div key={l}><div className="text-xs" style={{ color: C.sub }}>{l}</div><div className="font-semibold" style={{ color: c }}>{v}</div></div>))}
+      </div>
+      {d?.itens?.length > 0 ? (
+        <table className="w-full text-xs">
+          <thead><tr style={{ color: C.sub }}>{["FME", "Data", "Material", "Retirado", "Devolvido", "Consumido", "Custo unit.", "Custo"].map((h) => <th key={h} className="px-2 py-1 text-center font-semibold">{h}</th>)}</tr></thead>
+          <tbody>{d.itens.map((i) => (
+            <tr key={i.id} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="px-2 py-1 text-center font-semibold">{i.fme}</td><td className="px-2 py-1 text-center">{new Date(i.data).toLocaleDateString("pt-BR")}</td>
+              <td className="px-2 py-1 text-center">{i.material}{i.cor ? ` · ${i.cor}` : ""}</td>
+              <td className="px-2 py-1 text-center">{n3(i.retirado)} {i.unidade}</td><td className="px-2 py-1 text-center" style={{ color: i.devolvido ? C.green : C.sub }}>{i.devolvido ? `${n3(i.devolvido)} ${i.unidade}` : "—"}</td>
+              <td className="px-2 py-1 text-center font-semibold">{n3(i.consumido)} {i.unidade}</td><td className="px-2 py-1 text-center">{i.valorUnitario ? brl(i.valorUnitario) : "—"}</td><td className="px-2 py-1 text-center font-semibold">{brl(i.custo)}</td>
+            </tr>))}</tbody>
+        </table>
+      ) : <div className="text-xs" style={{ color: C.sub }}>{d ? "Nenhuma retirada de matéria-prima (FME) para este pedido ainda." : "Carregando…"}</div>}
+    </div>
+  );
+}
+
 let _usuarios = null;
 // v1341 — botões sóbrios e menu único de faturamento no card do pedido
 const BTN_SOB = { background: "#fff", color: "#344054", border: "1px solid #D0D5DD" };
@@ -1071,6 +1100,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                 ))}
               </div>
             </div>
+              <DrePedido p={p} />   {/* v1698 — matéria-prima retirada por FME (menos devoluções) */}
               {/* v555 — faturamento casado: NFs, peças (pedido × concluídas × faturadas) e contas a receber das NFs */}
               <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
                 <div className="flex items-center gap-2 mb-3">
