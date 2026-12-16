@@ -74,9 +74,8 @@ export async function sincronizarPedido(ppId) {
     for (const [metodo, aps] of mets) {
       const chave = `${pp.numero}|${k + 1}|${metodo}`;
       const par = js(it.parametrosJson, {});
-      // v1431 — só vai para a produção do Gerson depois do layout aprovado (item com layout ou design dispensado; serviço de impressão não tem layout)
-      const semLayout = !par.TIPO_SERVICO && pp.tipoPedido !== "SERVIÇO" && !it.fotoBase64 && !it.dispensaDesign;
-      if (semLayout && !(await prisma.personalizacaoDemanda.findUnique({ where: { chave }, select: { id: true } }))) continue;   // a que já foi enviada segue
+      // v1661 — o layout é dispensável para a personalização: as artes são montadas no sistema do Gerson.
+      //   Todo item com DTF/sublimação vai para a produção da NORT assim que o pedido é efetivado (antes esperava o layout aprovado, v1431).
       vistas.add(chave);
       const dados = {
         pedido: pp.numero, emissao: pp.emissao || null, entrega: iso(pv?.entregaPrevista || pv?.despacho) || (pp.dtDespacho ? pp.dtDespacho.split("/").reverse().join("-") : null),
@@ -119,7 +118,10 @@ export async function sincronizarPedido(ppId) {
 export async function sincronizarRecentes({ dias = 120 } = {}) {
   const k = "PERSO|SYNC";
   const ult = await prisma.finConfig.findUnique({ where: { chave: k } }).catch(() => null);
-  const desde = ult?.valor ? new Date(Number(ult.valor) - 10 * 60e3) : new Date(Date.now() - dias * 864e5);
+  // v1661 — uma vez: revarre os pedidos desde 30/11 para mandar os itens que estavam presos esperando layout
+  const rev = await prisma.finConfig.findUnique({ where: { chave: "PERSO|V1661" } }).catch(() => null);
+  if (!rev) await prisma.finConfig.create({ data: { chave: "PERSO|V1661", valor: new Date().toISOString() } }).catch(() => null);
+  const desde = !rev ? new Date("2026-11-30T00:00:00Z") : ult?.valor ? new Date(Number(ult.valor) - 10 * 60e3) : new Date(Date.now() - dias * 864e5);
   const pps = await prisma.pp.findMany({ where: { numero: { not: null }, efetivadoEm: { not: null }, updatedAt: { gte: desde } }, select: { id: true } });
   const pvs = await prisma.pedidoVenda.findMany({ where: { updatedAt: { gte: desde } }, select: { numero: true } }).catch(() => []);
   const extra = pvs.length ? await prisma.pp.findMany({ where: { numero: { in: pvs.map((p) => p.numero) }, efetivadoEm: { not: null } }, select: { id: true } }) : [];
