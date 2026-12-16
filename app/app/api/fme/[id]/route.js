@@ -19,3 +19,47 @@ export async function GET(req, { params }) {
   if (!fme) return Response.json({ error: "FME não encontrada" }, { status: 404 });
   return Response.json(fme);
 }
+
+const nomeU = async (id) => { const u = await prisma.usuario.findUnique({ where: { id: Number(id) || 0 }, select: { nome: true, sobrenome: true, ativo: true } }).catch(() => null); return u?.ativo ? [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase() : null; };
+
+// v1699 — DELETE /api/fme/[id] { usuarioId } → FME para a lixeira: o consumido (retirado − devolvido) volta ao estoque,
+//   os movimentos dela saem do histórico e o custo sai da DRE dos pedidos. Fica 30 dias na lixeira.
+export async function DELETE(req, { params }) {
+  const b = await req.json().catch(() => ({}));
+  const quem = await nomeU(b.usuarioId);
+  if (!quem) return Response.json({ error: "Usuário inválido." }, { status: 403 });
+  const f = await prisma.fme.findUnique({ where: { id: Number(params.id) }, include: { itens: true } });
+  if (!f || f.excluidoEm) return Response.json({ error: "FME não encontrada." }, { status: 404 });
+  await prisma.$transaction(async (tx) => {
+    for (const it of f.itens) {
+      const volta = (Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0);
+      if (volta > 0) { const a = await tx.artigo.findUnique({ where: { id: it.artigoId }, select: { quantidade: true } }); await tx.artigo.update({ where: { id: it.artigoId }, data: { quantidade: Math.round(((Number(a?.quantidade) || 0) + volta) * 1000) / 1000, abaixoMinimoAvisado: false } }); }
+    }
+    await tx.estoqueMovimentacao.updateMany({ where: { fmeId: f.id, excluidoEm: null }, data: { excluidoEm: new Date(), excluidoPorNome: quem } });
+    await tx.fme.update({ where: { id: f.id }, data: { excluidoEm: new Date(), excluidoPorNome: quem } });
+  });
+  return Response.json({ ok: true, texto: `${f.numero} na lixeira: o material voltou ao estoque e o custo saiu dos pedidos.` });
+}
+
+// v1699 — POST /api/fme/[id] { usuarioId, acao: "restaurar" } → volta da lixeira (baixa de novo o estoque)
+export async function POST(req, { params }) {
+  const b = await req.json().catch(() => ({}));
+  const quem = await nomeU(b.usuarioId);
+  if (!quem) return Response.json({ error: "Usuário inválido." }, { status: 403 });
+  if (b.acao !== "restaurar") return Response.json({ error: "Ação?" }, { status: 400 });
+  const f = await prisma.fme.findUnique({ where: { id: Number(params.id) }, include: { itens: { include: { artigo: { select: { id: true, nome: true, quantidade: true, unidade: true } } } } } });
+  if (!f || !f.excluidoEm) return Response.json({ error: "FME não está na lixeira." }, { status: 404 });
+  for (const it of f.itens) {
+    const sai = (Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0);
+    if (sai > (Number(it.artigo?.quantidade) || 0) + 1e-9) return Response.json({ error: `Saldo insuficiente de ${it.artigo?.nome} para restaurar (precisa ${sai} ${it.artigo?.unidade}, tem ${Number(it.artigo?.quantidade)}).` }, { status: 400 });
+  }
+  await prisma.$transaction(async (tx) => {
+    for (const it of f.itens) {
+      const sai = (Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0);
+      if (sai > 0) await tx.artigo.update({ where: { id: it.artigoId }, data: { quantidade: Math.round(((Number(it.artigo?.quantidade) || 0) - sai) * 1000) / 1000 } });
+    }
+    await tx.estoqueMovimentacao.updateMany({ where: { fmeId: f.id, excluidoEm: { not: null } }, data: { excluidoEm: null, excluidoPorNome: null } });
+    await tx.fme.update({ where: { id: f.id }, data: { excluidoEm: null, excluidoPorNome: null } });
+  });
+  return Response.json({ ok: true, texto: `${f.numero} restaurada.` });
+}

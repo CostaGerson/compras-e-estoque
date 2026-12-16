@@ -17,6 +17,8 @@ export async function POST(req, { params }) {
   const b = await req.json();
   const usuarioId = b.usuarioId ? Number(b.usuarioId) : null;
   const linhas = Array.isArray(b.itens) ? b.itens : [];
+  const f0 = await prisma.fme.findUnique({ where: { id: fmeId }, select: { excluidoEm: true } });
+  if (!f0 || f0.excluidoEm) return Response.json({ error: "FME na lixeira: restaure antes de devolver." }, { status: 400 });   // v1699
 
   const prep = [];
   for (const l of linhas) {

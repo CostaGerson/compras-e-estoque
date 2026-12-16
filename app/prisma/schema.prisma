@@ -781,6 +781,8 @@ model Fme {
   responsavelSetor   String?
   data               DateTime @default(now())
   createdAt          DateTime @default(now())
+  excluidoEm         DateTime?                     // v1699 — lixeira (30 dias): o estoque e a DRE dos pedidos voltam
+  excluidoPorNome    String?
 
   itens         FmeItem[]
   movimentacoes EstoqueMovimentacao[]

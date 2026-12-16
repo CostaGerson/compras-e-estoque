@@ -29,14 +29,19 @@ export async function GET(req) {
   }
   // v1698 — matéria-prima retirada para um pedido (DRE do pedido)
   if (sp.get("pedido")) {
-    const its = await prisma.fmeItem.findMany({ where: { pedidoNumero: String(sp.get("pedido")) }, orderBy: { id: "asc" },
+    const its = await prisma.fmeItem.findMany({ where: { pedidoNumero: String(sp.get("pedido")), fme: { excluidoEm: null } }, orderBy: { id: "asc" },
       include: { fme: { select: { numero: true, data: true, responsavelSetor: true } }, artigo: { select: { nome: true, artigoInterno: true, cor: true, unidade: true, valorUnitario: true } } } });
     const l = its.map((i) => { const ret = Number(i.qtdRetirada) || 0, dev = Number(i.qtdDevolvida) || 0, vu = Number(i.valorUnitario ?? i.artigo?.valorUnitario ?? 0) || 0;
       return { id: i.id, fme: i.fme.numero, data: i.fme.data, solicitante: i.fme.responsavelSetor, material: i.artigo?.artigoInterno || i.nomeItem || i.artigo?.nome, cor: i.cor || i.artigo?.cor, unidade: i.unidade || i.artigo?.unidade,
         retirado: ret, devolvido: dev, consumido: Math.round((ret - dev) * 1000) / 1000, valorUnitario: vu, custo: Math.round((ret - dev) * vu * 100) / 100 }; });
     return Response.json({ itens: l, total: Math.round(l.reduce((s0, x) => s0 + x.custo, 0) * 100) / 100 });
   }
-  const fmes = await prisma.fme.findMany({
+  // v1699 — lixeira: some de vez depois de 30 dias
+  const limite = new Date(Date.now() - 30 * 86400e3);
+  const velhas = await prisma.fme.findMany({ where: { excluidoEm: { lt: limite } }, select: { id: true } }).catch(() => []);
+  if (velhas.length) { const ids = velhas.map((x) => x.id); await prisma.estoqueMovimentacao.deleteMany({ where: { fmeId: { in: ids } } }).catch(() => null); await prisma.fme.deleteMany({ where: { id: { in: ids } } }).catch(() => null); }
+  const lixeira = !!sp.get("lixeira");
+  const fmes = await prisma.fme.findMany({ where: lixeira ? { excluidoEm: { not: null } } : { excluidoEm: null },
     orderBy: { createdAt: "desc" },
     include: { itens: { include: { artigo: { select: selArtigo } } } },
   });

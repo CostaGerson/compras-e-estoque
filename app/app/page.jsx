@@ -2419,6 +2419,22 @@ function FME({ user, perfil }) {
   const [hist, setHist] = useState(null);     // fme id para ver histórico
   const [q, setQ] = useState("");
   const [ocup, setOcup] = useState(null);
+  const [lixo, setLixo] = useState(null);   // v1699 — FMEs na lixeira
+
+  const verLixeira = () => fetch("/api/fme?lixeira=1", { cache: "no-store" }).then((r) => r.json()).then((l) => setLixo(Array.isArray(l) ? l : [])).catch(() => setLixo([]));
+  const excluirFme = async (f) => {
+    const its = (f.itens || []).map((it) => `• ${it.nomeItem || it.artigo?.nome}${it.cor ? ` · ${it.cor}` : ""}: ${fmtNum((Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0))} ${it.unidade || ""} volta ao estoque`).join("\n");
+    if (!(await confirmar(`Excluir a ${f.numero}?\n\n${its}\n\nOs movimentos dela saem do estoque, o custo sai da DRE do(s) pedido(s) e a FME fica 30 dias na lixeira.`))) return;
+    const r = await fetch(`/api/fme/${f.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id }) });
+    const x = await r.json().catch(() => ({})); if (!r.ok) return alerta(x.error || "Erro ao excluir.");
+    carregar(); await alerta(x.texto);
+  };
+  const restaurarFme = async (f) => {
+    if (!(await confirmar(`Restaurar a ${f.numero}? O material sai do estoque de novo e o custo volta para o(s) pedido(s).`))) return;
+    const r = await fetch(`/api/fme/${f.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "restaurar" }) });
+    const x = await r.json().catch(() => ({})); if (!r.ok) return alerta(x.error || "Erro ao restaurar.");
+    verLixeira(); carregar();
+  };
 
   const carregar = async () => {
     try {
@@ -2476,6 +2492,7 @@ function FME({ user, perfil }) {
           {q && <button onClick={() => setQ("")} style={{ color: C.sub }}><X size={13} /></button>}
         </div>
         <div className="text-xs flex-1" style={{ color: C.sub }}>{linhas.length} retirada(s) em {fmes.length} FME(s) · saída por FME e volta por devolução, tudo como movimento do estoque</div>
+        <button onClick={verLixeira} className="px-3 py-1.5 rounded-md text-sm flex items-center gap-1" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}><Trash2 size={14} /> Lixeira</button>
         <button onClick={() => setNovo(true)} className="px-3 py-1.5 rounded-md font-medium text-sm flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Nova FME</button>
       </div>
 
@@ -2501,6 +2518,7 @@ function FME({ user, perfil }) {
                   ? <button disabled={ocup === l.it.id} onClick={() => devolver(l)} title="Devolução: o que sobrou volta para o estoque (e sai do custo do pedido)" className="inline-flex items-center justify-center rounded-full" style={{ width: 26, height: 26, background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><IcoSubst size={13} /></button>
                   : <span className="text-[10px]" style={{ color: C.sub }}>devolvido</span>}
                 <button onClick={() => gerarPdfFme(l.f, nomeResp(l.f.responsavelEstoque))} title="PDF da FME" style={{ color: C.sub }}><Printer size={14} /></button>
+                <button onClick={() => excluirFme(l.f)} title="Excluir a FME (lixeira): o material volta ao estoque e o custo sai do pedido" style={{ color: C.sub }}><Trash2 size={14} /></button>
               </div>
             </div>
           ))}
@@ -2512,6 +2530,26 @@ function FME({ user, perfil }) {
         onClose={() => setNovo(false)}
         onSalvo={async (fme) => { setNovo(false); await gerarPdfFme(fme, `${user.nome} ${user.sobrenome || ""}`.trim()); carregar(); }} />}
       {hist && <HistoricoFmeModal fmeId={hist} usuarios={usuarios} onClose={() => setHist(null)} />}
+      {lixo && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.4)", paddingTop: 16 }} onClick={() => setLixo(null)}>
+          <div className="rounded-xl w-full max-w-3xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+              <div className="font-semibold">Lixeira de FMEs <span className="text-xs font-normal" style={{ color: C.sub }}>· ficam 30 dias e depois somem</span></div>
+              <button onClick={() => setLixo(null)} style={{ color: C.sub }}><X size={18} /></button>
+            </div>
+            <div className="p-5">
+              {!lixo.length && <div className="text-sm" style={{ color: C.sub }}>A lixeira está vazia.</div>}
+              {lixo.map((f) => (
+                <div key={f.id} className="flex items-start gap-3 py-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
+                  <div className="flex-1">
+                    <b style={{ color: C.accent }}>{f.numero}</b> <span style={{ color: C.sub }}>· {quandoData(f.data || f.createdAt)} · {f.responsavelSetor || "—"} · excluída por {f.excluidoPorNome || "—"} em {quandoData(f.excluidoEm)}</span>
+                    <div className="text-xs" style={{ color: C.sub }}>{(f.itens || []).map((it) => `${it.pedidoNumero ? `ped. ${it.pedidoNumero} · ` : ""}${it.nomeItem || it.artigo?.nome} ${fmtNum((Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0))} ${it.unidade || ""}`).join(" · ")}</div>
+                  </div>
+                  <button onClick={() => restaurarFme(f)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}` }}>Restaurar</button>
+                </div>))}
+            </div>
+          </div>
+        </div>)}
     </div>
   );
 }
