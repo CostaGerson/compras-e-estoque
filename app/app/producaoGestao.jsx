@@ -804,13 +804,21 @@ function DrePedido({ p }) {
   const [d, setD] = useState(null);
   useEffect(() => { fetch(`/api/fme?pedido=${encodeURIComponent(p.numero)}`, { cache: "no-store" }).then((r) => r.json()).then(setD).catch(() => setD({ itens: [], total: 0 })); }, [p.numero]);
   const n3 = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
-  const receita = Number(p.total) || 0, mp = Number(d?.total) || 0, margem = receita - mp;
+  // v1706 — DRE: receita − matéria-prima (FME) − despesas (contas a pagar do pedido: terceirizados, serviços…) − fretes (CT-e)
+  const receita = Number(p.total) || 0, mp = Number(d?.total) || 0, desp = Number(p.despesas?.total) || 0;
+  const fretes = (p.faturamento?.fretes || []).reduce((t, f) => t + (Number(f.valorFrete) || 0), 0);
+  const res = receita - mp - desp - fretes;
+  const pct = (v) => (receita ? `${((v / receita) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—");
+  const kpis = [["Receita (valor do pedido)", brl(receita), C.text, ""], ["Matéria-prima (FME)", d ? `− ${brl(mp)}` : "…", C.red, pct(mp)],
+    ["Despesas (contas a pagar)", `− ${brl(desp)}`, C.red, pct(desp)], ["Fretes (CT-e)", `− ${brl(fretes)}`, C.red, pct(fretes)],
+    ["Resultado do pedido", d ? brl(res) : "…", res >= 0 ? C.green : C.red, d ? `margem ${pct(res)}` : ""]];
   return (
     <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
       <div className="text-sm font-bold mb-2" style={{ color: C.navy }}>DRE do pedido</div>
-      <div className="grid gap-3 text-sm mb-3" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
-        {[["Receita (valor do pedido)", brl(receita), C.text], ["Matéria-prima (FME)", d ? `− ${brl(mp)}` : "…", C.red], ["Margem sobre a matéria-prima", d ? brl(margem) : "…", margem >= 0 ? C.green : C.red], ["% da receita em matéria-prima", d && receita ? `${((mp / receita) * 100).toFixed(1).replace(".", ",")}%` : "—", C.text]].map(([l, v, c]) => (
-          <div key={l}><div className="text-xs" style={{ color: C.sub }}>{l}</div><div className="font-semibold" style={{ color: c }}>{v}</div></div>))}
+      <div className="grid gap-3 text-sm mb-3" style={{ gridTemplateColumns: "repeat(5, minmax(0,1fr))" }}>
+        {kpis.map(([l, v, c, x]) => (
+          <div key={l} className="text-center"><div className="text-xs" style={{ color: C.sub }}>{l}</div><div className="font-semibold" style={{ color: c }}>{v}</div>
+            {x && <div className="text-[11px]" style={{ color: C.sub }}>{x}{l !== "Resultado do pedido" ? " da receita" : ""}</div>}</div>))}
       </div>
       {d?.itens?.length > 0 ? (
         <table className="w-full text-xs">
@@ -1144,6 +1152,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                     <span className="font-semibold" style={{ color: C.text }}>{x.titulo}</span>
                     <span style={{ color: C.sub }}>{x.parceiro}{x.numeroDoc ? ` · doc ${x.numeroDoc}` : ""}</span>
                     {x.dividida && <span className="px-1.5 rounded font-semibold" style={{ background: C.yellowSoft, color: C.yellow }} title={`Conta de ${brl(x.valorConta)} dividida entre pedidos`}>parte de {brl(x.valorConta)}</span>}
+                    {x.origem && <span className="px-1.5 rounded text-[10px] font-semibold" style={{ background: "#EEF3FB", color: "#3D6799" }} title={x.origem === "TERCEIRIZADO" ? "Linhas deste pedido no lançamento de terceirizados/serviços" : "Conta a pagar que cita o nº do pedido"}>{x.origem === "TERCEIRIZADO" ? "terceirizado" : "cita o pedido"}</span>}
                     <span className="ml-auto font-semibold" style={{ color: x.status === "PAGO" ? C.green : C.text }}>{brl(x.valor)} · {x.status === "PAGO" ? `paga ${dOnly(x.dataPagamento)}` : "em aberto"}</span>
                   </div>
                 )) : <div className="text-xs" style={{ color: C.sub }}>Nenhuma conta a pagar lançada para este pedido.</div>}
