@@ -26,3 +26,30 @@ export async function cadastrarClientesDasFpps() {
     await prisma.fpp.update({ where: { id: f.id }, data: { clienteId: cache.get(n), clienteNome: n } });
   }
 }
+
+// v1672 — cliente digitado no lançamento do pedido (ex.: LOABI, pedido 26125025) e que não estava no cadastro:
+//   entra no cadastro de Clientes (nome, e CNPJ/IE/contato quando o pedido tem). Mesmo nome ou mesmo CNPJ reaproveita.
+let _feitoPed = 0;
+export async function cadastrarClientesDosPedidos() {
+  if (Date.now() - _feitoPed < 5 * 60_000) return { criados: 0 };
+  _feitoPed = Date.now();
+  const so = (v) => String(v || "").replace(/\D/g, "");
+  const nz = (v) => String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  const cls = await prisma.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, cnpj: true, ativo: true } });
+  const nomes = new Set(cls.flatMap((c) => [nz(c.razaoSocial), nz(c.nomeFantasia)]).filter(Boolean));
+  const docs = new Set(cls.map((c) => so(c.cnpj)).filter(Boolean));
+  const desde = new Date("2026-01-01T00:00:00Z");
+  const pps = await prisma.pp.findMany({ where: { createdAt: { gte: desde }, NOT: { clienteNome: null } }, select: { clienteNome: true, clienteCnpj: true, clienteIe: true, clienteContato: true }, orderBy: { id: "desc" } }).catch(() => []);
+  // só os lançados no ERP (os pedidos do KM já trazem o cliente pelo cadastro do KM)
+  const cand = pps.map((p) => ({ nome: p.clienteNome, cnpj: so(p.clienteCnpj), ie: p.clienteIe, contato: p.clienteContato }));
+  let criados = 0;
+  for (const c of cand) {
+    const n = nz(c.nome);
+    if (!n || n.length < 2 || /^(CLIENTE|CONSUMIDOR|SEM CLIENTE|LOJA WAY - )/.test(n)) continue;
+    if (nomes.has(n) || (c.cnpj && docs.has(c.cnpj))) continue;
+    const cnpj = c.cnpj && (c.cnpj.length === 14 || c.cnpj.length === 11) ? c.cnpj : null;
+    await prisma.cliente.create({ data: { razaoSocial: n, cnpj, inscricaoEstadual: c.ie ? String(c.ie).trim() || null : null, preposto: c.contato ? String(c.contato).trim().toUpperCase().slice(0, 120) || null : null, ativo: true } })
+      .then(() => { criados++; nomes.add(n); if (cnpj) docs.add(cnpj); }).catch((e) => console.log("clientes/pedido:", n, e.message));
+  }
+  return { criados };
+}

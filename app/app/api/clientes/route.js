@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try { await (await import("@/lib/fppCliente")).cadastrarClientesDasFpps(); } catch (e) { console.log("clientes/fpp:", e.message); }   // v805
+  try { await (await import("@/lib/fppCliente")).cadastrarClientesDosPedidos(); } catch (e) { console.log("clientes/pedidos:", e.message); }   // v1672
   const clientes = await prisma.cliente.findMany({
     where: { ativo: true },
     orderBy: { razaoSocial: "asc" },
