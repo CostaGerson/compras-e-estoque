@@ -2402,7 +2402,7 @@ export function Cotacoes({ user, fases, ir }) {
                   const eMelhor = m && v != null && v / fatorC(i) <= m.v + 1e-9;
                   return (
                     <React.Fragment key={k}>
-                    <div className="flex gap-3 items-center text-sm rounded-lg px-2 -mx-2 py-2.5" style={{ background: k % 2 ? "transparent" : "#F8F9FB", opacity: di.naoTem ? 0.55 : 1 }}>
+                    <div className="flex gap-3 items-start text-sm rounded-lg px-2 -mx-2 py-2.5" style={{ background: k % 2 ? "transparent" : "#F8F9FB", opacity: di.naoTem ? 0.55 : 1 }}>{/* v1680 — campos alinhados pelo topo (os botões "por rolo / por m" ficam embaixo sem desalinhar) */}
                       <div className="flex-1 min-w-0 flex items-start gap-2.5">
                         <span className="shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold mt-0.5" style={{ width: 22, height: 22, background: C.panel, border: `1px solid ${C.line}`, color: C.sub }}>{k + 1}</span>
                         <div className="min-w-0">
@@ -2423,7 +2423,7 @@ export function Cotacoes({ user, fases, ir }) {
                           })()}
                         </div>
                       </div>
-                      <div className="w-48 shrink-0 text-right whitespace-nowrap leading-tight" style={{ color: C.text }}>   {/* v1059 — real × comercial · v1066 — comercial numa linha só · v1647 — coluna mais larga */}
+                      <div className="w-48 shrink-0 text-right whitespace-nowrap leading-tight pt-1.5" style={{ color: C.text }}>   {/* v1059 — real × comercial · v1066 — comercial numa linha só · v1647 — coluna mais larga */}
                         {i.comercial ? <><div className="text-[11px]" style={{ color: C.sub }} title="Demanda real">{qtdU(i.quantidade, i.unidade)}</div><div className="font-semibold" style={{ color: C.accent }} title="Quantidade comercial (vai para a OC)">{txtComercial(i.comercial)}</div>
                           {qBase(i) > (Number(i.quantidade) || 0) + 1e-9 && <div className="text-[10px] font-semibold" style={{ color: C.green }} title="Compra maior que o pedido: a sobra entra no estoque">+{qtdU(qBase(i) - (Number(i.quantidade) || 0), i.comercial.unidade || i.unidade)} além do pedido</div>}</> : qtdU(i.quantidade, i.unidade)}
                         {!comOc && <button type="button" onClick={() => setEdCom(`${c.id}|${k}`)} title={i.comercial ? "Editar a unidade comercial (como o fornecedor vende)" : "Unidade comercial: comprar em rolo, peça, milheiro, grosa…"}   /* v1656 — botão UC */
@@ -2442,12 +2442,12 @@ export function Cotacoes({ user, fases, ir }) {
                             <button type="button" onClick={() => ir(true)} className="px-1.5 rounded font-semibold" style={pb ? { background: C.accent, color: "#fff" } : { color: C.accent, border: `1px solid ${C.accent}` }}>por {un}</button>
                           </div>; })()}</div>
                       <div className="w-36">{di.naoTem ? "" : <input type="date" value={di.prazo} onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, prazo: e.target.value } : y)) }))} className={`${inp} w-full`} style={{ border: `1px solid ${C.line}`, background: "#fff" }} />}</div>
-                      <div className="w-16 text-center">{/* v484 */}<input type="checkbox" checked={!!di.naoTem} title="O fornecedor não tem este item" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, naoTem: e.target.checked, ...(e.target.checked ? { valorUnitario: "", prazo: "", parcial: false, qtdAtende: "" } : {}) } : y)) }))} /></div>
-                      <div className="w-24 flex items-center justify-center gap-1">{/* v1400 — atendimento parcial */}
+                      <div className="w-16 h-[30px] flex items-center justify-center">{/* v484 */}<input type="checkbox" checked={!!di.naoTem} title="O fornecedor não tem este item" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, naoTem: e.target.checked, ...(e.target.checked ? { valorUnitario: "", prazo: "", parcial: false, qtdAtende: "" } : {}) } : y)) }))} /></div>
+                      <div className="w-24 h-[30px] flex items-center justify-center gap-1">{/* v1400 — atendimento parcial */}
                         {!di.naoTem && <input type="checkbox" checked={!!di.parcial} title="Atendimento parcial: informe a quantidade que o fornecedor atende" onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, parcial: e.target.checked, qtdAtende: e.target.checked ? y.qtdAtende || "" : "" } : y)) }))} />}
                         {!di.naoTem && di.parcial && <input value={di.qtdAtende ?? ""} inputMode="decimal" placeholder={`até ${qPreco(i)}`} title={`Quantidade atendida (de ${qPreco(i)}) · o restante volta para o PIC`} onChange={(e) => setD(c, (x) => ({ ...x, itens: x.itens.map((y, j) => (j === k ? { ...y, qtdAtende: e.target.value } : y)) }))} className={`${inp} w-14 text-right`} />}
                       </div>
-                      <div className="w-28 text-right font-semibold" style={{ color: v && !di.naoTem ? C.navy : C.sub }}>{v && !di.naoTem ? brl(v * (di.parcial && lerNum(di.qtdAtende) > 0 ? lerNum(di.qtdAtende) : qPreco(i))) : "—"}{di.parcial && lerNum(di.qtdAtende) > 0 && lerNum(di.qtdAtende) < qPreco(i) && <div className="text-[10px] font-normal" style={{ color: C.accent }}>{Math.round((qPreco(i) - lerNum(di.qtdAtende)) * 1000) / 1000} volta p/ PIC</div>}</div>
+                      <div className="w-28 text-right font-semibold pt-1.5" style={{ color: v && !di.naoTem ? C.navy : C.sub }}>{v && !di.naoTem ? brl(v * (di.parcial && lerNum(di.qtdAtende) > 0 ? lerNum(di.qtdAtende) : qPreco(i))) : "—"}{di.parcial && lerNum(di.qtdAtende) > 0 && lerNum(di.qtdAtende) < qPreco(i) && <div className="text-[10px] font-normal" style={{ color: C.accent }}>{Math.round((qPreco(i) - lerNum(di.qtdAtende)) * 1000) / 1000} volta p/ PIC</div>}</div>
                     </div>
                     {edCom === `${c.id}|${k}` && <ComercialEditor i={i} onFechar={() => setEdCom(null)}
                       onSalvar={async (com) => { const x = await post({ acao: "comercial", id: c.id, k, comercial: com }); if (x) setEdCom(null); }}
