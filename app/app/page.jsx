@@ -673,9 +673,9 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
           <div className="text-xs" style={{ color: C.sub }}>Saldo de estoque e fichas de movimentação</div>
         </div>
         <div className="ml-auto flex gap-2">
-          <button onClick={() => setLix(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><Trash2 size={15} /> Lixeira</button>
           <button onClick={abrirFme} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}><ArrowLeftRight size={16} /> FME</button>
           <button onClick={() => setEntManual(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={16} /> Entrada manual</button>
+          <button onClick={() => setLix(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><Trash2 size={15} /> Lixeira</button>
         </div>
       </div>
       <div className="grid gap-2 mb-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", maxWidth: 900 }}>
