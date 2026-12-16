@@ -3,7 +3,7 @@
 //  · CardCobrancaModal: card em PNG (um por cliente) com os títulos em aberto, NF, emissão, vencimento, atraso, valor e período em aberto
 //  · EmailCobrancaModal: rascunho do e-mail de cobrança por cliente (envio pelo Resend fica para depois: hoje copia ou abre no e-mail)
 import React, { useState, useEffect, useMemo } from "react";
-import { Loader2, Download, Copy, Mail, X, Image as ImageIcon, Send, CheckCircle2, FileDown } from "lucide-react";
+import { Loader2, Download, Copy, Mail, X, Image as ImageIcon, Send, CheckCircle2, FileDown, MessageCircle } from "lucide-react";
 import { alerta } from "./dialogo";   // v424 — popups do sistema
 
 const C = {
@@ -39,6 +39,21 @@ export function porCliente(contas) {
   }).sort((a, b) => b.total - a.total);
 }
 
+// v1675 — telefone do cadastro → nº do WhatsApp (55 + DDD + número); prefere o que vem marcado "WhatsApp" e o celular (9 dígitos)
+export function foneWhats(tel) {
+  const t = String(tel || "");
+  if (!t.trim()) return "";
+  const pedacos = t.split(/[·;,/|]| e |\n/i).map((x) => x.trim()).filter(Boolean);
+  const ord = [...pedacos.filter((x) => /whats|zap|cel/i.test(x)), ...pedacos];
+  for (const p of ord) {
+    let d = p.replace(/\D/g, "");
+    if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+    if (d.startsWith("0")) d = d.slice(1);
+    if (d.length === 11 && d[2] === "9") return `55${d}`;
+  }
+  for (const p of ord) { let d = p.replace(/\D/g, ""); if (d.startsWith("55") && d.length >= 12) d = d.slice(2); if (d.length === 10 || d.length === 11) return `55${d}`; }
+  return "";
+}
 // ---------------- card PNG ----------------
 const MSG_PADRAO = "Identificamos os títulos abaixo em aberto. Pedimos a gentileza de regularizar o pagamento. Caso já tenha pago, desconsidere este aviso e nos envie o comprovante.";
 function carregarImg(src) {
@@ -178,6 +193,19 @@ export function CardCobrancaModal({ contas, onClose }) {
       setCopiado(g.chave); setTimeout(() => setCopiado(""), 2500);
     } catch { alerta("Seu navegador não deixou copiar a imagem — use Baixar PNG."); }
   };
+  // v1675 — WhatsApp: no celular compartilha a imagem direto; no computador copia o card e abre a conversa do cliente (é só colar com Ctrl+V)
+  const whats = async (g) => {
+    const num = foneWhats(g.contato?.telefones);
+    const txt = `Olá${g.contato?.preposto ? `, ${String(g.contato.preposto).split(" ")[0]}` : ""}! Segue o card de cobrança da ${g.cliente}: ${g.contas.length} título(s) em aberto, total de ${moeda(g.total)}.`;
+    try {
+      const blob = await (await fetch(imgs[g.chave])).blob();
+      const file = new File([blob], nomeArq(g), { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ files: [file], text: txt }); return; }
+      try { await navigator.clipboard.write([new window.ClipboardItem({ "image/png": blob })]); } catch { baixar(g); }
+    } catch {}
+    window.open(`https://wa.me/${num || ""}?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+    await alerta(`${num ? "Abri a conversa com o cliente" : "Abri o WhatsApp (sem telefone no cadastro: escolha o contato)"}. O card foi copiado: cole na conversa com Ctrl+V e envie.`);
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,30,65,.45)" }} onClick={onClose}>
       <div className="rounded-xl w-full max-h-[94vh] flex flex-col" style={{ background: C.panel, maxWidth: 980 }} onClick={(e) => e.stopPropagation()}>
@@ -210,6 +238,9 @@ export function CardCobrancaModal({ contas, onClose }) {
                   </div>
                   <button onClick={() => copiar(g)} disabled={!imgs[g.chave]} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: copiado === g.chave ? C.green : C.navy }}>
                     {copiado === g.chave ? <CheckCircle2 size={13} /> : <Copy size={13} />} {copiado === g.chave ? "Copiado" : "Copiar"}
+                  </button>
+<button onClick={() => whats(g)} disabled={!imgs[g.chave]} title={foneWhats(g.contato?.telefones) ? `WhatsApp ${g.contato.telefones}` : "Sem telefone no cadastro do cliente: escolha o contato no WhatsApp"} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: "#25D366" }}>
+                    <MessageCircle size={13} /> WhatsApp
                   </button>
                   <button onClick={() => baixar(g)} disabled={!imgs[g.chave]} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
                     <Download size={13} /> Baixar PNG

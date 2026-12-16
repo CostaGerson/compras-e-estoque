@@ -51,10 +51,12 @@ export async function visaoAtraso() {
     .sort((a, b) => a.t.vencimento - b.t.vencimento);
   // v205 — contato do cliente (cadastro) para a cobrança: e-mail, preposto, telefones
   const docs = [...new Set(atrasadas.map(({ t }) => String(t.documento || "").replace(/\D/g, "")).filter(Boolean))];
-  const cli = docs.length ? await prisma.cliente.findMany({ select: { cnpj: true, razaoSocial: true, nomeFantasia: true, emailNf: true, preposto: true, telefones: true } }).catch(() => []) : [];
+  const cli = atrasadas.length ? await prisma.cliente.findMany({ select: { cnpj: true, razaoSocial: true, nomeFantasia: true, emailNf: true, preposto: true, telefones: true } }).catch(() => []) : [];
   const porDoc = {};
-  for (const c of cli) { const k = String(c.cnpj || "").replace(/\D/g, ""); if (k) porDoc[k] = c; }
-  const comCli = (t) => { const c = porDoc[String(t.documento || "").replace(/\D/g, "")]; return { ...tOut(t), contato: c ? { razao: c.razaoSocial, fantasia: c.nomeFantasia, email: c.emailNf, preposto: c.preposto, telefones: c.telefones } : null }; };
+  const nzN = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+  const porNome = {};   // v1675 — cliente sem CNPJ (ex.: LOABI): casa pelo nome
+  for (const c of cli) { const k = String(c.cnpj || "").replace(/\D/g, ""); if (k) porDoc[k] = c; for (const n of [c.razaoSocial, c.nomeFantasia]) if (nzN(n) && !porNome[nzN(n)]) porNome[nzN(n)] = c; }
+  const comCli = (t) => { const c = porDoc[String(t.documento || "").replace(/\D/g, "")] || porNome[nzN(t.parceiro)]; return { ...tOut(t), contato: c ? { razao: c.razaoSocial, fantasia: c.nomeFantasia, email: c.emailNf, preposto: c.preposto, telefones: c.telefones } : null }; };
   return { atrasadas: atrasadas.map(({ t, antecipado }) => ({ ...comCli(t), ...(antecipado ? { antecipado } : {}) })), perdas: perdas.map(tOut), execucoes: execs, mesAtual: mes(hojeISO()) };
 }
 
