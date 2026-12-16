@@ -47,7 +47,7 @@ export async function POST(req) {
   // v1683 — conta de pessoal no total: um lançamento interno por colaborador
   if (b.acao === "detalharPessoal") {
     const { detalharPessoal } = await import("@/lib/finPessoalItens");
-    const r = await detalharPessoal(b.tituloId, quemE(u), { forcar: !!b.forcar }).catch((e) => ({ error: `Falha ao lançar por colaborador: ${String(e?.message || e).split("\n").filter(Boolean).slice(-1)[0]}` }));
+    const r = await detalharPessoal(b.tituloId, quemE(u), { forcar: !!b.forcar, valor: b.valor, rateio: b.rateio }).catch((e) => ({ error: `Falha ao lançar por colaborador: ${String(e?.message || e).split("\n").filter(Boolean).slice(-1)[0]}` }));
     return r.ok ? Response.json(r) : Response.json({ error: r.error }, { status: 400 });
   }
   // v208 — importa a planilha modelo de freelancers na semana (simular: só confere)

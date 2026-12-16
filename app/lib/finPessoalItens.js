@@ -10,7 +10,12 @@ const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 export const CONTAS_PESSOAL = new Set([...Object.values(CONTA_DEPTO).filter((c) => c !== "2126000"), "2155000"]);   // setores + NORT (folha e adiantamento); pró-labore é por sócio
 
-export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = false } = {}) {
+export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = false, valor = null, rateio = null } = {}) {
+  // v1691 — refazer do zero com o valor e o rateio originais (forcar + valor/rateio)
+  if (forcar && Number(valor) > 0 && Array.isArray(rateio) && rateio.length) {
+    await prisma.finSemanaItem.deleteMany({ where: { tituloId: Number(tituloId), pago: false, grupo: "PESSOAL" } });
+    await prisma.finTitulo.update({ where: { id: Number(tituloId) }, data: { valor: r2(valor), rateio: rateio.map((x) => ({ contaId: Number(x.contaId), pct: Number(x.pct) })) } });
+  }
   const t = await prisma.finTitulo.findUnique({ where: { id: Number(tituloId) } });
   if (!t || t.tipo !== "PAGAR") return { error: "Conta não encontrada." };
   if (t.status !== "ABERTO") return { error: "Só conta em aberto." };
