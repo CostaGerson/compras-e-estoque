@@ -4446,7 +4446,7 @@ function ClienteEditModal({ cliente, onClose, onSaved }) {
   const [emailsOk, setEmailsOk] = useState(true);   // v1283
   const salvar = async () => {
     setErro("");
-    if (!f.cnpj.replace(/\D/g, "")) return setErro("Informe o CNPJ.");
+    if (!String(f.cnpj || "").replace(/\D/g, "") && !String(f.razaoSocial || "").trim()) return setErro("Informe a razão social ou o CNPJ.");   // v1674 — CNPJ não é obrigatório
     if (!emailsOk) return setErro("Corrija o e-mail marcado em vermelho antes de salvar.");
     if (f.portalAntecipacaoTaxa != null && !(parseFloat(String(f.portalAntecipacaoTaxa).replace(",", ".")) > 0)) return setErro("Portal próprio de antecipação: informe os juros ao mês (ex.: 2,57).");   // v1606
     if (f.fechamento?.ativo) {   // v1319

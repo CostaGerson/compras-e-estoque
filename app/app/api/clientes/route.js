@@ -24,9 +24,9 @@ const CAMPOS = ["nomeFantasia", "inscricaoEstadual", "inscricaoMunicipal", "logr
 
 export async function POST(req) {
   const b = await req.json();
-  const cnpj = soDig(b.cnpj);
-  if (!cnpj) return NextResponse.json({ error: "Informe o CNPJ." }, { status: 400 });
-  const existe = await prisma.cliente.findUnique({ where: { cnpj } });
+  const cnpj = soDig(b.cnpj) || null;   // v1674 — CNPJ não é obrigatório
+  if (!cnpj && !up(b.razaoSocial)) return NextResponse.json({ error: "Informe a razão social ou o CNPJ." }, { status: 400 });
+  const existe = cnpj ? await prisma.cliente.findUnique({ where: { cnpj } }) : null;
   if (existe) return NextResponse.json({ error: "Já existe um cliente com este CNPJ." }, { status: 400 });
   const data = { cnpj, razaoSocial: up(b.razaoSocial) || "" };
   for (const c of CAMPOS) {

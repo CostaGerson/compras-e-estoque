@@ -17,10 +17,9 @@ export async function PATCH(req, { params }) {
   const data = {};
   if (b.razaoSocial !== undefined) data.razaoSocial = up(b.razaoSocial) || "";
   if (b.cnpj !== undefined) {
-    const cnpj = soDig(b.cnpj);
-    if (!cnpj) return NextResponse.json({ error: "CNPJ inválido." }, { status: 400 });
-    const outro = await prisma.cliente.findUnique({ where: { cnpj } });
-    if (outro && outro.id !== id) return NextResponse.json({ error: "Outro cliente já usa este CNPJ." }, { status: 400 });
+    const cnpj = soDig(b.cnpj) || null;   // v1674 — CNPJ não é obrigatório (cliente sem CNPJ, ex.: pessoa física / loja)
+    if (cnpj) { const outro = await prisma.cliente.findUnique({ where: { cnpj } });
+      if (outro && outro.id !== id) return NextResponse.json({ error: "Outro cliente já usa este CNPJ." }, { status: 400 }); }
     data.cnpj = cnpj;
   }
   for (const c of CAMPOS) {
