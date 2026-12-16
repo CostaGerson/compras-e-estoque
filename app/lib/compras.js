@@ -1157,7 +1157,13 @@ async function ajustarCotacoes(picItemId, delta, apagar, db = prisma) {
 //   (levantamento consolidado, PIC, OC) tirava o item inteiro de compras, com todos os artigos dele.
 export async function dispensarArtigoDoItem({ pedidoNumero, chave, artigoId, artigoIds = null, quem = null, motivo = null }, db = prisma) {
   const v = await db.compraItem.findUnique({ where: { pedidoNumero_chave: { pedidoNumero: String(pedidoNumero), chave: String(chave) } } });
-  if (!v) return { error: "Demanda não encontrada." };
+  // v1668 — a demanda já saiu de compras (ex.: linha de compra avulsa) mas a linha continua pendurada no PIC/OC: tira só a origem
+  if (!v) {
+    const r = await tirarOrigemDoPic({ pedidoNumero: String(pedidoNumero), chave: String(chave), artigoId }, db).catch(() => ({ n: 0 }));
+    if (r.n || r.travadas?.length) return { ok: true, itemInteiro: false, travadas: r.travadas, soPic: true };
+    if (ehAvulsa(pedidoNumero)) { const t = await tirarDeCompras({ pedidoNumero: String(pedidoNumero), chave: String(chave) }, db, { quem, motivo }); return { ok: true, itemInteiro: true, travadas: t.travadas || [] }; }
+    return { error: "Demanda não encontrada." };
+  }
   // v1233 — item já liberado/entregue (ex.: pedido dispensado) que ficou pendurado no PIC: tira a origem dele da linha do artigo
   if (v.status === "ENTREGUE" || v.liberadoEm) {
     const r = await tirarOrigemDoPic({ pedidoNumero: v.pedidoNumero, chave: v.chave, artigoId }, db);
