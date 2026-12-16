@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Undo2, Wallet, FileText, X, CheckCircle2, RefreshCw, Printer } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
+import { BuscaCompras, useBuscaCompras, casaBusca } from "./compras";   // v1671
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", navy: "#001E41", accent: "#FF6B1A", green: "#12A150", greenSoft: "#E7F6EE", red: "#D92D20", redSoft: "#FDECEA", yellow: "#C08401", yellowSoft: "#FFF6DD", blue: "#2E7CD6" };
 const brl = (v) => `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -25,6 +26,7 @@ function imprimirOd(o) {
 }
 
 export default function Devolucoes({ user }) {
+  const [busca] = useBuscaCompras();   // v1671
   const [d, setD] = useState(null);
   const [sel, setSel] = useState(new Set());
   const [cred, setCred] = useState(null);   // fornecedor com crédito aberto
@@ -49,13 +51,14 @@ export default function Devolucoes({ user }) {
     : <span style={{ color: x.demandaStatus === "CONCLUIDA" ? C.green : C.yellow }}>{x.demandaStatus === "FAZENDO" ? "ADM emitindo" : x.demandaStatus === "CONCLUIDA" ? "emitida" : "ADM a emitir"}</span>);
   return (
     <div className="w-full">
+      <div className="mb-3"><BuscaCompras /></div>   {/* v1671 */}
       <div className="flex items-center gap-2 mb-3"><div className="text-lg font-bold flex-1" style={{ color: C.navy }}>Devoluções</div>
         <button onClick={carregar} title="Atualizar" className="p-1.5 rounded-md" style={{ border: `1px solid ${C.line}`, background: C.panel }}><RefreshCw size={14} style={{ color: C.sub }} /></button></div>
 
       <div className="text-xs font-bold uppercase tracking-wide mb-2" style={{ color: C.sub }}>Crédito com fornecedores</div>
       {!d.creditos.length ? <div className="text-sm mb-5 px-4 py-3 rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sub }}>Nenhum fornecedor com crédito. O crédito nasce ao gerar uma OD.</div> : (
         <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
-          {d.creditos.map((c) => (
+          {d.creditos.filter((c) => casaBusca(c, busca)).map((c) => (
             <button key={c.fornecedorId} onClick={() => setCred(c)} className="text-left rounded-xl p-4 hover:shadow-md" style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `4px solid ${C.green}` }}>
               <div className="flex items-center gap-2"><Wallet size={16} style={{ color: C.green }} /><span className="font-bold truncate" style={{ color: C.navy }}>{c.fornecedor}</span></div>
               <div className="text-xl font-bold mt-1" style={{ color: C.green }}>{brl(c.saldo)}</div>
@@ -70,7 +73,7 @@ export default function Devolucoes({ user }) {
         <div className="rounded-xl overflow-auto mb-2" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
           <table className="w-full text-sm" style={{ minWidth: 900 }}>
             <thead><tr className="text-xs text-left" style={{ background: C.panel2, color: C.sub }}><th className="px-3 py-2" /><th className="px-3 py-2">Fornecedor</th><th className="px-3 py-2">OC</th><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Qtd.</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2">Motivo</th><th className="px-3 py-2">NF de devolução</th><th className="px-3 py-2" /></tr></thead>
-            <tbody>{d.pendentes.map((x) => { const bloq = fSel && x.fornecedorId !== fSel; return (
+            <tbody>{d.pendentes.filter((x) => casaBusca(x, busca)).map((x) => { const bloq = fSel && x.fornecedorId !== fSel; return (
               <tr key={x.id} style={{ borderTop: `1px solid ${C.line}`, opacity: bloq ? 0.45 : 1 }}>
                 <td className="px-3 py-2"><input type="checkbox" disabled={bloq} checked={sel.has(x.id)} title={bloq ? "A OD é de um fornecedor só" : ""} onChange={(e) => setSel((s) => { const n = new Set(s); e.target.checked ? n.add(x.id) : n.delete(x.id); return n; })} /></td>
                 <td className="px-3 py-2 font-semibold" style={{ color: C.navy }}>{x.fornecedor}</td><td className="px-3 py-2">{x.ocNumero}{x.nfNumero ? <div className="text-xs" style={{ color: C.sub }}>NF {x.nfNumero}</div> : null}</td>
@@ -91,7 +94,7 @@ export default function Devolucoes({ user }) {
       <div className="text-xs font-bold uppercase tracking-wide mb-2 mt-3" style={{ color: C.sub }}>Ordens de devolução · {d.ods.length}</div>
       {!d.ods.length ? <div className="text-sm px-4 py-3 rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sub }}>Nenhuma OD ainda.</div> : (
         <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          {d.ods.map((o) => (
+          {d.ods.filter((o) => casaBusca(o, busca)).map((o) => (
             <div key={o.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
               <span className="font-bold" style={{ color: C.navy }}>{o.numero}</span><span className="flex-1">{o.fornecedor} · {o.itens.length} item(ns) · {dBR(o.createdAt)}</span>
               <span className="font-semibold" style={{ color: C.green }}>{brl(o.total)}</span>

@@ -36,6 +36,40 @@ const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toU
 const rotPed = (n, cli) => (/^AV\d+$/.test(String(n || "")) ? `Compra avulsa · ${cli || ""}` : `Pedido ${n} · ${cli || ""}`);   // v419
 const nomeUser = (u) => `${u?.nome || ""} ${u?.sobrenome || ""}`.trim();
 const semAcento = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();   // v734
+// v1671 — busca única de Compras (Sincronização → Devoluções): o mesmo texto vale em todas as fases e procura em qualquer campo
+//   (artigo, cor, nº do pedido, cliente, fornecedor, OC, NF…). Todas as palavras digitadas precisam aparecer.
+let _buscaCompras = ""; const _buscaSubs = new Set();
+export function useBuscaCompras() {
+  const [v, setV] = useState(_buscaCompras);
+  useEffect(() => { const f = (x) => setV(x); _buscaSubs.add(f); return () => { _buscaSubs.delete(f); }; }, []);
+  return [v, (x) => { _buscaCompras = x; _buscaSubs.forEach((f) => f(x)); }];
+}
+function textoBusca(o, prof = 0, out = []) {
+  if (o == null || prof > 6) return out;
+  if (typeof o === "string") { if (o.length <= 300) out.push(o); return out; }   // base64 e textos enormes ficam de fora
+  if (typeof o === "number") { out.push(String(o)); return out; }
+  if (Array.isArray(o)) { for (const x of o) textoBusca(x, prof + 1, out); return out; }
+  if (typeof o === "object") for (const [k, x] of Object.entries(o)) if (!/base64|foto|xml|pdf|conteudo|imagem/i.test(k)) textoBusca(x, prof + 1, out);
+  return out;
+}
+const _cacheBusca = new WeakMap();
+export function casaBusca(o, q) {
+  const t = norm(q).split(/\s+/).filter(Boolean);
+  if (!t.length) return true;
+  let h = o && typeof o === "object" ? _cacheBusca.get(o) : null;
+  if (h == null) { h = norm(textoBusca(o).join(" ")); if (o && typeof o === "object") _cacheBusca.set(o, h); }
+  return t.every((x) => h.includes(x));
+}
+export function BuscaCompras({ largura = 260 }) {
+  const [q, setQ] = useBuscaCompras();
+  return (
+    <div className="flex items-center gap-2 px-2 rounded-md shrink-0" style={{ border: `1px solid ${q ? C.accent : C.line}`, background: C.panel, width: largura }}>
+      <Search size={14} style={{ color: q ? C.accent : C.sub }} />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: artigo, cor, pedido, cliente…" className="py-1.5 text-sm outline-none flex-1 min-w-0 bg-transparent" />
+      {q && <button onClick={() => setQ("")} title="Limpar busca" style={{ color: C.sub }}><X size={13} /></button>}
+    </div>
+  );
+}
 // v524 — pedido e cliente de cada demanda (cabe no iPad: quebra em linhas)
 function Origens({ l, unidade }) {
   if (!l?.length) return null;
@@ -249,10 +283,12 @@ export const FASES_COMPRAS = [
   ["pic", "PIC diário", ClipboardList], ["comprasCotacoes", "Cotações", FileText], ["oc", "Ordens de compra", ShoppingCart], ["devolucoes", "Devoluções", Undo2],   // v1086
 ];
 export function FasesCompras({ atual, fases, ir }) {
-  if (!ir) return null;
+  if (!ir) return <div className="mb-3"><BuscaCompras /></div>;   // v1671 — sem as guias de fase: só a busca, no canto superior esquerdo
   const l = FASES_COMPRAS.filter(([k]) => !fases || fases.includes(k));
   return (
-    <div className="flex gap-1 mb-4 overflow-x-auto" style={{ borderBottom: `1px solid ${C.line}` }}>
+    <div className="flex items-end gap-3 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+      <div className="pb-1.5"><BuscaCompras /></div>   {/* v1671 */}
+      <div className="flex gap-1 overflow-x-auto">
       {l.map(([k, t, Ico], i) => (
         <button key={k} onClick={() => k !== atual && ir(k)} className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap"
           style={{ color: atual === k ? C.accent : C.sub, borderBottom: atual === k ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}>
@@ -260,6 +296,7 @@ export function FasesCompras({ atual, fases, ir }) {
           <Ico size={14} /> {t}
         </button>
       ))}
+      </div>
     </div>
   );
 }
@@ -319,7 +356,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
   const [erro, setErro] = useState("");
   const [filtro, setFiltro] = useState("pendentes");
   const [ordem, setOrdem] = useState({ k: "entrega", d: 1 });   // v498
-  const [q, setQ] = useState("");
+  const [q] = useBuscaCompras();   // v1671 — busca única de Compras (canto superior esquerdo)
   const [aberto, setAberto] = useState({});
   const [resumo, setResumo] = useState(null);   // { fppId, item, pedido }
   const [busca, setBusca] = useState(null);     // { item, pedido }
@@ -393,8 +430,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
       if (filtro === "fora" && p.fasePcp !== "FORA") return false;
       if (filtro === "pendentes" && p.comFpp >= p.total) return false;
       if (filtro === "completos" && p.comFpp < p.total) return false;
-      const hay = norm(`${p.numero} ${p.cliente} ${p.itens.map((i) => `${i.codigo} ${i.descricao}`).join(" ")}`);
-      return t.every((x) => hay.includes(x));
+      return !t.length || casaBusca(p, q);
     });
   }, [d, filtro, q]);
 
@@ -410,10 +446,6 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
         {[["pendentes", `Sem FPP (${nPend})`], ["completos", "Com FPP em todos os itens"], ["todos", `Todos (${d.pedidos.length})`], ["fora", `Fora do PCP (${d.pedidos.filter((p) => p.fasePcp === "FORA").length})`], ["avulsas", "Compras avulsas"], ["dispensadas", `Compras dispensadas (${(d.dispensados || []).length + (d.dispensadosItens || []).length})`]].map(([k, l]) => (
           <button key={k} onClick={() => setFiltro(k)} className="px-3 py-1.5 rounded-md text-sm font-medium" style={{ background: filtro === k ? C.accent : C.panel, color: filtro === k ? "#fff" : C.sub, border: `1px solid ${filtro === k ? C.accent : C.line}` }}>{l}</button>
         ))}
-        <div className="flex items-center gap-2 px-2 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel, order: -1 }}>
-          <Search size={14} style={{ color: C.sub }} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pedido, cliente, item…" className="py-1.5 text-sm outline-none w-56" />
-        </div>
         <button onClick={carregar} title="Atualizar" className="p-2 rounded-md" style={{ border: `1px solid ${C.line}`, background: C.panel }}><RefreshCw size={14} style={{ color: C.sub }} /></button>
       </div>
 
@@ -910,6 +942,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
   const [aba, setAba] = useState(fase === "cruzamento" ? "cruzamento" : "consolidado");
   const [salvando, setSalvando] = useState(false);
   const [marc, setMarc] = useState(new Set());   // v415 — itens marcados para devolver a Pedidos
+  const [busca] = useBuscaCompras();   // v1671
   const tog = (id) => setMarc((s0) => { const n = new Set(s0); n.has(id) ? n.delete(id) : n.add(id); return n; });
   async function devolver() {
     if (!(await confirmar(`Devolver ${marc.size} item(ns) para Pedidos? A FPP base é desvinculada e a demanda sai do levantamento.`))) return;
@@ -946,9 +979,9 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
   const porPedido = useMemo(() => {
     if (!d) return [];
     const m = {};
-    for (const l of d.linhas) (m[l.pedidoNumero] ||= { numero: l.pedidoNumero, cliente: l.cliente, entrega: l.entrega, linhas: [] }).linhas.push(l);
+    for (const l of d.linhas.filter((x) => casaBusca(x, busca))) (m[l.pedidoNumero] ||= { numero: l.pedidoNumero, cliente: l.cliente, entrega: l.entrega, linhas: [] }).linhas.push(l);
     return Object.values(m).sort((a, b) => String(a.entrega || "9").localeCompare(String(b.entrega || "9")));
-  }, [d]);
+  }, [d, busca]);
   const nomeArt = useMemo(() => Object.fromEntries((d?.consolidado || []).map((c) => [c.artigoId, c])), [d]);
   // v734 — excluir demanda: master, ou quem lançou a compra avulsa (todas as marcadas têm de ser avulsas dele)
   const podeExcluirSel = useMemo(() => {
@@ -988,7 +1021,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
           <div className="flex px-4 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2 }}>
             <div className="flex-1">Artigo</div><div className="w-48">Fornecedor · cor · código</div><div className="w-28 text-right">Demanda</div><div className="w-24 text-right">Pedidos</div>{veValores && <div className="w-28 text-right">Estimado</div>}<div className="w-8" />
           </div>
-          {d.consolidado.map((c) => (
+          {d.consolidado.filter((c) => casaBusca(c, busca)).map((c) => (
             <div key={c.artigoId} className="flex px-4 py-2.5 text-sm items-center" style={{ borderTop: `1px solid ${C.line}` }}>
               <div className="flex-1 min-w-0"><b>{c.nome}</b> <span className="text-xs" style={{ color: C.sub }}>{c.categoria?.toLowerCase()}</span>
                 {c.juntados.length > 0 && <div className="text-[11px]" style={{ color: C.green }}>+ juntou {c.juntados.map((j) => detArtigo(j) || "sem detalhe").join(", ")}</div>}
@@ -1006,7 +1039,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
       {aba === "equiparacoes" && (
         <div className="space-y-2">
           {!d.equiparacoes.length && d.linhas.length > 0 && <div className="text-sm py-4 text-center" style={{ color: C.sub }}>Nenhum artigo incompleto que possa juntar a outro.</div>}
-          {d.equiparacoes.map((e) => (
+          {d.equiparacoes.filter((e) => casaBusca(e, busca)).map((e) => (
             <div key={e.de.artigoId} className="rounded-lg px-4 py-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
               <div className="text-sm"><b>{e.de.nome}</b> <span style={{ color: C.yellow }}>{detArtigo(e.de) || "sem detalhe"}</span> · <b style={{ color: C.accent }}>{qtdU(e.quantidade, e.de.unidade)}</b> <span className="text-xs" style={{ color: C.sub }}>em {e.linhas} item(ns)</span></div>
               <div className="text-xs mt-1 mb-1.5" style={{ color: C.sub }}>Pode juntar ao volume de:</div>
@@ -1062,6 +1095,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
 // ---------- v415 — itens atendidos pelo estoque (podem voltar ao levantamento) ----------
 export function Atendidos({ fases, ir, user }) {
   const [d, setD] = useState(null);
+  const [busca] = useBuscaCompras();   // v1671
   const [erro, setErro] = useState("");
   const [marc, setMarc] = useState(new Set());
   const [ocupado, setOcupado] = useState(false);
@@ -1076,9 +1110,9 @@ export function Atendidos({ fases, ir, user }) {
   }
   const porPedido = useMemo(() => {
     const m = {};
-    for (const i of d || []) (m[i.pedidoNumero] ||= { numero: i.pedidoNumero, cliente: i.cliente, entrega: i.entrega, itens: [] }).itens.push(i);
+    for (const i of (d || []).filter((x) => casaBusca(x, busca))) (m[i.pedidoNumero] ||= { numero: i.pedidoNumero, cliente: i.cliente, entrega: i.entrega, itens: [] }).itens.push(i);
     return Object.values(m);
-  }, [d]);
+  }, [d, busca]);
   return (
     <div className="w-full">
       <FasesCompras atual="comprasAtendidos" fases={fases} ir={ir} />
@@ -1111,6 +1145,7 @@ export function Atendidos({ fases, ir, user }) {
 // ---------- v406 — cruzamento com o estoque ----------
 function Cruzamento({ user, veValores, onMudou, irPic }) {
   const [d, setD] = useState(null);
+  const [busca] = useBuscaCompras();   // v1671
   const [erro, setErro] = useState("");
   const [marc, setMarc] = useState(new Set());
   const [salvando, setSalvando] = useState(false);
@@ -1151,7 +1186,7 @@ function Cruzamento({ user, veValores, onMudou, irPic }) {
         <div className="flex px-4 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2 }}>
           <div className="flex-1">Artigo</div><div className="w-24 text-right">Demanda</div><div className="w-24 text-right">Saldo</div><div className="w-24 text-right">Reservado</div><div className="w-24 text-right">Atende</div><div className="w-28 text-right">A comprar</div>
         </div>
-        {d.artigos.map((a) => (
+        {d.artigos.filter((a) => casaBusca(a, busca)).map((a) => (
           <div key={a.artigoId} className="flex px-4 py-2 text-sm items-center" style={{ borderTop: `1px solid ${C.line}` }}>
             <div className="flex-1 min-w-0"><b>{a.nome}</b> <span className="text-xs" style={{ color: C.sub }}>{detArtigo(a)}</span><Origens l={a.origens} unidade={a.unidade} /></div>
             <div className="w-24 text-right">{qtdU(a.quantidade, a.unidade)}</div>
@@ -1163,7 +1198,7 @@ function Cruzamento({ user, veValores, onMudou, irPic }) {
         ))}
       </div>
 
-      {d.pedidos.map((p) => {
+      {d.pedidos.filter((p) => casaBusca(p, busca)).map((p) => {
         const [cor, fundo, txt] = SIT[p.situacao] || SIT.COMPRA;
         return (
           <div key={p.numero} className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -1190,7 +1225,7 @@ function Cruzamento({ user, veValores, onMudou, irPic }) {
       {(d.reprovados || []).length > 0 && (
         <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.red}55` }}>
           <div className="px-4 py-2 text-sm font-semibold flex items-center gap-2" style={{ color: C.red, borderBottom: `1px solid ${C.line}` }}>Reprovados no estoque · vão para compra ({d.reprovados.length})</div>
-          {d.reprovados.map((i) => (
+          {d.reprovados.filter((i) => casaBusca(i, busca)).map((i) => (
             <div key={i.id} className="flex items-start gap-3 px-4 py-2 text-xs" style={{ borderTop: `1px solid ${C.line}` }}>
               <div className="flex-1">
                 <div className="text-sm" style={{ color: C.text }}>{rotPed(i.pedidoNumero, i.cliente)} · {ch(i.chave)} · {i.descricao}</div>
@@ -1359,6 +1394,7 @@ function TrocarArtigoModal({ item, user, onClose, onOk }) {
   );
 }
 export function PicCompras({ user, fases, ir }) {
+  const [busca] = useBuscaCompras();   // v1671
   const [l, setL] = useState(null);
   const [forns, setForns] = useState(_fornPic || []);
   const [ed, setEd] = useState({});   // { picItemId: { fornecedor, valor, qtd } }
@@ -1515,7 +1551,7 @@ export function PicCompras({ user, fases, ir }) {
       {novoForn && <NovoFornecedorModal nome={novoForn.nome} onClose={() => setNovoForn(null)} onCriado={(f) => {
         _fornPic = [...forns, f]; setForns(_fornPic); set(novoForn.item, "fornecedor", nomeFornec(f)); setNovoForn(null);
       }} />}
-      {(guia === "andamento" ? l || [] : guia === "baixados" ? todosPic.filter(picConcluido) : todosPic).map((p) => {
+      {(guia === "andamento" ? l || [] : guia === "baixados" ? todosPic.filter(picConcluido) : todosPic).filter((p) => casaBusca(p, busca)).map((p) => {
         const abertos = p.itens.filter((i) => !picItemSeguido(i));   // v1048 — sem cotação e sem OC
         const corPic = abertos.length ? C.accent : C.green, fundoPic = abertos.length ? C.accentSoft : C.greenSoft;
         const abertoPic = abPic[p.id] ?? guia === "andamento";   // em andamento começa aberto; baixados/todos recolhidos
@@ -1551,6 +1587,7 @@ export function PicCompras({ user, fases, ir }) {
               <div className="w-5 shrink-0">{abertos.length > 0 && <input type="checkbox" title="Marcar todos deste PIC" checked={abertos.every((i) => sel.has(i.id))} onChange={(e) => setSel((s0) => { const n = new Set(s0); abertos.forEach((i) => (e.target.checked ? n.add(i.id) : n.delete(i.id))); return n; })} />}</div><div className="flex-1">Artigo</div><div className="w-28 shrink-0 text-right">Quantidade</div><div className="w-64 shrink-0">Fornecedor</div><div className="w-28 shrink-0 text-right">Valor unit.</div><div className="w-28 shrink-0 text-right">Total</div><div className="w-7 shrink-0" />
             </div>
             {p.itens.map((i) => {
+              if (busca && !casaBusca(i, busca) && !casaBusca({ n: p.numero }, busca)) return null;   // v1671 — só as linhas que casam com a busca
               const v = val(i), trav = !!i.oc, inf = i.info || {};
               const semF = !trav && v.fornecedor.trim() && !porNome[v.fornecedor.trim().toUpperCase()];
               return (
@@ -1716,6 +1753,7 @@ function CreditoOc({ o, user, onMudou }) {
   );
 }
 export function OrdensCompra({ user, fases, ir }) {
+  const [busca] = useBuscaCompras();   // v1671
   const [l, setL] = useState(null);
   const [ab, setAb] = useState({});
   const [filtro, setFiltro] = useState("ativas");
@@ -1737,7 +1775,7 @@ export function OrdensCompra({ user, fases, ir }) {
     await alerta(`${o.numero} cancelada. ${x.itens || 0} item(ns) voltaram para a cotação.`);
     carregar();
   };
-  const vis = (l || []).filter((o) => (filtro === "ativas" ? ["ABERTA", "ENVIADA", "NF_EMITIDA"].includes(o.status) : filtro === "baixadas" ? o.status === "RECEBIDA" : true));   // v532 — Baixadas
+  const vis = (l || []).filter((o) => (filtro === "ativas" ? ["ABERTA", "ENVIADA", "NF_EMITIDA"].includes(o.status) : filtro === "baixadas" ? o.status === "RECEBIDA" : true)).filter((o) => casaBusca(o, busca));   // v1671   // v532 — Baixadas
   const [nf, setNf] = useState({});   // v479 — { ocId: { numero, emissao } }
   const [edIt, setEdIt] = useState({});   // v487 — itens da OC em edição
   const [fotoOc, setFotoOc] = useState(null);   // v1068 — OC em PNG
@@ -2242,6 +2280,7 @@ function ArquivosCotacao({ c, user, onMudou }) {
   );
 }
 export function Cotacoes({ user, fases, ir }) {
+  const [busca] = useBuscaCompras();   // v1671
   const [l, setL] = useState(null);
   const [filtro, setFiltro] = useState("andamento");   // v1049 — abre em andamento (sem OC)
   const [ed, setEd] = useState({});   // { cotId: { itens: [...], condicao, prazoEntrega, obs } }
@@ -2283,7 +2322,7 @@ export function Cotacoes({ user, fases, ir }) {
   // v1049 — guias iguais às de PIC e OC: em andamento (ainda sem OC) · baixadas (com OC) · todas
   const ABAS = [["andamento", "Em andamento", Clock], ["OC", "Baixadas", PackageCheck], ["todas", "Todas", Layers]];
   const conta = (k) => (l || []).filter((c) => (k === "OC" ? ehOc(c) : !ehOc(c))).length;
-  const vis = (l || []).filter((c) => filtro === "todas" || (filtro === "OC" ? ehOc(c) : !ehOc(c)));
+  const vis = (l || []).filter((c) => filtro === "todas" || (filtro === "OC" ? ehOc(c) : !ehOc(c))).filter((c) => casaBusca(c, busca));   // v1671
   const inp = "px-2 py-1 rounded text-sm outline-none";
   return (
     <div className="w-full">
@@ -2351,6 +2390,7 @@ export function Cotacoes({ user, fases, ir }) {
                   </div><div className={`w-16 text-center ${lbl}`}>Não tem</div><div className={`w-24 text-center ${lbl}`} title="O fornecedor atende só parte da quantidade: o restante volta para o PIC ao gerar a OC">Parcial</div><div className={`w-28 text-right ${lbl}`}>Total</div>
                 </div>
                 {c.itens.map((i, k) => {
+                  if (busca && !casaBusca(i, busca) && !casaBusca({ n: c.numero, f: c.fornecedor, fn: c.fornecedorNome }, busca)) return null;   // v1671
                   const di = d.itens[k] || {}; const v = lerNum(di.valorUnitario);
                   const m = melhor[`${i.nome}|${i.det}|${i.unidade}`];
                   const eMelhor = m && v != null && v / fatorC(i) <= m.v + 1e-9;
