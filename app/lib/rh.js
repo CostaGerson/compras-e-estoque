@@ -224,6 +224,23 @@ export async function calendario(comp = mesAtual()) {
         enviados: envios.filter((e) => e.tituloId === t.id).map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anexEst.filter((x) => x.tituloId === t.id), tituloId: t.id });
     }
   }
+  // v1710 — férias (recibos da contabilidade): cada conta "PAGAMENTO DE FÉRIAS" do mês vira um card, com os recibos para baixar
+  try {
+    const tFer = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", competencia: comp, status: { not: "CANCELADO" }, titulo: { contains: "PAGAMENTO DE F" } },
+      select: { id: true, titulo: true, vencimento: true, _count: { select: { anexos: true } } } });
+    const anexFer = tFer.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: tFer.map((t) => t.id) } }, orderBy: { createdAt: "asc" }, select: { id: true, tituloId: true, nome: true, tamanho: true, criadoPorNome: true, createdAt: true } }) : [];
+    for (const t of tFer) {
+      if (!/F[EÉ]RIAS/i.test(t.titulo)) continue;
+      const emp = /^NORT\b/i.test(t.titulo) ? "NORT" : "MERIDIAN";
+      const env = envios.filter((e) => e.categoria === "FERIAS" && e.tituloId === t.id);
+      const prazo = iso(t.vencimento);
+      const feito = env.length > 0 || t._count.anexos > 0;
+      const dias = Math.round((new Date(`${prazo}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000);
+      out.push({ empresa: emp, obrigacao: `FERIAS|${t.id}`, descricao: `${t.titulo.replace(/^NORT - /i, "").replace(/^PAGAMENTO DE /i, "Férias: pagamento ").toLowerCase().replace(/^f/, "F")} (recibos)`, prazo, dias, feito, parcial: false,
+        faltam: feito ? [] : ["FERIAS"], status: feito ? "OK" : dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE",
+        enviados: env.map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anexFer.filter((x) => x.tituloId === t.id), tituloId: t.id });
+    }
+  } catch (e) { console.log("rh/calendario ferias:", e.message); }
   return { competencia: comp, ano: a, mes: mm, itens: out };
 }
 
