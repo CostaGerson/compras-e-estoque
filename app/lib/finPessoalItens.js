@@ -82,7 +82,14 @@ function casaNome(est, reais) {
   const e = semAcento(est);
   const ex = reais.filter((r) => semAcento(r) === e);
   if (ex.length) return ex[0];
+  // v1690 — erro de digitação (REZENDE × RESENDE): até 2 letras de diferença no nome inteiro
+  const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+  const qs = reais.filter((r) => e.length >= 10 && lev(semAcento(r), e) <= 2);
+  if (qs.length === 1) return qs[0];
+  // só o primeiro nome (cadastro sem nome completo) não casa: pode ser outra pessoa com o mesmo nome
   const te = toks(est);
+  if (te.length < 2) return null;
   const c = reais.filter((r) => { const tr = toks(r); return tr[0] === te[0] && te.every((w) => tr.includes(w)); });
   return c.length === 1 ? c[0] : null;
 }
