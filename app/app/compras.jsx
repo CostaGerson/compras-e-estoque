@@ -1714,8 +1714,14 @@ function DevolverItensModal({ o, user, onClose, onOk }) {
         <div className="px-5 py-3.5 font-bold flex items-center gap-2" style={{ color: C.navy, borderBottom: `1px solid ${C.line}` }}><Undo2 size={16} style={{ color: C.red }} /> Devolver itens · {o.numero} · {o.fornecedor.nome}</div>
         <div className="px-5 py-4">
           <div className="text-xs mb-3 px-3 py-2 rounded" style={{ background: temNf ? C.yellowSoft : C.panel2, color: temNf ? C.yellow : C.sub }}>{temNf ? `NF ${o.nfs.map((n) => n.numero).join(", ")} anexada: o ADM vai receber a tarefa de emitir a NF de devolução.` : "Sem NF anexada: os itens voltam ao PIC e entram na guia Devoluções, sem NF de devolução."}</div>
-          {o.itens.map((i) => { const livre = Math.max(0, Number(i.quantidade) - dev(i.id)); return (
-            <div key={i.id} className="flex items-center gap-3 py-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
+          {/* v1678 — escolher os itens por seleção (marcado = devolve tudo o que falta; dá para ajustar a quantidade) */}
+          {(() => { const livres = o.itens.filter((i) => Number(i.quantidade) - dev(i.id) > 0); const todos = livres.length > 0 && livres.every((i) => lerNum(q[i.id]) > 0); return (
+            <label className="flex items-center gap-2 py-2 text-xs font-semibold cursor-pointer" style={{ color: C.navy }}>
+              <input type="checkbox" checked={todos} onChange={() => setQ(todos ? {} : Object.fromEntries(livres.map((i) => [i.id, String(Math.max(0, Number(i.quantidade) - dev(i.id))).replace(".", ",")])))} />
+              Selecionar todos os itens</label>); })()}
+          {o.itens.map((i) => { const livre = Math.max(0, Number(i.quantidade) - dev(i.id)); const marcado = lerNum(q[i.id]) > 0; return (
+            <div key={i.id} className="flex items-center gap-3 py-2 text-sm" style={{ borderTop: `1px solid ${C.line}`, background: marcado ? C.redSoft || "#FDECEA" : undefined }}>
+              <input type="checkbox" checked={marcado} disabled={!livre} onChange={() => setQ((m) => ({ ...m, [i.id]: marcado ? "" : String(livre).replace(".", ",") }))} title="Devolver este item" />
               <div className="flex-1">{i.nome} <span className="text-xs" style={{ color: C.sub }}>{[i.cor, i.codigo].filter(Boolean).join(" · ")}</span><div className="text-xs" style={{ color: C.sub }}>na OC {qtdU(i.quantidade, i.unidade)}{dev(i.id) ? ` · já devolvido ${qtdU(dev(i.id), i.unidade)}` : ""} · {brlU(i.valorUnitario)}</div></div>
               <input value={q[i.id] || ""} onChange={(e) => setQ((m) => ({ ...m, [i.id]: e.target.value }))} placeholder="0" disabled={!livre} className="w-24 px-2 py-1 rounded text-sm text-right" style={{ border: `1px solid ${C.line}` }} />
               <button onClick={() => setQ((m) => ({ ...m, [i.id]: String(livre).replace(".", ",") }))} disabled={!livre} className="text-xs" style={{ color: C.blue }}>tudo</button>
