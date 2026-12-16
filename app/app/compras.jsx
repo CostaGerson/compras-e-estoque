@@ -1,7 +1,7 @@
 "use client";
 // v404 — Compras: pedidos do KM desmembrados em itens → FPP base → demanda de matéria-prima → Levantamento
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, ChevronDown, ChevronRight, X, Search, FileText, Link2, Unlink, RefreshCw, Layers, Merge, PackageSearch, AlertTriangle, Boxes, CheckCircle2, ShoppingCart, KeyRound, Copy, Undo2, ClipboardList, PackageCheck, Paperclip, ImagePlus, Trash2, Send, Clock, MessageSquare } from "lucide-react";
+import { Loader2, ArrowLeftRight, Plus, ChevronDown, ChevronRight, X, Search, FileText, Link2, Unlink, RefreshCw, Layers, Merge, PackageSearch, AlertTriangle, Boxes, CheckCircle2, ShoppingCart, KeyRound, Copy, Undo2, ClipboardList, PackageCheck, Paperclip, ImagePlus, Trash2, Send, Clock, MessageSquare } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { UNIDADES_COMPRA, CONTAVEIS } from "@/lib/unidades";   // v1650
 import DocsOrigem from "./docsOrigem";   // v1089 — OP · PV · FPP do pedido de origem
@@ -164,6 +164,7 @@ export function BotaoDispensar({ origens, user, onFeito, rotulo = "Dispensar", a
     <>
       <button onClick={(e) => { e.stopPropagation(); setMarc(new Set(l.length === 1 ? [k(l[0])] : [])); setAb(true); }} title="Dispensar compras: tirar esta demanda de compras (o item do pedido vai para o PCP sem compra de material)"
         aria-label={rotulo} className="inline-flex items-center justify-center rounded-full text-[11px] font-black shrink-0 align-middle" style={{ width: 20, height: 20, background: "#F5B700", color: "#fff" }}>D</button>   {/* v998 — sempre um "D" amarelo */}
+      {artigo?.id && l.some((o) => !o.avulsa) && <BotaoTrocarArtigo origens={l.filter((o) => !o.avulsa)} artigo={artigo} user={user} onFeito={onFeito} />}   {/* v1682 */}
       {ab && (
         <Modal titulo="Dispensar compras" onClose={() => setAb(false)}>
           {artigo?.id ? <div className="rounded-md p-2 mb-2 text-sm" style={{ background: C.panel2 }}><b>Só {artigo.nome || "este artigo"}</b> <span className="text-xs" style={{ color: C.sub }}>— os outros materiais do item continuam em compras</span></div> : null}   {/* v1071 */}
@@ -180,6 +181,102 @@ export function BotaoDispensar({ origens, user, onFeito, rotulo = "Dispensar", a
             <button onClick={() => setAb(false)} className="px-3 py-1.5 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Voltar</button>
             <button disabled={ocup} onClick={ir} className="px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />}Dispensar ({marc.size})</button>
           </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// v1682 — TROCAR ARTIGO em qualquer etapa (levantamento, PIC, cotação, OC aberta): escolhe outro artigo do cadastro ou cadastra um novo;
+//   a FPP que gerou a demanda passa a usar o artigo escolhido
+let _artsTroca = null, _artsTrocaEm = 0, _fornsTroca = null;
+const CATS_TROCA = [["MALHA", "Malha"], ["TECIDO", "Tecido"], ["AVIAMENTO", "Aviamento"], ["OUTROS", "Outros"]];
+const UNS_TROCA = ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT", "ROLO"];
+export function BotaoTrocarArtigo({ origens, artigo, user, onFeito }) {
+  const [ab, setAb] = useState(false);
+  const [arts, setArts] = useState(_artsTroca || []);
+  const [forns, setForns] = useState(_fornsTroca || []);
+  const [q, setQ] = useState("");
+  const [marc, setMarc] = useState(new Set());
+  const [motivo, setMotivo] = useState("");
+  const [novo, setNovo] = useState(null);   // formulário de cadastro
+  const [ocup, setOcup] = useState(false);
+  const k = (o) => `${o.pedido}|${o.chave}`;
+  const abrir = (e) => {
+    e.stopPropagation(); setQ(artigo.nome || ""); setMarc(new Set(origens.map(k))); setNovo(null); setMotivo(""); setAb(true);
+    if (!_artsTroca || Date.now() - _artsTrocaEm > 5 * 60e3) fetch("/api/artigos").then((r) => r.json()).then((l) => { _artsTroca = (Array.isArray(l) ? l : []).filter((a) => a.ativo !== false).map((a) => ({ id: a.id, nome: a.nome, cor: a.cor, codigo: a.codigo, unidade: a.unidade, categoria: a.categoria, fornecedor: a.fornecedor?.nome || a.fornecedor?.nomeFantasia || a.fornecedor?.razaoSocial || null, valorUnitario: a.valorUnitario })); _artsTrocaEm = Date.now(); setArts(_artsTroca); }).catch(() => {});
+    if (!_fornsTroca) fetch("/api/fornecedores").then((r) => r.json()).then((l) => { _fornsTroca = (Array.isArray(l) ? l : []).map((f) => ({ id: f.id, nome: f.nome || f.nomeFantasia || f.razaoSocial })).sort((a, b) => String(a.nome).localeCompare(String(b.nome))); setForns(_fornsTroca); }).catch(() => {});
+  };
+  const ids = new Set((artigo.ids || [artigo.id]).map(Number));
+  const pal = semAcento(q).split(/\s+/).filter(Boolean);
+  const lista = useMemo(() => !pal.length ? [] : arts.filter((a) => !ids.has(a.id)).map((a) => { const t = semAcento([a.nome, a.cor, a.codigo, a.fornecedor, a.categoria].filter(Boolean).join(" ")); return { a, n: pal.filter((p) => t.includes(p)).length }; })
+    .filter((x) => x.n === pal.length).sort((x, y) => String(x.a.nome).localeCompare(String(y.a.nome))).slice(0, 40), [arts, q]);
+  const trocar = async (artigoNovoId, nomeNovo) => {
+    const alvo = origens.filter((o) => marc.has(k(o)));
+    if (!alvo.length) return alerta("Marque os pedidos em que o artigo vai ser trocado.");
+    if (!(await confirmar(`Trocar ${artigo.nome} por ${nomeNovo} em ${alvo.length} pedido(s)?\n\nA FPP de cada pedido passa a usar ${nomeNovo}. No PIC, a linha do artigo antigo sai e entra a do novo (cotação e OC ainda aberta acompanham).`))) return;
+    setOcup(true);
+    const r = await fetch("/api/compras/pic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "trocarArtigoDemanda", origens: alvo.map((o) => ({ pedido: o.pedido, chave: o.chave })), artigoIds: [...ids], artigoNovoId, quem: nomeUser(user), motivo }) });
+    const x = await r.json().catch(() => ({})); setOcup(false);
+    if (!r.ok) return alerta(x.error || "Erro.");
+    setAb(false);
+    await alerta(`Trocado para ${x.artigo} em ${x.feitos} pedido(s)${x.fpps ? ` · ${x.fpps} FPP(s) atualizada(s)` : ""}.${x.erros?.length ? `\n\nNão trocou:\n• ${x.erros.join("\n• ")}` : ""}`);
+    onFeito && onFeito();
+  };
+  const cadastrar = async () => {
+    if (!String(novo.nome || "").trim()) return alerta("Informe o nome do artigo.");
+    setOcup(true);
+    const r = await fetch("/api/artigos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...novo, nome: String(novo.nome).trim().toUpperCase(), cor: String(novo.cor || "").trim().toUpperCase() || null, fornecedorId: novo.fornecedorId || null, valorUnitario: lerNum(novo.valorUnitario), quantidade: 0, usuarioId: user?.id }) });
+    const a = await r.json().catch(() => ({})); setOcup(false);
+    if (!r.ok) return alerta(a.error || "Erro ao cadastrar.");
+    _artsTroca = null;
+    await trocar(a.id, a.nome);
+  };
+  return (
+    <>
+      <button onClick={abrir} title="Trocar artigo: escolher outro artigo do cadastro (ou cadastrar um novo); a FPP do pedido passa a usar o artigo escolhido" aria-label="Trocar artigo"
+        className="inline-flex items-center justify-center rounded-full shrink-0 align-middle ml-1" style={{ width: 20, height: 20, background: C.blue || "#2563EB", color: "#fff" }}><ArrowLeftRight size={11} strokeWidth={2.6} /></button>
+      {ab && (
+        <Modal titulo={`Trocar artigo · ${artigo.nome}`} onClose={() => setAb(false)} largo>
+          <div className="text-xs mb-2" style={{ color: C.sub }}>Pedidos em que o artigo é trocado (a FPP de cada um passa a usar o artigo novo):</div>
+          {origens.map((o) => (
+            <label key={k(o)} className="flex items-center gap-2 py-1 text-sm cursor-pointer" style={{ borderTop: `1px solid ${C.line}` }}>
+              <input type="checkbox" checked={marc.has(k(o))} onChange={() => setMarc((m) => { const n = new Set(m); n.has(k(o)) ? n.delete(k(o)) : n.add(k(o)); return n; })} />
+              <span className="flex-1">Pedido {o.pedido} · {ch(o.chave)}{o.cliente ? <span style={{ color: C.sub }}> · {o.cliente}</span> : null}</span>
+              {o.quantidade != null && <span className="text-xs" style={{ color: C.sub }}>{String(o.quantidade).replace(".", ",")}</span>}
+            </label>))}
+          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional): ex.: fornecedor sem a cor" className="w-full mt-2 mb-3 px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} />
+          {!novo ? <>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg mb-2" style={{ border: `1px solid ${C.accent}` }}><Search size={15} style={{ color: C.sub }} />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar no cadastro: nome, cor, código, fornecedor…" className="flex-1 outline-none text-sm" /></div>
+            <div className="overflow-auto" style={{ maxHeight: 300 }}>
+              {!arts.length ? <div className="text-sm flex items-center gap-2" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> Carregando artigos…</div>
+                : !lista.length ? <div className="text-sm py-2" style={{ color: C.sub }}>Nenhum artigo com essa busca.</div>
+                : lista.map(({ a }) => (
+                  <button key={a.id} disabled={ocup} onClick={() => trocar(a.id, a.nome)} className="w-full text-left px-3 py-2 rounded-lg mb-1 text-sm hover:shadow-sm" style={{ border: `1px solid ${C.line}` }}>
+                    <b style={{ color: C.navy }}>{a.nome}</b>{a.cor ? <span> · {a.cor}</span> : null}
+                    <span className="text-xs" style={{ color: C.sub }}>{[a.codigo, a.categoria, a.unidade, a.fornecedor, a.valorUnitario != null ? brlU(a.valorUnitario) : null].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>
+                  </button>))}
+            </div>
+            <button onClick={() => setNovo({ categoria: "AVIAMENTO", nome: q.toUpperCase(), cor: "", codigo: "", unidade: "M", fornecedorId: "", valorUnitario: "", largura: "" })} className="mt-2 w-full px-3 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-1.5" style={{ background: C.accentSoft, color: C.accent }}><Plus size={14} /> Cadastrar novo artigo</button>
+          </> : (
+            <div className="rounded-lg p-3" style={{ border: `1px solid ${C.accent}66` }}>
+              <div className="text-xs font-semibold mb-2" style={{ color: C.navy }}>Cadastrar novo artigo</div>
+              <div className="flex gap-1.5 mb-2">{CATS_TROCA.map(([v, t]) => <button key={v} onClick={() => setNovo({ ...novo, categoria: v })} className="px-3 py-1 rounded text-xs" style={novo.categoria === v ? { background: C.accent, color: "#fff" } : { border: `1px solid ${C.line}`, color: C.sub }}>{t}</button>)}</div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label>Nome<input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
+                <label>Fornecedor<select value={novo.fornecedorId} onChange={(e) => setNovo({ ...novo, fornecedorId: e.target.value ? Number(e.target.value) : "" })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }}><option value="">—</option>{forns.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select></label>
+                <label>Cor<input value={novo.cor} onChange={(e) => setNovo({ ...novo, cor: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
+                <label>Código<input value={novo.codigo} onChange={(e) => setNovo({ ...novo, codigo: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
+                <label>Unidade<select value={novo.unidade} onChange={(e) => setNovo({ ...novo, unidade: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }}>{UNS_TROCA.map((u) => <option key={u}>{u}</option>)}</select></label>
+                <label>Valor unitário (R$)<input value={novo.valorUnitario} inputMode="decimal" onChange={(e) => setNovo({ ...novo, valorUnitario: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
+                {["MALHA", "TECIDO"].includes(novo.categoria) && <label>Largura (m)<input value={novo.largura} inputMode="decimal" onChange={(e) => setNovo({ ...novo, largura: e.target.value })} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} /></label>}
+              </div>
+              <div className="flex justify-end gap-2 mt-3">
+                <button onClick={() => setNovo(null)} className="px-3 py-1.5 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Voltar à busca</button>
+                <button disabled={ocup} onClick={cadastrar} className="px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />}Cadastrar e trocar</button>
+              </div>
+            </div>)}
         </Modal>
       )}
     </>
