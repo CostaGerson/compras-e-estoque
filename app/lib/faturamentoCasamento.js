@@ -175,10 +175,20 @@ export async function financeiroPedido(p) {
         antecipado: !!t.antecipadoForma || t.cobranca === "DESCONTADO" })) });
   }
   const contas = out.flatMap((n) => n.contas);
+  // v1709 — a entrada do pedido (conta própria, antes da NF) também conta no recebido/em aberto do pedido
+  let entrada = null;
+  try {
+    const e = await prisma.finTitulo.findFirst({ where: { tipo: "RECEBER", status: { not: "CANCELADO" }, chaveImport: `PED|${p.numero}|ENTRADA` },
+      select: { id: true, titulo: true, valor: true, vencimento: true, status: true, dataPagamento: true } });
+    if (e && !contas.some((c) => c.id === e.id)) {
+      entrada = { id: e.id, titulo: e.titulo, valor: r2(e.valor), vencimento: e.vencimento.toISOString().slice(0, 10), status: e.status, dataPagamento: e.dataPagamento ? e.dataPagamento.toISOString().slice(0, 10) : null };
+      contas.push(entrada);
+    }
+  } catch (e) { console.log("financeiro/entrada:", e.message); }
   // v557 — fretes (CT-e) das NFs casadas (entrega) e das OCs com itens do pedido (compra)
   let fretes = [];
   try { fretes = await (await import("@/lib/fretes")).fretesDoPedido(p, out.map((n) => n.fiscalNotaId)); } catch (e) { console.log("financeiro/fretes:", e.message); }
-  return { nfs: out, fretes, contasTotal: r2(contas.reduce((s, c) => s + c.valor, 0)), recebido: r2(contas.filter((c) => c.status === "PAGO").reduce((s, c) => s + c.valor, 0)),
+  return { nfs: out, fretes, entrada, contasTotal: r2(contas.reduce((s, c) => s + c.valor, 0)), recebido: r2(contas.filter((c) => c.status === "PAGO").reduce((s, c) => s + c.valor, 0)),
     emAberto: r2(contas.filter((c) => c.status === "ABERTO").reduce((s, c) => s + c.valor, 0)) };
 }
 

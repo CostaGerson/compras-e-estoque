@@ -1122,6 +1122,9 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                     <div key={l}><div className="text-xs" style={{ color: C.sub }}>{l}</div><div className="font-semibold" style={{ color: cor || C.text }}>{v}</div></div>
                   ))}
                 </div>
+                {p.faturamento.entrada && <div className="text-xs mb-2 flex items-center gap-2 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>   {/* v1709 */}
+                  <b style={{ color: C.navy }}>Entrada do pedido</b><span style={{ color: C.sub }}>venc. {dOnly(p.faturamento.entrada.vencimento)}</span>
+                  <span className="ml-auto font-semibold" style={{ color: p.faturamento.entrada.status === "PAGO" ? C.green : C.text }}>{brl(p.faturamento.entrada.valor)} · {p.faturamento.entrada.status === "PAGO" ? `recebida ${dOnly(p.faturamento.entrada.dataPagamento)}` : "em aberto"}</span></div>}
                 {p.pecasSemNf > 0 && <div className="text-xs font-semibold mb-2 flex items-center gap-1" style={{ color: C.red }}><AlertTriangle size={13} /> {p.pecasSemNf} peça(s) concluída(s) na expedição sem NF casada.</div>}
                 {(p.faturamento.casadas || []).length ? p.faturamento.casadas.map((n) => (
                   <div key={n.numero} className="py-2" style={{ borderTop: `1px solid ${C.line}` }}>
