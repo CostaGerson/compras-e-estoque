@@ -658,6 +658,7 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
   const [entManual, setEntManual] = useState(false);
   const [fme, setFme] = useState(null);   // { artigos, usuarios, fornecedores }
   const [tick, setTick] = useState(0);
+  const [lix, setLix] = useState(false);   // v1702
   const abrirFme = async () => {
     const [a, u, fo] = await Promise.all(["/api/artigos", "/api/usuarios/lista", "/api/fornecedores"].map((x) => fetch(x, { cache: "no-store" }).then((r) => r.json()).catch(() => [])));
     setFme({ artigos: Array.isArray(a) ? a : [], usuarios: Array.isArray(u) ? u : [], fornecedores: Array.isArray(fo) ? fo : [] });
@@ -672,6 +673,7 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
           <div className="text-xs" style={{ color: C.sub }}>Saldo de estoque e fichas de movimentação</div>
         </div>
         <div className="ml-auto flex gap-2">
+          <button onClick={() => setLix(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><Trash2 size={15} /> Lixeira</button>
           <button onClick={abrirFme} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}><ArrowLeftRight size={16} /> FME</button>
           <button onClick={() => setEntManual(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={16} /> Entrada manual</button>
         </div>
@@ -684,6 +686,7 @@ function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
         <CatalogoCard mini />
       </div>
       {entManual && <EntradaManualEstoque user={user} onClose={() => { setEntManual(false); setTick((t) => t + 1); }} />}
+      {lix && <LixeiraEstoque user={user} onClose={() => { setLix(false); setTick((t) => t + 1); }} />}
       {fme && <NovaFmeModal user={user} perfil={perfil} artigos={fme.artigos} usuarios={fme.usuarios} fornecedores={fme.fornecedores}
         onArtigosChanged={async () => { const a = await fetch("/api/artigos").then((r) => r.json()).catch(() => []); setFme((x) => (x ? { ...x, artigos: Array.isArray(a) ? a : x.artigos } : x)); }}
         onClose={() => setFme(null)}
@@ -2295,10 +2298,7 @@ function Estoque({ money, master, registrados }) {   // v1156 — registrados: t
   if (loading) return <div style={{ color: C.sub }}>Carregando…</div>;
   return (
     <div>
-      {!registrados && <div className="flex justify-end gap-2 mb-2">
-        <button onClick={() => setLix(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><Trash2 size={15} /> Lixeira</button>
-        <button onClick={() => setEntM(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={16} /> Entrada manual</button>
-      </div>}
+      {/* v1702 — Lixeira e Entrada manual ficam no cabeçalho do Estoque (EstoqueInicio) */}
       {!registrados && <EntradasNfPendentes onMudou={() => carregar()} />}
       {entM && <EntradaManualEstoque user={{ id: sessaoId() }} onClose={() => { setEntM(false); carregar(); }} />}
       {lix && <LixeiraEstoque user={{ id: sessaoId() }} onClose={() => { setLix(false); carregar(); }} />}
