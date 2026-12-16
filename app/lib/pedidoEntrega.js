@@ -284,7 +284,7 @@ export async function tarefaEntregar(p, modo, data, u, obs) {
     modo === "RETIRADA" ? `O cliente ${up(p.cliente)} retira o pedido ${p.numero} (${nfTxt}) em ${String(data).split("-").reverse().join("/")}.`
       : modo === "COLETA" ? `A transportadora coleta o pedido ${p.numero} (${nfTxt}) de ${up(p.cliente)} em ${String(data).split("-").reverse().join("/")}.`
       : `O motorista concluiu a entrega do pedido ${p.numero} (${nfTxt}) para ${up(p.cliente)}.`,
-    modo === "ROTA" ? "Para concluir: anexe nesta tarefa o PDF da NF assinada pelo cliente." : "Para concluir: anexe nesta tarefa o PDF da NF escaneada com o recebido (assinatura de quem retirou/coletou).",
+    modo === "ROTA" ? "Para concluir: anexe nesta tarefa a NF assinada pelo cliente (PDF ou foto; pode ser mais de um arquivo)." : "Para concluir: anexe nesta tarefa a NF com o recebido (assinatura de quem retirou/coletou) — PDF ou foto; pode ser mais de um arquivo.",
     "O arquivo vai para os documentos do pedido na Operação (chip CR) e o pedido passa para Entregue.",
     obs ? `Obs.: ${obs}` : null].filter(Boolean).join("\n");
   const ja = await prisma.tarefa.findUnique({ where: { pcpChave: chave } }).catch(() => null);
@@ -306,15 +306,16 @@ export async function tarefasRotasConcluidas(ps) {
 // conclusão da tarefa: exige o PDF; ao concluir, o PDF vira o CR do pedido e a entrega é confirmada
 export async function bloqueioTarefaEntregar(t) {
   if (!String(t?.pcpChave || "").startsWith("ENTREGAR|")) return null;
-  const a = await prisma.tarefaArquivo.findFirst({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { nome: { endsWith: ".pdf", mode: "insensitive" } }] }, select: { id: true } });
-  return a ? null : "Para concluir, anexe nesta tarefa o PDF da NF escaneada com o recebido (assinada). Ele vai para os documentos do pedido (CR).";
+  // v1664 — vale PDF ou foto (PNG/JPG) da NF com o recebido
+  const a = await prisma.tarefaArquivo.findFirst({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { mime: { startsWith: "image/" } }, ...[".pdf", ".png", ".jpg", ".jpeg", ".webp", ".heic"].map((e) => ({ nome: { endsWith: e, mode: "insensitive" } }))] }, select: { id: true } });
+  return a ? null : "Para concluir, anexe nesta tarefa a NF com o recebido (assinada) — PDF ou foto. Vai para os documentos do pedido (CR).";
 }
 export async function aoConcluirTarefaEntregar(t, u) {
   const m = /^ENTREGAR\|([^|]+)\|/.exec(String(t?.pcpChave || "")); if (!m) return null;
   // v1663 — todos os PDFs e imagens da tarefa viram o CR do pedido (antes só o último PDF)
-  const as = await prisma.tarefaArquivo.findMany({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { mime: { startsWith: "image/" } }, { nome: { endsWith: ".pdf", mode: "insensitive" } }] }, orderBy: { id: "asc" } });
+  const as = await prisma.tarefaArquivo.findMany({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { mime: { startsWith: "image/" } }, ...[".pdf", ".png", ".jpg", ".jpeg", ".webp", ".heic"].map((e) => ({ nome: { endsWith: e, mode: "insensitive" } }))] }, orderBy: { id: "asc" } });
   if (!as.length) return null;
-  return confirmarEntrega(m[1], { data: hojeSP(), porTarefa: true, comprovantes: as.map((a) => ({ nome: a.nome, mime: a.mime || "application/pdf", base64: a.conteudo })),
+  return confirmarEntrega(m[1], { data: hojeSP(), porTarefa: true, comprovantes: as.map((a) => ({ nome: a.nome, mime: a.mime || (/\.(png|jpe?g|webp|heic)$/i.test(a.nome || "") ? `image/${(a.nome.match(/\.(\w+)$/)[1] || "png").toLowerCase().replace("jpg", "jpeg")}` : "application/pdf"), base64: a.conteudo })),
     obs: `CR SUBIDO NA TAREFA "${t.titulo}"` }, u);
 }
 

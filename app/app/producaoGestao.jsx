@@ -746,7 +746,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
   const confirmar = async () => {
     if (!conf.data) return alerta("Informe a data da entrega.");
-    if (!conf.arqs.length) return alerta("Anexe o PDF da NF escaneada com o recebido (CR).");   // v1430
+    if (!conf.arqs.length) return alerta("Anexe a NF com o recebido (CR): PDF ou foto.");   // v1430
     const comprovantes = []; for (const a of conf.arqs) comprovantes.push({ nome: a.name, mime: a.type, base64: await lerB64(a) });   // v1663
     let r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs });
     if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs, dispensarContas: true });   // v1397
