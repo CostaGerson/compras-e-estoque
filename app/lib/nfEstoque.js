@@ -295,6 +295,16 @@ export async function salvarVolumes(id, etiquetas, quem) {
     const extras = etiquetas.slice(v.qVol).filter((e) => !e.id && !(String(e.justificativa || "").trim().length >= 5));
     if (extras.length) return { ...v, error: `A NF tem ${v.qVol} volume(s): justifique as etiquetas a mais.` };
   }
+  // v1696 — editar etiquetas não muda o estoque: a soma das etiquetas de cada artigo tem de dar a quantidade que entrou pela NF
+  const porArt = {};
+  for (const i of v.itens) porArt[i.artigoId] = r3((porArt[i.artigoId] || 0) + Number(i.quantidade));
+  const somaEt = {};
+  for (const e of etiquetas) if (e.artigoId && num(e.quantidade) > 0) somaEt[e.artigoId] = r3((somaEt[e.artigoId] || 0) + num(e.quantidade));
+  const dif = Object.entries(porArt).filter(([aid, q]) => (somaEt[aid] || 0) > 0 && Math.abs((somaEt[aid] || 0) - q) > 0.001);
+  if (dif.length) {
+    const nome = (aid) => v.itens.find((i) => String(i.artigoId) === String(aid))?.artigoInterno || `artigo ${aid}`;
+    return { ...v, error: `A soma das etiquetas tem de dar a quantidade que entrou pela NF (o estoque não muda pelas etiquetas):\n${dif.map(([aid, q]) => `• ${nome(aid)}: NF ${String(q).replace(".", ",")} · etiquetas ${String(somaEt[aid]).replace(".", ",")}`).join("\n")}` };
+  }
   const manter = etiquetas.filter((e) => e.id).map((e) => Number(e.id));
   await prisma.estoqueVolume.deleteMany({ where: { fiscalNotaId: v.id, id: { notIn: manter.length ? manter : [0] } } });
   for (const e of etiquetas.filter((x) => x.id)) await prisma.estoqueVolume.updateMany({ where: { id: Number(e.id), fiscalNotaId: v.id }, data: { quantidade: r3(num(e.quantidade) || 0), unidade: UNS.includes(e.unidade) ? e.unidade : "M" } });

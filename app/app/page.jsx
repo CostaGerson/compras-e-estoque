@@ -3307,10 +3307,10 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
   const linha = (a, filho) => (
           <tr key={a.id} onClick={() => setEditando(a)} className="cursor-pointer hover:bg-gray-50 align-middle" style={{ borderTop: `1px solid ${C.line}`, overflowWrap: "break-word", verticalAlign: "middle", ...(filho ? { background: "#FAFBFC" } : {}) }}>
             {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap text-center"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span></td>}
-            {vis("nome") && <td className="px-3 py-2 font-medium" style={{ color: modoEstoque && abaixoMin(a) ? "#E5484D" : C.text, minWidth: 160 }}>{/* v1143 — C verde: veio do catálogo · M vermelho: cadastrado manualmente */}
+            {vis("nome") && <td className="px-3 py-2 font-medium text-center" style={{ color: modoEstoque && abaixoMin(a) ? "#E5484D" : C.text, minWidth: 160 }}>{/* v1143 — C verde: veio do catálogo · M vermelho: cadastrado manualmente */}
               <span title={a.origem === "CARTELA" ? "Do catálogo do fornecedor" : "Cadastrado manualmente"} className="inline-flex items-center justify-center rounded text-[10px] font-black mr-1.5 align-middle" style={{ width: 16, height: 16, background: a.origem === "CARTELA" ? "#12A150" : "#D92D20", color: "#fff" }}>{a.origem === "CARTELA" ? "C" : "M"}</span>{a.nome}{a.origem === "FPP" && !modoEstoque && <span title="Cadastrado a partir de uma FPP" className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>FPP{a.origemFppNumero ? ` ${String(a.origemFppNumero).padStart(5, "0")}` : ""}</span>}</td>}
-            {vis("interno") && <td className="px-3 py-2" style={{ color: internoDe(a) ? C.text : C.sub, minWidth: 120, ...(filho ? { paddingLeft: 28 } : {}) }} title={semInterno(a.categoria) ? "Aviamentos e outros não têm artigo interno: vale o nome da NF" : ""}>{internoDe(a) || "—"}</td>}
-            {vis("fornecedor") && <td className="px-3 py-2" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
+            {vis("interno") && <td className="px-3 py-2 text-center" style={{ color: internoDe(a) ? C.text : C.sub, minWidth: 120, ...(filho ? { paddingLeft: 28 } : {}) }} title={semInterno(a.categoria) ? "Aviamentos e outros não têm artigo interno: vale o nome da NF" : ""}>{internoDe(a) || "—"}</td>}
+            {vis("fornecedor") && <td className="px-3 py-2 text-center" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
               {a.fornecedor ? (a.fornecedor.nome || "⚠ definir nome") : "—"}
             </td>}
             {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center justify-center gap-1"><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
@@ -3353,9 +3353,9 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
     return (
       <tr key={`g-${g.chave}`} onClick={toggle} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "middle", background: aberto ? C.accentSoft : C.panel }}>
         {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap text-center"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a0.categoria}</span></td>}
-        {vis("nome") && <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: baixo ? "#E5484D" : C.text }}><span style={{ display: "inline-block", width: 14, color: C.accent }}>{aberto ? "▾" : "▸"}</span>{g.itens.length} cores</td>}
-        {vis("interno") && <td className="px-3 py-2 font-semibold" style={{ color: C.text, minWidth: 120 }}>{internoDe(a0) || a0.nome}</td>}
-        {vis("fornecedor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}>{a0.fornecedor ? (a0.fornecedor.nome || "⚠ definir nome") : "—"}</td>}
+        {vis("nome") && <td className="px-3 py-2 font-semibold whitespace-nowrap text-center" style={{ color: baixo ? "#E5484D" : C.text }}><span style={{ display: "inline-block", width: 14, color: C.accent }}>{aberto ? "▾" : "▸"}</span>{g.itens.length} cores</td>}
+        {vis("interno") && <td className="px-3 py-2 font-semibold text-center" style={{ color: C.text, minWidth: 120 }}>{internoDe(a0) || a0.nome}</td>}
+        {vis("fornecedor") && <td className="px-3 py-2 text-center" style={{ color: C.sub, minWidth: 110 }}>{a0.fornecedor ? (a0.fornecedor.nome || "⚠ definir nome") : "—"}</td>}
         {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center justify-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
         {vis("codigo") && <td className="px-3 py-2 text-center" style={{ color: C.line }}>—</td>}
         {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }}>{[comp.composicao, comp.largura && `${comp.largura} m`, comp.gramatura && `${comp.gramatura} g/m²`].filter(Boolean).join(" · ") || "—"}</td>}
@@ -3454,9 +3454,9 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
           <thead className="text-xs" style={{ background: C.panel2, color: C.sub }}>
             <tr>
               {Th({ k: "categoria", label: "Categoria", campoKey: "categoria", dir: "center" })}
-              {Th({ k: "nome", label: "Artigo NF", campoKey: "nome" })}
-              {Th({ k: "interno", label: "Artigo Interno", campoKey: "interno" })}
-              {Th({ k: "fornecedor", label: "Fornecedor", campoKey: "fornecedor" })}
+              {Th({ k: "nome", label: "Artigo NF", campoKey: "nome", dir: "center" })}
+              {Th({ k: "interno", label: "Artigo Interno", campoKey: "interno", dir: "center" })}
+              {Th({ k: "fornecedor", label: "Fornecedor", campoKey: "fornecedor", dir: "center" })}
               {Th({ k: "cor", label: "Cor", campoKey: "cor", dir: "center" })}
               {Th({ k: "codigo", label: "Código", campoKey: "codigo", dir: "center" })}
               {Th({ k: "composicao", label: "Composição · larg. · gram.", campoKey: "composicao", dir: "center" })}

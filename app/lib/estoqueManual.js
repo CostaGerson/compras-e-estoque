@@ -189,7 +189,7 @@ export async function movimentosArtigo(artigoId) {
   const uids = [...new Set(movs.filter((m) => !m.criadoPorNome && m.usuarioId).map((m) => m.usuarioId))];
   const us = Object.fromEntries((uids.length ? await prisma.usuario.findMany({ where: { id: { in: uids } }, select: { id: true, nome: true, sobrenome: true } }) : []).map((u) => [u.id, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase()]));
   return movs.map((m) => ({ ...m, responsavel: m.criadoPorNome || us[m.usuarioId] || m.perfil || null, etiqueta: m.volumeId ? codVol(m.volumeId) : null,
-    podeSubstituir: m.tipo === "ENTRADA" && !!m.volumeId && !m.nf && !m.fme, podeExcluir: m.tipo === "ENTRADA" && !m.fme,
+    podeSubstituir: m.tipo === "ENTRADA" && !!m.volumeId && !m.nf && !m.fme, podeExcluir: m.tipo === "ENTRADA" && !m.fme && !m.nf,
     fiscalNotaId: m.nf?.chave ? fnDe[m.nf.chave] || null : null }));
 }
 
@@ -244,6 +244,7 @@ export async function excluirLancamento(movId, quem) {
   const m = await prisma.estoqueMovimentacao.findUnique({ where: { id: Number(movId) || 0 } });
   if (!m || m.excluidoEm) return { error: "Lançamento não encontrado." };
   if (m.tipo !== "ENTRADA" || m.fmeId) return { error: "Só entrada pode ser excluída aqui (a FME sai pelo próprio documento)." };
+  if (m.nfId) return { error: "Entrada de NF não se exclui pela movimentação: para corrigir etiquetas use o botão de volumes (a quantidade não muda). Saída do estoque só por FME." };   // v1696
   const a = await prisma.artigo.findUnique({ where: { id: m.artigoId } });
   let vols = m.volumeId ? await prisma.estoqueVolume.findMany({ where: { id: m.volumeId, excluidoEm: null } }) : [];
   if (m.nfId) {   // v1692 — entrada de NF: as etiquetas dela também saem
@@ -259,9 +260,18 @@ export async function substituirLancamento(movId, b, quem) {
   const m = await prisma.estoqueMovimentacao.findUnique({ where: { id: Number(movId) || 0 } });
   if (!m || m.excluidoEm || !m.volumeId) return { error: "Lançamento não encontrado." };
   const antiga = codVol(m.volumeId);
+  // v1696 — corrigir a etiqueta não muda o estoque: a quantidade tem de ser a mesma da entrada
+  if (b.tipo !== "TECIDO" && Math.abs((num(b.quantidade) || 0) - Number(m.quantidade)) > 0.001) return { error: `A quantidade tem de continuar ${String(Number(m.quantidade)).replace(".", ",")} (corrigir a etiqueta não muda o estoque). Para dar saída, use a FME.` };
   // primeiro valida e lança o novo; só então manda o antigo para a lixeira
   const novo = await entradaManual({ ...b, substituiTxt: `substitui ${antiga} (entrada de ${new Date(m.createdAt).toLocaleDateString("pt-BR")})` }, quem);
   if (novo.error) return novo;
+  if (Math.abs(Number(novo.etiqueta?.quantidade || 0) - Number(m.quantidade)) > 0.01) {   // v1696 — tecido: a metragem calculada pelo peso tem de bater
+    const mv = await prisma.estoqueMovimentacao.findUnique({ where: { id: novo.movId } });
+    const an = await prisma.artigo.findUnique({ where: { id: novo.artigoId } });
+    const vn = await prisma.estoqueVolume.findMany({ where: { id: mv.volumeId } });
+    await paraLixeira({ artigo: an, movs: [mv], vols: vn, tipo: "LANCAMENTO", descricao: `${descArt(an)} · correção recusada (quantidade diferente)`, quem });
+    return { error: `A quantidade calculada (${String(novo.etiqueta.quantidade).replace(".", ",")}) é diferente da entrada (${String(Number(m.quantidade)).replace(".", ",")}): corrigir a etiqueta não muda o estoque.` };
+  }
   const a = await prisma.artigo.findUnique({ where: { id: m.artigoId } });
   const vols = await prisma.estoqueVolume.findMany({ where: { id: m.volumeId, excluidoEm: null } });
   const r = await paraLixeira({ artigo: a, movs: [m], vols, tipo: "SUBSTITUICAO", descricao: `${descArt(a)} · ${antiga} substituída por ${novo.etiqueta.codigo}`, quem });
