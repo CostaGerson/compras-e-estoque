@@ -18,6 +18,10 @@ export async function refazNfOc(ocId) {
     ? { nfNumero: nfs.map((n) => n.numero).join(", ").slice(0, 120), nfEmissao: nfs[0].emissao, nfEm: oc.nfEm || new Date(), ...(["ABERTA", "ENVIADA"].includes(oc.status) ? { status: "NF_EMITIDA" } : {}) }
     : { nfNumero: null, nfEmissao: null, nfEm: null, ...(oc.status === "NF_EMITIDA" ? { status: "ENVIADA" } : {}) };
   await prisma.ordemCompra.update({ where: { id: ocId }, data });
+  // v1707 — NF que saiu da OC: o item não fica mais "casado" com ela (some o "na NF: …")
+  const ids = new Set((await prisma.fiscalNota.findMany({ where: { ocId }, select: { id: true } })).map((x) => String(x.id)));
+  const soltos = (await prisma.ocItem.findMany({ where: { ocId, nfItem: { not: null } }, select: { id: true, nfItem: true } })).filter((i) => !ids.has(String(i.nfItem).split("|")[0]));
+  if (soltos.length) await prisma.ocItem.updateMany({ where: { id: { in: soltos.map((i) => i.id) } }, data: { nfItem: null, nfNome: null } });
   await statusNfItens(ocId);   // refaz o status "NF emitida" dos itens de compra
 }
 export async function ligarNfOc(ocId, fiscalNotaId) {
