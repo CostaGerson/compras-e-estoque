@@ -11,7 +11,7 @@ const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toU
 const dia = 86400e3;
 
 // estado da OC a partir das NFs ligadas
-async function refazNfOc(ocId) {
+export async function refazNfOc(ocId) {
   const oc = await prisma.ordemCompra.findUnique({ where: { id: ocId } });
   const nfs = await prisma.fiscalNota.findMany({ where: { ocId }, orderBy: { emissao: "asc" }, select: { numero: true, emissao: true } });
   const data = nfs.length

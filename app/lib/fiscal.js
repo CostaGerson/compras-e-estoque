@@ -771,6 +771,8 @@ export async function excluirRegistro(id, quem) {
   if (ligadas.length && hashes.length) await prisma.finTituloAnexo.deleteMany({ where: { tituloId: { in: ligadas }, hash: { in: hashes } } });
   if (n.tipo === "SAIDA") await prisma.finNfSaida.deleteMany({ where: { chave: (n.chave || n.chaveRegistro).slice(0, 60), docId: null } }).catch(() => null);
   await prisma.fiscalNota.delete({ where: { id: n.id } });
+  // v1670 — nota ligada a uma OC (excluída por Dados › Notas fiscais): a OC deixa de mostrar a NF e volta de "NF emitida"
+  if (n.ocId) { try { await (await import("@/lib/ocNf")).refazNfOc(n.ocId); } catch (e) { console.log("fiscal/oc:", e.message); } }
   return { ok: true, contas: ts.length, estoqueArtigos: estoque?.artigos || 0 };
 }
 
