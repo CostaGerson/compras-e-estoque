@@ -1115,19 +1115,20 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
 
       {aba === "consolidado" && d.consolidado.length > 0 && (
         <div className="rounded-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <div className="flex px-4 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2 }}>
-            <div className="flex-1">Artigo</div><div className="w-48">Fornecedor · cor · código</div><div className="w-28 text-right">Demanda</div><div className="w-24 text-right">Pedidos</div>{veValores && <div className="w-28 text-right">Estimado</div>}<div className="w-8" />
+          {/* v1689 — colunas em grade: artigo mais estreito, demais distribuídos, D e Trocar lado a lado em "Ações" */}
+          <div className="px-4 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2, ...{ display: "grid", gridTemplateColumns: veValores ? "minmax(0,1.5fr) minmax(0,1.3fr) 110px 100px 100px 76px" : "minmax(0,1.5fr) minmax(0,1.3fr) 110px 100px 76px", columnGap: 16, alignItems: "center" } }}>
+            <div>Artigo</div><div>Fornecedor · cor · código</div><div className="text-center">Demanda</div><div className="text-center">Pedidos</div>{veValores && <div className="text-center">Estimado</div>}<div className="text-center">Ações</div>
           </div>
           {d.consolidado.filter((c) => casaBusca(c, busca)).map((c) => (
-            <div key={c.artigoId} className="flex px-4 py-2.5 text-sm items-center" style={{ borderTop: `1px solid ${C.line}` }}>
-              <div className="flex-1 min-w-0"><b>{c.nome}</b> <span className="text-xs" style={{ color: C.sub }}>{c.categoria?.toLowerCase()}</span>
+            <div key={c.artigoId} className="px-4 py-2.5 text-sm" style={{ borderTop: `1px solid ${C.line}`, ...{ display: "grid", gridTemplateColumns: veValores ? "minmax(0,1.5fr) minmax(0,1.3fr) 110px 100px 100px 76px" : "minmax(0,1.5fr) minmax(0,1.3fr) 110px 100px 76px", columnGap: 16, alignItems: "center" } }}>
+              <div className="min-w-0"><b>{c.nome}</b> <span className="text-xs" style={{ color: C.sub }}>{c.categoria?.toLowerCase()}</span>
                 {c.juntados.length > 0 && <div className="text-[11px]" style={{ color: C.green }}>+ juntou {c.juntados.map((j) => detArtigo(j) || "sem detalhe").join(", ")}</div>}
                 <Origens l={c.origens} unidade={c.unidade} /></div>
-              <div className="w-48 text-xs" style={{ color: detArtigo(c) ? C.sub : C.yellow }}>{detArtigo(c) || "sem detalhe"}</div>
-              <div className="w-28 text-right font-bold" style={{ color: C.accent }}>{c.compra ? <>{c.compra} grosa(s)<div className="text-[11px] font-normal" style={{ color: C.sub }}>{qtdU(c.quantidade, c.unidade)} de {qtdU(c.compra * c.embalagem, c.unidade)}</div></> : qtdU(c.quantidade, c.unidade)}</div>
-              <div className="w-24 text-right text-xs" style={{ color: C.sub }} title={c.pedidos.join(", ")}>{c.pedidos.length} ped · {c.itens} it</div>
-              {veValores && <div className="w-28 text-right text-xs" style={{ color: C.sub }}>{c.valorEstimado ? brl(c.valorEstimado) : "—"}</div>}
-              <div className="w-8 text-right">{(c.origensItens || []).length > 0 && <BotaoDispensar origens={c.origensItens} user={user} onFeito={carregar} rotulo="Dispensar compras" artigo={{ id: c.artigoId, nome: c.nome, ids: [c.artigoId, ...(c.juntados || []).map((j) => j?.artigoId).filter(Boolean)] }} />}</div>   {/* v996 */}
+              <div className="text-xs min-w-0" style={{ color: detArtigo(c) ? C.sub : C.yellow }}>{detArtigo(c) || "sem detalhe"}</div>
+              <div className="text-center font-bold" style={{ color: C.accent }}>{c.compra ? <>{c.compra} grosa(s)<div className="text-[11px] font-normal" style={{ color: C.sub }}>{qtdU(c.quantidade, c.unidade)} de {qtdU(c.compra * c.embalagem, c.unidade)}</div></> : qtdU(c.quantidade, c.unidade)}</div>
+              <div className="text-center text-xs" style={{ color: C.sub }} title={c.pedidos.join(", ")}>{c.pedidos.length} ped · {c.itens} it</div>
+              {veValores && <div className="text-center text-xs" style={{ color: C.sub }}>{c.valorEstimado ? brl(c.valorEstimado) : "—"}</div>}
+              <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">{(c.origensItens || []).length > 0 && <BotaoDispensar origens={c.origensItens} user={user} onFeito={carregar} rotulo="Dispensar compras" artigo={{ id: c.artigoId, nome: c.nome, ids: [c.artigoId, ...(c.juntados || []).map((j) => j?.artigoId).filter(Boolean)] }} />}</div>   {/* v996 */}
             </div>
           ))}
         </div>

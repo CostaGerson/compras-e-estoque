@@ -41,7 +41,7 @@ export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = fal
     ps.forEach((p, k) => {
       const v = k === ps.length - 1 ? r2(pt.valor - a2) : r2(pt.valor * Number(p.c.F) / base); a2 = r2(a2 + v);
       const d = fi[p.id]?.dados && typeof fi[p.id].dados === "object" ? fi[p.id].dados : {};
-      novos.push({ tituloId: t.id, grupo: "PESSOAL", prestadorId: null, nome: semAcento(fi[p.id]?.nomeCompleto || p.nome),   // v1687 — nome completo (casa com o recibo) chavePix: String(d.pix || "").trim(), setor: p.depto || "ADM", contaId: pt.contaId,
+      novos.push({ tituloId: t.id, grupo: "PESSOAL", prestadorId: null, nome: semAcento(fi[p.id]?.nomeCompleto || p.nome), /* v1687 — nome completo (casa com o recibo) */ chavePix: String(d.pix || "").trim(), setor: p.depto || "ADM", contaId: pt.contaId,
         valor: v, linhas: [], descricao: `${String(t.titulo).toUpperCase().slice(0, 120)} · ESTIMADO PELO SALÁRIO (CONFIRA O VALOR)`, observacao: d.pix ? null : "SEM CHAVE PIX NO CADASTRO DO RH", criadoPorNome: quem });
     });
   }
