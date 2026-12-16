@@ -3300,20 +3300,20 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
   })();
   const linha = (a, filho) => (
           <tr key={a.id} onClick={() => setEditando(a)} className="cursor-pointer hover:bg-gray-50 align-middle" style={{ borderTop: `1px solid ${C.line}`, overflowWrap: "break-word", verticalAlign: "middle", ...(filho ? { background: "#FAFBFC" } : {}) }}>
-            {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span></td>}
+            {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap text-center"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a.categoria}</span></td>}
             {vis("nome") && <td className="px-3 py-2 font-medium" style={{ color: modoEstoque && abaixoMin(a) ? "#E5484D" : C.text, minWidth: 160 }}>{/* v1143 — C verde: veio do catálogo · M vermelho: cadastrado manualmente */}
               <span title={a.origem === "CARTELA" ? "Do catálogo do fornecedor" : "Cadastrado manualmente"} className="inline-flex items-center justify-center rounded text-[10px] font-black mr-1.5 align-middle" style={{ width: 16, height: 16, background: a.origem === "CARTELA" ? "#12A150" : "#D92D20", color: "#fff" }}>{a.origem === "CARTELA" ? "C" : "M"}</span>{a.nome}{a.origem === "FPP" && !modoEstoque && <span title="Cadastrado a partir de uma FPP" className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>FPP{a.origemFppNumero ? ` ${String(a.origemFppNumero).padStart(5, "0")}` : ""}</span>}</td>}
             {vis("interno") && <td className="px-3 py-2" style={{ color: internoDe(a) ? C.text : C.sub, minWidth: 120, ...(filho ? { paddingLeft: 28 } : {}) }} title={semInterno(a.categoria) ? "Aviamentos e outros não têm artigo interno: vale o nome da NF" : ""}>{internoDe(a) || "—"}</td>}
             {vis("fornecedor") && <td className="px-3 py-2" style={{ color: a.fornecedor && !a.fornecedor.nome ? C.accent : C.sub, minWidth: 110 }}>
               {a.fornecedor ? (a.fornecedor.nome || "⚠ definir nome") : "—"}
             </td>}
-            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center gap-1"><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
-            {vis("codigo") && <td className="px-3 py-2 whitespace-nowrap tabular-nums" style={{ color: C.sub }}>{a.codigo || "—"}</td>}
+            {vis("cor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}><span className="flex items-center justify-center gap-1"><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /> <span className="min-w-0">{a.cor || "—"}</span></span></td>}
+            {vis("codigo") && <td className="px-3 py-2 whitespace-nowrap tabular-nums text-center" style={{ color: C.sub }}>{a.codigo || "—"}</td>}
 
-            {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }} title={[a.composicao, a.largura && `${a.largura} m`, gramRend(a) !== "—" && gramRend(a)].filter(Boolean).join(" · ")}>{linhaTecnica(a)}</td>}
-            {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}><MovimentoCell a={a} onOpen={() => setVerMov(a)} /></td>}
-            {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.accent }}>{a.valorUnitario ? money(Number(a.valorUnitario)) : "—"}</td>}
-            {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{a.valorUnitario && a.quantidade != null ? money(Number(a.valorUnitario) * Number(a.quantidade)) : "—"}</td>}
+            {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }} title={[a.composicao, a.largura && `${a.largura} m`, gramRend(a) !== "—" && gramRend(a)].filter(Boolean).join(" · ")}>{linhaTecnica(a)}</td>}
+            {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap text-center" onClick={(e) => e.stopPropagation()}><MovimentoCell a={a} onOpen={() => setVerMov(a)} /></td>}
+            {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ color: C.accent }}>{a.valorUnitario ? money(Number(a.valorUnitario)) : "—"}</td>}
+            {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{a.valorUnitario && a.quantidade != null ? money(Number(a.valorUnitario) * Number(a.quantidade)) : "—"}</td>}
             {!modoEstoque && vis("ultima") && (
               <td className="px-3 py-2" style={{ color: C.sub, minWidth: 160 }}>
                 {(master && a.valorUnitario) || ultimaCompraResto(a) ? (
@@ -3327,8 +3327,8 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
                 ) : "—"}
               </td>
             )}
-            {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: abaixoMin(a) ? "#E5484D" : C.text, fontWeight: abaixoMin(a) ? 700 : 600, borderLeft: `1px solid ${C.line}` }} title={abaixoMin(a) ? `Abaixo do mínimo (${fmtQtd(a.estoqueMinimo, a.unidade)})` : ""}>{a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}{abaixoMin(a) ? " ⚠" : ""}</td>}
-            {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: a.volumes ? C.text : C.line }} title="Cada etiqueta emitida é um volume">{a.volumes || "—"}</td>}
+            {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ width: 120, color: abaixoMin(a) ? "#E5484D" : C.text, fontWeight: abaixoMin(a) ? 700 : 600, borderLeft: `1px solid ${C.line}` }} title={abaixoMin(a) ? `Abaixo do mínimo (${fmtQtd(a.estoqueMinimo, a.unidade)})` : ""}>{a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}{abaixoMin(a) ? " ⚠" : ""}</td>}
+            {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ width: 80, color: a.volumes ? C.text : C.line }} title="Cada etiqueta emitida é um volume">{a.volumes || "—"}</td>}
             {/* v1186 — excluir do estoque (zera o saldo; o cadastro continua em Artigos registrados) */}
             {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
               <span className="inline-flex items-center gap-2">{!filho && <BotaoA onClick={() => setAnalitico([a])} />}<button title="Excluir do estoque" onClick={() => excluirDoEstoque(a)} style={{ color: C.sub }}><Trash2 size={14} /></button></span></td>}
@@ -3346,18 +3346,18 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
     const toggle = () => setAbertos((o) => ({ ...o, [g.chave]: !o[g.chave] }));
     return (
       <tr key={`g-${g.chave}`} onClick={toggle} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}`, verticalAlign: "middle", background: aberto ? C.accentSoft : C.panel }}>
-        {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a0.categoria}</span></td>}
+        {vis("categoria") && <td className="px-3 py-2 whitespace-nowrap text-center"><span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{a0.categoria}</span></td>}
         {vis("nome") && <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: baixo ? "#E5484D" : C.text }}><span style={{ display: "inline-block", width: 14, color: C.accent }}>{aberto ? "▾" : "▸"}</span>{g.itens.length} cores</td>}
         {vis("interno") && <td className="px-3 py-2 font-semibold" style={{ color: C.text, minWidth: 120 }}>{internoDe(a0) || a0.nome}</td>}
         {vis("fornecedor") && <td className="px-3 py-2" style={{ color: C.sub, minWidth: 110 }}>{a0.fornecedor ? (a0.fornecedor.nome || "⚠ definir nome") : "—"}</td>}
-        {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
-        {vis("codigo") && <td className="px-3 py-2" style={{ color: C.line }}>—</td>}
-        {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }}>{[comp.composicao, comp.largura && `${comp.largura} m`, comp.gramatura && `${comp.gramatura} g/m²`].filter(Boolean).join(" · ") || "—"}</td>}
-        {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>{ult ? <MovimentoCell a={ult} onOpen={() => setVerMov(ult)} /> : <span style={{ color: C.line }}>—</span>}</td>}
-        {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-right" style={{ color: C.line }}>—</td>}
-        {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{valor ? money(valor) : "—"}</td>}
-        {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 120, color: baixo ? "#E5484D" : C.text, fontWeight: 700, borderLeft: `1px solid ${C.line}` }}>{unids.length === 1 ? fmtQtd(saldo, unids[0]) : "várias un."}</td>}
-        {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums" style={{ width: 80, color: vols ? C.text : C.line, fontWeight: 600 }}>{vols || "—"}</td>}
+        {vis("cor") && <td className="px-3 py-2" style={{ minWidth: 110 }}><span className="flex flex-wrap items-center justify-center gap-0.5">{g.itens.slice(0, 10).map((a) => <span key={a.id} title={`${a.cor || "—"} · ${a.quantidade != null ? fmtQtd(a.quantidade, a.unidade) : "—"}`}><Bolinha cor={a.cor} hex={a.corHex} mescla={a.corMescla} /></span>)}{g.itens.length > 10 ? <span className="text-[10px]" style={{ color: C.sub }}>+{g.itens.length - 10}</span> : null}</span></td>}
+        {vis("codigo") && <td className="px-3 py-2 text-center" style={{ color: C.line }}>—</td>}
+        {vis("composicao") && <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: C.sub, textTransform: "none", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis" }}>{[comp.composicao, comp.largura && `${comp.largura} m`, comp.gramatura && `${comp.gramatura} g/m²`].filter(Boolean).join(" · ") || "—"}</td>}
+        {modoEstoque && vis("movimento") && <td className="px-3 py-2 whitespace-nowrap text-center" onClick={(e) => e.stopPropagation()}>{ult ? <MovimentoCell a={ult} onOpen={() => setVerMov(ult)} /> : <span style={{ color: C.line }}>—</span>}</td>}
+        {modoEstoque && master && vis("preco") && <td className="px-3 py-2 text-center" style={{ color: C.line }}>—</td>}
+        {modoEstoque && master && vis("valor") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ color: C.text, fontWeight: 600 }}>{valor ? money(valor) : "—"}</td>}
+        {modoEstoque && vis("saldo") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ width: 120, color: baixo ? "#E5484D" : C.text, fontWeight: 700, borderLeft: `1px solid ${C.line}` }}>{unids.length === 1 ? fmtQtd(saldo, unids[0]) : "várias un."}</td>}
+        {modoEstoque && vis("volumes") && <td className="px-3 py-2 text-center whitespace-nowrap tabular-nums" style={{ width: 80, color: vols ? C.text : C.line, fontWeight: 600 }}>{vols || "—"}</td>}
         {modoEstoque && <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}><span className="inline-flex items-center gap-2"><BotaoA onClick={() => setAnalitico(g.itens)} /><span style={{ width: 14, display: "inline-block" }} /></span></td>}   {/* v1581 — A alinhado com o das linhas (espaço da lixeira) */}
       </tr>
     );
@@ -3447,20 +3447,20 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
         <table className="w-full" style={{ fontSize: 12, textTransform: "uppercase" }}>
           <thead className="text-xs" style={{ background: C.panel2, color: C.sub }}>
             <tr>
-              {Th({ k: "categoria", label: "Categoria", campoKey: "categoria" })}
+              {Th({ k: "categoria", label: "Categoria", campoKey: "categoria", dir: "center" })}
               {Th({ k: "nome", label: "Artigo NF", campoKey: "nome" })}
               {Th({ k: "interno", label: "Artigo Interno", campoKey: "interno" })}
               {Th({ k: "fornecedor", label: "Fornecedor", campoKey: "fornecedor" })}
-              {Th({ k: "cor", label: "Cor", campoKey: "cor" })}
-              {Th({ k: "codigo", label: "Código", campoKey: "codigo" })}
-              {Th({ k: "composicao", label: "Composição · larg. · gram.", campoKey: "composicao" })}
-              {modoEstoque && Th({ k: "movimento", label: "Movimento" })}
-              {modoEstoque && master && Th({ k: "preco", label: "Preço", campoKey: "preco", dir: "right" })}
-              {modoEstoque && master && Th({ k: "valor", label: "Valor total", campoKey: "valor", dir: "right" })}
-              {!modoEstoque && Th({ k: "ultima", label: "Última compra", campoKey: "dataCompra" })}
+              {Th({ k: "cor", label: "Cor", campoKey: "cor", dir: "center" })}
+              {Th({ k: "codigo", label: "Código", campoKey: "codigo", dir: "center" })}
+              {Th({ k: "composicao", label: "Composição · larg. · gram.", campoKey: "composicao", dir: "center" })}
+              {modoEstoque && Th({ k: "movimento", label: "Movimento", dir: "center" })}
+              {modoEstoque && master && Th({ k: "preco", label: "Preço", campoKey: "preco", dir: "center" })}
+              {modoEstoque && master && Th({ k: "valor", label: "Valor total", campoKey: "valor", dir: "center" })}
+              {!modoEstoque && Th({ k: "ultima", label: "Última compra", campoKey: "dataCompra", dir: "center" })}
               {/* v1202 — saldo e volumes em colunas próprias, na lateral direita */}
-              {modoEstoque && Th({ k: "saldo", label: "Saldo", campoKey: "quantidade", dir: "right" })}
-              {modoEstoque && Th({ k: "volumes", label: "Volumes", campoKey: "volumes", dir: "right" })}
+              {modoEstoque && Th({ k: "saldo", label: "Saldo", campoKey: "quantidade", dir: "center" })}
+              {modoEstoque && Th({ k: "volumes", label: "Volumes", campoKey: "volumes", dir: "center" })}
               {modoEstoque && <th className="px-2 py-2" style={{ width: 64 }} />}
             </tr>
           </thead>
