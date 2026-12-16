@@ -126,6 +126,9 @@ export function casar(comps, titulos) {
       const difVenc = c.vencBoleto ? Math.abs(Math.round((new Date(`${c.vencBoleto}T00:00:00Z`) - new Date(`${vencT}T00:00:00Z`)) / DIA)) : 0;
       const outroVenc = difVenc > 5;
       const jurosAntes = (c.encargos || 0) > 0 && dias < -1;
+      // v1712 — boleto pago com juros/multa não é de parcela que ainda nem venceu: nem entra como candidata
+      //   (é da parcela vencida — que pode já ter sido baixada à mão: aí o comprovante só é anexado nela)
+      if (jurosAntes || (outroVenc && c.vencBoleto && Math.abs(dias) > 1)) continue;
       const score = (exato ? 100 : 40) + (docOk ? 60 : 0) + sim * 40 + (vencIgual ? 10 : 0) - Math.abs(dias) - (outroVenc ? 40 : 0) - (jurosAntes ? 80 : 0);
       let confianca = exato && forte ? "ALTA" : exato || (forte && Math.abs(dif) <= 0.02 * v) ? "MEDIA" : "BAIXA";
       if (jurosAntes) confianca = "BAIXA"; else if (outroVenc && confianca === "ALTA") confianca = "MEDIA";
@@ -197,6 +200,9 @@ export async function baixarComprovantes(itens, arquivos, { quem } = {}) {
       const h = chaveHash(it.chave);
       if (await prisma.finTituloAnexo.findFirst({ where: { hash: h, titulo: { status: { not: "CANCELADO" } } }, select: { id: true } })) { r.linhas.push(`${it.favorecido}: comprovante já usado — ignorado`); continue; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(it.data || "")) throw new Error("comprovante sem data");
+      // v1712 — um pagamento baixa UMA parcela: com juros/multa no comprovante, a conta tem de estar vencida
+      if ((Number(it.juros) || 0) + (Number(it.multa) || 0) > 0 && Math.round((new Date(`${it.data}T00:00:00Z`) - new Date(t.vencimento)) / 86400000) < -1) {
+        r.linhas.push(`${t.titulo}: comprovante com juros/multa e a conta só vence em ${t.vencimento.toISOString().slice(0, 10).split("-").reverse().join("/")} — é de outra parcela, não baixei`); continue; }
       const valor = r2(it.valor);
       // v1182 — baixa PARCIAL: comprovante menor que a conta (e que o desconto não explica) → a parte paga vira uma conta
       //   própria (PAGA, com o comprovante) e a original fica em aberto só com o saldo
