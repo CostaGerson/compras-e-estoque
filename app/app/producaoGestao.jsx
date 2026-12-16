@@ -744,9 +744,9 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
     if (r.error) return alerta(r.error); onFeito?.(); onClose();
   };
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
-  const confirmar = async () => {
+  const confirmarEnt = async () => {   // v1673 — antes "confirmar" escondia o popup de confirmação (o "Já entregue" caía no aviso do anexo)
     if (!conf.data) return alerta("Informe a data da entrega.");
-    if (!conf.arqs.length) return alerta("Anexe a NF com o recebido (CR): PDF ou foto.");   // v1430
+    if (!conf.arqs.length && !String(conf.obs || "").trim()) return alerta("Anexe a NF com o recebido (CR), PDF ou foto — ou explique na observação por que não tem.");   // v1430 · v1673: a observação dispensa o anexo
     const comprovantes = []; for (const a of conf.arqs) comprovantes.push({ nome: a.name, mime: a.type, base64: await lerB64(a) });   // v1663
     let r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs });
     if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs, dispensarContas: true });   // v1397
@@ -768,10 +768,10 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
           {e?.etapa === "CONFIRMAR" && !trocar && <div className="rounded-lg p-3 space-y-2" style={{ border: `1px solid ${C.line}` }}>
             <div className="font-semibold" style={{ color: C.navy }}>Confirma que o pedido foi entregue?</div>
             <label className="block text-xs" style={{ color: C.sub }}>Data da entrega<input type="date" value={conf.data} max={d.hoje} onChange={(x) => setConf({ ...conf, data: x.target.value })} className="block mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
-            <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF ou fotos) — obrigatório · pode escolher vários arquivos<input type="file" multiple accept="application/pdf,image/*" onChange={(x) => { const fs = [...(x.target.files || [])]; x.target.value = ""; setConf((c) => ({ ...c, arqs: [...c.arqs, ...fs] })); }} className="block mt-0.5 text-xs" /></label>
+            <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF ou fotos) — pode escolher vários arquivos · sem anexo, explique na observação<input type="file" multiple accept="application/pdf,image/*" onChange={(x) => { const fs = [...(x.target.files || [])]; x.target.value = ""; setConf((c) => ({ ...c, arqs: [...c.arqs, ...fs] })); }} className="block mt-0.5 text-xs" /></label>
             {conf.arqs.length > 0 && <div className="space-y-0.5">{conf.arqs.map((a, k) => <div key={k} className="flex items-center gap-2 text-xs" style={{ color: C.navy }}><span className="truncate">{a.name}</span><button type="button" onClick={() => setConf((c) => ({ ...c, arqs: c.arqs.filter((_, j) => j !== k) }))} style={{ color: C.red }}>remover</button></div>)}</div>}
             <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={conf.obs} onChange={(x) => setConf({ ...conf, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
-            <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmar} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
+            <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmarEnt} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
               <button onClick={() => setTrocar(true)} className="text-xs" style={{ color: C.sub }}>trocar a forma de entrega</button></div>
           </div>}
           {["EM_ROTA", "AGENDAR_COLETA"].includes(e?.etapa) && !trocar && <div className="text-xs" style={{ color: C.sub }}>{e.etapa === "EM_ROTA" ? "Quando o motorista concluir a parada, a Brenda recebe a tarefa de confirmar a entrega subindo a NF assinada (CR)." : "Quando a demanda ADM de agendamento for concluída, o pedido passa para \"Confirmar entrega\"."}
