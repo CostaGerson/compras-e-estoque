@@ -724,7 +724,7 @@ function EntregasCartao({ lista, pendentes }) {
 const lerB64 = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => res(String(fr.result)); fr.readAsDataURL(file); });
 function EntregaModal({ numero, user, onClose, onFeito }) {
   const [d, setD] = useState(null), [modo, setModo] = useState(null), [f, setF] = useState({}), [busy, setBusy] = useState(false), [trocar, setTrocar] = useState(false);
-  const [conf, setConf] = useState({ data: "", arq: null, obs: "" });
+  const [conf, setConf] = useState({ data: "", arqs: [], obs: "" });   // v1663 — vários arquivos no CR
   useEffect(() => { fetch(`/api/producao/entrega?u=${user.id}&numero=${encodeURIComponent(numero)}`).then((r) => r.json()).then((x) => {
     if (x.error) { alerta(x.error); return onClose(); }
     setD(x); setModo(x.estado?.modo || x.estado?.sugestao || "ROTA"); setF({ data: x.hoje, endereco: x.endereco, contato: x.contato, telefone: x.telefone, obs: "" }); setConf((c) => ({ ...c, data: x.hoje }));
@@ -746,10 +746,10 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
   const definir = async () => { const r = await post({ acao: "definir", modo, ...f }); if (r.error) return alerta(r.error); onFeito?.(); onClose(); };
   const confirmar = async () => {
     if (!conf.data) return alerta("Informe a data da entrega.");
-    if (!conf.arq) return alerta("Anexe o PDF da NF escaneada com o recebido (CR).");   // v1430
-    let comprovante = null; if (conf.arq) comprovante = { nome: conf.arq.name, mime: conf.arq.type, base64: await lerB64(conf.arq) };
-    let r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs });
-    if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovante, obs: conf.obs, dispensarContas: true });   // v1397
+    if (!conf.arqs.length) return alerta("Anexe o PDF da NF escaneada com o recebido (CR).");   // v1430
+    const comprovantes = []; for (const a of conf.arqs) comprovantes.push({ nome: a.name, mime: a.type, base64: await lerB64(a) });   // v1663
+    let r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs });
+    if (r.error && r.semContas && (await confirmar(`${r.error}\n\nDispensar as contas a receber e confirmar a entrega mesmo assim?`))) r = await post({ acao: "confirmar", data: conf.data, comprovantes, obs: conf.obs, dispensarContas: true });   // v1397
     if (r.error) return alerta(r.error); onFeito?.(); onClose();
   };
   const inpS = { border: `1px solid ${C.line}`, background: "#fff" };
@@ -763,11 +763,13 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
         {!d ? <div className="p-6 text-center"><Loader2 size={18} className="animate-spin inline" /></div> : <div className="p-4 space-y-3 text-sm">
           <div className="text-xs" style={{ color: C.sub }}>{d.cliente} · NF {d.nfs.join(", ") || "—"}{d.formaEntrega ? ` · forma do pedido: ${d.formaEntrega.toLowerCase()}` : ""}</div>
           {e && <div className="flex items-center gap-2"><ChipEntrega e={e} /><span className="text-xs" style={{ color: C.sub }}>{e.texto}</span></div>}
-          {e?.etapa === "ENTREGUE" && e.temComprovante && <a href={`/api/producao/entrega?u=${user.id}&numero=${encodeURIComponent(numero)}&comprovante=1`} target="_blank" rel="noopener" className="text-xs font-semibold" style={{ color: C.accent }}>Ver comprovante de entrega</a>}
+          {e?.etapa === "ENTREGUE" && (d.comprovantes?.length ? <div className="flex flex-wrap gap-x-3 gap-y-1">{d.comprovantes.map((a, k) => <a key={a.id} href={`/api/producao/entrega?u=${user.id}&numero=${encodeURIComponent(numero)}&comprovante=1&arquivo=${a.id}`} target="_blank" rel="noopener" className="text-xs font-semibold" style={{ color: C.accent }}>{d.comprovantes.length > 1 ? `Comprovante ${k + 1}` : "Ver comprovante de entrega"}</a>)}</div>
+            : e.temComprovante && <a href={`/api/producao/entrega?u=${user.id}&numero=${encodeURIComponent(numero)}&comprovante=1`} target="_blank" rel="noopener" className="text-xs font-semibold" style={{ color: C.accent }}>Ver comprovante de entrega</a>)}
           {e?.etapa === "CONFIRMAR" && !trocar && <div className="rounded-lg p-3 space-y-2" style={{ border: `1px solid ${C.line}` }}>
             <div className="font-semibold" style={{ color: C.navy }}>Confirma que o pedido foi entregue?</div>
             <label className="block text-xs" style={{ color: C.sub }}>Data da entrega<input type="date" value={conf.data} max={d.hoje} onChange={(x) => setConf({ ...conf, data: x.target.value })} className="block mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
-            <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF) — obrigatório<input type="file" accept="application/pdf,image/*" onChange={(x) => setConf({ ...conf, arq: x.target.files?.[0] || null })} className="block mt-0.5 text-xs" /></label>
+            <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF ou fotos) — obrigatório · pode escolher vários arquivos<input type="file" multiple accept="application/pdf,image/*" onChange={(x) => { const fs = [...(x.target.files || [])]; x.target.value = ""; setConf((c) => ({ ...c, arqs: [...c.arqs, ...fs] })); }} className="block mt-0.5 text-xs" /></label>
+            {conf.arqs.length > 0 && <div className="space-y-0.5">{conf.arqs.map((a, k) => <div key={k} className="flex items-center gap-2 text-xs" style={{ color: C.navy }}><span className="truncate">{a.name}</span><button type="button" onClick={() => setConf((c) => ({ ...c, arqs: c.arqs.filter((_, j) => j !== k) }))} style={{ color: C.red }}>remover</button></div>)}</div>}
             <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={conf.obs} onChange={(x) => setConf({ ...conf, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
             <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmar} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
               <button onClick={() => setTrocar(true)} className="text-xs" style={{ color: C.sub }}>trocar a forma de entrega</button></div>

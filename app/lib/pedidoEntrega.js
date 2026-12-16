@@ -44,7 +44,7 @@ export async function entregasFeitas(p, g, cache = {}) {
   }
   return { ents, rota, nfsAt };
 }
-const resumoEnt = (ents) => ents.map((e) => ({ data: isoD(e.data), nfs: (e.nfs || []).filter((n) => n !== "SEM-NF"), semNota: (e.nfs || []).includes("SEM-NF") || undefined, modo: e.modo || null, porRota: e.porRota || undefined, comprovanteId: e.comprovanteId || null }));
+const resumoEnt = (ents) => ents.map((e) => ({ comprovanteIds: e.comprovanteIds || undefined, data: isoD(e.data), nfs: (e.nfs || []).filter((n) => n !== "SEM-NF"), semNota: (e.nfs || []).includes("SEM-NF") || undefined, modo: e.modo || null, porRota: e.porRota || undefined, comprovanteId: e.comprovanteId || null }));
 
 // estado atual (sem gravar); a rota concluída e a demanda ADM concluída são lidas aqui
 export async function estadoEntrega(p, cache = {}) {
@@ -120,7 +120,8 @@ export async function dadosEntrega(numero) {
   if (!p) return { error: "Pedido não encontrado." };
   const c = await clienteDo(p);
   return { estado: await estadoEntrega(p), nfs: nfsDo(p), formaEntrega: p.formaEntrega || null, cliente: p.cliente,
-    endereco: c ? juntaEnd(c) : "", contato: c?.preposto || "", telefone: c?.telefones || "", clienteId: c?.id || null, hoje: hojeSP() };
+    endereco: c ? juntaEnd(c) : "", contato: c?.preposto || "", telefone: c?.telefones || "", clienteId: c?.id || null, hoje: hojeSP(),
+    comprovantes: await prisma.pedidoArquivo.findMany({ where: { pedidoNumero: p.numero, tipo: "COMPROVANTE_ENTREGA" }, select: { id: true, nome: true }, orderBy: { id: "asc" } }).catch(() => []) };   // v1663
 }
 
 // b: { modo: ROTA|RETIRADA|COLETA, data?, endereco?, contato?, telefone?, obs? }
@@ -176,12 +177,17 @@ export async function confirmarEntrega(numero, b, u) {
   if (ehTotal && !remessasDe(p).length && !p.interno && !b.dispensarContas && !b.porTarefa) {   /* v1430 — CR subido na tarefa: a crítica de contas fica na Operação */ const c = await (await import("@/lib/pedidoContas")).contasDosPedidos([p]).catch(() => null); const x = c?.[p.numero];
     if (x && !x.cobre) return { error: `O pedido ${p.numero} não tem contas a receber que cubram o total (R$ ${x.soma.toFixed(2).replace(".", ",")} de R$ ${(x.alvo ?? x.total).toFixed(2).replace(".", ",")}). Lance as contas (card do pedido › Faturar) ou dispense as contas para concluir.`, semContas: true }; }
   const g = { ...(p.entregaGestao && typeof p.entregaGestao === "object" ? p.entregaGestao : {}) };
-  let comprovanteId = null;
-  if (b.comprovante?.base64) {
-    const a = await prisma.pedidoArquivo.create({ data: { pedidoNumero: p.numero, tipo: "COMPROVANTE_ENTREGA", nome: `CR ${pendentes.filter((n) => n !== "SEM-NF").length ? `NF ${pendentes.filter((n) => n !== "SEM-NF").join(", ")}` : "SEM NF"} - PEDIDO ${p.numero}${(String(b.comprovante.nome || "").match(/\.[a-z0-9]+$/i) || [".pdf"])[0]}`.slice(0, 200),   /* v1430 — CR com a NF */ mime: b.comprovante.mime || null,
-      conteudo: String(b.comprovante.base64).replace(/^data:[^,]*,/, ""), criadoPorNome: nomeU(u) } });
-    comprovanteId = a.id;
+  // v1663 — o CR pode ter vários arquivos (b.comprovantes: [{ nome, mime, base64 }]); o primeiro continua sendo o comprovanteId
+  const arqs = [...(Array.isArray(b.comprovantes) ? b.comprovantes : []), ...(b.comprovante ? [b.comprovante] : [])].filter((x) => x?.base64);
+  const nfTxt = pendentes.filter((n) => n !== "SEM-NF").length ? `NF ${pendentes.filter((n) => n !== "SEM-NF").join(", ")}` : "SEM NF";
+  const comprovanteIds = [];
+  for (const [k, x] of arqs.entries()) {
+    const ext = (String(x.nome || "").match(/\.[a-z0-9]+$/i) || [".pdf"])[0];
+    const a = await prisma.pedidoArquivo.create({ data: { pedidoNumero: p.numero, tipo: "COMPROVANTE_ENTREGA", nome: `CR ${nfTxt} - PEDIDO ${p.numero}${arqs.length > 1 ? ` (${k + 1} de ${arqs.length})` : ""}${ext}`.slice(0, 200),   /* v1430 — CR com a NF */ mime: x.mime || null,
+      conteudo: String(x.base64).replace(/^data:[^,]*,/, ""), criadoPorNome: nomeU(u) } });
+    comprovanteIds.push(a.id);
   }
+  const comprovanteId = comprovanteIds[0] || null;
   // v1397 — concluída sem contas a receber cobrindo o total (dispensado por quem confirmou)
   if (b.dispensarContas) await prisma.pedidoVenda.update({ where: { id: p.id }, data: { obs: [p.obs, `ENTREGA CONCLUÍDA COM CONTAS A RECEBER DISPENSADAS · ${nomeU(u)} · ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`].filter(Boolean).join(" · ").slice(0, 2000) } }).catch(() => null);
   // v1399 — registra a entrega desta(s) NF(s); a próxima (restante faturado) começa do zero (forma de entrega nova)
@@ -191,6 +197,7 @@ export async function confirmarEntrega(numero, b, u) {
   g.entregas = entregas;
   Object.assign(g, { entregueEm: ehTotal ? b.data : null, confirmadoPor: nomeU(u), confirmadoEm: new Date().toISOString(), comprovanteId, obsEntrega: b.obs || null, contasDispensadas: !!b.dispensarContas || undefined, ...(ehTotal ? { modo: g.modo || "RETIRADA" } : {}) });
   g.entregas[g.entregas.length - 1].comprovanteId = comprovanteId;
+  if (comprovanteIds.length > 1) { g.comprovanteIds = comprovanteIds; g.entregas[g.entregas.length - 1].comprovanteIds = comprovanteIds; }
   await prisma.pedidoVenda.update({ where: { id: p.id }, data: { entregaGestao: g } });
   if (ehTotal) await prisma.pp.updateMany({ where: { numero: p.numero, entregueEm: null }, data: { entregueEm: dUTC(b.data), entreguePor: nomeU(u) } }).catch(() => null);
   const estado = await estadoEntrega({ ...p, entregaGestao: g });
@@ -304,10 +311,10 @@ export async function bloqueioTarefaEntregar(t) {
 }
 export async function aoConcluirTarefaEntregar(t, u) {
   const m = /^ENTREGAR\|([^|]+)\|/.exec(String(t?.pcpChave || "")); if (!m) return null;
-  const a = await prisma.tarefaArquivo.findFirst({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { nome: { endsWith: ".pdf", mode: "insensitive" } }] }, orderBy: { id: "desc" } });
-  if (!a) return null;
-  const nfTxt = (t.titulo.match(/· (NF [^·]+|SEM NF) ·/) || [])[1] || "";
-  return confirmarEntrega(m[1], { data: hojeSP(), porTarefa: true, comprovante: { nome: `CR ${nfTxt.trim()} - PEDIDO ${m[1]}.pdf`.replace(/\s+/g, " "), mime: a.mime || "application/pdf", base64: a.conteudo },
+  // v1663 — todos os PDFs e imagens da tarefa viram o CR do pedido (antes só o último PDF)
+  const as = await prisma.tarefaArquivo.findMany({ where: { tarefaId: t.id, OR: [{ mime: { contains: "pdf" } }, { mime: { startsWith: "image/" } }, { nome: { endsWith: ".pdf", mode: "insensitive" } }] }, orderBy: { id: "asc" } });
+  if (!as.length) return null;
+  return confirmarEntrega(m[1], { data: hojeSP(), porTarefa: true, comprovantes: as.map((a) => ({ nome: a.nome, mime: a.mime || "application/pdf", base64: a.conteudo })),
     obs: `CR SUBIDO NA TAREFA "${t.titulo}"` }, u);
 }
 
