@@ -21,6 +21,17 @@ const qtdU = (v, u) => { const c = CONTAVEIS.has(String(u || "").toUpperCase()) 
 const qtdG = (v, u, emb) => (emb ? `${qtdU(v, u)} · ${Math.ceil((Number(v) || 0) / emb - 1e-9)} grosa(s)` : qtdU(v, u));
 const tipoMat = (m) => (m.papel === "FORRO" ? "forro" : m.categoria === "MALHA" ? "malha" : m.categoria === "AVIAMENTO" ? "aviamento" : "tecido");
 const dBR = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—");
+// v1666 — nota com conta já baixada: pergunta e estorna a(s) baixa(s) ali mesmo (a conta volta para em aberto). true = estornou todas.
+async function estornarBaixasNf(baixadas, user) {
+  const lista = baixadas.map((t) => `• ${t.parceiro || "—"} · ${brl(t.valor)} · ${t.tipo === "RECEBER" ? "recebida" : "paga"} em ${dBR(t.dataPagamento)}`).join("\n");
+  if (!(await confirmar(`Esta nota tem ${baixadas.length} conta(s) já baixada(s):\n\n${lista}\n\nEstornar a(s) baixa(s) agora e continuar a exclusão? A conta volta para em aberto e depois vai para a lixeira com a nota.`))) return false;
+  for (const t of baixadas) {
+    const r = await fetch(`/api/fin/titulos/${t.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user?.id, acao: "estornar" }) });
+    const x = await r.json().catch(() => ({}));
+    if (!r.ok) { await alerta(`Não consegui estornar a baixa de ${t.parceiro || "—"} (${brl(t.valor)}): ${x.error || "sem permissão"}.`); return false; }
+  }
+  return true;
+}
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const rotPed = (n, cli) => (/^AV\d+$/.test(String(n || "")) ? `Compra avulsa · ${cli || ""}` : `Pedido ${n} · ${cli || ""}`);   // v419
 const nomeUser = (u) => `${u?.nome || ""} ${u?.sobrenome || ""}`.trim();
@@ -2750,7 +2761,13 @@ function NfsDaOc({ o, user, onMudou }) {
   async function excluir(n) {
     if (!(await confirmar(`Tirar a NF ${n.numero} desta OC?`))) return;
     const tudo = await confirmar(`Excluir também a NF ${n.numero} do movimento fiscal? As contas lançadas por ela vão para a lixeira do contas a pagar.\n\n(Cancelar = só tira da OC e a nota continua no movimento fiscal.)`);
-    post({ acao: "excluir", fiscalNotaId: n.id, excluirRegistro: tudo, quem: nomeUser(user) }, (x) => `NF ${n.numero} retirada da OC${tudo ? ` e excluída do movimento fiscal${x.contas ? ` (${x.contas} conta(s) na lixeira)` : ""}` : ""}.`);
+    const corpo = { acao: "excluir", fiscalNotaId: n.id, excluirRegistro: tudo, quem: nomeUser(user) };
+    const msg = (x) => `NF ${n.numero} retirada da OC${tudo ? ` e excluída do movimento fiscal${x.contas ? ` (${x.contas} conta(s) na lixeira)` : ""}${x.estoqueArtigos ? ` · entrada no estoque estornada (${x.estoqueArtigos} artigo(s))` : ""}` : ""}.`;
+    // v1666 — conta da nota já baixada: oferece estornar a baixa aqui mesmo e excluir em seguida
+    setOc2(true); const r = await fetch("/api/compras/oc/nf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ocId: o.id, ...corpo }) }); const x = await r.json().catch(() => ({})); setOc2(false);
+    if (!r.ok && x.baixadas?.length) { if (!(await estornarBaixasNf(x.baixadas, user))) return; return post(corpo, msg); }
+    if (!r.ok) return alerta(x.error || "Erro.");
+    await alerta(msg(x)); onMudou(); conferir();
   }
   const crit = conf?.criticas || [];
   const corrigiveis = crit.filter((c) => ["QTD", "VALOR", "PRAZO", "TOTAL", "ITEM_FALTA", "ITEM_SOBRA"].includes(c.tipo));

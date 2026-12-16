@@ -209,7 +209,7 @@ export async function dadosSubstituicao(movId) {
 }
 
 // exclui (manda para a lixeira) lançamentos: tira do saldo o que entrou (ou devolve o que saiu) e marca as etiquetas
-async function paraLixeira({ artigo, movs, vols, tipo, descricao, quem, zerar = false }) {
+export async function paraLixeira({ artigo, movs, vols, tipo, descricao, quem, zerar = false }) {
   const agora = new Date();
   let ajuste = 0;
   for (const m of movs) ajuste += (ENTRA.includes(m.tipo) ? 1 : -1) * Number(m.quantidade);

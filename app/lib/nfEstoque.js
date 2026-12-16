@@ -228,6 +228,31 @@ export async function darEntrada(id, { itens: editados = [], dispensar: _d = fal
   return r;
 }
 
+// v1666 — NF excluída do movimento fiscal: ESTORNA a entrada que ela deu no estoque
+//   (tira do saldo de cada artigo, as entradas e etiquetas vão para a lixeira do estoque e os itens da NF saem, para poder dar entrada de novo)
+export async function estornarEntradaNf(fiscalNotaId, quem) {
+  const n = await prisma.fiscalNota.findUnique({ where: { id: Number(fiscalNotaId) || 0 }, select: { id: true, numero: true, chave: true, xml: true, estoqueStatus: true } });
+  if (!n) return { artigos: 0 };
+  let chave = /^\d{44}$/.test(String(n.chave || "")) ? n.chave : null;
+  if (!chave && n.xml) { try { chave = parseXmlNfe(n.xml).chave || null; } catch {} }
+  const nota = chave ? await prisma.notaFiscal.findUnique({ where: { chave }, select: { id: true, numero: true } }) : null;
+  const movs = nota ? await prisma.estoqueMovimentacao.findMany({ where: { nfId: nota.id, tipo: "ENTRADA", excluidoEm: null } }) : [];
+  const vols = await prisma.estoqueVolume.findMany({ where: { fiscalNotaId: n.id, excluidoEm: null } });
+  const { paraLixeira } = await import("@/lib/estoqueManual");
+  const arts = [...new Set([...movs.map((m) => m.artigoId), ...vols.map((v) => v.artigoId)])];
+  const detalhe = [];
+  for (const aid of arts) {
+    const a = await prisma.artigo.findUnique({ where: { id: aid } });
+    if (!a) continue;
+    const ms = movs.filter((m) => m.artigoId === aid), vs = vols.filter((v) => v.artigoId === aid);
+    const r = await paraLixeira({ artigo: a, movs: ms, vols: vs, tipo: "LANCAMENTO", quem,
+      descricao: `ESTORNO DA NF ${n.numero} (nota excluída) · ${a.artigoInterno || a.nome}${a.cor ? ` · ${a.cor}` : ""} · ${ms.reduce((x, m) => x + Number(m.quantidade), 0)} ${a.unidade}` });
+    detalhe.push({ artigoId: aid, ajuste: r.ajuste, saldoNegativo: Number(a.quantidade || 0) - r.ajuste < -1e-9 || undefined });
+  }
+  if (nota) await prisma.nfItem.deleteMany({ where: { nfId: nota.id } }).catch(() => null);
+  return { artigos: detalhe.length, detalhe };
+}
+
 // NFs de compra aguardando a entrada no estoque
 export async function pendentesEstoque() {
   return prisma.fiscalNota.findMany({ where: { estoqueStatus: "PENDENTE" }, orderBy: { emissao: "desc" }, take: 200,

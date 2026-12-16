@@ -253,8 +253,17 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
   const excluir = async (n) => {
     if (n.erp?.status === "AUTORIZADA") return alerta(`A ${n.erp.tipo} ${n.numero} foi emitida pelo ERP e está autorizada: cancele a nota antes de excluir o registro.`);
     if (!(await confirmar(`Excluir o registro da NF ${n.numero} (${n.parceiro})?\n\nAs contas criadas por esta importação vão para a lixeira do contas a pagar/receber.`))) return;
-    try { const r = await api(`/api/fiscal/${n.id}`, "DELETE", { usuarioId: user.id }); setMsg(`NF ${n.numero} excluída${r.contas ? ` · ${r.contas} conta(s) na lixeira` : ""}.`); carregar(); }
-    catch (e) { alerta(e.message); }
+    const del = () => fetch(`/api/fiscal/${n.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id }) }).then(async (r) => ({ ok: r.ok, x: await r.json().catch(() => ({})) }));
+    let { ok, x } = await del();
+    // v1666 — conta já baixada: pergunta e estorna a baixa aqui mesmo, depois exclui
+    if (!ok && x.baixadas?.length) {
+      const lista = x.baixadas.map((t) => `• ${t.parceiro || "—"} · R$ ${brl(t.valor)} · ${t.tipo === "RECEBER" ? "recebida" : "paga"} em ${dBR(t.dataPagamento)}`).join("\n");
+      if (!(await confirmar(`Esta nota tem ${x.baixadas.length} conta(s) já baixada(s):\n\n${lista}\n\nEstornar a(s) baixa(s) agora e excluir a nota? A conta volta para em aberto e vai para a lixeira com a nota.`))) return;
+      for (const t of x.baixadas) { try { await api(`/api/fin/titulos/${t.id}`, "PATCH", { usuarioId: user.id, acao: "estornar" }); } catch (e) { return alerta(`Não consegui estornar a baixa de ${t.parceiro || "—"}: ${e.message}`); } }
+      ({ ok, x } = await del());
+    }
+    if (!ok) return alerta(x.error || "Erro");
+    setMsg(`NF ${n.numero} excluída${x.contas ? ` · ${x.contas} conta(s) na lixeira` : ""}${x.estoqueArtigos ? ` · entrada no estoque estornada (${x.estoqueArtigos} artigo(s))` : ""}.`); carregar();
   };
   const vistarKm = async (n) => {   // v408
     if (!(await confirmar(`Vistar a NF ${n.numero} (${n.parceiro}) do KM?\n\nA crítica sai sem os arquivos no sistema.`))) return;

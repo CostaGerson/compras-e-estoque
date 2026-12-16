@@ -736,15 +736,21 @@ export async function excluirRegistro(id, quem) {
   const parc = Array.isArray(n.parcelas) ? n.parcelas : [];
   const criadas = parc.filter((p) => p.situacao === "CRIADA" && p.tituloId);
   const ts = criadas.length ? await prisma.finTitulo.findMany({ where: { id: { in: criadas.map((p) => p.tituloId) } } }) : [];
-  if (ts.some((t) => t.status === "PAGO")) return { error: "Há conta desta nota já baixada. Estorne a baixa no contas a pagar/receber antes de excluir." };
+  // v1666 — devolve as contas baixadas para a tela oferecer o estorno ali mesmo
+  const pagas = ts.filter((t) => t.status === "PAGO");
+  if (pagas.length) return { error: "Há conta desta nota já baixada. Estorne a baixa no contas a pagar/receber antes de excluir.",
+    baixadas: pagas.map((t) => ({ id: t.id, tipo: t.tipo, parceiro: t.parceiro, valor: Number(t.valorPago ?? t.valor), dataPagamento: t.dataPagamento ? t.dataPagamento.toISOString().slice(0, 10) : null })) };
   const { excluirTitulo } = await import("@/lib/finLote");
   for (const t of ts) await excluirTitulo(t, quem);
+  // v1666 — a entrada que a nota deu no estoque é estornada junto
+  let estoque = null;
+  if (n.tipo === "ENTRADA") { try { estoque = await (await import("@/lib/nfEstoque")).estornarEntradaNf(n.id, quem); } catch (e) { console.log("fiscal/estorno estoque:", e.message); } }
   const hashes = [n.hashXml, n.hashPdf].filter(Boolean);
   const ligadas = parc.filter((p) => p.situacao !== "CRIADA" && p.tituloId).map((p) => p.tituloId);
   if (ligadas.length && hashes.length) await prisma.finTituloAnexo.deleteMany({ where: { tituloId: { in: ligadas }, hash: { in: hashes } } });
   if (n.tipo === "SAIDA") await prisma.finNfSaida.deleteMany({ where: { chave: (n.chave || n.chaveRegistro).slice(0, 60), docId: null } }).catch(() => null);
   await prisma.fiscalNota.delete({ where: { id: n.id } });
-  return { ok: true, contas: ts.length };
+  return { ok: true, contas: ts.length, estoqueArtigos: estoque?.artigos || 0 };
 }
 
 /* ---------------- 4) registro geral (Dados › Notas fiscais) ---------------- */

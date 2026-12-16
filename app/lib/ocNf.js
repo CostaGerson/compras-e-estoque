@@ -31,10 +31,12 @@ export async function desligarNfOc(ocId, fiscalNotaId, excluir, quem) {
   const n = await prisma.fiscalNota.findFirst({ where: { id: Number(fiscalNotaId), ocId: Number(ocId) } });
   if (!n) return { error: "Nota não está nesta OC." };
   await prisma.fiscalNota.update({ where: { id: n.id }, data: { ocId: null } });
-  let contas = 0;
-  if (excluir) { const { excluirRegistro } = await import("@/lib/fiscal"); const r = await excluirRegistro(n.id, quem); if (r?.error) return r; contas = r?.contas || 0; }
+  let contas = 0, estoque = 0;
+  if (excluir) { const { excluirRegistro } = await import("@/lib/fiscal"); const r = await excluirRegistro(n.id, quem);
+    if (r?.error) { await prisma.fiscalNota.update({ where: { id: n.id }, data: { ocId: n.ocId } }).catch(() => null); return r; }   // v1666 — não excluiu: a nota continua na OC
+    contas = r?.contas || 0; estoque = r?.estoqueArtigos || 0; }
   await refazNfOc(Number(ocId));
-  return { ok: true, contas };
+  return { ok: true, contas, estoqueArtigos: estoque };
 }
 
 // condição de pagamento → dias (ex.: "30/60/90", "28 DDL", "à vista")
