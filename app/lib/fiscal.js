@@ -400,7 +400,11 @@ export async function gravar(notas, u) {
   const paraOc = [];   // v494 — notas subidas pela OC
   for (const n0 of notas || []) {
     const n = { ...n0, parceiro: up(n0.parceiro), documento: so(n0.documento) || null, numero: String(n0.numero || "").trim().replace(/^0+(?=\d)/, ""), valor: r2(n0.valor) };
-    if (n.decisao === "IGNORAR") { res.push({ numero: n.numero, situacao: "IGNORADA" }); continue; }
+    if (n.decisao === "IGNORAR") {
+      // v1676 — nota já no movimento fiscal subida pela OC: liga à OC mesmo assim (antes ficava solta e parecia excluída)
+      if (n0.ocId && n.chaveRegistro) paraOc.push({ ocId: Number(n0.ocId), chaveRegistro: n.chaveRegistro });
+      res.push({ numero: n.numero, situacao: "IGNORADA", ...(n0.ocId ? { ligadaOc: true } : {}) }); continue;
+    }
     // PDF de NFS-e: a chave do registro sai dos dados conferidos na tela (prestador + número)
     if (!n.chaveRegistro || (n.fonte === "PDF" && n.modelo === "NFS-e" && n.decisao !== "COMPLETAR")) {   // v548 — completar: mantém a chave da nota já registrada
       const prest = so(n.tipo === "SAIDA" ? n.emitDoc : n.documento);
