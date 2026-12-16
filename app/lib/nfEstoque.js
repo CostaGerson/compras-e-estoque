@@ -139,7 +139,13 @@ export async function darEntrada(id, { itens: editados = [], dispensar: _d = fal
   const fornAuto = await fornecedorDoEmitente(nf).catch(() => null);
   // a mesma NF importada pela tela de Estoque já movimentou: não soma de novo
   const jaEstoque = nf.chave ? await prisma.notaFiscal.findUnique({ where: { chave: nf.chave }, select: { id: true, _count: { select: { itens: true } } } }) : null;
-  if (jaEstoque?._count?.itens > 0) {
+  // v1692 — NF com parte dos itens no estoque (entrada excluída do estoque): dá entrada só no que falta
+  const jaDesc = {};
+  if (jaEstoque?._count?.itens > 0) for (const x of await prisma.nfItem.findMany({ where: { nfId: jaEstoque.id }, select: { descricaoNf: true } })) jaDesc[norm(x.descricaoNf)] = (jaDesc[norm(x.descricaoNf)] || 0) + 1;
+  const faltaAlgum = jaEstoque?._count?.itens > 0 ? (await itensParaParametrizar(id)).itens.some((s) => { const k = norm(s.xProd); if (jaDesc[k] > 0) { jaDesc[k]--; return false; } return true; }) : false;
+  for (const k of Object.keys(jaDesc)) delete jaDesc[k];
+  if (jaEstoque?._count?.itens > 0) for (const x of await prisma.nfItem.findMany({ where: { nfId: jaEstoque.id }, select: { descricaoNf: true } })) jaDesc[norm(x.descricaoNf)] = (jaDesc[norm(x.descricaoNf)] || 0) + 1;
+  if (jaEstoque?._count?.itens > 0 && !faltaAlgum) {
     await prisma.fiscalNota.update({ where: { id: n.id }, data: { estoqueStatus: "LANCADO", estoqueEm: new Date() } });
     return { ok: true, jaNoEstoque: true, itens: 0 };
   }
@@ -150,7 +156,7 @@ export async function darEntrada(id, { itens: editados = [], dispensar: _d = fal
   { const ids = (Array.isArray(n.parcelas) ? n.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean);   // v1452 — contas do movimento fiscal ficam ligadas à NF do estoque
     if (ids.length) await prisma.finTitulo.updateMany({ where: { id: { in: ids }, nfId: null }, data: { nfId: nota.id } }).catch(() => null); }
   const porIdx = Object.fromEntries((editados || []).map((x) => [Number(x.idx), x.dados || {}]));
-  const sug = (await itensParaParametrizar(id)).itens;
+  const sug = (await itensParaParametrizar(id)).itens.filter((s) => { const k = norm(s.xProd); if (jaDesc[k] > 0) { jaDesc[k]--; return false; } return true; });   // v1692 — só o que falta
   const dataCompra = nf.dataEmissao ? new Date(nf.dataEmissao) : n.emissao;
   const r = { ok: true, itens: 0, criados: 0, somados: 0, equivalencias: 0, detalhe: [] };
   // v1157 — todo item da NF precisa do artigo interno (nome padrão), tipo, cor e fornecedor antes de qualquer entrada
@@ -245,7 +251,7 @@ export async function estornarEntradaNf(fiscalNotaId, quem) {
     const a = await prisma.artigo.findUnique({ where: { id: aid } });
     if (!a) continue;
     const ms = movs.filter((m) => m.artigoId === aid), vs = vols.filter((v) => v.artigoId === aid);
-    const r = await paraLixeira({ artigo: a, movs: ms, vols: vs, tipo: "LANCAMENTO", quem,
+    const r = await paraLixeira({ artigo: a, movs: ms, vols: vs, tipo: "LANCAMENTO", quem, semReabrirNf: true,
       descricao: `ESTORNO DA NF ${n.numero} (nota excluída) · ${a.artigoInterno || a.nome}${a.cor ? ` · ${a.cor}` : ""} · ${ms.reduce((x, m) => x + Number(m.quantidade), 0)} ${a.unidade}` });
     detalhe.push({ artigoId: aid, ajuste: r.ajuste, saldoNegativo: Number(a.quantidade || 0) - r.ajuste < -1e-9 || undefined });
   }

@@ -182,11 +182,15 @@ export async function movimentosArtigo(artigoId) {
   await ligarVolumes(artigoId).catch(() => null);
   const movs = await prisma.estoqueMovimentacao.findMany({ where: { artigoId, excluidoEm: null }, orderBy: { createdAt: "desc" },
     select: { id: true, tipo: true, quantidade: true, createdAt: true, perfil: true, observacao: true, volumeId: true, criadoPorNome: true, usuarioId: true,
-      nf: { select: { id: true, numero: true, temPdf: true, temXml: true, dataEmissao: true } }, fme: { select: { id: true, numero: true } } } });
+      nf: { select: { id: true, numero: true, temPdf: true, temXml: true, dataEmissao: true, chave: true } }, fme: { select: { id: true, numero: true } } } });
+  const chaves = [...new Set(movs.map((m) => m.nf?.chave).filter(Boolean))];   // v1692 — NF do movimento fiscal (volumes/etiquetas)
+  const fns = chaves.length ? await prisma.fiscalNota.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true } }).catch(() => []) : [];
+  const fnDe = Object.fromEntries(fns.map((f) => [f.chave, f.id]));
   const uids = [...new Set(movs.filter((m) => !m.criadoPorNome && m.usuarioId).map((m) => m.usuarioId))];
   const us = Object.fromEntries((uids.length ? await prisma.usuario.findMany({ where: { id: { in: uids } }, select: { id: true, nome: true, sobrenome: true } }) : []).map((u) => [u.id, [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase()]));
   return movs.map((m) => ({ ...m, responsavel: m.criadoPorNome || us[m.usuarioId] || m.perfil || null, etiqueta: m.volumeId ? codVol(m.volumeId) : null,
-    podeSubstituir: m.tipo === "ENTRADA" && !!m.volumeId && !m.nf && !m.fme, podeExcluir: m.tipo === "ENTRADA" && !m.nf && !m.fme }));
+    podeSubstituir: m.tipo === "ENTRADA" && !!m.volumeId && !m.nf && !m.fme, podeExcluir: m.tipo === "ENTRADA" && !m.fme,
+    fiscalNotaId: m.nf?.chave ? fnDe[m.nf.chave] || null : null }));
 }
 
 // campos para o formulário de substituição (o que foi digitado na entrada; entradas antigas: reconstrói pelo artigo)
@@ -211,7 +215,7 @@ export async function dadosSubstituicao(movId) {
 }
 
 // exclui (manda para a lixeira) lançamentos: tira do saldo o que entrou (ou devolve o que saiu) e marca as etiquetas
-export async function paraLixeira({ artigo, movs, vols, tipo, descricao, quem, zerar = false }) {
+export async function paraLixeira({ artigo, movs, vols, tipo, descricao, quem, zerar = false, semReabrirNf = false }) {
   const agora = new Date();
   let ajuste = 0;
   for (const m of movs) ajuste += (ENTRA.includes(m.tipo) ? 1 : -1) * Number(m.quantidade);
@@ -222,17 +226,33 @@ export async function paraLixeira({ artigo, movs, vols, tipo, descricao, quem, z
   await prisma.artigo.update({ where: { id: artigo.id }, data: { quantidade: r3(Number(artigo.quantidade || 0) - ajuste), abaixoMinimoAvisado: false } });
   const etiquetas = vols.map((v) => codVol(v.id));
   const l = await prisma.estoqueLixeira.create({ data: { tipo, artigoId: artigo.id, descricao: descricao.slice(0, 300), movIds: movs.map((m) => m.id), volIds: vols.map((v) => v.id), etiquetas, ajuste, excluidoPorNome: quem || null } });
-  return { lixeiraId: l.id, etiquetas, ajuste };
+  // v1692 — entrada de NF excluída do estoque: o item sai da NF do estoque e a NF fica "falta dar entrada no estoque" no movimento fiscal
+  let nfsReabertas = [];
+  if (!semReabrirNf) for (const nfId of [...new Set(movs.filter((m) => m.nfId && m.tipo === "ENTRADA").map((m) => m.nfId))]) nfsReabertas.push(...await reabrirNfNoEstoque(nfId, artigo.id));
+  return { lixeiraId: l.id, etiquetas, ajuste, nfsReabertas };
+}
+export async function reabrirNfNoEstoque(nfId, artigoId) {
+  await prisma.nfItem.deleteMany({ where: { nfId: Number(nfId), artigoId: Number(artigoId) } }).catch(() => null);
+  const nota = await prisma.notaFiscal.findUnique({ where: { id: Number(nfId) }, select: { chave: true, numero: true } }).catch(() => null);
+  if (!nota?.chave) return [];
+  const fns = await prisma.fiscalNota.findMany({ where: { chave: nota.chave }, select: { id: true, numero: true } }).catch(() => []);
+  if (fns.length) await prisma.fiscalNota.updateMany({ where: { id: { in: fns.map((f) => f.id) } }, data: { estoqueStatus: "PENDENTE", estoqueEm: null } });
+  return fns.map((f) => f.numero);
 }
 
 export async function excluirLancamento(movId, quem) {
   const m = await prisma.estoqueMovimentacao.findUnique({ where: { id: Number(movId) || 0 } });
   if (!m || m.excluidoEm) return { error: "Lançamento não encontrado." };
-  if (m.tipo !== "ENTRADA" || m.nfId || m.fmeId) return { error: "Só a entrada manual pode ser excluída aqui (NF e FME saem pelos próprios documentos)." };
+  if (m.tipo !== "ENTRADA" || m.fmeId) return { error: "Só entrada pode ser excluída aqui (a FME sai pelo próprio documento)." };
   const a = await prisma.artigo.findUnique({ where: { id: m.artigoId } });
-  const vols = m.volumeId ? await prisma.estoqueVolume.findMany({ where: { id: m.volumeId, excluidoEm: null } }) : [];
+  let vols = m.volumeId ? await prisma.estoqueVolume.findMany({ where: { id: m.volumeId, excluidoEm: null } }) : [];
+  if (m.nfId) {   // v1692 — entrada de NF: as etiquetas dela também saem
+    const nota = await prisma.notaFiscal.findUnique({ where: { id: m.nfId }, select: { chave: true } });
+    const fns = nota?.chave ? await prisma.fiscalNota.findMany({ where: { chave: nota.chave }, select: { id: true } }) : [];
+    vols = await prisma.estoqueVolume.findMany({ where: { artigoId: m.artigoId, excluidoEm: null, OR: [{ notaFiscalId: m.nfId }, ...(fns.length ? [{ fiscalNotaId: { in: fns.map((f) => f.id) } }] : [])] } });
+  }
   const r = await paraLixeira({ artigo: a, movs: [m], vols, tipo: "LANCAMENTO", descricao: `${descArt(a)} · entrada de ${Number(m.quantidade)} ${a.unidade} (${new Date(m.createdAt).toLocaleDateString("pt-BR")})`, quem });
-  return { ok: true, ...r, texto: `Entrada excluída (${Number(m.quantidade)} ${a.unidade}).` };
+  return { ok: true, ...r, texto: `Entrada excluída (${Number(m.quantidade)} ${a.unidade}).${r.nfsReabertas?.length ? `\nA NF ${[...new Set(r.nfsReabertas)].join(", ")} voltou a "falta dar entrada no estoque" no Movimento fiscal: dê entrada de novo por lá.` : ""}` };
 }
 
 export async function substituirLancamento(movId, b, quem) {
@@ -287,6 +307,15 @@ export async function restaurarLixeira(id, quem) {
   const a = await prisma.artigo.findUnique({ where: { id: l.artigoId } });
   if (a) await prisma.artigo.update({ where: { id: a.id }, data: { quantidade: r3(Number(a.quantidade || 0) + Number(l.ajuste)) } });
   await prisma.estoqueLixeira.update({ where: { id: l.id }, data: { restauradoEm: new Date(), restauradoPorNome: quem || null } });
+  // v1692 — entrada de NF restaurada: o item volta para a NF do estoque e a NF deixa de ficar pendente (se nada mais faltar)
+  const movsNf = movIds.length ? await prisma.estoqueMovimentacao.findMany({ where: { id: { in: movIds }, nfId: { not: null }, tipo: "ENTRADA" } }) : [];
+  for (const m of movsNf) {
+    if (await prisma.nfItem.findFirst({ where: { nfId: m.nfId, artigoId: m.artigoId }, select: { id: true } })) continue;
+    const desc = String(m.observacao || "").split(" · ")[1] || null;
+    await prisma.nfItem.create({ data: { nfId: m.nfId, artigoId: m.artigoId, descricaoNf: desc, quantidade: m.quantidade } }).catch(() => null);
+    const nota = await prisma.notaFiscal.findUnique({ where: { id: m.nfId }, select: { chave: true } }).catch(() => null);
+    if (nota?.chave) await prisma.fiscalNota.updateMany({ where: { chave: nota.chave, estoqueStatus: "PENDENTE" }, data: { estoqueStatus: "LANCADO", estoqueEm: new Date() } }).catch(() => null);
+  }
   return { ok: true, texto: `Restaurado: ${l.descricao}` };
 }
 

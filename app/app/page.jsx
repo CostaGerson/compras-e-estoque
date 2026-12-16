@@ -14,7 +14,7 @@ import {
 import { ThO, BuscaLista, SEL_BRANCO } from "./listaPadrao";   // v994
 import CatalogoCard from "./catalogoCard";   // v1165
 import ArtesLayouts from "./artesLayouts";   // v1003
-import { Image as ImageIco } from "lucide-react";
+import { Image as ImageIco, Tag as TagIco } from "lucide-react";
 import { RotateCw } from "lucide-react";   // v1340
 import Comercial from "./comercial";
 import Financeiro, { DadosFinanceiros } from "./financeiro";
@@ -3768,6 +3768,9 @@ function MovimentoCell({ a, onOpen }) {
 function MovimentoModal({ artigo, onClose }) {
   const [movs, setMovs] = useState(null);
   const [subst, setSubst] = useState(null);   // v1199 — { movId, etiquetaAntiga, form }
+  const [volNf, setVolNf] = useState(null);   // v1692 — volumes/etiquetas da NF desta entrada (corrigir sem excluir)
+  const [VolNfComp, setVolNfComp] = useState(null);
+  useEffect(() => { import("./parametrizarNf").then((m) => setVolNfComp(() => m.VolumesNf)).catch(() => {}); }, []);
   const carregar = () => fetch(`/api/artigos/${artigo.id}/movimentos`).then((r) => r.json()).then((d) => setMovs(Array.isArray(d) ? d : [])).catch(() => setMovs([]));
   useEffect(() => { carregar(); }, [artigo.id]);
   const dh = (v) => { const d = new Date(v); return isNaN(d) ? "—" : d.toLocaleString("pt-BR"); };
@@ -3778,13 +3781,14 @@ function MovimentoModal({ artigo, onClose }) {
     setSubst({ movId: m.id, etiquetaAntiga: x.etiquetaAntiga, form: x.form });
   };
   const excluir = async (m) => {
-    if (!(await confirmar(`Deseja realmente EXCLUIR esta entrada de ${fmtQtd(m.quantidade, artigo.unidade)} (${dh(m.createdAt)})${m.etiqueta ? `, etiqueta ${m.etiqueta}` : ""}?\n\nO saldo diminui e o lançamento fica 30 dias na lixeira do estoque.`, { titulo: "Excluir lançamento" }))) return;
+    if (!(await confirmar(`Deseja realmente EXCLUIR esta entrada de ${fmtQtd(m.quantidade, artigo.unidade)} (${dh(m.createdAt)})${m.etiqueta ? `, etiqueta ${m.etiqueta}` : ""}?\n\nO saldo diminui e o lançamento fica 30 dias na lixeira do estoque.${m.nf ? `\n\nÉ entrada da NF ${m.nf.numero}: ela volta a "falta dar entrada no estoque" no Movimento fiscal. Para só corrigir as etiquetas (ex.: são 2 volumes), use o botão de volumes em vez de excluir.` : ""}`, { titulo: "Excluir lançamento" }))) return;
     const r = await fetch("/api/estoque/manual", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId(), acao: "excluirLancamento", movId: m.id }) });
     const x = await r.json().catch(() => ({}));
     if (!r.ok || x.error) return alerta(x.error || "Não foi possível excluir.");
     carregar();
     await alerta(`${x.texto}${x.etiquetas?.length ? `\n\nDESTRUA a etiqueta ${x.etiquetas.join(", ")}.` : ""}`, { titulo: "Destrua a etiqueta" });
   };
+  if (volNf && VolNfComp) return <VolNfComp user={{ id: sessaoId() }} id={volNf} onFim={() => { setVolNf(null); carregar(); }} />;
   if (subst) return <EntradaManualEstoque user={{ id: sessaoId() }} inicial={subst.form} substituir={{ movId: subst.movId, etiquetaAntiga: subst.etiquetaAntiga }} onClose={() => { setSubst(null); carregar(); }} />;
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(3,10,22,0.55)", zIndex: 50 }} className="flex items-center justify-center p-4">
@@ -3804,7 +3808,7 @@ function MovimentoModal({ artigo, onClose }) {
             <div style={{ border: `1px solid ${C.line}` }} className="rounded-lg overflow-hidden">
               <div className="flex px-3 py-2 text-xs font-semibold" style={{ color: C.sub, background: C.panel2, borderBottom: `1px solid ${C.line}` }}>
                 <div className="w-36">Data/hora</div><div className="w-20">Tipo</div><div className="flex-1">Documento / etiqueta</div>
-                <div className="w-28">Quantidade</div><div className="w-40">Responsável</div><div className="w-16 text-center">Arquivo</div><div className="w-14"></div>
+                <div className="w-28">Quantidade</div><div className="w-40">Responsável</div><div className="w-16 text-center">Arquivo</div><div className="w-20"></div>
               </div>
               {movs.map((m) => {
                 const entrada = m.tipo === "ENTRADA" || m.tipo === "RETORNO";
@@ -3826,7 +3830,8 @@ function MovimentoModal({ artigo, onClose }) {
                       {m.fme ? <a href={`/api/fme/${m.fme.id}/pdf`} target="_blank" rel="noreferrer" title="PDF da FME" style={{ color: "#D64545", fontWeight: 700, fontSize: 11, textDecoration: "none" }}>PDF</a> : null}
                       {!m.nf && !m.fme ? <span style={{ color: C.line }}>—</span> : null}
                     </div>
-                    <div className="w-14 flex items-center justify-end gap-2">
+                    <div className="w-20 flex items-center justify-end gap-2">
+                      {m.fiscalNotaId && VolNfComp && <button onClick={() => setVolNf(m.fiscalNotaId)} title="Volumes e etiquetas desta NF (ex.: dividir em 2 volumes e reimprimir)" style={{ color: C.accent }}><TagIco size={14} /></button>}
                       {m.podeSubstituir && <button onClick={() => substituir(m)} title="Substituir a etiqueta (corrigir os dados deste volume)" style={{ color: C.accent }}><IcoSubst size={15} /></button>}
                       {m.podeExcluir && <button onClick={() => excluir(m)} title="Excluir este lançamento (vai para a lixeira)" style={{ color: C.sub }}><Trash2 size={14} /></button>}
                     </div>
