@@ -161,5 +161,6 @@ export function validarVenda(nf) {
 
 export const unidadeDoUCom = (u) => {
   const x = (u || "").toUpperCase();
+  if (["RL", "ROL", "ROLO", "ROLOS"].includes(x)) return "ROLO";   // v1677
   return ["M", "KG", "UN", "PC", "CM"].includes(x) ? x : "UN";
 };

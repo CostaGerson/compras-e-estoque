@@ -13,7 +13,7 @@ const up = (s) => (s == null || String(s).trim() === "" ? null : String(s).trim(
 const so = (s) => String(s || "").replace(/\D/g, "");
 const num = (v) => { if (v === "" || v == null) return null; if (typeof v === "number") return Number.isFinite(v) ? v : null; const s = String(v).trim(); const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s); return Number.isFinite(n) ? n : null; };
 const CATS = ["MALHA", "TECIDO", "AVIAMENTO", "OUTROS"];
-const UNS = ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT"];   // v1152
+const UNS = ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT", "ROLO"];   // v1152 · v1677 rolo
 const CNPJ_EMPRESAS = ["48011287000181", "55116246000115"];   // Meridian e Nort (NF entre as empresas não entra pelo fornecedor)
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 

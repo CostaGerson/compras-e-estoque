@@ -13,7 +13,7 @@ export const NOMES_AVIAMENTO = ["GOLA P.A", "GOLA POLIESTER LISA", "GOLA POLIEST
 export const TIPOS_ZIPER = ["FIXO", "DESTACÁVEL"];
 export const UNIDADES_TAMANHO = [["M", "Metros"], ["CM", "Centímetros"], ["OUTRO", "Outro"]];
 export const ehZiper = (nome) => /^Z[IÍ]PER\b/i.test(String(nome || "").trim());
-export const UNIDADES_MANUAL = [["KG", "Quilo (kg)"], ["M", "Metro"], ["L", "Litro"], ["CONE", "Cone"], ["UN", "Unidade"], ["PCT", "Pacote"]];
+export const UNIDADES_MANUAL = [["KG", "Quilo (kg)"], ["M", "Metro"], ["L", "Litro"], ["CONE", "Cone"], ["UN", "Unidade"], ["PCT", "Pacote"], ["ROLO", "Rolo"]];
 export const ORIGENS = ["ESTOQUE PRÉVIO MERIDIAN", "W3"];
 const K_GRAM = "ESTQ|GRAMATURAS";
 const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;

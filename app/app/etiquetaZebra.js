@@ -21,7 +21,7 @@ export function barrasSvg(txt, { altura = 40, modulo = 1.6 } = {}) {
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "");
 const nBR = (n, d = 3) => Number(n || 0).toLocaleString("pt-BR", { maximumFractionDigits: d });
-const UN = { M: "M", KG: "KG", UN: "UN", PC: "PÇ", CM: "CM", L: "L", CONE: "CONE", PCT: "PCT" };
+const UN = { M: "M", KG: "KG", UN: "UN", PC: "PÇ", CM: "CM", L: "L", CONE: "CONE", PCT: "PCT", ROLO: "ROLO" };
 // v1152 — padrão: 10 cm de largura × 8,5 cm de altura (pré-selecionada) e 5 × 5 cm
 export const TAMANHOS = { "100x85": [100, 85], "50x50": [50, 50] };
 export const TAMANHO_PADRAO = "100x85";

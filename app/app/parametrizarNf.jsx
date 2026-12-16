@@ -19,7 +19,7 @@ const Campo = ({ rot, children, cls = "" }) => <label className={`block text-xs 
 // v1157 — cada item da NF é vinculado ao artigo interno no MESMO card da entrada manual de estoque, já preenchido
 // com os dados da NF; o catálogo (cartelas do fornecedor e do grupo dele) sugere o artigo e completa largura, gramatura e composição.
 const TIPOS = ["MALHA", "TECIDO", "AVIAMENTO", "INSUMOS SILK", "INSUMOS SUBLIMAÇÃO", "INSUMOS DTF", "INSUMOS BORDADO", "PEÇAS PRONTAS", "OUTROS"];
-const UNS_NF = ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT"];
+const UNS_NF = ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT", "ROLO"];   // v1677 — rolo
 const catDoTipo = (t) => (t === "MALHA" ? "MALHA" : t === "TECIDO" ? "TECIDO" : t === "AVIAMENTO" ? "AVIAMENTO" : "OUTROS");
 const TECIDOS_STD = ["BRIM LEVE", "BRIM PESADO", "BRIM MISTO LEVE", "BRIM MISTO PESADO", "BRIM NÃO IDENTIFICADO", "RIPSTOP", "OXFORD", "GABARDINE", "TACTEL", "CAMISARIA", "NYLON PARAQUEDAS",
   "NYLON IMPERMEÁVEL", "TACTEL REPELENTE À ÁGUA", "TWO WAY", "MATELASSÊ", "BEMBER", "AMERICANO CRU", "ECOBAG", "JEANS"];
