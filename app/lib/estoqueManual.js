@@ -100,6 +100,7 @@ export async function entradaManual(b, quem) {
   const kn = chaveNome(nomeStd);
   const cands = await prisma.artigo.findMany({ where: { ativo: true, categoria, fornecedorId, unidade } });
   let art = cands.find((a) => chaveNome(a.nome) === kn && chaveNome(a.cor) === chaveNome(cor) && (!codigo || !a.codigo || chaveNome(a.codigo) === chaveNome(codigo))
+    && (!(largura > 0) || a.largura == null || Math.abs(Number(a.largura) - largura) < 0.0005)   // v1684 — largura diferente (1,80 × 1,20) = outro artigo
     && (!aviam || ((a.tipoZiper || null) === tipoZiper && Number(a.tamanho || 0) === Number(tamanho || 0) && (a.tamanhoUnidade || null) === tamanhoUnidade)));   // v1172 — tamanho/zíper diferentes = outro artigo
   const somado = !!art;
   if (art) {
@@ -120,7 +121,7 @@ export async function entradaManual(b, quem) {
   try { const { checarEstoqueMinimo } = await import("@/lib/estoqueMinimo"); await checarEstoqueMinimo(prisma, art.id, Number(b.usuarioId) || null).catch(() => null); } catch {}
   return { ok: true, artigoId: art.id, somado, movId: mov.id,
     etiqueta: { codigo: `VOL${String(vol.id).padStart(7, "0")}`, tipo: tecido ? `TECIDO · ${tipoTecido}` : tipo, artigo: art.artigoInterno || art.nome, cor: art.cor, codigoArtigo: art.codigo,
-      fornecedor: forn.nomeFantasia || forn.nome, largura: art.largura != null ? Number(art.largura) : largura, construcao, quantidade, unidade, unidadesPacote, pesoKg, gramatura, origem, entrada: vol.entradaEm,
+      fornecedor: forn.nomeFantasia || forn.nome, largura: largura > 0 ? largura : art.largura != null ? Number(art.largura) : null, construcao,   /* v1684 — a largura digitada vale */ quantidade, unidade, unidadesPacote, pesoKg, gramatura, origem, entrada: vol.entradaEm,
       tamanho: tamanho != null ? `${String(tamanho).replace(".", ",")} ${tamanhoUnidade}` : null, tipoZiper, obs } };
 }
 
@@ -135,7 +136,8 @@ async function etiquetaDoVolume(v, a) {
   const tipo = a.tipoEstoque || a.categoria;
   return { volumeId: v.id, codigo: `VOL${String(v.id).padStart(7, "0")}`, tipo: tipo === "TECIDO" && a.tipoTecido ? `TECIDO · ${a.tipoTecido}` : tipo,
     artigo: a.artigoInterno || a.nome, cor: a.cor, codigoArtigo: a.codigo, fornecedor: nomeForn(a.fornecedor),
-    largura: a.largura != null ? Number(a.largura) : null, construcao: a.categoria === "MALHA" ? a.tipoMalha : null,
+    largura: (() => { const l = Number(String(v.dadosEntrada?.largura ?? "").replace(",", ".")); return l > 0 ? l : a.largura != null ? Number(a.largura) : null; })(),   // v1684 — largura digitada na entrada do volume
+    construcao: a.categoria === "MALHA" ? a.tipoMalha : null,
     quantidade: Number(v.quantidade), unidade: v.unidade, unidadesPacote: v.unidadesPacote, pesoKg: v.pesoKg != null ? Number(v.pesoKg) : null,
     gramatura: v.gramatura != null ? Number(v.gramatura) : null, origem: v.origem || (v.nfNumero ? `NF ${v.nfNumero}` : null), entrada: v.entradaEm,
     tamanho: a.tamanho != null ? `${String(Number(a.tamanho)).replace(".", ",")} ${a.tamanhoUnidade || ""}`.trim() : null, tipoZiper: a.tipoZiper, obs: v.obs || a.obs, ordem, total };
