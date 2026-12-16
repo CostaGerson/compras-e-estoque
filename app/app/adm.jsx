@@ -460,7 +460,6 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       </div>
                       {n.estoqueStatus === "PENDENTE" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.accent }}>falta dar entrada no estoque</div>}
                       {n.estoqueStatus === "LANCADO" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.green }}>✓ no estoque</div>}
-                      {n.semEtiquetas && <span className="block mt-1 text-[10px] font-semibold" style={{ color: C.red }} title="Emita as etiquetas quando o material for recebido">⚠ etiquetas não emitidas</span>}
                     </td>
                     <td className="px-2 py-2 text-center">   {/* v1660 — operações numa coluna própria */}
                       <OpsMenu>
@@ -482,7 +481,11 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       {n.etqDispensa && <span className="block mt-1 text-[10px]" style={{ color: C.sub }} title={`Etiquetas dispensadas: ${n.etqDispensa}`}>etiquetas dispensadas</span>}
                     </td>
                     {/* v1293 — Obs.: nota cancelada com o motivo do cancelamento */}
-                    <td className="px-3 py-2 text-[11px]" style={{ maxWidth: 260 }}>{(n.cancelada || n.erp?.status === "CANCELADA")
+                    <td className="px-3 py-2 text-[11px]" style={{ maxWidth: 260 }}>
+                      {/* v1681 — "etiquetas não emitidas" fica na Obs., com o x para apagar (= dispensar as etiquetas desta nota) */}
+                      {n.semEtiquetas && <span className="inline-flex items-center gap-1 mb-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.redSoft, color: C.red }} title="Emita as etiquetas quando o material for recebido">⚠ etiquetas não emitidas
+                        {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => dispensarEtq(n)} title="Apagar: esta nota não precisa de etiquetas" className="ml-0.5 font-bold" style={{ color: C.red }}>×</button>}</span>}
+                      {(n.cancelada || n.erp?.status === "CANCELADA")
                       ? <span title={n.obsCancel || ""}><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>{n.obsCancel && n.obsCancel !== "motivo não registrado" ? <span className="ml-1" style={{ color: C.sub }}>{n.obsCancel}</span> : null}</span>
                       : <ObsEditavel n={n} pode={!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} />}
                       {(n.cancelada || n.erp?.status === "CANCELADA") && <ObsEditavel n={n} pode={!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} compacto />}</td>
