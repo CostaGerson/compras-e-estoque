@@ -44,6 +44,12 @@ export async function POST(req) {
   try { b = await req.json(); } catch { return Response.json({ error: "Requisição inválida." }, { status: 400 }); }
   const u = await usuarioMaster(b?.usuarioId);
   if (!u) return negado();
+  // v1683 — conta de pessoal no total: um lançamento interno por colaborador
+  if (b.acao === "detalharPessoal") {
+    const { detalharPessoal } = await import("@/lib/finPessoalItens");
+    const r = await detalharPessoal(b.tituloId, quemE(u), { forcar: !!b.forcar });
+    return r.ok ? Response.json(r) : Response.json({ error: r.error }, { status: 400 });
+  }
   // v208 — importa a planilha modelo de freelancers na semana (simular: só confere)
   if (b.acao === "importar") {
     const r = await importarFreelancers(b.tituloId, b.conteudo, { quem: quemE(u), usuarioId: u.id, simular: !!b.simular });

@@ -2534,6 +2534,13 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
       rodape={<><button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button><BtnP onClick={salvar} disabled={salvando}>{salvando && <Loader2 size={14} className="animate-spin" />} Salvar</BtnP></>}>
       {/* v828 — conferir origem: abre em outra guia o que gerou a conta (NF, pedido, OS do PCP, anexos) */}
       {!novo && <OrigemConta user={user} id={item.id} />}
+      {/* v1683 — conta de pessoal no total: um lançamento interno por colaborador (somam o total) */}
+      {!novo && tipo === "PAGAR" && item.status === "ABERTO" && (f.rateio || []).length > 0 && (f.rateio || []).every((r) => /^(2113|2128200|2154000|2155000)/.test(String((d.contas || []).find((c) => c.id === Number(r.contaId))?.codigo || ""))) && (
+        <div className="mb-3 -mt-1"><button type="button" onClick={async () => {
+          if (!(await confirmar("Lançar esta conta por colaborador?\n\nCada setor do rateio é dividido entre os colaboradores CLT ativos do setor, na proporção do salário da Matriz. Os valores são estimados: confira e ajuste cada um na conta."))) return;
+          try { const r = await api("/api/fin/semana", "POST", { usuarioId: user.id, acao: "detalharPessoal", tituloId: item.id }); await alerta(`${r.colaboradores} lançamento(s) por colaborador, total ${brl(r.total)}. A conta abre agora por pessoa.`); onSalvo && onSalvo(); }
+          catch (e) { alerta(e.message); }
+        }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Lançar por colaborador</button></div>)}
       {/* v191 — o que não cabe na linha da lista aparece aqui */}
       {!novo && (
         <div className="mb-3 p-2.5 rounded-lg text-xs grid gap-x-4 gap-y-1" style={{ background: C.panel2, color: C.text, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
@@ -2717,7 +2724,7 @@ function BaixaModal({ t, P, onClose, onOk }) {
 
 
 /* ---------------- conta da semana: freelancers e terceirizados ---------------- */
-const GRUPO_ROT_FIXO = { FREELANCER: "Freelancer", FACCAO: "Facção", CORTE: "Corte", BORDADO: "Bordado", SILK: "Silk", SUBLIMACAO: "Sublimação", DTF: "DTF", OUTRO: "Outro serviço" };
+const GRUPO_ROT_FIXO = { FREELANCER: "Freelancer", FACCAO: "Facção", CORTE: "Corte", BORDADO: "Bordado", SILK: "Silk", SUBLIMACAO: "Sublimação", DTF: "DTF", OUTRO: "Outro serviço", PESSOAL: "Pessoal (por colaborador)", FERIAS: "Férias", FOLHA: "Folha", ADIANTAMENTO: "Adiantamento" };   // v1683
 /* v197 — custo extra do freelancer na conta da semana: mostra a justificativa ou pede para justificar (positivo ou negativo) */
 function JustificarExtra({ it, user, onSalvo }) {
   const [txt, setTxt] = useState("");

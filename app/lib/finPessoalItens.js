@@ -1,0 +1,74 @@
+// v1683 — conta de PAGAMENTO DE PESSOAL lançada no total (ex.: férias coletivas estimadas, 13º, rescisões, salário da Matriz):
+//   ganha um lançamento interno por colaborador, que somam o total da conta.
+//   Cada conta-caixa do rateio (setor) é dividida entre os colaboradores ativos do setor, na proporção do salário da Matriz.
+//   Os valores são estimados: dá para ajustar cada um na conta (Conta da semana/folha). A FOPAG substitui os não pagos.
+import { prisma } from "@/lib/prisma";
+import { CONTA_DEPTO } from "@/lib/finMatrizRec";
+import { calcularMatriz } from "@/lib/matriz";
+
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+export const CONTAS_PESSOAL = new Set([...Object.values(CONTA_DEPTO).filter((c) => c !== "2126000"), "2155000"]);   // setores + NORT (folha e adiantamento); pró-labore é por sócio
+
+export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = false } = {}) {
+  const t = await prisma.finTitulo.findUnique({ where: { id: Number(tituloId) } });
+  if (!t || t.tipo !== "PAGAR") return { error: "Conta não encontrada." };
+  if (t.status !== "ABERTO") return { error: "Só conta em aberto." };
+  const ja = await prisma.finSemanaItem.count({ where: { tituloId: t.id } });
+  if (ja && !forcar) return { error: "A conta já tem lançamentos internos." };
+  const rat = Array.isArray(t.rateio) ? t.rateio : [];
+  const contas = await prisma.finConta.findMany({ where: { id: { in: rat.map((r) => Number(r.contaId)).filter(Boolean) } }, select: { id: true, codigo: true } });
+  const cod = Object.fromEntries(contas.map((c) => [c.id, c.codigo]));
+  if (!rat.length || rat.some((r) => !CONTAS_PESSOAL.has(cod[r.contaId]))) return { error: "O rateio não é só de contas de pessoal." };
+  const m = await prisma.finMatriz.findFirst({ where: { oficial: true } });
+  if (!m?.dados) return { error: "Matriz oficial não encontrada." };
+  const calc = calcularMatriz(m.dados);
+  const contaDe = (p) => (p.depto === "NORT" ? (/ADIANT/i.test(t.titulo) ? "2155000" : "2154000") : CONTA_DEPTO[p.depto] || "2128200");
+  const pessoas = calc.pessoas.filter((p) => p.ativo !== false && !p.demissao && Number(p.c?.F) > 0 && p.regime !== "DIRETOR" && p.regime !== "ESTAGIO" && p.depto !== "DIR");   // CLT
+  const fichas = await prisma.rhFuncionario.findMany({ where: { pessoaId: { in: pessoas.map((p) => p.id) } }, select: { pessoaId: true, nomeCompleto: true, dados: true } }).catch(() => []);
+  const fi = Object.fromEntries(fichas.map((f) => [f.pessoaId, f]));
+  // valor de cada conta do rateio (o último fecha o total)
+  const total = r2(t.valor);
+  let acc = 0;
+  const partes = rat.map((r, k) => { const v = k === rat.length - 1 ? r2(total - acc) : r2(total * Number(r.pct) / 100); acc = r2(acc + v); return { contaId: Number(r.contaId), codigo: cod[r.contaId], valor: v }; });
+  const novos = [];
+  for (const pt of partes) {
+    if (pt.valor <= 0) continue;
+    const ps = pessoas.filter((p) => contaDe(p) === pt.codigo);
+    if (!ps.length) return { error: `Sem colaborador ativo na Matriz para a conta ${pt.codigo}.` };
+    const base = ps.reduce((s, p) => s + Number(p.c.F), 0);
+    let a2 = 0;
+    ps.forEach((p, k) => {
+      const v = k === ps.length - 1 ? r2(pt.valor - a2) : r2(pt.valor * Number(p.c.F) / base); a2 = r2(a2 + v);
+      const d = fi[p.id]?.dados && typeof fi[p.id].dados === "object" ? fi[p.id].dados : {};
+      novos.push({ tituloId: t.id, grupo: "PESSOAL", prestadorId: null, nome: semAcento(p.nome), chavePix: String(d.pix || "").trim(), setor: p.depto || "ADM", contaId: pt.contaId,
+        valor: v, linhas: [], descricao: `${String(t.titulo).toUpperCase().slice(0, 120)} · ESTIMADO PELO SALÁRIO (CONFIRA O VALOR)`, observacao: d.pix ? null : "SEM CHAVE PIX NO CADASTRO DO RH", criadoPorNome: quem });
+    });
+  }
+  if (forcar) await prisma.finSemanaItem.deleteMany({ where: { tituloId: t.id, pago: false, grupo: "PESSOAL" } });
+  for (const d of novos) await prisma.finSemanaItem.create({ data: d });
+  const { recalcular } = await import("@/lib/finSemana");
+  const rc = await recalcular(t.id);
+  if (t.previsao) await prisma.finTitulo.update({ where: { id: t.id }, data: { previsao: true } });   // conta estimada continua previsão
+  return { ok: true, colaboradores: novos.length, total: rc.total };
+}
+
+// contas de pessoal em aberto sem lançamento interno: detalha sozinho (ao abrir as contas a pagar, no máximo a cada 10 min)
+let _ult = 0;
+export async function detalharPessoalPendentes() {
+  if (Date.now() - _ult < 10 * 60e3) return { feitos: 0 };
+  _ult = Date.now();
+  const contas = await prisma.finConta.findMany({ where: { codigo: { in: [...CONTAS_PESSOAL] } }, select: { id: true } });
+  const ids = new Set(contas.map((c) => c.id));
+  const desde = new Date(Date.now() - 45 * 86400e3);
+  const ts = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: "ABERTO", vencimento: { gte: desde }, valor: { gt: 0 }, semanaItens: { none: {} }, NOT: { chaveImport: { startsWith: "SEMANA|" } } }, select: { id: true, rateio: true, parceiro: true } });
+  let feitos = 0;
+  for (const t of ts) {
+    const r = Array.isArray(t.rateio) ? t.rateio : [];
+    if (!r.length || !r.every((x) => ids.has(Number(x.contaId)))) continue;
+    if (!/FUNCION|COLABORAD|FOLHA|PESSOAL|EQUIPE/i.test(String(t.parceiro || ""))) continue;   // conta de uma pessoa só (estágio, rescisão) não divide
+    const x = await detalharPessoal(t.id, "SISTEMA").catch((e) => ({ error: e.message }));
+    if (x.ok) feitos++;
+  }
+  return { feitos };
+}

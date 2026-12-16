@@ -707,7 +707,7 @@ export async function lancarFolhaPorPessoa(tituloId, it, quem) {
   const idC = Object.fromEntries(contas.map((c) => [c.codigo, c.id]));
   const existentes = await prisma.finSemanaItem.findMany({ where: { tituloId: Number(tituloId), grupo: { in: ["FOLHA", "ADIANTAMENTO"] } } });
   const pagos = new Set(existentes.filter((x) => x.pago).map((x) => x.nome));
-  await prisma.finSemanaItem.deleteMany({ where: { tituloId: Number(tituloId), grupo: { in: ["FOLHA", "ADIANTAMENTO"] }, pago: false } });
+  await prisma.finSemanaItem.deleteMany({ where: { tituloId: Number(tituloId), grupo: { in: ["FOLHA", "ADIANTAMENTO", "PESSOAL"] }, pago: false } });   // v1683 — o estimado por colaborador sai, entra a FOPAG
   const ref = it.refTexto ? String(it.refTexto).toUpperCase() : "";
   let criados = 0, semPix = 0;
   for (const p of pessoas) {

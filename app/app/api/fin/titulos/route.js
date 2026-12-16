@@ -32,6 +32,7 @@ export async function GET(req) {
   if (tipo === "PAGAR") { const { sincronizarMatriz } = await import("@/lib/finMatrizRecDb"); await sincronizarMatriz().catch((e) => console.log("espelho da Matriz:", e.message)); }   // v192
   if (tipo === "PAGAR") { const { garantirGuiasRecorrentes } = await import("@/lib/finGuias"); await garantirGuiasRecorrentes().catch(() => null); }   // INSS/FGTS mensais = última guia
   await gerarRecorrencias(tipo);
+  if (tipo === "PAGAR") { const { detalharPessoalPendentes } = await import("@/lib/finPessoalItens"); await detalharPessoalPendentes().catch((e) => console.log("pessoal por colaborador:", e.message)); }   // v1683
   if (tipo === "PAGAR") { const { impostosSobreVendas } = await import("@/lib/finImpostosVendas"); await impostosSobreVendas().catch((e) => console.log("Impostos sobre vendas:", e.message)); }   // v200
   if (tipo === "PAGAR") { const { lancarLote0910 } = await import("@/lib/finLote0910"); await lancarLote0910().catch((e) => console.log("Lote 09/10:", e.message)); }   // v179 — uma vez
   await ajustarFinsDeSemana().catch(() => null);
@@ -89,7 +90,7 @@ export async function GET(req) {
   // v273 — conta da semana com baixas parciais: em aberto aparece só o SALDO (valor − itens já pagos)
   // v1079 — folha / adiantamento com lançamento por pessoa: tratados como a conta da semana (saldo, busca e abrir por pessoa)
   const vis = [...new Set([...titulos, ...atrasados, ...(periodo || [])].map((t) => t.id))];
-  const porPessoa = new Set(vis.length ? (await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: vis }, grupo: { in: ["FOLHA", "ADIANTAMENTO", "FERIAS"] } } }).catch(() => [])).map((g) => g.tituloId) : []);
+  const porPessoa = new Set(vis.length ? (await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: vis }, grupo: { in: ["FOLHA", "ADIANTAMENTO", "FERIAS", "PESSOAL"] } } }).catch(() => [])).map((g) => g.tituloId) : []);
   const ehSem = (t) => String(t.chaveImport || "").startsWith("SEMANA|") || porPessoa.has(t.id);
   const semAb = [...titulos, ...atrasados, ...(periodo || [])].filter((t) => t.status === "ABERTO" && ehSem(t)).map((t) => t.id);
   const pagosSem = semAb.length ? await prisma.finSemanaItem.groupBy({ by: ["tituloId"], where: { tituloId: { in: [...new Set(semAb)] }, pago: true }, _sum: { valor: true } }).catch(() => []) : [];
