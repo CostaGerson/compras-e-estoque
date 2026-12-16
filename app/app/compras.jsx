@@ -1766,13 +1766,13 @@ export function OrdensCompra({ user, fases, ir }) {
                 </div>
                 <div className="text-xs mt-0.5" style={{ color: C.sub }}>{new Date(o.createdAt).toLocaleDateString("pt-BR")}{o.cotacao ? ` · ${o.cotacao}` : ""}{o.pic ? ` · ${o.pic}` : ""} · {o.itens.length} item(ns){o.formaRecebimento ? ` · ${(FORMAS_REC.find((x) => x[0] === o.formaRecebimento) || [])[1]}` : ""}{o.nfNumero ? ` · NF ${o.nfNumero}` : ""}{o.condicaoFaturamento ? ` · ${o.condicaoFaturamento}` : ""}{o.prazoFabrica ? ` · fábrica ${new Date(o.prazoFabrica).toLocaleDateString("pt-BR", { timeZone: "UTC" })}` : ""}</div>
               </div>
-              {/* v1665 — colunas fixas com rótulo: Total · Situação · Entrega · Previsão (alinhadas de um card para o outro) */}
-              <div className="grid shrink-0 items-start gap-x-5" style={{ gridTemplateColumns: "120px 110px 190px 92px" }}>
+              {/* v1665 · v1669 — colunas fixas com rótulo; chips abreviados e centralizados com o título; previsão atrasada só em vermelho */}
+              <div className="grid shrink-0 items-start gap-x-4" style={{ gridTemplateColumns: "120px 92px 112px 64px" }}>
                 <ColOc rotulo="Total" dir="right"><span className="text-base font-bold" style={{ color: C.navy }}>{brl(o.total)}</span></ColOc>
-                <ColOc rotulo="Situação"><Chip cor={cor} fundo={fundo}>{txt}</Chip></ColOc>
-                <ColOc rotulo="Entrega">{o.status !== "RECEBIDA" && o.entrega?.status ? <ChipEntrega e={o.entrega} so /> : <span className="text-xs" style={{ color: C.sub }}>—</span>}</ColOc>
-                <ColOc rotulo="Previsão">{(() => { if (o.status === "RECEBIDA") return <span className="text-xs" style={{ color: C.sub }}>—</span>;   /* v534: baixada sem previsão */
-                  const pv = prevEntrega(o.entrega); return <span className="text-xs font-semibold leading-tight" style={{ color: pv.vermelho ? C.red : C.navy }}>{pv.txt}{pv.atraso && <span className="block text-[10px]">atrasada</span>}</span>; })()}</ColOc>
+                <ColOc rotulo="Situação" dir="center"><Chip cor={cor} fundo={fundo} title={txt}>{ST_OC_CURTO[o.status] || txt}</Chip></ColOc>
+                <ColOc rotulo="Entrega" dir="center">{o.status !== "RECEBIDA" && o.entrega?.status ? <ChipEntrega e={o.entrega} so curto /> : <span className="text-xs" style={{ color: C.sub }}>—</span>}</ColOc>
+                <ColOc rotulo="Previsão" dir="center">{(() => { if (o.status === "RECEBIDA") return <span className="text-xs" style={{ color: C.sub }}>—</span>;   /* v534: baixada sem previsão */
+                  const pv = prevEntrega(o.entrega); return <span className="text-xs font-semibold" title={pv.atraso ? "atrasada" : undefined} style={{ color: pv.vermelho ? C.red : C.navy }}>{pv.txt}</span>; })()}</ColOc>
               </div>
             </button>
             {aberto && (
@@ -2117,7 +2117,7 @@ function ChipRota({ r, forma }) {
 const ST_ENT = { EM_COLETA: ["Em coleta", C.blue, C.blueSoft], COLETADA: ["Coletada", C.green, C.greenSoft], EM_TRANSPORTADORA: ["Em entrega transportadora", "#4F46E5", "#EEF2FF"], ENTREGA_FORNECEDOR: ["Entrega do fornecedor", "#0E9384", "#E6F6F4"], RECEBIDA: ["Recebida", C.green, C.greenSoft] };
 // v1665 — coluna do card da OC: rótulo pequeno em cima, conteúdo embaixo
 function ColOc({ rotulo, dir, children }) {
-  return <div className={`flex flex-col ${dir === "right" ? "items-end text-right" : "items-start"} gap-1 min-w-0`}>
+  return <div className={`flex flex-col ${dir === "right" ? "items-end text-right" : dir === "center" ? "items-center text-center" : "items-start"} gap-1 min-w-0`}>
     <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: C.sub }}>{rotulo}</span>{children}</div>;
 }
 // v1665 — texto da previsão de entrega (separado do chip)
@@ -2128,10 +2128,13 @@ function prevEntrega(e) {
   if (!e.previsao) return { txt: "sem previsão" };
   return { txt: `${e.status === "COLETADA" ? "em" : ""} ${dBR(e.previsao).slice(0, 5)}`.trim(), atraso, vermelho: atraso };
 }
-function ChipEntrega({ e, so }) {
+// v1669 — nomes curtos para o card da OC (o nome inteiro fica na dica)
+const ST_OC_CURTO = { ABERTA: "aberta", ENVIADA: "enviada", NF_EMITIDA: "NF emitida", RECEBIDA: "recebida", CANCELADA: "cancelada" };
+const ST_ENT_CURTO = { EM_COLETA: "em coleta", COLETADA: "coletada", EM_TRANSPORTADORA: "transportadora", ENTREGA_FORNECEDOR: "fornecedor", RECEBIDA: "recebida" };
+function ChipEntrega({ e, so, curto }) {
   if (!e?.status) return null;
   const [t, cor, fundo] = ST_ENT[e.status] || [e.status, C.sub, C.panel2];
-  if (so) return <Chip cor={cor} fundo={fundo}>{t}</Chip>;   // v1665 — só o chip (a previsão tem coluna própria no card da OC)
+  if (so) return <Chip cor={cor} fundo={fundo} title={t}>{curto ? ST_ENT_CURTO[e.status] || t : t}</Chip>;   // v1665 — só o chip (a previsão tem coluna própria no card da OC)
   const atraso = e.previsao && !["RECEBIDA", "COLETADA"].includes(e.status) && e.previsao < new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   return (
     <span className="flex flex-col items-center leading-tight" title={e.fonte === "rota" ? "Previsão = data da rota de coleta" : e.fonte === "calculada" ? "Previsão = emissão da NF + dias após o faturamento" : e.fonte === "informada" ? "Previsão informada na NF/OC" : "Previsão = prazo da OC"}>
