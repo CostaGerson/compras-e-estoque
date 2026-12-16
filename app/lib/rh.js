@@ -152,6 +152,7 @@ const iso = (d) => d.toISOString().slice(0, 10);
 export async function calendario(comp = mesAtual()) {
   try { await corrigirReciboRaul(); } catch (e) { console.log("rh/recibo raul:", e.message); }   // v1393
   try { await corrigir13Socios(); } catch (e) { console.log("rh/13 socios:", e.message); }   // v1603
+  try { const { descontarRecibosFerias } = await import("@/lib/finPessoalItens"); await descontarRecibosFerias(); } catch (e) { console.log("rh/ferias estimadas:", e.message); }   // v1711
   const envios = await prisma.rhEnvio.findMany({ where: { competencia: comp } });
   // documento que já entrou por outro caminho (contas a pagar, importação antiga…): a conta do mês tem anexo
   const CHAVES = {

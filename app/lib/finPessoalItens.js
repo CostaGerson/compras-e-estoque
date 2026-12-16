@@ -106,6 +106,14 @@ export async function descontarRecibosFerias(soTituloId = null) {
     const ini = new Date(t.vencimento.getTime() - 30 * 86400e3), fim = new Date(t.vencimento.getTime() + 30 * 86400e3);
     const reais = await prisma.finSemanaItem.findMany({ where: { grupo: "FERIAS", tituloId: { not: t.id }, titulo: { status: { not: "CANCELADO" }, vencimento: { gte: ini, lte: fim } } }, select: { nome: true, tituloId: true } });
     if (!reais.length) continue;
+    // v1711 — os recibos da contabilidade definem QUEM recebe férias e QUANTO: com recibos no período,
+    //   a conta estimada sai inteira (quem não tem recibo não tirou/confirmou férias)
+    if (!t.semanaItens.some((i) => i.pago)) {
+      const ids0 = [...new Set(reais.map((r) => r.tituloId))].map((x) => `#${x}`).join(", ");
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", observacao: [t.observacao, `SUBSTITUÍDA PELOS RECIBOS DE FÉRIAS (${ids0}): SÓ RECEBE QUEM TEM RECIBO`].filter(Boolean).join(" · ").slice(0, 1000) } });
+      tirados += t.semanaItens.length; cancelada = true;
+      continue;
+    }
     const nomes = reais.map((r) => r.nome);
     const tira = t.semanaItens.filter((i) => !i.pago && casaNome(i.nome, nomes));
     if (!tira.length) continue;
