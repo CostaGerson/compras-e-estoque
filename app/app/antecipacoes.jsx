@@ -231,14 +231,14 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
       <table className="w-full text-xs">
         <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
           {sel && <th className="pl-3 py-2 w-6" />}
-          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : "text-left"}`}>{h}</th>)}
+          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}
         </tr></thead>
         <tbody>{itens.map((t) => {
           const s = sitAntecipado(t);
           return (
             <tr key={t.id} style={{ borderBottom: `1px solid ${C.line}`, background: sel?.has(t.id) ? C.accentSoft : t.critica || s.k === "COBRADO" ? C.redSoft : undefined, boxShadow: t.critica || s.k === "COBRADO" ? `inset 3px 0 0 ${C.red}` : undefined }}>
               {sel && <td className="pl-3 py-2">{aguardaCliente(t) && <input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} />}</td>}
-              <td className="px-3 py-2 whitespace-nowrap font-semibold">{dBR(t.vencimento)}</td>
+              <td className="px-3 py-2 whitespace-nowrap font-semibold text-center">{dBR(t.vencimento)}</td>
               <td className="px-3 py-2" style={{ maxWidth: 280 }} title={[t.titulo, t.critica && `CRÍTICA: ${t.critica}`, ...(t.notas || []).map((x) => `OBS: ${x.texto}`), t.recompra && `Conta a pagar: ${moeda(t.recompra.valor)} venc. ${dBR(t.recompra.vencimento)} (${t.recompra.status})`, t.numeroDoc, t.observacao].filter(Boolean).join("\n")}>
                 <div className="font-semibold truncate" style={{ color: C.navy, maxWidth: 270 }}>{t.titulo}</div>
                 {t.critica ? <div className="font-semibold flex items-center gap-1 truncate" style={{ color: C.red, maxWidth: 270 }}><AlertTriangle size={11} className="shrink-0" /><span className="truncate">{t.critica}</span></div>
@@ -247,13 +247,13 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
                   : (t.numeroDoc || t.observacao) ? <div className="truncate" style={{ color: C.sub, maxWidth: 270 }}>{[t.numeroDoc, t.observacao].filter(Boolean).join(" · ")}</div> : null}
               </td>
               <td className="px-3 py-2" style={{ maxWidth: 200 }} title={t.parceiro}><div className="truncate" style={{ maxWidth: 190 }}>{t.parceiro}</div></td>
-              <td className="px-3 py-2 text-right font-bold whitespace-nowrap">{brl(t.valor)}</td>
-              <td className="px-3 py-2 whitespace-nowrap">{t.formaPagamento === "DESCONTO" ? "Boleto" : t.formaPagamento || "—"}</td>
-              <td className="px-3 py-2 whitespace-nowrap">
+              <td className="px-3 py-2 text-center font-bold whitespace-nowrap">{brl(t.valor)}</td>
+              <td className="px-3 py-2 whitespace-nowrap text-center">{t.formaPagamento === "DESCONTO" ? "Boleto" : t.formaPagamento || "—"}</td>
+              <td className="px-3 py-2 whitespace-nowrap text-center">
                 <div className="font-semibold" style={{ color: C.yellow }}>{FORMAS_ANT[t.antecipadoForma] || "Bradesco"}</div>
                 <div style={{ color: C.sub }}>{dBR(t.antecipadoEm || t.dataPagamento)}</div>
               </td>
-              <td className="px-3 py-2"><Etq s={s} /></td>
+              <td className="px-3 py-2 text-center"><Etq s={s} /></td>
               <td className="px-3 py-2 whitespace-nowrap">{acoes && acoes(t)}</td>
             </tr>
           );
@@ -541,7 +541,7 @@ export default function Antecipacoes({ user }) {
               : (
                 <table className="w-full text-xs">
                   <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
-                    {["", "Contrato", "Forma", "Data", "Títulos", "Valor dos títulos", "Encargos", "Líquido", "Situação", ""].map((x, i) => <th key={i} className={`px-3 py-2 font-semibold ${/Valor|Encargos|Líquido/.test(x) ? "text-right" : "text-left"}`}>{x}</th>)}
+                    {["", "Contrato", "Forma", "Data", "Títulos", "Valor dos títulos", "Encargos", "Líquido", "Situação", ""].map((x, i) => <th key={i} className={`px-3 py-2 font-semibold ${x === "Contrato" || !x ? "text-left" : "text-center"}`}>{x}</th>)}
                   </tr></thead>
                   <tbody>{contratos.map((g) => {
                     const ab = abertoC === g.k, c = g.c;
@@ -553,13 +553,13 @@ export default function Antecipacoes({ user }) {
                         <tr onClick={() => setAbertoC(ab ? null : g.k)} className="cursor-pointer hover:bg-gray-50" style={{ borderBottom: `1px solid ${C.line}`, background: nCob ? C.redSoft : undefined }}>
                           <td className="pl-3 py-2 w-6" style={{ color: C.sub }}>{ab ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
                           <td className="px-3 py-2 font-semibold" style={{ color: C.navy }}>{c?.contrato || "Sem contrato vinculado"}{nCrit > 0 && <span className="ml-1 font-semibold" style={{ color: C.red }}>· {nCrit} crítica(s)</span>}</td>
-                          <td className="px-3 py-2 font-semibold" style={{ color: C.yellow }}>{FORMAS_ANT[g.forma] || g.forma}</td>
-                          <td className="px-3 py-2">{dBR(c?.data || g.data)}</td>
-                          <td className="px-3 py-2">{g.itens.length}{c && c.qtd !== g.itens.length ? <span style={{ color: C.sub }}> de {c.qtd}</span> : ""}</td>
-                          <td className="px-3 py-2 text-right font-bold">{brl(c ? c.valorOperacao : val)}</td>
-                          <td className="px-3 py-2 text-right">{c ? brl(c.juros + c.iof + c.tac + c.tarifa) : "—"}</td>
-                          <td className="px-3 py-2 text-right">{c ? brl(c.valorLiquido) : "—"}</td>
-                          <td className="px-3 py-2 whitespace-nowrap">
+                          <td className="px-3 py-2 font-semibold text-center" style={{ color: C.yellow }}>{FORMAS_ANT[g.forma] || g.forma}</td>
+                          <td className="px-3 py-2 text-center">{dBR(c?.data || g.data)}</td>
+                          <td className="px-3 py-2 text-center">{g.itens.length}{c && c.qtd !== g.itens.length ? <span style={{ color: C.sub }}> de {c.qtd}</span> : ""}</td>
+                          <td className="px-3 py-2 text-center font-bold">{brl(c ? c.valorOperacao : val)}</td>
+                          <td className="px-3 py-2 text-center">{c ? brl(c.juros + c.iof + c.tac + c.tarifa) : "—"}</td>
+                          <td className="px-3 py-2 text-center">{c ? brl(c.valorLiquido) : "—"}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-center">
                             {nCob > 0 && <span className="mr-1"><Etq s={{ t: `${nCob} cobrado(s)`, c: C.red, bg: C.redSoft }} /></span>}
                             {nPend > 0 ? <Etq s={{ t: `${nPend} aguardando`, c: C.yellow, bg: C.yellowSoft }} /> : !nCob && <Etq s={{ t: "Todos liquidados", c: C.green, bg: C.greenSoft }} />}
                           </td>
