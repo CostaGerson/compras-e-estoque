@@ -2725,6 +2725,20 @@ function NovaFmeModal({ user, perfil, artigos, usuarios, fornecedores, onArtigos
     setErro("");
     if (itens.some((it) => it.artigo.id === a.id && it.pedido === pedido.numero)) return;
     setItens((s) => [...s, { artigo: a, qtd: "", pedido: pedido.numero }]);
+    // v1700 — sugestão: previsto na FPP − já retirado, fechando em volumes inteiros do estoque
+    const ped = pedido.numero;
+    fetch(`/api/fme?sugestao=1&pedido=${encodeURIComponent(ped)}&artigoId=${a.id}`, { cache: "no-store" }).then((r) => r.json()).then((sg) => {
+      if (!sg || sg.error) return;
+      const f = (n) => Number(n || 0).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+      const u = String(a.unidade || "").toLowerCase();
+      let dica = sg.previsto ? `previsto na FPP ${f(sg.previsto)} ${String(sg.unidadePrevisto || a.unidade || "").toLowerCase()}` : "sem consumo previsto na FPP";
+      if (sg.jaRetirado) dica += ` · já retirado ${f(sg.jaRetirado)} ${u}`;
+      if (!sg.mesmaUn) dica += ` · unidade diferente do estoque (${a.unidade})`;
+      else if (sg.previsto && sg.falta <= 0) dica += " · previsto já atendido";
+      else if (sg.volumes?.length) dica += ` · ${sg.volumes.length} ${sg.volumes.length === 1 ? "volume" : "volumes"}: ${sg.volumes.map((v) => `${f(v.qtd)}${v.inteiro ? "" : " (aberto)"}`).join(" + ")} ${u}`;
+      if (sg.previsto && sg.falta > sg.saldo) dica += ` · saldo ${f(sg.saldo)} ${u} não cobre`;
+      setItens((s) => s.map((it) => (it.artigo.id === a.id && it.pedido === ped ? { ...it, dica, qtd: it.qtd === "" && sg.sugerido > 0 ? String(sg.sugerido).replace(".", ",") : it.qtd } : it)));
+    }).catch(() => {});
   };
   const setItem = (i, k, v) => setItens((s) => s.map((it, idx) => (idx === i ? { ...it, [k]: v } : it)));
   const remover = (i) => setItens((s) => s.filter((_, idx) => idx !== i));
@@ -2776,18 +2790,21 @@ function NovaFmeModal({ user, perfil, artigos, usuarios, fornecedores, onArtigos
 
           {itens.length > 0 && (
             <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }} className="overflow-hidden mb-2">
-              <div className="px-3 py-2 text-xs font-semibold text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 150px 36px", columnGap: 10, color: C.sub, background: C.panel2, textTransform: "uppercase" }}>
+              <div className="px-3 py-2 text-xs font-semibold text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 210px 36px", columnGap: 10, color: C.sub, background: C.panel2, textTransform: "uppercase" }}>
                 <div>Pedido</div><div>Material</div><div>Cor</div><div>Qtd retirada</div><div />
               </div>
               {itens.map((it, i) => (
-                <div key={`${it.pedido}|${it.artigo.id}`} className="px-3 py-2 text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 150px 36px", columnGap: 10, alignItems: "center", borderTop: `1px solid ${C.line}` }}>
+                <div key={`${it.pedido}|${it.artigo.id}`} className="px-3 py-2 text-center" style={{ display: "grid", gridTemplateColumns: "100px minmax(0,1fr) 120px 210px 36px", columnGap: 10, alignItems: "center", borderTop: `1px solid ${C.line}` }}>
                   <div className="text-sm font-semibold" style={{ color: C.text }}>{it.pedido}</div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate" style={{ color: C.text }}>{it.artigo.artigoInterno || it.artigo.nome}</div>
                     <div className="text-xs" style={{ color: C.sub }}>saldo {Number(it.artigo.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} {it.artigo.unidade}</div>
                   </div>
                   <div className="text-sm flex items-center justify-center gap-1" style={{ color: C.sub }}><Bolinha cor={it.artigo.cor} /> {it.artigo.cor || "—"}</div>
+                  <div>
                   <input value={it.qtd} onChange={(e) => setItem(i, "qtd", e.target.value)} inputMode="decimal" placeholder={rotuloQtd(it.artigo.unidade)} className="w-full px-2 py-1 rounded outline-none text-sm text-center" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}` }} />
+                    {it.dica && <div className="text-[10px] mt-0.5 leading-tight" style={{ color: C.sub }}>{it.dica}</div>}
+                  </div>
                   <button onClick={() => remover(i)} className="flex justify-center" style={{ color: "#C77" }}><Trash2 size={15} /></button>
                 </div>
               ))}

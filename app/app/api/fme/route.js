@@ -27,6 +27,44 @@ export async function GET(req) {
     for (const c of cis) for (const d of Array.isArray(c.demanda) ? c.demanda : []) { if (d?.artigoId) ids.add(Number(d.artigoId)); if (d?.equiparadoA) ids.add(Number(d.equiparadoA)); }
     return Response.json({ ids: [...ids] });
   }
+  // v1700 — sugestão de retirada: consumo previsto na FPP (consumo/peça × peças do pedido) − já retirado em FMEs,
+  //   arredondado para volumes inteiros do estoque (ex.: previsto 51 m, rolos de 50 → 100 m em 2 rolos)
+  if (sp.get("sugestao")) {
+    const ped = String(sp.get("pedido") || ""), aid = Number(sp.get("artigoId")) || 0;
+    const art = await prisma.artigo.findUnique({ where: { id: aid }, select: { quantidade: true, unidade: true } });
+    if (!art || !ped) return Response.json({ error: "?" }, { status: 400 });
+    const nU = (u) => { const t = String(u || "").toUpperCase(); return /^(M|MT|MTS|METRO|METROS)$/.test(t) ? "M" : /^(KG|KGS|QUILO)/.test(t) ? "KG" : /^(UN|UND|UNID|PC|PCS|PECA)/.test(t) ? "UN" : t; };
+    const cis = await prisma.compraItem.findMany({ where: { pedidoNumero: ped }, select: { demanda: true } });
+    let previsto = 0, uDem = null;
+    for (const c of cis) for (const d of Array.isArray(c.demanda) ? c.demanda : []) {
+      if (d?.dispensado) continue;
+      if (Number(d?.equiparadoA || d?.artigoId) !== aid && Number(d?.artigoId) !== aid) continue;
+      previsto += Number(d.quantidade) || 0; uDem = uDem || d.unidade;
+    }
+    previsto = Math.round(previsto * 1000) / 1000;
+    const its = await prisma.fmeItem.findMany({ where: { pedidoNumero: ped, artigoId: aid, fme: { excluidoEm: null } }, select: { qtdRetirada: true, qtdDevolvida: true } });
+    const jaRetirado = Math.round(its.reduce((t, i) => t + (Number(i.qtdRetirada) || 0) - (Number(i.qtdDevolvida) || 0), 0) * 1000) / 1000;
+    const saldo = Number(art.quantidade) || 0;
+    const mesmaUn = !uDem || nU(uDem) === nU(art.unidade);
+    const falta = Math.max(0, Math.round((previsto - jaRetirado) * 1000) / 1000);
+    // volumes ainda no estoque: o saldo fica nos mais novos (o consumo sai dos mais antigos)
+    const vols = await prisma.estoqueVolume.findMany({ where: { artigoId: aid, excluidoEm: null }, orderBy: [{ entradaEm: "desc" }, { id: "desc" }], select: { id: true, quantidade: true } });
+    let resta = saldo; const pecas = [];
+    for (const v of vols) { if (resta <= 1e-9) break; const q = Math.min(Number(v.quantidade) || 0, resta); if (q > 1e-9) { pecas.push({ id: v.id, qtd: Math.round(q * 1000) / 1000, inteiro: q >= (Number(v.quantidade) || 0) - 1e-9 }); resta -= q; } }
+    let escolha = [];
+    if (falta > 0 && mesmaUn && pecas.length) {
+      const pool = [...pecas]; let r = falta;
+      while (r > 1e-9 && pool.length) {
+        const cabem = pool.filter((x) => x.qtd >= r - 1e-9).sort((a, b) => a.qtd - b.qtd);
+        if (cabem.length) { escolha.push(cabem[0]); pool.splice(pool.indexOf(cabem[0]), 1); r = 0; break; }
+        pool.sort((a, b) => b.qtd - a.qtd); const g = pool.shift(); escolha.push(g); r -= g.qtd;
+      }
+    }
+    const somaVol = Math.round(escolha.reduce((t, x) => t + x.qtd, 0) * 1000) / 1000;
+    const sugerido = !mesmaUn || falta <= 0 ? 0 : escolha.length ? somaVol : Math.min(falta, saldo);
+    return Response.json({ previsto, unidadePrevisto: uDem, jaRetirado, falta, saldo, unidade: art.unidade, mesmaUn,
+      volumes: escolha.map((x) => ({ codigo: `VOL${String(x.id).padStart(7, "0")}`, qtd: x.qtd, inteiro: x.inteiro })), sugerido: Math.round(sugerido * 1000) / 1000 });
+  }
   // v1698 — matéria-prima retirada para um pedido (DRE do pedido)
   if (sp.get("pedido")) {
     const its = await prisma.fmeItem.findMany({ where: { pedidoNumero: String(sp.get("pedido")), fme: { excluidoEm: null } }, orderBy: { id: "asc" },
