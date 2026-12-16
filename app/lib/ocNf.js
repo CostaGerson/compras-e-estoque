@@ -137,7 +137,31 @@ export async function corrigirOcPelaNf(b) {
   if (b.casarSobras) sobraOc.forEach((o, k) => { const n = sobraNf[k]; if (n) itens.push({ id: o.id, quantidade: n.quantidade, valorUnitario: n.valorUnitario, nfItem: `${n.nfId}|${n.idx}`, nfNome: n.nome || null }); });
   const r = await salvarOc({ id: c.oc.id, ...(itens.length ? { itens } : {}), ...(b.condicao ? { condicaoFaturamento: b.condicao } : {}) });
   if (r?.error) return r;
-  return { ok: true, itens: itens.length };
+  // v1679 — item que veio na NF e não está na OC: entra na OC (artigo pela equivalência do fornecedor, pelo nome, ou criado)
+  const usadosNf = new Set([...itens.map((x) => x.nfItem), ...c.itensOc.map((x) => x.nfItem).filter(Boolean)]);
+  const novos = !b.criarSobras ? [] : c.itensNf.filter((n) => !usadosNf.has(`${n.nfId}|${n.idx}`));
+  let criados = 0;
+  for (const n of novos) {
+    try { await criarItemDaNf(c, n); criados++; } catch (e) { console.log("ocNf/criar item:", e.message); }
+  }
+  return { ok: true, itens: itens.length, criados };
+}
+
+async function criarItemDaNf(c, n) {
+  const oc = await prisma.ordemCompra.findUnique({ where: { id: c.oc.id }, select: { id: true, fornecedorId: true } });
+  const { unidadeDoUCom, camposDoTexto } = await import("@/lib/nf");
+  const nome = String(n.nome || "ITEM DA NF").trim().toUpperCase().slice(0, 200);
+  const unidade = unidadeDoUCom(n.unidade);
+  const nfReg = await prisma.fiscalNota.findUnique({ where: { id: n.nfId }, select: { documento: true, numero: true } });
+  const doc = so(nfReg?.documento);
+  const normEq = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();   // mesma chave da parametrização (nfEstoque)
+  const eq = doc ? await prisma.artigoEquivalencia.findUnique({ where: { documento_nomeNf: { documento: doc, nomeNf: normEq(n.nome) } } }).catch(() => null) : null;
+  let art = eq?.artigoId ? await prisma.artigo.findFirst({ where: { id: eq.artigoId, ativo: true } }) : null;
+  if (!art) art = await prisma.artigo.findFirst({ where: { ativo: true, fornecedorId: oc.fornecedorId, unidade, OR: [{ nome: { equals: nome, mode: "insensitive" } }, ...(n.codigo ? [{ codigoFornecedor: String(n.codigo) }] : [])] } }).catch(() => null);
+  if (!art) art = await prisma.artigo.create({ data: { categoria: camposDoTexto(nome).categoria, nome, unidade, fornecedorId: oc.fornecedorId, quantidade: 0,
+    valorUnitario: Number(n.valorUnitario) || null, ...(n.codigo ? { codigoFornecedor: String(n.codigo) } : {}) } });
+  await prisma.ocItem.create({ data: { ocId: oc.id, artigoId: art.id, quantidade: Number(n.quantidade) || 0, valorUnitario: Number(n.valorUnitario) || 0, nfItem: `${n.nfId}|${n.idx}`, nfNome: n.nome || null } });
+  return art.id;
 }
 
 // aceita o CNPJ do emitente: entra no cadastro do fornecedor (se não for de outro) ou só nesta OC

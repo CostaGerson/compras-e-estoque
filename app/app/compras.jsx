@@ -2862,7 +2862,10 @@ function NfsDaOc({ o, user, onMudou }) {
                   const sOc = (conf.itensOc || []).filter((x) => !pOc.has(x.id)), sNf = (conf.itensNf || []).filter((x) => !pNf.has(`${x.nfId}|${x.idx}`));
                   const casam = sOc.slice(0, sNf.length).map((o, k) => `• ${o.nome}  →  ${sNf[k].nome}`);
                   const casarSobras = casam.length ? await confirmar(`Estes itens têm nomes diferentes na OC e na NF. Aceita o casamento?\n\n${casam.join("\n")}\n\n(Cancelar = corrige só os itens de mesmo nome.)`) : false;
-                  post({ acao: "corrigir", casarSobras, condicao: crit.find((c) => c.tipo === "PRAZO")?.condNf ? (crit.find((c) => c.tipo === "PRAZO").condNf === "À VISTA" ? "À VISTA" : `${crit.find((c) => c.tipo === "PRAZO").condNf} DIAS`) : undefined }, (x) => `OC corrigida pela NF (${x.itens} item(ns)).`); }}
+                  // v1679 — itens que vieram só na NF: entram na OC
+                  const soNf = casarSobras ? sNf.slice(sOc.length) : sNf;
+                  const criarSobras = soNf.length ? await confirmar(`Estes itens vieram na NF e não estão na OC. Incluir na OC?\n\n${soNf.map((n) => `• ${n.nome} · ${n.quantidade} ${String(n.unidade || "").toLowerCase()} × R$ ${Number(n.valorUnitario || 0).toFixed(2).replace(".", ",")}`).join("\n")}\n\n(Cancelar = não inclui.)`) : false;
+                  post({ acao: "corrigir", casarSobras, criarSobras, condicao: crit.find((c) => c.tipo === "PRAZO")?.condNf ? (crit.find((c) => c.tipo === "PRAZO").condNf === "À VISTA" ? "À VISTA" : `${crit.find((c) => c.tipo === "PRAZO").condNf} DIAS`) : undefined }, (x) => `OC corrigida pela NF (${x.itens} item(ns)${x.criados ? ` · ${x.criados} item(ns) novo(s) incluído(s)` : ""}).`); }}
                 className="text-xs px-3 py-1 rounded-md font-semibold" style={{ background: C.red, color: "#fff" }}>Corrigir a OC pela NF</button>
               <span className="text-[11px]" style={{ color: C.sub }}>ou ajuste os itens acima à mão e salve.</span>
             </div>}

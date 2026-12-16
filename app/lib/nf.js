@@ -162,5 +162,13 @@ export function validarVenda(nf) {
 export const unidadeDoUCom = (u) => {
   const x = (u || "").toUpperCase();
   if (["RL", "ROL", "ROLO", "ROLOS"].includes(x)) return "ROLO";   // v1677
-  return ["M", "KG", "UN", "PC", "CM"].includes(x) ? x : "UN";
+  // v1679 — siglas comuns das NFs
+  if (["MT", "MTS", "MTR", "METRO", "METROS", "MET"].includes(x)) return "M";
+  if (["KGS", "KILO", "QUILO"].includes(x)) return "KG";
+  if (["UND", "UNID", "UNIDADE", "U"].includes(x)) return "UN";
+  if (["PCS", "PÇ", "PÇS", "PECA", "PEÇA", "PECAS"].includes(x)) return "PC";
+  if (["LT", "LTS", "LITRO", "LITROS"].includes(x)) return "L";
+  if (["CN", "CONES"].includes(x)) return "CONE";
+  if (["PCTE", "PACOTE"].includes(x)) return "PCT";
+  return ["M", "KG", "UN", "PC", "CM", "L", "CONE", "PCT", "CX"].includes(x) ? x : "UN";
 };
