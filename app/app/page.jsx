@@ -148,8 +148,7 @@ const MENU = [
       { key: "anExpedicao", label: "Expedição", icon: IcoExped, desc: "Custo da expedição por peça" },
       { key: "anLogistica", label: "Logística", icon: IcoLog, desc: "Custo logístico por peça (folha da Matriz + custos da DRE do mês), cobrado na FPP sem o frete de entrega" },
     ] },
-    { key: "estoqueGrp", label: "Estoque", icon: Boxes, desc: "Saldo de estoque e fichas de movimentação", filhos: [
-      { key: "estoque", label: "Saldo de estoque", icon: Boxes, perfis: ["FINANCEIRO", "ESTOQUE", ...PROD, ...OFICINAS], desc: "O que está em estoque (entrou por NF ou lançamento manual), por categoria" },
+    { key: "estoqueGrp", label: "Estoque", icon: Boxes, pagina: true, desc: "Saldo de estoque e fichas de movimentação", filhos: [   // v1701 — abre direto no saldo
       { key: "artigosRegistrados", label: "Artigos registrados", icon: Database, perfis: ["FINANCEIRO", "ESTOQUE", ...PROD, ...OFICINAS], desc: "Todos os artigos cadastrados (catálogo, NF, FPP, manual), com ou sem saldo: usados nas FPPs e afins" },   // v1156
       { key: "pecasProntas", label: "Peças prontas", icon: Boxes, desc: "Estoque de peças prontas da loja NORT por depósito (SEDE/LOJA), com custo pela FPP e estoque mínimo" },   // v906
       { key: "fme", label: "FME", icon: ArrowLeftRight, perfis: ["FINANCEIRO", "ESTOQUE", ...PROD, ...OFICINAS], desc: "Saídas, retornos e ajustes por setor" },
@@ -207,6 +206,7 @@ const PODE = {
   oc: (u) => !comercialDir(u) && (gerencial(u) || T(u, "PRODUCAO")),
   devolucoes: (u) => gerencial(u) || T(u, "PRODUCAO"),   // v1086
   estoque: (u) => gerencial(u) || T(u, "PRODUCAO", "LIDER"),
+  estoqueGrp: (u) => ["estoque", "fme", "artigosRegistrados", "pecasProntas"].some((k) => !!PODE[k]?.(u)),   // v1701 — a tela do Estoque é o saldo
   artigosRegistrados: (u) => gerencial(u) || T(u, "PRODUCAO", "LIDER"),   // v1156
   pecasProntas: (u) => gerencial(u) || T(u, "PRODUCAO", "LIDER", "COMPRAS", "NORT") || tem(u, "pic"),   // v906
   fme: (u) => tem(u, "fme"),
@@ -234,8 +234,7 @@ const PODE = {
 };
 function menuDoUsuario(u) {
   if (soEstoque(u)) return [   // v1197 — usuário estoque: só a guia Estoque
-    { key: "estoqueGrp", label: "Estoque", icon: Boxes, desc: "Saldo de estoque e fichas de movimentação", filhos: [
-      { key: "estoque", label: "Saldo de estoque", icon: Boxes, desc: "O que está em estoque (entrou por NF ou lançamento manual), por categoria" },
+    { key: "estoqueGrp", label: "Estoque", icon: Boxes, pagina: true, desc: "Saldo de estoque e fichas de movimentação", filhos: [
       { key: "artigosRegistrados", label: "Artigos registrados", icon: Database, desc: "Todos os artigos cadastrados, com ou sem saldo" },
       { key: "pecasProntas", label: "Peças prontas", icon: Boxes, desc: "Estoque de peças prontas da loja NORT por depósito" },
       { key: "fme", label: "FME", icon: ArrowLeftRight, desc: "Saídas, retornos e ajustes por setor" },
@@ -350,7 +349,7 @@ function HomeApp() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
   }, [user?.id]);
 
-  const entrar = (u) => { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); setView(soEstoque(u) ? "estoque" : soTarefas(u) ? "tarefas" : u.setor === "RH" && !u.isMaster ? "rh" : "gestao"); try { sessionStorage.setItem("ce_tar_ini", "1"); } catch {} };
+  const entrar = (u) => { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); setView(soEstoque(u) ? "estoqueGrp" : soTarefas(u) ? "tarefas" : u.setor === "RH" && !u.isMaster ? "rh" : "gestao"); try { sessionStorage.setItem("ce_tar_ini", "1"); } catch {} };
   const sair = () => { localStorage.removeItem("ce_user"); setUser(null); };
   const atualizarUser = (u) => { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); };
 
@@ -372,7 +371,8 @@ function HomeApp() {
   const pode = (k) => liberadas.includes(k);
   // tela que o usuário não tem: vai para a primeira que ele tem
   if (!(soEstoque(user) ? [] : ["mensagens", "notificacoes", "agenda", "tarefas"]).concat(...(pode("gestao") ? [["sistemas", "portalWay", "portalNort"]] : [])).includes(view) && !pode(view) && !caminhoMenu(menu, view)?.length) setTimeout(() => setView(pode("gestao") ? "gestao" : tipo === "RH" && pode("rh") ? "rh" : liberadas[0] || "agenda"), 0);
-  const inicio = soEstoque(user) ? "estoque" : soTarefas(user) ? "tarefas" : perfil === "RH" ? "rh" : "gestao";   // v733
+  if (view === "estoque") setTimeout(() => setView("estoqueGrp"), 0);   // v1701 — o saldo é a tela do Estoque
+  const inicio = soEstoque(user) ? "estoqueGrp" : soTarefas(user) ? "tarefas" : perfil === "RH" ? "rh" : "gestao";   // v733
   const caminho = caminhoMenu(menu, view) || [];
   const podeDemo = masterReal || diretor || pode("financeiro") || pode("gestao");   // v636 — chave do modo demonstração
   const noAtual = caminho[caminho.length - 1];
@@ -536,9 +536,9 @@ function HomeApp() {
           {view === "comprasCotacoes" && pode("comprasCotacoes") && <Cotacoes user={user} />}
           {view === "oc" && pode("oc") && <OrdensCompra user={user} />}
           {view === "devolucoes" && pode("devolucoes") && <Devolucoes user={user} />}   {/* v1086 */}
-          {view === "estoque" && pode("estoque") && <Estoque money={money} master={master} />}
+          {view === "estoqueGrp" && pode("estoqueGrp") && <EstoqueInicio grupo={noAtual} ir={ir} user={user} perfil={perfil} money={money} master={master} />}
           {view === "artigosRegistrados" && pode("artigosRegistrados") && <Estoque money={money} master={master} registrados />}
-          {view === "pecasProntas" && pode("pecasProntas") && <PecasProntas user={user} />}
+          {view === "pecasProntas" && pode("pecasProntas") && <PecasProntas user={user} veVal={master} />}
           {view === "clientesNort" && pode("clientesNort") && <ClientesNort user={user} />}
           {view === "fme" && pode("fme") && <FME user={user} perfil={perfil} />}
           {view === "anCorte" && pode("anCorte") && <AnaliseCorte key="CORTE" user={user} setor="CORTE" />}
@@ -567,7 +567,7 @@ function HomeApp() {
           {view === "desenvolvimento" && masterReal && <Desenvolvimento user={user} />}
           {view === "agenda" && <Agenda user={user} pedidoModo={pedidoAgenda} onModo={setModoAgenda} onVoltar={paiVoltar() ? () => irInicio(paiVoltar()) : null} />}
           {view === "tarefas" && <Tarefas user={user} />}
-          {view === "notificacoes" && <Notificacoes user={user} perfil={perfil} onIrEstoque={() => setView("estoque")} onMudou={bumpBadges} />}
+          {view === "notificacoes" && <Notificacoes user={user} perfil={perfil} onIrEstoque={() => setView("estoqueGrp")} onMudou={bumpBadges} />}
           {view === "mensagens" && <Mensagens user={user} onMudou={bumpBadges} />}
           </div>
         </div>
@@ -650,6 +650,45 @@ function VoltaCard({ r }) {
             : <>Valor de mercado × quantidade ÷ peças produzidas (expedidas) · {brlV(r.porPecaSetor)} por peça feita dentro · média de {r.meses.length} mês(es) ({meses}).</>}
         </InfoCalc>
       </div>
+    </div>
+  );
+}
+// v1701 — Estoque abre no saldo: atalhos compactos em cima (como no Financeiro) + Entrada manual e FME sem sair da tela
+function EstoqueInicio({ grupo, ir, user, perfil, money, master }) {
+  const [entManual, setEntManual] = useState(false);
+  const [fme, setFme] = useState(null);   // { artigos, usuarios, fornecedores }
+  const [tick, setTick] = useState(0);
+  const abrirFme = async () => {
+    const [a, u, fo] = await Promise.all(["/api/artigos", "/api/usuarios/lista", "/api/fornecedores"].map((x) => fetch(x, { cache: "no-store" }).then((r) => r.json()).catch(() => [])));
+    setFme({ artigos: Array.isArray(a) ? a : [], usuarios: Array.isArray(u) ? u : [], fornecedores: Array.isArray(fo) ? fo : [] });
+  };
+  const Ico = grupo?.icon || Boxes;
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-4">
+        <div className="rounded-xl p-2.5" style={{ background: C.sidebar }}><Ico size={22} style={{ color: C.accent }} /></div>
+        <div>
+          <div className="text-lg font-bold" style={{ color: C.sidebar }}>Estoque</div>
+          <div className="text-xs" style={{ color: C.sub }}>Saldo de estoque e fichas de movimentação</div>
+        </div>
+        <div className="ml-auto flex gap-2">
+          <button onClick={abrirFme} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}><ArrowLeftRight size={16} /> FME</button>
+          <button onClick={() => setEntManual(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={16} /> Entrada manual</button>
+        </div>
+      </div>
+      <div className="grid gap-2 mb-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", maxWidth: 900 }}>
+        {(grupo?.filhos || []).map((f) => { const I = f.icon; return (
+          <button key={f.key} onClick={() => ir(f.key)} title={f.desc} className="text-left rounded-xl px-3.5 py-3.5 transition-shadow hover:shadow-lg flex items-center" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sidebar }}>
+            <div className="flex items-center gap-2"><I size={19} className="shrink-0" style={{ color: C.accent }} /><div className="text-[15px] font-bold leading-tight">{f.label}</div></div>
+          </button>); })}
+        <CatalogoCard mini />
+      </div>
+      {entManual && <EntradaManualEstoque user={user} onClose={() => { setEntManual(false); setTick((t) => t + 1); }} />}
+      {fme && <NovaFmeModal user={user} perfil={perfil} artigos={fme.artigos} usuarios={fme.usuarios} fornecedores={fme.fornecedores}
+        onArtigosChanged={async () => { const a = await fetch("/api/artigos").then((r) => r.json()).catch(() => []); setFme((x) => (x ? { ...x, artigos: Array.isArray(a) ? a : x.artigos } : x)); }}
+        onClose={() => setFme(null)}
+        onSalvo={async (r) => { setFme(null); await gerarPdfFme(r, `${user.nome} ${user.sobrenome || ""}`.trim()); setTick((t) => t + 1); }} />}
+      {(PODE.estoque(user) || soEstoque(user)) && <Estoque key={tick} money={money} master={master} />}
     </div>
   );
 }
@@ -2499,7 +2538,7 @@ function FME({ user, perfil }) {
       <div style={{ background: C.panel, border: `1px solid ${C.line}` }} className="rounded-lg overflow-x-auto">
         <div style={{ minWidth: 1100 }}>
           <div className="px-4 py-2 text-xs font-semibold text-center" style={{ ...G, color: C.sub, borderBottom: `1px solid ${C.line}`, background: C.panel2, textTransform: "uppercase" }}>
-            <div>FME</div><div>Data</div><div>Solicitante</div><div>Pedido</div><div>Material</div><div>Retirado</div><div>Devolvido</div><div>Consumido</div><div>Custo</div><div>Ações</div>
+            <div>FME</div><div>Data</div><div>Solicitante</div><div>Pedido</div><div>Material</div><div>Retirado</div><div>Devolvido</div><div>Consumido</div><div>{veFinanceiro(user) ? "Custo" : ""}</div><div>Ações</div>
           </div>
           {vis.length === 0 && <div className="px-4 py-6 text-sm" style={{ color: C.sub }}>{linhas.length ? "Nada com essa busca." : "Nenhuma FME ainda. Clique em “Nova FME”."}</div>}
           {vis.map((l) => (
@@ -2512,7 +2551,7 @@ function FME({ user, perfil }) {
               <div style={{ color: C.text }}>{fmtNum(l.ret)} {l.it.unidade}</div>
               <div style={{ color: l.dev ? C.green : C.sub }}>{l.dev ? `${fmtNum(l.dev)} ${l.it.unidade || ""}` : "—"}</div>
               <div className="font-semibold" style={{ color: C.accent }}>{fmtNum(l.cons)} {l.it.unidade}</div>
-              <div style={{ color: C.text }}>{l.custo ? brlN(l.custo) : "—"}</div>
+              <div style={{ color: C.text }}>{!veFinanceiro(user) ? "" : l.custo ? brlN(l.custo) : "—"}</div>
               <div className="flex items-center justify-center gap-2">
                 {l.ret - l.dev > 0.0001
                   ? <button disabled={ocup === l.it.id} onClick={() => devolver(l)} title="Devolução: o que sobrou volta para o estoque (e sai do custo do pedido)" className="inline-flex items-center justify-center rounded-full" style={{ width: 26, height: 26, background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><IcoSubst size={13} /></button>
@@ -3505,8 +3544,8 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
 
       {modoEstoque && (
         <div className="mb-4">
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            <ResumoCard rotulo="Total financeiro" valor={money(totais.v)} destaque />
+          <div className={`grid ${master ? "grid-cols-3" : "grid-cols-2"} gap-3 mb-3`}>
+            {master && <ResumoCard rotulo="Total financeiro" valor={money(totais.v)} destaque />}
             <ResumoCard rotulo="Total em metros" valor={fmtQtd(totais.m, "M")} />
             <ResumoCard rotulo="Total em kilos" valor={fmtQtd(totais.kg, "KG")} />
           </div>

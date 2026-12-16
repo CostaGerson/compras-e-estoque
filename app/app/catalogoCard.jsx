@@ -5,7 +5,7 @@ import { BookOpen, ExternalLink, RefreshCw } from "lucide-react";
 import { alerta } from "./dialogo";
 
 const C = { navy: "#001E41", accent: "#FF6B1A", sub: "#B8C4D6" };
-export default function CatalogoCard({ compacto = false, card = false }) {
+export default function CatalogoCard({ compacto = false, card = false, mini = false }) {
   const [st, setSt] = useState(null), [at, setAt] = useState(false);
   const carregar = () => fetch("/api/catalogo-meridian?info=1").then((r) => r.json()).then(setSt).catch(() => setSt({}));
   useEffect(() => { carregar(); }, []);
@@ -18,6 +18,15 @@ export default function CatalogoCard({ compacto = false, card = false }) {
   };
   const quando = st?.em ? new Date(st.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : null;
   const abrir = () => window.open("/api/catalogo-meridian", "_blank", "noopener");
+  // v1701 — compacto como os atalhos do Financeiro (tela do saldo de estoque)
+  if (mini) return (
+    <div role="link" tabIndex={0} onClick={abrir} onKeyDown={(e) => e.key === "Enter" && abrir()} title={st?.artigos ? `${st.artigos} artigos · ${st.fornecedores} fornecedores · ${st.cores} cores${quando ? ` · atualizado ${quando}` : ""}` : "Catálogo Meridian"}
+      className="text-left rounded-xl px-3.5 py-3.5 transition-shadow hover:shadow-lg flex items-center gap-2 cursor-pointer min-w-0" style={{ background: "#FFFFFF", border: "1px solid #E4E7EC", color: "#001E41" }}>
+      <BookOpen size={19} style={{ color: C.accent }} className="shrink-0" />
+      <div className="text-[15px] font-bold leading-tight truncate">Catálogo</div>
+      <button onClick={atualizar} title="Gerar de novo e atualizar no Drive" className="ml-auto shrink-0 rounded-md p-1" style={{ color: "#667085" }}><RefreshCw size={13} className={at ? "animate-spin" : ""} /></button>
+    </div>
+  );
   // v1184 — mesmo formato dos outros cards da tela (fundo branco, ícone laranja, título e descrição)
   if (card) return (
     <div role="link" tabIndex={0} onClick={abrir} onKeyDown={(e) => e.key === "Enter" && abrir()}

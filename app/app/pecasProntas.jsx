@@ -12,7 +12,7 @@ const qtd = (v) => Number(v || 0).toLocaleString("pt-BR", { maximumFractionDigit
 const dtBR = (s) => (s ? new Date(s).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—");
 const semAc = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 
-export default function PecasProntas({ user }) {
+export default function PecasProntas({ user, veVal = false }) {   // v1701 — custos só para master/diretoria
   const [d, setD] = useState(null);
   const [ips, setIps] = useState([]);
   const [aba, setAba] = useState("ESTOQUE");
@@ -52,7 +52,7 @@ export default function PecasProntas({ user }) {
       <div className="text-xs mb-4" style={{ color: C.sub }}>Estoque lançado no sistema da loja NORT e lido aqui por depósito. O custo vem da FPP do Item Padrão ligado ao nome do item; sem FPP, o item fica sem custo. O estoque mínimo avisa Compras quando o total (SEDE + LOJA + Mercado Livre) fica abaixo dele.</div>
       <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
         <Kpi r="Peças em estoque" v={qtd(tot.pecas)} /><Kpi r="SEDE" v={qtd(tot.sede)} /><Kpi r="LOJA" v={qtd(tot.loja)} /><Kpi r="Mercado Livre" v={qtd(tot.ml)} />
-        <Kpi r="Custo do estoque" v={moeda(tot.custo)} /><Kpi r="Itens sem custo (sem FPP)" v={tot.semCusto} cor={tot.semCusto ? C.yellow : C.navy} /><Kpi r="Abaixo do mínimo" v={tot.minimo} cor={tot.minimo ? C.red : C.navy} />
+        {veVal && <Kpi r="Custo do estoque" v={moeda(tot.custo)} />}<Kpi r="Itens sem custo (sem FPP)" v={tot.semCusto} cor={tot.semCusto ? C.yellow : C.navy} /><Kpi r="Abaixo do mínimo" v={tot.minimo} cor={tot.minimo ? C.red : C.navy} />
       </div>
       {(d.pendentes || []).length > 0 && <div className="rounded-lg p-3 mb-4 text-sm" style={{ background: C.yellowSoft, border: `1px solid #F2DFA6` }}>
         <div className="font-semibold flex items-center gap-1 mb-1" style={{ color: C.yellow }}><AlertTriangle size={15} /> {d.pendentes.length} pedido(s) da NORT aguardando FPP</div>
@@ -70,11 +70,11 @@ export default function PecasProntas({ user }) {
       <div className="rounded-xl overflow-x-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-sm" style={{ minWidth: 1180 }}>
           <thead><tr className="text-[11px] uppercase text-left" style={{ color: C.sub, background: C.panel2 }}>
-            <th className="px-3 py-2">Item (nome na NORT)</th><th className="px-3 py-2">Item padrão (equivalência)</th><th className="px-3 py-2 text-right">Custo un.</th>
-            <th className="px-3 py-2 text-right">SEDE</th><th className="px-3 py-2 text-right">LOJA</th><th className="px-3 py-2 text-right">M. LIVRE</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Custo total</th>
+            <th className="px-3 py-2">Item (nome na NORT)</th><th className="px-3 py-2">Item padrão (equivalência)</th>{veVal && <th className="px-3 py-2 text-right">Custo un.</th>}
+            <th className="px-3 py-2 text-right">SEDE</th><th className="px-3 py-2 text-right">LOJA</th><th className="px-3 py-2 text-right">M. LIVRE</th><th className="px-3 py-2 text-right">Total</th>{veVal && <th className="px-3 py-2 text-right">Custo total</th>}
             <th className="px-3 py-2 text-right">Mínimo</th><th className="px-3 py-2"></th></tr></thead>
           <tbody>
-            {!lista.length && <tr><td colSpan={10} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>{(d.itens || []).length ? "Nenhum item neste filtro." : "Nenhum item ainda: os itens aparecem quando o sistema da NORT envia o estoque ou um pedido."}</td></tr>}
+            {!lista.length && <tr><td colSpan={veVal ? 10 : 8} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>{(d.itens || []).length ? "Nenhum item neste filtro." : "Nenhum item ainda: os itens aparecem quando o sistema da NORT envia o estoque ou um pedido."}</td></tr>}
             {lista.map((i) => {
               const div = i.divergencia && ["SEDE", "LOJA", "ML"].filter((k) => i.divergencia[k] && i.divergencia[k].erp !== i.divergencia[k].nort);
               return (
@@ -87,10 +87,10 @@ export default function PecasProntas({ user }) {
                       : <span className="text-xs">{i.itemPadrao ? `${i.itemPadrao.codigo ? `${i.itemPadrao.codigo} · ` : ""}${i.itemPadrao.nome}` : "—"}</span>}
                     <div className="text-[11px] mt-0.5 flex items-center gap-1" style={{ color: i.fppNumero ? C.green : C.yellow }}><Link2 size={11} />{i.fppNumero ? `FPP ${String(i.fppNumero).padStart(5, "0")}` : i.itemPadrao ? "item padrão sem FPP" : "sem equivalência"}</div>
                   </td>
-                  <td className="px-3 py-2 text-right" style={{ color: i.custoUnit == null ? C.yellow : C.text }}>{i.custoUnit == null ? "sem custo" : moeda(i.custoUnit)}</td>
+                  {veVal && <td className="px-3 py-2 text-right" style={{ color: i.custoUnit == null ? C.yellow : C.text }}>{i.custoUnit == null ? "sem custo" : moeda(i.custoUnit)}</td>}
                   <td className="px-3 py-2 text-right">{qtd(i.sede)}</td><td className="px-3 py-2 text-right">{qtd(i.loja)}</td><td className="px-3 py-2 text-right">{qtd(i.ml)}</td>
                   <td className="px-3 py-2 text-right font-bold" style={{ color: i.abaixoMinimo ? C.red : C.navy }}>{qtd(i.total)}</td>
-                  <td className="px-3 py-2 text-right">{moeda(i.custoTotal)}</td>
+                  {veVal && <td className="px-3 py-2 text-right">{moeda(i.custoTotal)}</td>}
                   <td className="px-3 py-2 text-right">{d.podeEditar ? <input defaultValue={i.minimo ?? ""} key={`m${i.id}-${i.minimo}`} inputMode="decimal" placeholder="—" disabled={ocup === i.id}
                     onBlur={(e) => { const v = e.target.value.trim(); if (String(v) !== String(i.minimo ?? "")) post({ acao: "minimo", itemId: i.id, minimo: v }); }}
                     className="w-20 px-2 py-1 rounded text-xs text-right outline-none" style={{ border: `1px solid ${i.abaixoMinimo ? C.red : C.line}` }} /> : qtd(i.minimo)}
