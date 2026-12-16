@@ -221,9 +221,11 @@ DETECTORES.push(
 //      valor = valor do cheque · vencimento = vencimento do cheque · parceiro = quem comprou o cheque ----
 DETECTORES.push({
   tipo: "BORDERO",
-  casa: (L) => L.some((l) => /^Border[ôo]\s+Cheques/i.test(l)) && L.some((l) => /N[ºo°]\s*Opera[çc][ãa]o/i.test(l)),
+  // v1708 — também o layout novo da Azul Capital: "Borderô de Cheques" + "Operação nº 1346 · 16/12/2026"
+  casa: (L) => L.some((l) => /^Border[ôo]\s+(de\s+)?Cheques/i.test(l)) && L.some((l) => /N[ºo°]\s*Opera[çc][ãa]o|Opera[çc][ãa]o\s+n[ºo°]\s*\d+/i.test(l)),
   ler(L) {
     const t = L.join("\n");
+    if (/Opera[çc][ãa]o\s+n[ºo°]\s*\d+/i.test(t) && !/N[ºo°]\s*Opera[çc][ãa]o:/i.test(t)) return lerBorderoNovo(L);
     const op = (t.match(/N[ºo°]\s*Opera[çc][ãa]o:\s*(\d+)/i) || [])[1] || null;
     const iC = L.findIndex((l) => /^CNPJ:/i.test(l));
     const credor = String(iC > 0 ? L[iC - 1] : "").replace(/\s+FACTOR\s*$/i, "").trim().toUpperCase();
@@ -240,6 +242,26 @@ DETECTORES.push({
       valorOperacao: res ? num(res[1]) : null, tarifas: res ? num(res[3]) : null, liquido: res ? num(res[4]) : null, empresa: "MERIDIAN" };
   },
 });
+
+// v1708 — borderô no layout novo (Azul Capital, dez/2026): cheques com CNPJ formatado e nome do emitente;
+//   valor do cheque, deságio, consulta e líquido; resumo com tarifas e líquido a creditar
+function lerBorderoNovo(L) {
+  const t = L.join("\n");
+  const [, op, dataOp] = t.match(/Opera[çc][ãa]o\s+n[ºo°]\s*(\d+)\s*[·\-–]?\s*(\d{2}\/\d{2}\/\d{4})?/i) || [];
+  const iC = L.findIndex((l) => /^CNPJ:/i.test(l));
+  const credor = String(iC > 0 ? L[iC - 1] : "").replace(/\s+FACTOR\s*$/i, "").trim().toUpperCase();
+  const cnpj = ((t.match(/CNPJ:\s*([\d./-]{14,18})/i) || [])[1] || "").replace(/\D/g, "");
+  const fator = (t.match(/(\d+,\d+)\s*%/) || [])[1] || null;
+  const V = "([\\d.]+,\\d{2})";
+  const re = new RegExp(`^([\\d./-]{11,18})\\s+(.+?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{3,12})\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+(\\d+)\\s+${V}\\s+${V}\\s+${V}\\s+${V}$`);
+  const cheques = [];
+  for (const l of L) { const m = l.match(re); if (m) cheques.push({ emitente: m[1].replace(/\D/g, ""), emitenteNome: m[2], banco: m[4], cheque: m[5], vencimento: dataBR(m[6]), valor: num(m[9]), factoring: Math.round((num(m[10]) + num(m[11])) * 100) / 100, liquido: num(m[12]) }); }
+  const vOp = (t.match(/Valor da opera[çc][ãa]o[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];
+  const tar = (t.match(/\(.\)\s*Tarifas[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];
+  const liq = (t.match(/L[ií]quido a creditar[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];
+  return { operacao: op || null, credor, cnpj, dataOperacao: dataOp ? dataBR(dataOp) : null, fator, cheques,
+    valorOperacao: vOp ? num(vOp) : null, tarifas: tar ? num(tar) : null, liquido: liq ? num(liq) : null, empresa: "MERIDIAN" };
+}
 
 export async function lerDocumento(nome, buf, senha) {
   const L = await textoDoc(buf, senha);
