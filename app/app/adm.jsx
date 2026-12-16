@@ -44,7 +44,7 @@ const Chip = ({ on, onClick, children }) => (
 );
 const FORMAS_PGTO = { PIX: "PIX", BOLETO: "Boleto", DEBITO_AUTOMATICO: "Débito automático", TED: "TED/DOC", CARTAO: "Cartão", DINHEIRO: "Dinheiro", CHEQUE: "Cheque" };
 const TIPO = {
-  ENTRADA: { t: "ENTRADA", s: "A PAGAR", c: C.red, bg: C.redSoft, I: ArrowDownLeft },
+  ENTRADA: { t: "ENTRADA", s: "A PAGAR", c: C.blue, bg: C.blueSoft, I: ArrowDownLeft },   // v1693 — entrada azul (vermelho só para problema)
   SAIDA: { t: "SAÍDA", s: "A RECEBER", c: C.green, bg: C.greenSoft, I: ArrowUpRight },
 };
 // v801 — subtipo da NF pela natureza da operação (cards do Movimento fiscal)
@@ -303,7 +303,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
           {[
             empFis === "NORT" && ["fatn", "Faturamento disponível", nortFat ? nortFat.pedidos.length : "…", nortFat ? `${moeda(nortFat.pedidos.reduce((a, p) => a + (p.valor || 0), 0))} · NF da NORT ao cliente` : "lendo os pedidos…", C.accent],
             empFis === "MERIDIAN" && ["fat", "Faturamento disponível", fatD ? fatL.length : "…", fatD ? `${moeda(fatL.reduce((a, p) => a + valorDisponivel(p), 0))} · ${fatL.filter((p) => p.faturar !== "A_FATURAR").length} com FPD` : "lendo os pedidos…", C.accent],
-            ["ent", "NFs de entrada", tot.ent, moeda(tot.entV), C.red],
+            ["ent", "NFs de entrada", tot.ent, moeda(tot.entV), C.blue],
             ["sai", "NFs de saída", tot.sai, moeda(tot.saiV), C.green],
             ["contas", "Contas geradas", tot.pagar + tot.receber, `${tot.pagar} a pagar · ${tot.receber} a receber`, C.navy],
             ["reg", "Só registradas", tot.reg, "remessa, retorno, devolução…", C.sub],
