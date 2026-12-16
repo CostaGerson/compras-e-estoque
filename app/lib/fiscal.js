@@ -321,6 +321,13 @@ export async function analisar(arquivos, { abrirPdf, senhas = [] } = {}) {
     try { entradaPedido = await abaterEntradaNaNf(n, parcelas); } catch (e) { console.log("fiscal/entrada:", e.message); }
     if (entradaPedido?.aviso) n.conferir = [n.conferir, entradaPedido.aviso].filter(Boolean).join(" · ");
     const { rateio, origem } = await rateioPadrao(tipoT, n);
+    // v1667 — nota já importada e LANÇADA cujas contas foram todas excluídas/canceladas: pode lançar de novo (o registro é refeito)
+    let relancarId = null;
+    if (existente && existente.acao === "LANCADA" && !semConta) {
+      const ids = (Array.isArray(existente.parcelas) ? existente.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean);
+      const vivas = ids.length ? await prisma.finTitulo.count({ where: { id: { in: ids }, status: { not: "CANCELADO" } } }) : 0;
+      if (!vivas) { relancarId = existente.id; existente = null; n.conferir = [n.conferir, "já importada, mas as contas dela foram excluídas: lança de novo"].filter(Boolean).join(" · "); }
+    }
     const completa = existente && ((n.pdf && !existente.temPdf) || (n.xml && !existente.temXml));
     const decisao = existente ? (completa ? "COMPLETAR" : "IGNORAR") : semConta ? "REGISTRAR" : "LANCAR";
     // v555 — NF de venda: pedidos em andamento que ela pode atender (o operador escolhe ou deixa para depois)
@@ -336,7 +343,7 @@ export async function analisar(arquivos, { abrirPdf, senhas = [] } = {}) {
     }
     out.push({ pedidosCandidatos,
       ...n, tipoTitulo: tipoT, titulo: tituloPadrao(n), parcelas, rateio, rateioOrigem: origem, motivoSemConta: semConta, entradaPedido,
-      existenteId: existente?.id || null, existenteFalta: completa ? (n.pdf && !existente.temPdf ? "PDF" : "XML") : null, decisao,
+      existenteId: existente?.id || null, relancarId, existenteFalta: completa ? (n.pdf && !existente.temPdf ? "PDF" : "XML") : null, decisao,
     });
   }
   return { notas: out, erros };
@@ -422,6 +429,16 @@ export async function gravar(notas, u) {
     // v360 — havia só o aviso da importação da contabilidade: dá lugar ao lançamento de verdade
     await prisma.fiscalNota.deleteMany({ where: { chaveRegistro: n.chaveRegistro, acao: ACAO_CONTAB } }).catch(() => null);
 
+    // v1667 — relançar nota cujas contas foram excluídas: o registro antigo sai e o novo herda a OC e o estoque
+    let herda = null;
+    if (n0.relancarId && n.decisao !== "IGNORAR") {
+      const old = await prisma.fiscalNota.findFirst({ where: { id: Number(n0.relancarId), chaveRegistro: n.chaveRegistro }, select: { id: true, ocId: true, estoqueStatus: true, estoqueEm: true, estoquePorNome: true, parcelas: true } });
+      const ids = old ? (Array.isArray(old.parcelas) ? old.parcelas : []).map((p) => Number(p.tituloId)).filter(Boolean) : [];
+      if (old && !(ids.length && await prisma.finTitulo.count({ where: { id: { in: ids }, status: { not: "CANCELADO" } } }))) {
+        herda = { ocId: old.ocId, estoqueStatus: old.estoqueStatus, estoqueEm: old.estoqueEm, estoquePorNome: old.estoquePorNome };
+        await prisma.fiscalNota.delete({ where: { id: old.id } });
+      }
+    }
     let reg;
     try {
       reg = await prisma.fiscalNota.create({
@@ -444,8 +461,12 @@ export async function gravar(notas, u) {
       }
       throw e;
     }
+    if (herda) {   // v1667
+      await prisma.fiscalNota.update({ where: { id: reg.id }, data: { ...(herda.ocId ? { ocId: herda.ocId } : {}), ...(herda.estoqueStatus === "LANCADO" ? { estoqueStatus: "LANCADO", estoqueEm: herda.estoqueEm, estoquePorNome: herda.estoquePorNome } : {}) } }).catch(() => null);
+      reg = await prisma.fiscalNota.findUnique({ where: { id: reg.id } });
+    }
     // v619 — NF de compra com XML: fica pendente de parametrização / entrada no estoque
-    try { const { precisaEstoque } = await import("@/lib/nfEstoque"); if (precisaEstoque(n)) await prisma.fiscalNota.update({ where: { id: reg.id }, data: { estoqueStatus: "PENDENTE" } }); reg.estoqueStatus = precisaEstoque(n) ? "PENDENTE" : null; } catch (e) { console.log("fiscal/estoque:", e.message); }
+    try { const { precisaEstoque } = await import("@/lib/nfEstoque"); if (reg.estoqueStatus !== "LANCADO") { if (precisaEstoque(n)) await prisma.fiscalNota.update({ where: { id: reg.id }, data: { estoqueStatus: "PENDENTE" } }); reg.estoqueStatus = precisaEstoque(n) ? "PENDENTE" : null; } } catch (e) { console.log("fiscal/estoque:", e.message); }
 
     const parc = [];
     const r = { numero: n.numero, parceiro: n.parceiro, tipo: n.tipo, situacao: n.decisao === "LANCAR" ? "LANCADA" : "REGISTRADA", criadas: 0, ligadas: 0, valor: 0,
