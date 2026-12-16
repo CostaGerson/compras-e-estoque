@@ -186,7 +186,7 @@ function acaoDe(r) {
 export async function montarCasador() {
   const tits = await prisma.finTitulo.findMany({
     where: { tipo: "RECEBER", status: { not: "CANCELADO" } },
-    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, chaveImport: true, observacao: true, cobranca: true, antecipadoForma: true, liquidadoEm: true, remessa: true, registradoEm: true, recompraId: true },
+    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, chaveImport: true, observacao: true, cobranca: true, antecipadoForma: true, liquidadoEm: true, remessa: true, registradoEm: true, recompraId: true, antecipacaoId: true },
   });
   // v1134 — recompras em aberto dos antecipados (o retorno com o pagamento do cliente exclui a recompra)
   const recAbertas = new Set((await prisma.finTitulo.findMany({ where: { id: { in: tits.map((t) => t.recompraId).filter(Boolean) }, status: "ABERTO" }, select: { id: true } })).map((c) => c.id));
@@ -374,6 +374,7 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
         usados.add(id);
         await anexar(id, f.a, f.hash, quem);
         if (ok) { r.descontadas++; r.valorDescontado = r2(r.valorDescontado + Number(t.valor)); r.linhas.push(`${t.titulo}: antecipada (transferida para desconto) em ${dBR(reg.dataOcorrencia || f.dataArquivo)}`); }
+        if (!t.antecipacaoId) (r._semContrato ||= []).push({ id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), data: reg.dataOcorrencia || f.dataArquivo });   // v1685
         continue;
       }
       if (acao !== "LIQUIDAR") continue;
@@ -404,6 +405,7 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
         usados.add(id);
         await anexar(id, f.a, f.hash, quem);
         r.antecipadasLiquidadas = (r.antecipadasLiquidadas || 0) + 1;
+        if (!t.antecipacaoId) (r._semContrato ||= []).push({ id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), data: dl });   // v1685
         r.linhas.push(`${t.titulo}: antecipado — cliente pagou em ${dBR(dl)}`);
         await excluirRecompra();
         continue;
@@ -461,6 +463,20 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
       });
     } catch (e) { r.erros.push(`${f.arquivo}: ${e.message}`); }
   }
+  // v1685 — título antecipado no retorno sem contrato na guia Antecipações: avisa o financeiro (Igor)
+  if (r._semContrato?.length) {
+    const ls = r._semContrato, tot = r2(ls.reduce((a, x) => a + x.valor, 0));
+    const atual = await prisma.finTitulo.findMany({ where: { id: { in: ls.map((x) => x.id) } }, select: { id: true, antecipacaoId: true } }).catch(() => []);
+    const sem = ls.filter((x) => !atual.find((y) => y.id === x.id)?.antecipacaoId);
+    if (sem.length) {
+      const txt = `⚠ Retorno do banco trouxe ${sem.length} título(s) antecipado(s) e baixado(s) SEM CONTRATO cadastrado em Financeiro › Contas a receber › Antecipações (total R$ ${tot.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}):\n`
+        + sem.slice(0, 30).map((x) => `• ${x.titulo}${x.parceiro ? ` · ${x.parceiro}` : ""} · R$ ${x.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} · ${dBR(x.data)}`).join("\n")
+        + (sem.length > 30 ? `\n… e mais ${sem.length - 30}` : "") + "\nCadastre o contrato da antecipação (juros, IOF e tarifas) para fechar o custo.";
+      try { const { notificarFinanceiro } = await import("@/lib/rh"); await notificarFinanceiro(txt, null); } catch (e) { console.log("retorno/aviso antecipação:", e.message); }
+      r.linhas.push(`${sem.length} título(s) antecipado(s) sem contrato: o financeiro foi avisado.`);
+    }
+  }
+  delete r._semContrato;
   return r;
 }
 
