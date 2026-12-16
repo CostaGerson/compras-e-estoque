@@ -3763,7 +3763,7 @@ function MovimentoCell({ a, onOpen }) {
   const entrada = m.tipo === "ENTRADA" || m.tipo === "RETORNO";
   const doc = m.nf ? `NF ${m.nf.numero}` : m.fme ? m.fme.numero : "—";
   return (
-    <button onClick={onOpen} className="flex items-center gap-1 text-left w-full" title="Ver histórico de movimentação">
+    <button onClick={onOpen} className="flex items-center justify-center gap-1 w-full" title="Ver histórico de movimentação">   {/* v1697 — centralizado com o título */}
       <span style={{ color: entrada ? C.green : "#D64545", fontWeight: 700 }}>{entrada ? "↑" : "↓"}</span>
       <span style={{ color: C.text }}>{doc}</span>
       <span style={{ color: C.sub }}>· {fmtQtd(m.quantidade, a.unidade)}</span>
