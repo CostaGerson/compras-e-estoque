@@ -194,6 +194,8 @@ export async function aplicarFerias(b, u) {
     await prisma.rhEnvio.create({ data: { competencia: mesDe(g.venc), empresa: g.empresa, categoria: "FERIAS", arquivo: `${g.itens.length} recibo(s) de férias`, tituloId: tit.id, valor: rc.total, criadoPorNome: quem } }).catch(() => null);
     out.contas.push({ id: tit.id, titulo: tit.titulo, vencimento: g.venc, total: rc.total, pessoas: rc.itens });
   }
+  // v1687 — quem tem recibo sai da conta de férias estimada (lançada no total / por colaborador)
+  try { const { descontarRecibosFerias } = await import("@/lib/finPessoalItens"); await descontarRecibosFerias(); } catch (e) { console.log("férias estimadas:", e.message); }
   // v1633 — relatório de médias subido sem o recibo: anexa na conta de férias já lançada da pessoa
   for (const it of itens.filter((x) => !(Number(x.liquido) > 0))) {
     const fi = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(it.nome), descricao: { contains: dBR(it.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true } });

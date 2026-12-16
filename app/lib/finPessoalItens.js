@@ -41,7 +41,7 @@ export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = fal
     ps.forEach((p, k) => {
       const v = k === ps.length - 1 ? r2(pt.valor - a2) : r2(pt.valor * Number(p.c.F) / base); a2 = r2(a2 + v);
       const d = fi[p.id]?.dados && typeof fi[p.id].dados === "object" ? fi[p.id].dados : {};
-      novos.push({ tituloId: t.id, grupo: "PESSOAL", prestadorId: null, nome: semAcento(p.nome), chavePix: String(d.pix || "").trim(), setor: p.depto || "ADM", contaId: pt.contaId,
+      novos.push({ tituloId: t.id, grupo: "PESSOAL", prestadorId: null, nome: semAcento(fi[p.id]?.nomeCompleto || p.nome),   // v1687 — nome completo (casa com o recibo) chavePix: String(d.pix || "").trim(), setor: p.depto || "ADM", contaId: pt.contaId,
         valor: v, linhas: [], descricao: `${String(t.titulo).toUpperCase().slice(0, 120)} · ESTIMADO PELO SALÁRIO (CONFIRA O VALOR)`, observacao: d.pix ? null : "SEM CHAVE PIX NO CADASTRO DO RH", criadoPorNome: quem });
     });
   }
@@ -50,7 +50,8 @@ export async function detalharPessoal(tituloId, quem = "SISTEMA", { forcar = fal
   const { recalcular } = await import("@/lib/finSemana");
   const rc = await recalcular(t.id);
   if (t.previsao) await prisma.finTitulo.update({ where: { id: t.id }, data: { previsao: true } });   // conta estimada continua previsão
-  return { ok: true, colaboradores: novos.length, total: rc.total };
+  const rec = await descontarRecibosFerias(t.id).catch((e) => ({ erro: e.message }));
+  return { ok: true, colaboradores: novos.length, total: rc.total, comRecibo: rec?.tirados || 0, cancelada: !!rec?.cancelada };
 }
 
 // contas de pessoal em aberto sem lançamento interno: detalha sozinho (ao abrir as contas a pagar, no máximo a cada 10 min)
@@ -70,5 +71,44 @@ export async function detalharPessoalPendentes() {
     const x = await detalharPessoal(t.id, "SISTEMA").catch((e) => ({ error: e.message }));
     if (x.ok) feitos++;
   }
+  await descontarRecibosFerias().catch((e) => console.log("férias estimadas × recibos:", e.message));   // v1687
   return { feitos };
+}
+
+// v1687 — FÉRIAS: quem já tem o recibo lançado (conta "PAGAMENTO DE FÉRIAS" do RH, um lançamento por pessoa)
+//   sai da conta estimada; a estimada fica só com quem ainda não tem recibo. Sem ninguém, a estimada é cancelada.
+const toks = (n) => semAcento(n).split(" ").filter((w) => w.length > 1);
+function casaNome(est, reais) {
+  const e = semAcento(est);
+  const ex = reais.filter((r) => semAcento(r) === e);
+  if (ex.length) return ex[0];
+  const te = toks(est);
+  const c = reais.filter((r) => { const tr = toks(r); return tr[0] === te[0] && te.every((w) => tr.includes(w)); });
+  return c.length === 1 ? c[0] : null;
+}
+export async function descontarRecibosFerias(soTituloId = null) {
+  const ests = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: "ABERTO", ...(soTituloId ? { id: Number(soTituloId) } : {}), titulo: { contains: "FÉRIAS", mode: "insensitive" }, semanaItens: { some: { grupo: "PESSOAL" } } },
+    select: { id: true, vencimento: true, observacao: true, semanaItens: { where: { grupo: "PESSOAL" }, select: { id: true, nome: true, pago: true } } } });
+  let tirados = 0, cancelada = false;
+  for (const t of ests) {
+    const ini = new Date(t.vencimento.getTime() - 30 * 86400e3), fim = new Date(t.vencimento.getTime() + 30 * 86400e3);
+    const reais = await prisma.finSemanaItem.findMany({ where: { grupo: "FERIAS", tituloId: { not: t.id }, titulo: { status: { not: "CANCELADO" }, vencimento: { gte: ini, lte: fim } } }, select: { nome: true, tituloId: true } });
+    if (!reais.length) continue;
+    const nomes = reais.map((r) => r.nome);
+    const tira = t.semanaItens.filter((i) => !i.pago && casaNome(i.nome, nomes));
+    if (!tira.length) continue;
+    await prisma.finSemanaItem.deleteMany({ where: { id: { in: tira.map((i) => i.id) } } });
+    tirados += tira.length;
+    const resta = await prisma.finSemanaItem.count({ where: { tituloId: t.id } });
+    const ids = [...new Set(reais.map((r) => r.tituloId))].map((x) => `#${x}`).join(", ");
+    if (!resta) {
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", observacao: [t.observacao, `SUBSTITUÍDA PELOS RECIBOS DE FÉRIAS (${ids})`].filter(Boolean).join(" · ").slice(0, 1000) } });
+      cancelada = true;
+    } else {
+      const { recalcular } = await import("@/lib/finSemana");
+      await recalcular(t.id);
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { observacao: [t.observacao, `${tira.length} COLABORADOR(ES) SAÍRAM: JÁ TÊM O RECIBO DE FÉRIAS (${ids})`].filter(Boolean).join(" · ").slice(0, 1000) } });
+    }
+  }
+  return { tirados, cancelada };
 }
