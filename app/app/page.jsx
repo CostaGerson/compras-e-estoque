@@ -174,7 +174,7 @@ const MENU = [
     { key: "parceiros", label: "Parceiros", icon: Landmark, perfis: ["FINANCEIRO"], desc: "Factorings, FIDCs, gestoras e bancos: nome, CNPJ, contato, e-mail e área de atuação" },   // v1212
     { key: "tributario", label: "Tributário", icon: Receipt, perfis: ["FINANCEIRO"], desc: "Naturezas de operação, NCM dos produtos e emitente — dados para emitir a NF-e pelo Bling" },   // v628
     { key: "uploads", label: "Uploads", icon: FolderUp, perfis: [...GESTAO_TODOS, "RH"], desc: "Todos os documentos enviados ao sistema e backup diário" },
-    { key: "integracoes", label: "Integrações", icon: KeyRound, desc: "PCP (token da API e endereços), comprovantes (WhatsApp da empresa e atalho do iPhone), NORT e e-mail (Resend)" },   // v732 · v1032
+    { key: "integracoes", label: "Integrações", icon: KeyRound, desc: "PCP (token da API e endereços), agenda (API das tarefas), comprovantes (WhatsApp da empresa e atalho do iPhone), NORT e e-mail (Resend)" },   // v732 · v1032
   ] },
   { key: "usuarios", label: "Usuários", icon: Users2, perfis: ["FINANCEIRO"], desc: "Acessos, setores e permissões" },
 ];

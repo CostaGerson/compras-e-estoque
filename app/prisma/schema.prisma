@@ -2159,6 +2159,46 @@ model Tarefa {
   @@index([status])
 }
 
+// API da agenda (/api/agenda/tarefas) — token por usuário: o banco guarda só o hash e os 4 últimos caracteres
+model AgendaToken {
+  id         Int       @id @default(autoincrement())
+  usuarioId  Int
+  nome       String                          // para que serve (ex.: Muse)
+  hash       String    @unique
+  final      String
+  criadoEm   DateTime  @default(now())
+  usadoEm    DateTime?
+  revogadoEm DateTime?
+
+  @@index([usuarioId])
+}
+
+// auditoria: quem criou/alterou/concluiu/apagou pela API, quando e com qual token
+model AgendaApiLog {
+  id              Int      @id @default(autoincrement())
+  usuarioId       Int
+  tokenId         Int
+  tokenNome       String
+  acao            String                     // CRIOU | EDITOU | CONCLUIU | REABRIU | APAGOU
+  tarefaId        Int?
+  detalhe         Json?
+  em              DateTime @default(now())
+
+  @@index([usuarioId, em])
+  @@index([tarefaId])
+}
+
+// idempotência da criação: o mesmo client_request_id do mesmo usuário não cria duas tarefas
+model AgendaApiPedido {
+  id              Int      @id @default(autoincrement())
+  usuarioId       Int
+  clientRequestId String
+  tarefaId        Int?                       // null = criação em andamento
+  em              DateTime @default(now())
+
+  @@unique([usuarioId, clientRequestId])
+}
+
 // v600 — convidados de um evento da agenda: PENDENTE (exclamação amarela, pergunta todo dia) | CONFIRMADO (aparece na agenda) | RECUSADO
 model TarefaConvite {
   id           Int       @id @default(autoincrement())
