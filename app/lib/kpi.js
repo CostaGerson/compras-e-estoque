@@ -78,7 +78,7 @@ export const KPIS_RANKING = {
   vendasPecas: { unidade: "peças", fonte: "Pedidos emitidos no mês" },
   vendasValor: { unidade: "R$", fonte: "Pedidos emitidos no mês" },
   faturamentoValor: { unidade: "R$", fonte: "NFs de saída emitidas no mês", vazio: "Ainda não há NFs de saída classificadas neste mês." },
-  receitaValor: { unidade: "R$", fonte: "Recebimentos do mês (análise financeira)" },
+  receitaValor: { unidade: "R$", fonte: "Recebimentos do mês (análise financeira); antecipações abertas por cliente" },
 };
 const NAO_VENDA = /REMESSA|DEVOLU|RETORNO/;
 export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10, acumulado = false) {
@@ -87,6 +87,7 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
   const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
   let mapa = new Map(), lidos = 0;
   const docs = new Map();   // v647 — CNPJ de cada nome (quando a fonte traz), para achar o grupo
+  const nomeDoc = new Map();   // v1717 — CNPJ → nome usado no ranking de receita
   const somar = (nome, v, cnpj) => { lidos++; const k = String(nome || "NÃO IDENTIFICADO").trim().toUpperCase() || "NÃO IDENTIFICADO"; mapa.set(k, (mapa.get(k) || 0) + Number(v || 0)); if (cnpj) docs.set(k, String(cnpj).replace(/\D/g, "")); };
   // v1715 — acumulado: soma os clientes de janeiro até o mês (cada mês na fonte dele)
   const mesesSem = [];
@@ -101,8 +102,13 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
       for (const n of nfs) if (!NAO_VENDA.test(n.natureza || "")) somar(n.destNome, n.valor, n.destCnpj);
     } else if (kpi === "receitaValor") {
       const comp = `${ano}-${String(m).padStart(2, "0")}`;
-      const rec = await prisma.finRecebimento.findMany({ where: { competencia: comp, bloco: { in: ["CREDITO", "BOLETO"] } }, select: { nomePagador: true, valor: true } });
-      for (const x of rec) somar(x.nomePagador, x.valor);
+      // v1717 — antecipação aberta nos clientes dos títulos antecipados (não no banco); o mesmo CNPJ soma numa linha só
+      const { recebidosPorCliente } = await import("@/lib/finRecebimentos");
+      for (const x of await recebidosPorCliente(comp)) {
+        const dg = String(x.cnpj || "").replace(/\D/g, "");
+        if (dg && x.cliente && !nomeDoc.has(dg)) nomeDoc.set(dg, x.cliente);
+        somar(nomeDoc.get(dg) || x.cliente, x.v, dg || null);
+      }
     } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m)) {   // v618 — vendas por cliente dos pedidos lançados
       for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, m, kpi)) somar(x.cliente, x.v, x.cnpj);
     } else {

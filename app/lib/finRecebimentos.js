@@ -613,3 +613,67 @@ async function excluidasDoMes(competencia) {
   const ls = await prisma.finRecebimentoLixeira.findMany({ where: { competencia, restauradoEm: null }, select: { lancamentoId: true, chave: true } });
   return { lanc: new Set(ls.map((x) => x.lancamentoId).filter(Boolean)), chaves: new Set(ls.map((x) => x.chave)) };
 }
+
+// ---------------- v1717 — receita por CLIENTE (ranking da Gestão) ----------------
+//   Antecipação: quem credita é o banco, mas a receita é dos clientes que tiveram os títulos antecipados. Cada crédito
+//   abre nos títulos do contrato (valor do crédito rateado pelo valor de face: a soma não muda). A planilha de
+//   recebimentos continua com o banco como pagador (contabilidade, v1213).
+const SEM_CLIENTE = "ANTECIPAÇÃO · CLIENTE NÃO IDENTIFICADO";
+const semNome = (s) => !String(s || "").trim() || /^(N[ÃA]O IDENTIFICADO|\?)$/i.test(String(s).trim());
+export async function recebidosPorCliente(competencia) {
+  const rec = await prisma.finRecebimento.findMany({ where: { competencia, bloco: { in: ["CREDITO", "BOLETO"] } },
+    select: { nomePagador: true, cnpj: true, valor: true, titulo: true, obs: true, nf: true, data: true, lancamentoId: true } });
+  let notas = null;
+  const contratos = {};
+  // títulos do contrato como estão hoje no contas a receber (cliente corrigido depois da importação vale)
+  const titulosDe = async (ctr) => {
+    if (!ctr || ctr.startsWith("(")) return [];
+    if (!(ctr in contratos)) {
+      const a = await prisma.finAntecipacao.findFirst({ where: { contrato: ctr }, select: { id: true, itens: true } });
+      const ids = (Array.isArray(a?.itens) ? a.itens : []).map((i) => i.contaId).filter(Boolean);
+      contratos[ctr] = a ? await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", OR: [{ antecipacaoId: a.id }, { id: { in: ids } }] },
+        select: { titulo: true, numeroDoc: true, parceiro: true, documento: true, valor: true, valorBruto: true, vencimento: true } }) : [];
+    }
+    return contratos[ctr];
+  };
+  const clienteDe = async ({ numero, face, venc, nome, cnpj, ctr }) => {
+    const nfT = (t) => chaveNf((String(t.numeroDoc || "").match(/^0*(\d{2,})/) || String(t.titulo || "").match(/\bNF\s*(\d{2,})/i) || [])[1]);
+    const ts = (await titulosDe(ctr)).filter((t) => !semNome(t.parceiro));
+    const mesmoValor = (t) => face != null && [t.valorBruto, t.valor].some((v) => v != null && Math.abs(cent(v) - cent(face)) <= 1);
+    const mesmoVenc = (t) => !!venc && t.vencimento?.toISOString().slice(0, 10) === venc;
+    const daNf = numero ? ts.filter((t) => nfT(t) === chaveNf(numero)) : [];
+    const porValor = ts.filter((t) => mesmoValor(t) && mesmoVenc(t));
+    const t = daNf.find(mesmoValor) || daNf[0] || (porValor.length && new Set(porValor.map((x) => x.parceiro)).size === 1 ? porValor[0] : null);
+    if (t) return { cliente: t.parceiro, cnpj: t.documento || cnpj || null };
+    if (!semNome(nome)) return { cliente: nome, cnpj: cnpj || null };
+    if (numero) {
+      notas = notas || await baseNfs();
+      const n = notas.filter((x) => chaveNf(x.numero) === chaveNf(numero)).pop();
+      if (n?.destNome) return { cliente: n.destNome, cnpj: n.destCnpj || null };
+    }
+    return { cliente: SEM_CLIENTE, cnpj: null };
+  };
+  const out = [];
+  for (const l of rec) {
+    const v = Number(l.valor), o = String(l.obs || "");
+    const banco = /BRADESCO/i.test(l.nomePagador || ""), ant = naturezaDe(l) === NAT_ANT;
+    if (!banco && !ant) { out.push({ cliente: l.nomePagador, cnpj: l.cnpj, v }); continue; }
+    if (/^REF\. NF/.test(o)) {   // parcela já aberta: "REF. NF 123 (1/3) · CLIENTE · CNPJ · CONTRATO X · FACE R$ … · VENC. dd/mm/aaaa"
+      const p = o.split(" · ").slice(1);
+      const ic = p.findIndex((x) => /^CONTRATO /.test(x)), antes = ic < 0 ? p : p.slice(0, ic);
+      const ehDoc = (x) => /^[\d.\/-]{11,18}$/.test(x);
+      const face = (o.match(/FACE R\$ ([\d.]+(?:,\d{2})?)/) || [])[1], vc = o.match(/VENC\. (\d{2})\/(\d{2})\/(\d{4})/);
+      out.push({ ...(await clienteDe({ numero: (o.match(/^REF\. NF\s+(\d+)/) || [])[1] || (/^\d+/.test(l.nf || "") ? l.nf : null), nome: antes.filter((x) => !ehDoc(x) && !/^(FACE|VENC\.|BANCO BRADESCO)/.test(x)).join(" · "),
+        cnpj: antes.find(ehDoc) || null, ctr: ic < 0 ? null : p[ic].replace(/^CONTRATO /, "").trim(), face: face ? Number(face.replace(/\./g, "").replace(",", ".")) : null, venc: vc ? `${vc[3]}-${vc[2]}-${vc[1]}` : null })), v });
+      continue;
+    }
+    const d = await parcelasDoDesconto({ lancamentoId: l.lancamentoId, data: l.data, valor: l.valor }).catch(() => null);
+    if (d?.nfs?.length && d.face > 0) {
+      for (const x of d.nfs) out.push({ ...(await clienteDe({ numero: x.numero, nome: x.destNome, cnpj: x.destCnpj, ctr: d.contrato, face: x.valorFace, venc: String(x.vencimento || "").slice(0, 10) || null })), v: x.valor });
+      continue;
+    }
+    // sem contrato: antecipação de banco fica como não identificada; outro crédito (ou pagador que já é o cliente) segue com o nome da linha
+    out.push(banco && ant ? { cliente: SEM_CLIENTE, cnpj: null, v } : { cliente: l.nomePagador, cnpj: l.cnpj, v });
+  }
+  return out;
+}
