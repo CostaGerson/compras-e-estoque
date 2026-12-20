@@ -253,11 +253,11 @@ function Rosca({ p, cor, trilho, tamanho = 96, espessura = 11 }) {
 
 function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
   const [hover, setHover] = useState(null);
-  const [ranking, setRanking] = useState(null);   // mês aberto no ranking de clientes
+  const [ranking, setRanking] = useState(null);   // ranking de clientes aberto: { mes, acum } (v1715 — acum: de janeiro até o mês)
   const [verSemNota, setVerSemNota] = useState(false);   // v1440 — pedidos faturados sem NF no card
   const esconder = k.unidade === "R$" && !master;
   const semNota = !acumulado && Array.isArray(k.semNota) && k.semNota.length ? k.semNota : null;
-  const comRanking = !acumulado && !!user && ["vendasPecas", "vendasValor", "faturamentoValor", "receitaValor"].includes(k.chave) && !esconder;
+  const comRanking = !!user && ["vendasPecas", "vendasValor", "faturamentoValor", "receitaValor"].includes(k.chave) && !esconder;
   const temValor = k.valor !== null && k.valor !== undefined;
   const p = temValor && k.meta ? k.valor / k.meta : null;
   const [cor, trilho] = corMeta(p);
@@ -284,7 +284,7 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
         <Rosca p={p} cor={cor} trilho={trilho} />
         <div className="min-w-0">
           {comRanking && temValor ? (
-            <button onClick={() => setRanking(ranking ? null : mes)} title="Ver os 10 maiores clientes do mês"
+            <button onClick={() => setRanking(ranking ? null : { mes, acum: acumulado })} title={acumulado ? "Ver os 10 maiores clientes do ano até aqui" : "Ver os 10 maiores clientes do mês"}
               className="font-semibold flex items-center gap-1 whitespace-nowrap" style={{ fontSize: 21, lineHeight: 1.15, color: C.text }}>{/* v868 — valor numa linha só */}
               {compacto(k.valor, k.unidade)}
               <ChevronDown size={16} className="shrink-0" style={{ color: C.accent, transform: ranking ? "rotate(180deg)" : "none" }} />
@@ -310,7 +310,7 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
       {/* os 12 meses do ano: cinza = outros meses, laranja = o mês aberto, traço = meta */}
       <div className="mt-3">
         <MiniColunas serie={k.serie} metaSerie={k.metaSerie} destaque={acumulado ? mes - 1 : mes - 1} hover={hover} setHover={setHover} cor={cor} faixa={acumulado ? mes : 0}
-          onClique={comRanking ? (i) => k.serie[i] != null && setRanking(i + 1) : null} />
+          onClique={comRanking ? (i) => k.serie[i] != null && setRanking({ mes: i + 1, acum: false }) : null} />
         <div className="text-[11px] mt-1" style={{ color: C.sub, minHeight: 16 }}>
           {hover === null
             ? (acumulado ? `Acumulado de janeiro a ${MESES[mes - 1]}` : k.fonte)
@@ -336,20 +336,20 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
           </tbody></table>
         </div>
       )}
-      {ranking && <RankingClientes user={user} ano={ano} mes={ranking} kpi={k.chave} rotulo={`${k.rotulo}${k.unidade === "R$" ? "" : " (peças)"}`} onClose={() => setRanking(null)} />}
+      {ranking && <RankingClientes user={user} ano={ano} mes={ranking.mes} acum={ranking.acum} kpi={k.chave} rotulo={`${k.rotulo}${k.unidade === "R$" ? "" : " (peças)"}`} onClose={() => setRanking(null)} />}
     </div>
   );
 }
 
 /* Menu suspenso: os 10 clientes que mais compraram peças no mês */
-function RankingClientes({ user, ano, mes, kpi, rotulo, onClose }) {
+function RankingClientes({ user, ano, mes, acum = false, kpi, rotulo, onClose }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
   const ref = useRef(null);
   useEffect(() => {
     setD(null); setErro("");
-    api(`/api/kpi/clientes?u=${user.id}&ano=${ano}&mes=${mes}&kpi=${kpi}`).then(setD).catch((e) => setErro(e.message || "Erro"));
-  }, [ano, mes, kpi]);
+    api(`/api/kpi/clientes?u=${user.id}&ano=${ano}&mes=${mes}&kpi=${kpi}${acum ? "&acum=1" : ""}`).then(setD).catch((e) => setErro(e.message || "Erro"));
+  }, [ano, mes, kpi, acum]);
   useEffect(() => {
     const fora = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose(); };
     const esc = (e) => { if (e.key === "Escape") onClose(); };
@@ -362,12 +362,12 @@ function RankingClientes({ user, ano, mes, kpi, rotulo, onClose }) {
   return (
     <div ref={ref} className="absolute left-3 right-3 z-30 rounded-xl p-3 shadow-xl" style={{ top: 96, background: C.panel, border: `1px solid ${C.line}` }}>
       <div className="flex items-center justify-between mb-2">
-        <div className="text-xs font-bold" style={{ color: C.navy }}>Top 10 clientes · {rotulo} · {MESES_LONGO[mes - 1]}/{ano}</div>
+        <div className="text-xs font-bold" style={{ color: C.navy }}>Top 10 clientes · {rotulo} · {acum && mes > 1 ? `${MESES[0]} a ${MESES[mes - 1]}/${ano}` : `${MESES_LONGO[mes - 1]}/${ano}`}</div>
         <button onClick={onClose} style={{ color: C.sub }}><X size={14} /></button>
       </div>
       {erro && <div className="text-xs" style={{ color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="text-xs" style={{ color: C.sub }}>Carregando…</div>}
-      {d && !d.top.length && <div className="text-xs" style={{ color: C.sub }}>{d.vazio || `Nada por cliente registrado neste mês. Fonte: ${d.fonte.toLowerCase()}.`}</div>}
+      {d && !d.top.length && <div className="text-xs" style={{ color: C.sub }}>{d.vazio || `Nada por cliente registrado ${acum ? "no período" : "neste mês"}. Fonte: ${d.fonte.toLowerCase()}.`}</div>}
       {d && d.top.length > 0 && (
         <>
           <div className="flex flex-col gap-1.5">
@@ -400,8 +400,9 @@ function RankingClientes({ user, ano, mes, kpi, rotulo, onClose }) {
             ))}
           </div>
           <div className="text-[11px] mt-2 pt-2" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>
-            {fmt(d.top.reduce((s, x) => s + x.valor, 0))} de {fmt(d.total)}{d.unidade === "R$" ? "" : " peças"} · {d.clientes} {d.clientes === 1 ? "cliente" : "clientes"} no mês
+            {fmt(d.top.reduce((s, x) => s + x.valor, 0))} de {fmt(d.total)}{d.unidade === "R$" ? "" : " peças"} · {d.clientes} {d.clientes === 1 ? "cliente" : "clientes"} {acum ? "no período" : "no mês"}
             <div>Fonte: {d.fonte.toLowerCase()}</div>
+            {d.mesesSem?.length > 0 && <div style={{ color: C.yellow }}>Sem dado por cliente em: {d.mesesSem.map((m) => MESES[m - 1]).join(", ")}</div>}
           </div>
         </>
       )}

@@ -81,29 +81,35 @@ export const KPIS_RANKING = {
   receitaValor: { unidade: "R$", fonte: "Recebimentos do mês (análise financeira)" },
 };
 const NAO_VENDA = /REMESSA|DEVOLU|RETORNO/;
-export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10) {
+export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10, acumulado = false) {
   const cfg = KPIS_RANKING[kpi];
   if (!cfg) return { error: "KPI inválido." };
   const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-  let mapa = new Map();
+  let mapa = new Map(), lidos = 0;
   const docs = new Map();   // v647 — CNPJ de cada nome (quando a fonte traz), para achar o grupo
-  const somar = (nome, v, cnpj) => { const k = String(nome || "NÃO IDENTIFICADO").trim().toUpperCase() || "NÃO IDENTIFICADO"; mapa.set(k, (mapa.get(k) || 0) + Number(v || 0)); if (cnpj) docs.set(k, String(cnpj).replace(/\D/g, "")); };
-  if (kpi === "faturamentoValor" && (await import("@/lib/kpiAuto")).ehMesAuto(ano, mes)) {
-    // v674 — mês automático: NFs de saída de venda do Movimento fiscal (mesma base do card)
-    for (const x of await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, mes)) somar(x.cliente, x.v, x.cnpj);
-  } else if (kpi === "faturamentoValor") {
-    const de = new Date(Date.UTC(ano, mes - 1, 1)), ate = new Date(Date.UTC(ano, mes, 1));
-    const nfs = await prisma.finNfSaida.findMany({ where: { emissao: { gte: de, lt: ate } }, select: { destNome: true, destCnpj: true, valor: true, natureza: true } });
-    for (const n of nfs) if (!NAO_VENDA.test(n.natureza || "")) somar(n.destNome, n.valor, n.destCnpj);
-  } else if (kpi === "receitaValor") {
-    const comp = `${ano}-${String(mes).padStart(2, "0")}`;
-    const rec = await prisma.finRecebimento.findMany({ where: { competencia: comp, bloco: { in: ["CREDITO", "BOLETO"] } }, select: { nomePagador: true, valor: true } });
-    for (const x of rec) somar(x.nomePagador, x.valor);
-  } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, mes)) {   // v618 — vendas por cliente dos pedidos lançados
-    for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, mes, kpi)) somar(x.cliente, x.v, x.cnpj);
-  } else {
-    const l = await prisma.kpiVendaCliente.findMany({ where: { ano, mes, kpi } });
-    for (const x of l) somar(x.cliente, cfg.unidade === "R$" ? x.valor : x.pecas);
+  const somar = (nome, v, cnpj) => { lidos++; const k = String(nome || "NÃO IDENTIFICADO").trim().toUpperCase() || "NÃO IDENTIFICADO"; mapa.set(k, (mapa.get(k) || 0) + Number(v || 0)); if (cnpj) docs.set(k, String(cnpj).replace(/\D/g, "")); };
+  // v1715 — acumulado: soma os clientes de janeiro até o mês (cada mês na fonte dele)
+  const mesesSem = [];
+  for (const m of acumulado ? [...Array(mes)].map((_, i) => i + 1) : [mes]) {
+    const antes = lidos;
+    if (kpi === "faturamentoValor" && (await import("@/lib/kpiAuto")).ehMesAuto(ano, m)) {
+      // v674 — mês automático: NFs de saída de venda do Movimento fiscal (mesma base do card)
+      for (const x of await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, m)) somar(x.cliente, x.v, x.cnpj);
+    } else if (kpi === "faturamentoValor") {
+      const de = new Date(Date.UTC(ano, m - 1, 1)), ate = new Date(Date.UTC(ano, m, 1));
+      const nfs = await prisma.finNfSaida.findMany({ where: { emissao: { gte: de, lt: ate } }, select: { destNome: true, destCnpj: true, valor: true, natureza: true } });
+      for (const n of nfs) if (!NAO_VENDA.test(n.natureza || "")) somar(n.destNome, n.valor, n.destCnpj);
+    } else if (kpi === "receitaValor") {
+      const comp = `${ano}-${String(m).padStart(2, "0")}`;
+      const rec = await prisma.finRecebimento.findMany({ where: { competencia: comp, bloco: { in: ["CREDITO", "BOLETO"] } }, select: { nomePagador: true, valor: true } });
+      for (const x of rec) somar(x.nomePagador, x.valor);
+    } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m)) {   // v618 — vendas por cliente dos pedidos lançados
+      for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, m, kpi)) somar(x.cliente, x.v, x.cnpj);
+    } else {
+      const l = await prisma.kpiVendaCliente.findMany({ where: { ano, mes: m, kpi } });
+      for (const x of l) somar(x.cliente, cfg.unidade === "R$" ? x.valor : x.pecas);
+    }
+    if (lidos === antes) mesesSem.push(m);
   }
   const arred = (v) => (cfg.unidade === "R$" ? r2(v) : Math.round(v));
   const porCliente = [...mapa.entries()].map(([cliente, v]) => ({ cliente, valor: arred(v) })).filter((x) => x.valor > 0);
@@ -127,7 +133,7 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
   const lista = [...soltos, ...[...agr.values()].map((e) => ({ ...e, valor: arred(e.valor), membros: e.membros.sort((a, b) => b.valor - a.valor) }))]
     .sort((a, b) => b.valor - a.valor || a.cliente.localeCompare(b.cliente));
   const total = r2(lista.reduce((s, x) => s + x.valor, 0));
-  return { ano, mes, kpi, unidade: cfg.unidade, fonte: cfg.fonte, vazio: cfg.vazio || null, total, clientes: porCliente.length, top: lista.slice(0, limite) };
+  return { ano, mes, acumulado, mesesSem: acumulado ? mesesSem : [], kpi, unidade: cfg.unidade, fonte: cfg.fonte, vazio: cfg.vazio || null, total, clientes: porCliente.length, top: lista.slice(0, limite) };
 }
 
 export async function garantirKpis() {
