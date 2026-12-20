@@ -619,6 +619,14 @@ async function excluidasDoMes(competencia) {
 //   abre nos títulos do contrato (valor do crédito rateado pelo valor de face: a soma não muda). A planilha de
 //   recebimentos continua com o banco como pagador (contabilidade, v1213).
 const SEM_CLIENTE = "ANTECIPAÇÃO · CLIENTE NÃO IDENTIFICADO";
+// v1718 — regras do Igor (20/12/2026):
+//   Azul Capital opera como banco: o que entra é empréstimo (DRE 1133000), o que sai é pagamento; o cliente paga a Meridian normalmente.
+//   La Rossi: mesma classificação na base da DRE. Nenhuma das duas é receita de cliente → fora do ranking.
+const FACTORING_EMPRESTIMO = [["AZUL", "CAPITAL"], ["LA ROSSI"]];
+//   CREDX (FIDC): 100% dos títulos são do Mart Minas
+const PAGADOR_DO_CLIENTE = [{ quem: [["CREDX"]], cliente: "MART MINAS DISTRIBUICAO LTDA" }];
+// nome vindo do extrato: tira o resto do histórico ("ELET DISPON REMET.") e a pontuação das pontas
+export const limparPagador = (s) => String(s || "").replace(/^.*\bREMET\b\.?\s*/i, "").replace(/^[\s\-\/.:·]+|[\s\-\/:·]+$/g, "").replace(/\s+/g, " ").trim();
 const semNome = (s) => !String(s || "").trim() || /^(N[ÃA]O IDENTIFICADO|\?)$/i.test(String(s).trim());
 export async function recebidosPorCliente(competencia) {
   const rec = await prisma.finRecebimento.findMany({ where: { competencia, bloco: { in: ["CREDITO", "BOLETO"] } },
@@ -653,11 +661,25 @@ export async function recebidosPorCliente(competencia) {
     }
     return { cliente: SEM_CLIENTE, cnpj: null };
   };
+  // pagador sem CNPJ: usa o cadastro quando um único cliente começa com o mesmo nome (PEDIREITO → PEDIREITO LTDA)
+  const semDoc = rec.some((l) => !l.cnpj);
+  const clientes = semDoc ? await prisma.cliente.findMany({ select: { razaoSocial: true, nomeFantasia: true, cnpj: true } }) : [];
+  const nzN = (s) => semAcento(s).replace(/[^A-Z0-9]+/g, " ").trim();
+  const comum = (l) => {
+    const nome = limparPagador(l.nomePagador) || l.nomePagador;
+    if (l.cnpj || nzN(nome).length < 6) return { cliente: nome, cnpj: l.cnpj };
+    const k = nzN(nome);
+    const c = clientes.filter((x) => [x.razaoSocial, x.nomeFantasia].some((n) => nzN(n) === k || nzN(n).startsWith(`${k} `)));
+    return c.length === 1 ? { cliente: c[0].razaoSocial || nome, cnpj: c[0].cnpj } : { cliente: nome, cnpj: null };
+  };
   const out = [];
   for (const l of rec) {
+    if (casa(l.nomePagador, FACTORING_EMPRESTIMO)) continue;   // v1718 — empréstimo, não receita
+    const dono = PAGADOR_DO_CLIENTE.find((p) => casa(l.nomePagador, p.quem));
+    if (dono) { out.push({ cliente: dono.cliente, cnpj: null, v: Number(l.valor) }); continue; }
     const v = Number(l.valor), o = String(l.obs || "");
     const banco = /BRADESCO/i.test(l.nomePagador || ""), ant = naturezaDe(l) === NAT_ANT;
-    if (!banco && !ant) { out.push({ cliente: l.nomePagador, cnpj: l.cnpj, v }); continue; }
+    if (!banco && !ant) { out.push({ ...comum(l), v }); continue; }
     if (/^REF\. NF/.test(o)) {   // parcela já aberta: "REF. NF 123 (1/3) · CLIENTE · CNPJ · CONTRATO X · FACE R$ … · VENC. dd/mm/aaaa"
       const p = o.split(" · ").slice(1);
       const ic = p.findIndex((x) => /^CONTRATO /.test(x)), antes = ic < 0 ? p : p.slice(0, ic);
@@ -673,7 +695,7 @@ export async function recebidosPorCliente(competencia) {
       continue;
     }
     // sem contrato: antecipação de banco fica como não identificada; outro crédito (ou pagador que já é o cliente) segue com o nome da linha
-    out.push(banco && ant ? { cliente: SEM_CLIENTE, cnpj: null, v } : { cliente: l.nomePagador, cnpj: l.cnpj, v });
+    out.push(banco && ant ? { cliente: SEM_CLIENTE, cnpj: null, v } : { ...comum(l), v });
   }
   return out;
 }
