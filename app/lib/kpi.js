@@ -43,9 +43,9 @@ const div = (a, b) => (b ? a / b : null);
 // Carrega os números das planilhas na primeira vez (não sobrescreve nada depois).
 // Peças vendidas 2026 (histórico): relatório "Posição Geral de Vendas" 01/01–30/09/2026,
 // só vendedores IGOR, GERSON e PEDRO, por mês de EMISSÃO do pedido. Mexe só em vendasPecas.
-// Fora: JS TÊXTIL e FONTESLOG — remessas, não vendas. Ranking por cliente em lib/kpiClientes2026.js.
-export const PECAS_VENDIDAS_2026 = { 1: 4596, 2: 2198, 3: 14854, 4: 5915, 5: 6895, 6: 10520, 7: 16776, 8: 12316, 9: 12853 };
-const CHAVE_PECAS_2026 = "AJUSTE|kpi-pecas-vendidas-2026-v102";
+// Fora: JS TÊXTIL e FONTESLOG — remessas, não vendas; ANAC — vendas de 2025 (v1719). Ranking por cliente em lib/kpiClientes2026.js.
+export const PECAS_VENDIDAS_2026 = { 1: 4596, 2: 2130, 3: 6644, 4: 5874, 5: 6895, 6: 10430, 7: 16462, 8: 12316, 9: 12853 };
+const CHAVE_PECAS_2026 = "AJUSTE|kpi-pecas-vendidas-2026-v1719";
 export async function importarPecasVendidas2026() {
   const ja = await prisma.finConfig.findUnique({ where: { chave: CHAVE_PECAS_2026 } }).catch(() => null);
   if (ja) return false;
@@ -109,7 +109,7 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
         if (dg && x.cliente && !nomeDoc.has(dg)) nomeDoc.set(dg, x.cliente);
         somar(nomeDoc.get(dg) || x.cliente, x.v, dg || null);
       }
-    } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m)) {   // v618 — vendas por cliente dos pedidos lançados
+    } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m) || (ano === 2026 && m === 10)) {   // v1719 — OUT/2026 também: o relatório antigo vai só até setembro · v618 — vendas por cliente dos pedidos lançados
       for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, m, kpi)) somar(x.cliente, x.v, x.cnpj);
     } else {
       const l = await prisma.kpiVendaCliente.findMany({ where: { ano, mes: m, kpi } });
