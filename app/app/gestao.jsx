@@ -99,14 +99,14 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
 
   const anoAnterior = (d?.anos || []).find((x) => x < ano) ?? ano - 1;
   const anosLista = [...new Set([...(d?.anos || []), ano, ano - 1, ano + 1, hoje.getFullYear()])].sort((a, b) => b - a);
-  // v329 — cards do ano até aqui: acumulado de jan até o mês selecionado
+  // v329 — cards do ano até aqui: realizado de jan até o mês selecionado; v1714 — contra a meta do ANO gravada em METAS (k.metaAno)
   const somaAte = (serie) => { const v = (serie || []).slice(0, mes).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
   const kpisAno = (lista) => {
     const fat = lista.find((k) => k.chave === "faturamentoValor"), pec = lista.find((k) => k.chave === "pecasFaturadas");
-    const fy = fat && somaAte(fat.serie), py = pec && somaAte(pec.serie), fmy = fat && somaAte(fat.metaSerie), pmy = pec && somaAte(pec.metaSerie);
+    const fy = fat && somaAte(fat.serie), py = pec && somaAte(pec.serie);
     return lista.map((k) => k.chave === "ticketMedio"
-      ? { ...k, valor: fy && py ? fy / py : null, meta: fmy && pmy ? fmy / pmy : null, acumulado: true }
-      : { ...k, valor: somaAte(k.serie), meta: somaAte(k.metaSerie), acumulado: true });
+      ? { ...k, valor: fy && py ? fy / py : null, meta: k.metaAno ?? null, acumulado: true }
+      : { ...k, valor: somaAte(k.serie), meta: k.metaAno ?? null, acumulado: true });
   };
   const cards = d ? (vista === "ano" ? kpisAno(d.kpis) : d.kpis) : [];
 

@@ -57,11 +57,16 @@ export async function conferencia(ano = new Date().getFullYear(), hoje = new Dat
   const metaFatGestao = num(kAno?.metaFaturamento);
   const metaMesFat = (m) => { const x = kMes.find((k) => k.mes === m); return x?.metaFaturamentoValor != null ? Number(x.metaFaturamentoValor) : metaFatGestao != null ? metaFatGestao / 12 : null; };
   const metaMesPcs = (m) => { const x = kMes.find((k) => k.mes === m); const an = num(kAno?.metaPecasFaturadas); return x?.metaFaturamentoPecas != null ? Number(x.metaFaturamentoPecas) : an != null ? an / 12 : null; };
-  const somaMetasMes = metaFatGestao != null || kMes.some((k) => k.metaFaturamentoValor != null) ? r2([...Array(12)].reduce((s, _, i) => s + (metaMesFat(i + 1) || 0), 0)) : null;
-  checks.push(chk("Metas", "Meta de faturamento: METAS do ano × soma das metas dos meses (KPI)", [
+  // v1714 — a meta do ano fecha com o REALIZADO dos meses fechados + a meta dos abertos (regra da tela METAS, v236)
+  const { relatorio } = await import("@/lib/kpi");
+  const { mesesFechados, realizadoDosFechados } = await import("@/lib/kpiMetas");
+  const relKpi = await relatorio(a).catch(() => null);
+  const realFat = realizadoDosFechados(relKpi, await mesesFechados(a, relKpi)).faturamentoValor;
+  const somaMetasMes = metaFatGestao != null || kMes.some((k) => k.metaFaturamentoValor != null) ? r2([...Array(12)].reduce((s, _, i) => s + (realFat[i] ?? metaMesFat(i + 1) ?? 0), 0)) : null;
+  checks.push(chk("Metas", "Meta de faturamento: METAS do ano × realizado dos meses fechados + meta dos meses em aberto", [
     { tela: "Gestão › METAS", fonte: "meta de faturamento do ano", valor: metaFatGestao },
-    { tela: "Gestão › KPI (campo META)", fonte: "Σ meta de cada mês (mês sem meta própria = ano ÷ 12)", valor: somaMetasMes },
-  ]));
+    { tela: "Gestão › KPI (campo META)", fonte: "Σ realizado dos meses fechados + meta dos abertos (mês sem meta própria = ano ÷ 12)", valor: somaMetasMes },
+  ], "Se divergir: o realizado de um mês fechado mudou (ou um mês fechou) depois da última gravação — abra METAS e grave de novo."));
   const mesHoje = hoje.getFullYear() === a ? hoje.getMonth() + 1 : 12;
   checks.push(chk("Metas", `Meta de faturamento de ${MESES[mesHoje - 1]}/${a}`, [
     { tela: "Gestão › KPI (campo META)", fonte: "meta do mês", valor: metaMesFat(mesHoje) != null ? r2(metaMesFat(mesHoje)) : null },

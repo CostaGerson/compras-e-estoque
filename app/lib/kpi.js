@@ -378,6 +378,19 @@ export async function painel(ano, mes) {
     },
   ];
 
+  // v1714 — meta do ANO de cada card = a gravada em METAS. Não é a soma das metas mensais: os meses fechados
+  // guardam a meta antiga, e ela não acompanha uma meta do ano revista. Sem meta anual gravada, vale a soma dos meses.
+  const M = r.metas;
+  const anuais = {
+    vendasValor: M.vendas, vendasPecas: M.vendasPecas ?? M.pecasFaturadas, faturamentoValor: M.faturamento,
+    pecasFaturadas: M.pecasFaturadas, receitaValor: M.receita,
+    ticketMedio: M.ticketMedio ?? div(M.faturamento, M.pecasFaturadas),
+  };
+  for (const k of kpis) {
+    const ms = k.metaSerie.filter((x) => x != null);
+    k.metaAno = anuais[k.chave] ?? (k.chave !== "ticketMedio" && ms.length ? soma(ms) : null);
+  }
+
   const canais = r.segmentos
     .map((s, i) => ({ segmento: s, valor: l.receita.segmentos[s] || 0, cor: CORES_SEGMENTO[i % CORES_SEGMENTO.length] }))
     .filter((c) => c.valor > 0 || r.segmentos.length <= 5);
