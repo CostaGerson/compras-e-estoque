@@ -164,7 +164,23 @@ model Mensagem {
   excluidaEm DateTime?                 // v861 — lixeira: some das recebidas e é apagada de vez depois de 30 dias
   sugestaoId Int?                      // v1006 — pergunta/resposta de sugestão de melhoria: responder direto pela mensagem
   aviso     Boolean  @default(false)   // v568 — aviso do desenvolvedor: vai para todos, fixo e em destaque até a pessoa dar "ciente"
+  anexoLote String?                    // v1713 — anexos do aviso (MensagemAnexo.lote), os mesmos para todos os destinatários
   createdAt DateTime @default(now())
+
+  @@index([anexoLote])
+}
+
+// v1713 — anexos do aviso do desenvolvedor: um registro por arquivo, compartilhado por todas as mensagens do envio
+model MensagemAnexo {
+  id        Int      @id @default(autoincrement())
+  lote      String
+  nome      String
+  mime      String?
+  tamanho   Int      @default(0)
+  conteudo  String                      // base64
+  createdAt DateTime @default(now())
+
+  @@index([lote])
 }
 
 // ---------------- CADASTROS BASE ----------------

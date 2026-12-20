@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { etiquetaDe, ehEtiqueta } from "@/lib/msgEtiquetas";   // v862
+import { prepararAnexos, ligarAnexos } from "@/lib/avisoAnexos";   // v1713
 
 const selUser = { id: true, nome: true, sobrenome: true, fotoBase64: true, setor: true };
 
@@ -50,6 +51,7 @@ export async function GET(req) {
     }
   }
   await ligarTarefas([...recebidasTodas, ...enviadas.slice(0, 300)]).catch(() => null);   // v918
+  await ligarAnexos([...recebidasTodas, ...enviadas]).catch(() => null);   // v1713
   return Response.json({ recebidas, arquivadas, lixeira, enviadas, naoLidas });
 }
 
@@ -80,7 +82,7 @@ async function ligarTarefas(ms) {
   }
 }
 
-// POST /api/mensagens  { deId, paraId, texto } · { deId, texto, aviso: true } → aviso do desenvolvedor para todos (só master)
+// POST /api/mensagens  { deId, paraId, texto } · { deId, texto, aviso: true, anexos?: [{ nome, mime, conteudo }] } → aviso do desenvolvedor para todos (só master)
 export async function POST(req) {
   const b = await req.json();
   const deId = Number(b.deId), paraId = Number(b.paraId);
@@ -88,11 +90,17 @@ export async function POST(req) {
   if (b.aviso) {   // v568
     const de = deId ? await prisma.usuario.findUnique({ where: { id: deId }, select: { isMaster: true, ativo: true } }) : null;
     if (!de?.ativo || !de.isMaster) return Response.json({ error: "Só o desenvolvedor (master) envia avisos." }, { status: 403 });
-    if (!texto) return Response.json({ error: "Escreva o aviso" }, { status: 400 });
+    const { arqs, error } = prepararAnexos(b.anexos);   // v1713
+    if (error) return Response.json({ error }, { status: 400 });
+    if (!texto && !arqs.length) return Response.json({ error: "Escreva o aviso ou anexe um arquivo" }, { status: 400 });
     const todos = await prisma.usuario.findMany({ where: { ativo: true, NOT: { id: deId } }, select: { id: true } });
     const quando = new Date();
-    await prisma.mensagem.createMany({ data: todos.map((u) => ({ deId, paraId: u.id, texto, aviso: true, createdAt: quando })) });
-    try { const { notificar } = await import("@/lib/push"); for (const u of todos) await notificar(u.id, { titulo: "📢 Aviso do desenvolvedor", texto: texto.slice(0, 180), url: "/", tag: `aviso-${+quando}` }).catch(() => null); } catch {}
+    const anexoLote = arqs.length ? crypto.randomUUID() : null;
+    await prisma.$transaction([
+      ...arqs.map((a) => prisma.mensagemAnexo.create({ data: { ...a, lote: anexoLote }, select: { id: true } })),
+      prisma.mensagem.createMany({ data: todos.map((u) => ({ deId, paraId: u.id, texto, aviso: true, anexoLote, createdAt: quando })) }),
+    ]);
+    try { const { notificar } = await import("@/lib/push"); for (const u of todos) await notificar(u.id, { titulo: "📢 Aviso do desenvolvedor", texto: texto.slice(0, 180) || `${arqs.length} anexo(s)`, url: "/", tag: `aviso-${+quando}` }).catch(() => null); } catch {}
     return Response.json({ ok: true, enviados: todos.length }, { status: 201 });
   }
   if (!deId || !paraId) return Response.json({ error: "Remetente e destinatário são obrigatórios" }, { status: 400 });

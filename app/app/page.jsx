@@ -37,6 +37,7 @@ import { FolderUp, ArrowLeft as IcoVoltar } from "lucide-react";
 import { Contact as IcoRH } from "lucide-react";
 import { KeyRound, ShieldCheck, Lightbulb, ArrowRight, UserRound, Lock } from "lucide-react";
 import Desenvolvimento, { SugestaoBotao } from "./desenvolvimento";
+import { AnexosAviso, CampoAviso } from "./avisoAnexos";   // v1713
 import Tarefas, { Agenda, StatusPessoa, TarefaDetalhe } from "./tarefas";
 import { imprimirPedido } from "./impressaoPedido";   // v615
 import { gruposDuplicados, internoDe, semInterno } from "@/lib/artigoConsolidar";   // v640
@@ -1150,6 +1151,7 @@ function Mensagens({ user, onMudou }) {
   const [aba, setAba] = useState("recebidas");
   const [usuarios, setUsuarios] = useState([]);
   const [comp, setComp] = useState({ paraId: "", texto: "", aviso: false, etiqueta: "COMUNICACAO" });   // v568 — aviso: aviso do desenvolvedor (para todos)
+  const [arqs, setArqs] = useState([]);   // v1713 — anexos do aviso do desenvolvedor
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");   // v861
@@ -1189,13 +1191,14 @@ function Mensagens({ user, onMudou }) {
     if (!r.ok) { const j = await r.json().catch(() => ({})); alert(j.error || "Erro."); }
     setSel([]); setAberta(null); await carregar(); onMudou && onMudou();
   };
+  const podeEnviar = comp.aviso ? !!comp.texto.trim() || arqs.length > 0 : !!comp.paraId && !!comp.texto.trim();   // v1713 — aviso pode ser só o anexo
   const enviar = async () => {
-    if ((!comp.aviso && !comp.paraId) || !comp.texto.trim()) return;
+    if (!podeEnviar || enviando) return;
     setEnviando(true);
-    const r = await fetch("/api/mensagens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comp.aviso ? { deId: user.id, texto: comp.texto, aviso: true } : { deId: user.id, paraId: Number(comp.paraId), texto: comp.texto, etiqueta: comp.etiqueta || "COMUNICACAO" }) });
+    const r = await fetch("/api/mensagens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(comp.aviso ? { deId: user.id, texto: comp.texto, aviso: true, anexos: arqs.map((a) => ({ nome: a.nome, mime: a.mime, conteudo: a.url.split(",")[1] || "" })) } : { deId: user.id, paraId: Number(comp.paraId), texto: comp.texto, etiqueta: comp.etiqueta || "COMUNICACAO" }) }).catch(() => null);
     setEnviando(false);
-    if (!r.ok) { const j = await r.json().catch(() => ({})); alert(j.error || "Erro ao enviar"); return; }
-    setComp({ paraId: "", texto: "", aviso: false, etiqueta: "COMUNICACAO" }); setAba("enviadas"); carregar();
+    if (!r?.ok) { const j = r ? await r.json().catch(() => ({})) : {}; alert(j.error || "Erro ao enviar"); return; }
+    setArqs([]); setComp({ paraId: "", texto: "", aviso: false, etiqueta: "COMUNICACAO" }); setAba("enviadas"); carregar();
   };
   const responderConvite = async (m, resposta) => {
     const r = await fetch("/api/tarefas/convites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "responder", tarefaId: m.conviteTarefaId, resposta }) });
@@ -1247,6 +1250,7 @@ function Mensagens({ user, onMudou }) {
       <div style={{ flex: 1 }}>
         <div className="text-[11px] font-bold tracking-wide" style={{ color: !m.lida && !arquivada ? "#FFB27A" : C.accent }}>AVISO DO DESENVOLVEDOR · {quandoData(m.createdAt)}{m.lida ? " · ciente" : ""}</div>
         <div className="text-sm mt-1 whitespace-pre-wrap" style={{ fontWeight: !m.lida && !arquivada ? 600 : 400 }}>{m.texto}</div>
+        <AnexosAviso user={user} anexos={m.anexos} />
         <div className="flex gap-3 mt-2">
           {!m.lida && !arquivada && <button onClick={() => patch(m.id, { lida: true })} className="text-xs font-bold px-3 py-1 rounded" style={{ background: C.accent, color: "#fff" }}>Ciente</button>}
           {arquivada
@@ -1376,9 +1380,10 @@ function Mensagens({ user, onMudou }) {
               {ETIQUETAS.map((e) => { const on = (comp.etiqueta || "COMUNICACAO") === e.k; return (
                 <button key={e.k} type="button" onClick={() => setComp((s) => ({ ...s, etiqueta: e.k }))} className="px-3 py-1 rounded-full font-semibold" style={{ border: `1px solid ${on ? e.cor : C.line}`, background: on ? e.cor + "1A" : "transparent", color: on ? e.cor : C.sub }}>{e.nome}</button>); })}
             </div>}
-            <textarea value={comp.texto} onChange={(e) => setComp((s) => ({ ...s, texto: e.target.value }))} rows={6} placeholder="Escreva a mensagem…" className="w-full px-3 py-2 rounded outline-none" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}`, resize: "vertical" }} />
+            {comp.aviso ? <CampoAviso texto={comp.texto} setTexto={(t) => setComp((s) => ({ ...s, texto: t }))} arqs={arqs} setArqs={setArqs} />
+            : <textarea value={comp.texto} onChange={(e) => setComp((s) => ({ ...s, texto: e.target.value }))} rows={6} placeholder="Escreva a mensagem…" className="w-full px-3 py-2 rounded outline-none" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}`, resize: "vertical" }} />}
             <div className="flex gap-2 mt-3">
-              <button onClick={enviar} disabled={enviando || (!comp.aviso && !comp.paraId) || !comp.texto.trim()} className="px-5 py-2 rounded-full font-semibold flex items-center gap-1" style={{ background: comp.aviso ? "#001E41" : C.accent, color: "#fff", opacity: enviando || (!comp.aviso && !comp.paraId) || !comp.texto.trim() ? 0.5 : 1 }}><Send size={15} /> {comp.aviso ? "Enviar aviso para todos" : "Enviar"}</button>
+              <button onClick={enviar} disabled={enviando || !podeEnviar} className="px-5 py-2 rounded-full font-semibold flex items-center gap-1" style={{ background: comp.aviso ? "#001E41" : C.accent, color: "#fff", opacity: enviando || !podeEnviar ? 0.5 : 1 }}><Send size={15} /> {comp.aviso ? "Enviar aviso para todos" : "Enviar"}</button>
               <button onClick={() => setAba("recebidas")} className="px-4 py-2 rounded-full text-sm" style={{ color: C.sub }}>Descartar</button>
             </div>
           </div>
@@ -1408,8 +1413,8 @@ function Mensagens({ user, onMudou }) {
             {!lista.length && <div className="px-4 py-8 text-sm text-center" style={{ color: C.sub }}>{q ? "Nada encontrado." : vazio}</div>}
             {aba !== "enviadas" && normais.map((m) => CartaoRecebida(m, aba !== "recebidas"))}
             {aba === "enviadas" && normais.map((m) => m.grupo
-              ? LinhaMsg({ m, chave: `g${m.id}`, nome: "📢 Todos (aviso)", negrito: false, dataExtra: `ciente ${m.lidos}/${m.total}`,
-                  detalhe: <div className="text-sm whitespace-pre-wrap" style={{ color: C.text }}>{m.texto}</div> })
+              ? LinhaMsg({ m, chave: `g${m.id}`, nome: "📢 Todos (aviso)", negrito: false, chip: m.anexos?.length ? `📎 ${m.anexos.length}` : null, dataExtra: `ciente ${m.lidos}/${m.total}`,
+                  detalhe: <><div className="text-sm whitespace-pre-wrap" style={{ color: C.text }}>{m.texto}</div><AnexosAviso user={user} anexos={m.anexos} /></> })
               : LinhaMsg({ m, chave: m.id, nome: `Para: ${m.para?.nome || "?"} ${m.para?.sobrenome || ""}`.trim(), foto: m.para?.fotoBase64, negrito: false, dataExtra: m.lida ? "lida" : "não lida",
                   detalhe: <>
                     <div className="text-xs mb-2" style={{ color: C.sub }}>Para {m.para?.nome} {m.para?.sobrenome} · {quandoData(m.createdAt)} · {m.lida ? "lida" : "não lida"}</div>
