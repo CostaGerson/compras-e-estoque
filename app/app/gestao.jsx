@@ -5,7 +5,7 @@ import MetasPagina from "./metas";
 import Capacidade from "./capacidade";
 import {
   Target, Factory, Receipt, Wallet, BarChart3, History, ArrowLeft, Pencil, Save, X,
-  Upload, Loader2, ChevronLeft, ChevronRight, ChevronDown, Grid3x3,
+  Upload, Loader2, ChevronLeft, ChevronRight, ChevronDown, Grid3x3, Users,
 } from "lucide-react";
 
 /* Paleta Meridian */
@@ -75,6 +75,16 @@ export default function Gestao({ user, master, money, irMatriz, telaInicial }) {
   );
 }
 
+// v1716 — botão do topo da Gestão
+function BotaoTopo({ Ico, onClick, title, children }) {
+  return (
+    <button onClick={onClick} title={title} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-white hover:bg-slate-100"
+      style={{ border: `1px solid ${C.line}`, color: C.navy }}>
+      <Ico size={15} style={{ color: C.sub }} /> {children}
+    </button>
+  );
+}
+
 /* ---------------- PAINEL (tela inicial da Gestão) ---------------- */
 function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abrirCapacidade, abrirReunioes }) {
   const hoje = new Date();
@@ -138,27 +148,12 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
           </div>
         )}
         <div className="flex-1" />
-        {d?.podeEditar && (
-          <button onClick={() => abrirMetas(ano)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
-            style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>
-            <Target size={15} /> Metas de {ano}
-          </button>
-        )}
-        {abrirReunioes && <button onClick={abrirReunioes} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy, background: C.panel }} title="Reuniões realizadas: ata e material utilizado">Reuniões</button>}
-        {d?.podeEditar && abrirCapacidade && (
-          <button onClick={abrirCapacidade} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.blue}`, color: C.blue, background: C.panel }}
-            title="Capacidade × freelancer: quanto gastar e quantos contratar para a meta"><Factory size={15} /> Capacidade</button>
-        )}
-        {irMatriz && (
-          <button onClick={irMatriz} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.blue}`, color: C.blue, background: C.panel }}
-            title="Abre a Matriz de custos (Financeiro)"><Grid3x3 size={15} /> Matriz de custos</button>
-        )}
-        {abrirRelatorio && (
-          <button onClick={() => abrirRelatorio(ano)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
-            style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }} title="Relatório de KPIs do ano">
-            <BarChart3 size={15} /> KPIs de {ano}
-          </button>
-        )}
+        {/* v1716 — botões do topo num padrão só, sóbrio: fundo branco, borda cinza, ícone discreto */}
+        {d?.podeEditar && <BotaoTopo Ico={Target} onClick={() => abrirMetas(ano)}>Metas de {ano}</BotaoTopo>}
+        {abrirReunioes && <BotaoTopo Ico={Users} onClick={abrirReunioes} title="Reuniões realizadas: ata e material utilizado">Reuniões</BotaoTopo>}
+        {d?.podeEditar && abrirCapacidade && <BotaoTopo Ico={Factory} onClick={abrirCapacidade} title="Capacidade × freelancer: quanto gastar e quantos contratar para a meta">Capacidade</BotaoTopo>}
+        {irMatriz && <BotaoTopo Ico={Grid3x3} onClick={irMatriz} title="Abre a Matriz de custos (Financeiro)">Matriz de custos</BotaoTopo>}
+        {abrirRelatorio && <BotaoTopo Ico={BarChart3} onClick={() => abrirRelatorio(ano)} title="Relatório de KPIs do ano">KPIs de {ano}</BotaoTopo>}
       </div>
 
       {erro && <div className="p-3 rounded mb-4" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
