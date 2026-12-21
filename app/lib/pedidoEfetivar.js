@@ -527,7 +527,12 @@ export async function lancarSemNotaManual(numero, quem, linhas) {
   const ped = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!ped) return { error: "Pedido não encontrado." };
   const ls = (Array.isArray(linhas) ? linhas : []).map((l) => ({ valor: r2(num(l.valor)), venc: String(l.venc || "").slice(0, 10), obs: String(l.obs || "").trim().slice(0, 300) }));
-  if (!ls.length) return { error: "Informe ao menos uma parcela." };
+  if (!ls.length) {   // v1727 — as contas lançadas no pedido (entrada / parcelas na emissão) já cobrem o a faturar: nada a lançar
+    const { jaLanc } = sugestaoSemNota(ped, hojeISO());
+    const aFat = ped.vlEntregar != null ? Number(ped.vlEntregar) : Number(ped.total);
+    if (jaLanc.length && r2(jaLanc.reduce((a, x) => a + x.valor, 0)) >= r2(aFat) - 0.01) return { ok: true, lancadas: [] };
+    return { error: "Informe ao menos uma parcela." };
+  }
   for (const [i, l] of ls.entries()) {
     if (!(l.valor > 0)) return { error: `Parcela ${i + 1}: valor inválido.` };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(l.venc)) return { error: `Parcela ${i + 1}: informe o vencimento.` };

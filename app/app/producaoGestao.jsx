@@ -645,10 +645,12 @@ function SemNfModal({ numero, user, onClose, onFim }) {
   const [salv, setSalv] = useState(false);
   const [semContas, setSemContas] = useState(false);   // v1291 — faturar sem NF sem lançar contas a receber
   const post = (b) => fetch("/api/producao/gestao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ numero, autorNome: nomeU(user), ...b }) }).then((x) => x.json()).catch(() => ({ error: "falha de conexão" }));
-  useEffect(() => { post({ acao: "semNotaPrevia" }).then((r) => { if (r.error) return setErro(r.error); setD(r); if (r.interno) setSemContas(true); setLinhas(r.parcelas.length ? r.parcelas.map((x) => ({ valor: String(x.valor.toFixed(2)).replace(".", ","), venc: x.venc, obs: "" })) : [{ valor: "", venc: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), obs: "" }]); }); }, [numero]);
+  useEffect(() => { post({ acao: "semNotaPrevia" }).then((r) => { if (r.error) return setErro(r.error); setD(r); if (r.interno) setSemContas(true); setLinhas(r.parcelas.length ? r.parcelas.map((x) => ({ valor: String(x.valor.toFixed(2)).replace(".", ","), venc: x.venc, obs: "" })) : r.jaLanc?.length ? [] : [{ valor: "", venc: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), obs: "" }]); }); }, [numero]);   // v1727 — já coberto: sem linha vazia
   const nv = (s) => Number(String(s || "").replace(/\./g, "").replace(",", ".")) || 0;
   const soma = Math.round(linhas.reduce((a, l) => a + nv(l.valor), 0) * 100) / 100;
   const set = (i, k, v) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  const jaSoma = Math.round((d?.jaLanc || []).reduce((a, x) => a + Number(x.valor || 0), 0) * 100) / 100;
+  const coberto = !!d && (d.jaLanc || []).length > 0 && jaSoma >= Number(d.aFaturar || 0) - 0.01;   // v1727
   async function gravar() {
     setErro("");
     if (semContas) {
@@ -657,13 +659,14 @@ function SemNfModal({ numero, user, onClose, onFim }) {
       if (r.error) return setErro(r.error);
       return onFim(`Pedido ${numero} faturado sem NF, sem contas a receber lançadas.`);
     }
-    const ps = linhas.map((l) => ({ valor: nv(l.valor), venc: l.venc, obs: l.obs }));
+    const ps = linhas.filter((l) => !(coberto && !nv(l.valor))).map((l) => ({ valor: nv(l.valor), venc: l.venc, obs: l.obs }));   // v1727 — já coberto: linha vazia é ignorada
     if (ps.some((l) => !(l.valor > 0) || !l.venc)) return setErro("Preencha valor e vencimento de todas as parcelas.");
-    if (d && Math.abs(soma - d.aFaturar) > 0.01 && !(await confirmar(`A soma das parcelas (${brl(soma)}) é diferente do valor a faturar (${brl(d.aFaturar)}). Lançar mesmo assim?`))) return;
+    if (d && !coberto && Math.abs(soma + jaSoma - d.aFaturar) > 0.01 && Math.abs(soma - d.aFaturar) > 0.01 && !(await confirmar(`A soma das parcelas (${brl(soma)}) é diferente do valor a faturar (${brl(d.aFaturar)}). Lançar mesmo assim?`))) return;
     setSalv(true);
     const r = await post({ acao: "semNota", valor: true, parcelas: ps });
     setSalv(false);
     if (r.error) return setErro(r.error);
+    if (!(r.lancadas || []).length) return onFim(`Pedido ${numero} faturado sem NF. As contas a receber já lançadas no pedido cobrem o valor: nada novo lançado.`);
     onFim(`Pedido ${numero} faturado sem NF. Lançado no contas a receber: ${(r.lancadas || []).map((l) => `${l.tipo} ${brl(l.valor)} vence ${dBR(l.data)}`).join(" · ")}.`);
   }
   return (
@@ -683,7 +686,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
               {d.interno && <span className="text-xs font-normal" style={{ color: C.sub }}>(pedido interno)</span>}</label>}   {/* v1339 — disponível para todo pedido */}
             {!d.interno && !semContas && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Pedido vendido precisa de contas a receber. Se as contas já existem (ex.: cobradas na NF de outro pedido), use <b>Contas a receber › Vincular</b> no card do pedido.</div>}
             {!semContas && <>
-            {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (lançadas no pedido): {d.jaLanc.map((x) => `${x.rotulo || `PARC ${x.n}/${x.de}`} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")} — aqui entra só o que falta.</div>}
+            {d.jaLanc?.length > 0 && <div className="text-xs mb-3 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.sub }}>Já no contas a receber (lançadas no pedido): {d.jaLanc.map((x) => `${x.rotulo || `PARC ${x.n}/${x.de}`} ${brl(x.valor)} · ${dBR(x.venc)}`).join(" · ")} — {coberto ? <b style={{ color: C.green }}>já cobre o pedido: não precisa lançar nada, é só faturar.</b> : "aqui entra só o que falta."}</div>}
             <table className="w-full text-sm"><thead><tr className="text-xs" style={{ color: C.sub }}><th className="text-left py-1 w-10">#</th><th className="text-left py-1">Valor (R$)</th><th className="text-left py-1">Vencimento</th><th className="text-left py-1">Obs.</th><th /></tr></thead>
               <tbody>{linhas.map((l, i) => (
                 <tr key={i}>
@@ -705,7 +708,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={gravar} disabled={!d || salv} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} {semContas ? "Faturar sem NF (sem contas)" : "Lançar contas e faturar sem NF"}</button>
+          <button onClick={gravar} disabled={!d || salv} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} {semContas ? "Faturar sem NF (sem contas)" : coberto && !linhas.length ? "Faturar sem NF" : "Lançar contas e faturar sem NF"}</button>
         </div>
       </div>
     </div>
