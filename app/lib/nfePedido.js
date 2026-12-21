@@ -254,7 +254,11 @@ export async function emitirNfePedido(numero, nota, u) {
   const rasc = await rascunhoNfePedido(numero, nota.empresa === "NORT" ? "NORT" : "MERIDIAN", { remessa });
   if (!rasc.error && !remessa) {
     for (const i of nota.itens || []) {
-      const r = rasc.nota.itens.find((x) => x.codigo === i.codigo && String(x.tam || "") === String(i.tam || ""));
+      // v1720 — casa pela linha do pedido (idx); item sem código não pode cair na linha de outro produto sem código
+      const mesmoTam = (x) => String(x.tam || "") === String(i.tam || "");
+      const r = (i.idx != null ? rasc.nota.itens.find((x) => x.idx === i.idx && mesmoTam(x)) : null)
+        || rasc.nota.itens.find((x) => x.codigo === i.codigo && mesmoTam(x) && x.descricao === i.descricao)
+        || (i.codigo ? rasc.nota.itens.find((x) => x.codigo === i.codigo && mesmoTam(x)) : null);
       if (r && num(i.qtd) > r.qtd + 0.0001) return { error: `${i.descricao}: ${num(i.qtd)} na nota, mas o saldo a faturar é ${r.qtd} (pedido ${r.pedida}, já faturado ${r.faturada}).` };
     }
   }
