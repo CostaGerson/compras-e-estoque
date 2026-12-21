@@ -143,7 +143,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     // v1306 — boletos da nota, um em cada guia; depois pergunta pela documentação de envio (2 vias da NF + 1 de cada boleto)
     if (r.nota?.status === "AUTORIZADA" && r.nota.ambiente === "PRODUCAO") {
       const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
-      bol.forEach((id, k) => window.open(`/api/tributario?u=${user.id}&acao=boletoPdf&ids=${id}&nome=${encodeURIComponent(`Boleto ${k + 1} de ${bol.length} - NF ${r.nota.numero}`)}`, "_blank"));
+      if (bol.length) window.open(`/api/tributario?u=${user.id}&acao=boletoPdf&ids=${bol.join(",")}`, "_blank");   // v1721 — um PDF só, por vencimento, um boleto por folha
       const mail = r.email?.ok ? `\n\nA NF${bol.length ? " e os boletos" : ""} já foram enviados por e-mail para ${(r.email.para || []).join(", ")}.` : r.email?.erro ? `\n\nAtenção: o e-mail ao cliente não foi enviado (${r.email.erro}).` : "";
       // v1373 — documentação de envio só para pedido com documentos de envio cadastrados (terceiros, fluxo acima); aqui só o aviso do e-mail
       if (mail) await alerta(mail.trim());
@@ -190,7 +190,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     // boletos
     const bol = (r.boletos?.contas || []).map(Number).filter(Boolean);
     if (bol.length && await confirmar(`Deseja imprimir os boletos da NF ${venda.numero} (${bol.length})?`))
-      bol.forEach((id, k) => window.open(`/api/tributario?u=${u}&acao=boletoPdf&ids=${id}&nome=${encodeURIComponent(`Boleto ${k + 1} de ${bol.length} - NF ${venda.numero}`)}`, "_blank"));
+      window.open(`/api/tributario?u=${u}&acao=boletoPdf&ids=${bol.join(",")}`, "_blank");   // v1721 — um PDF só, por vencimento
     // conferência das contas a receber
     if (venda.ambiente === "PRODUCAO") {
       const cf = await fetch(`/api/tributario?u=${u}&acao=conferirContasNf&id=${venda.id}`).then((x) => x.json()).catch((e) => ({ error: e.message }));
@@ -241,22 +241,22 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
           </div>
           {d.pcp && <div className="mb-2" style={{ color: pecasNota > d.pcp.livres ? C.red : C.sub }}>PCP: {d.pcp.concluidas} de {d.pcp.total} peça(s) concluídas na expedição, {d.pcp.faturadas} já faturadas · <b>{d.pcp.livres} livres para faturar</b>{pecasNota > d.pcp.livres ? " — esta nota passa disso: peça em produção não pode ser faturada." : ""}</div>}
           <table className="w-full">
-            <thead><tr style={{ color: C.sub }} className="text-[10px] uppercase"><th className="text-left">Código</th><th className="text-left">Descrição</th><th>GTIN</th><th>NCM</th><th>CFOP</th><th title="pedido / já faturado">Ped. / fat.</th><th>Nesta NF</th><th>Unit.</th><th className="text-right">Total</th><th></th></tr></thead>
+            <thead><tr style={{ color: C.sub }} className="text-[11px] uppercase"><th className="text-left">Código</th><th className="text-left">Descrição</th><th>GTIN</th><th>NCM</th><th>CFOP</th><th title="pedido / já faturado">Ped. / fat.</th><th>Nesta NF</th><th>Unit.</th><th className="text-right">Total</th><th></th></tr></thead>
             <tbody>{n.itens.map((it, i) => {
               const saldo = Math.max(0, (it.pedida || 0) - (it.faturada || 0)), passa = num(it.qtd) > saldo;
               return (
               <tr key={i} style={{ opacity: saldo === 0 && !num(it.qtd) ? 0.45 : 1 }}>
-                <td style={{ width: 110 }}>{I(it.codigo, (v) => setIt(i, "codigo", v))}</td>
+                <td style={{ width: 130 }}>{I(it.codigo, (v) => setIt(i, "codigo", v), { fontSize: 13 })}</td>
                 <td>{/* v1351 — descrição inteira (quebra linha), para ver o tamanho do item no parcial */}
-                  <textarea value={it.descricao ?? ""} onChange={(e) => setIt(i, "descricao", e.target.value)} rows={Math.max(1, Math.ceil(String(it.descricao || "").length / 55))}
-                    className={inp} style={{ ...iS, resize: "none", whiteSpace: "pre-wrap", lineHeight: "1.3", display: "block", width: "100%", minWidth: 260 }} title={it.descricao || ""} /></td>
+                  <textarea value={it.descricao ?? ""} onChange={(e) => setIt(i, "descricao", e.target.value)} rows={Math.max(1, Math.ceil(String(it.descricao || "").length / 95))}
+                    className={inp} style={{ ...iS, resize: "none", whiteSpace: "pre-wrap", lineHeight: "1.3", display: "block", width: "100%", minWidth: 520, fontSize: 13 }} title={it.descricao || ""} /></td>
                 <td style={{ width: 112 }} title="GTIN/EAN do item (cadastro por produto e tamanho); vazio = SEM GTIN">{I(it.gtin, (v) => setIt(i, "gtin", v.replace(/\D/g, "").slice(0, 14)))}</td>
                 <td style={{ width: 86 }} title={it.ncmFonte ? `NCM: ${it.ncmFonte}` : ""}>{I(it.ncm, (v) => setIt(i, "ncm", v), String(it.ncm || "").replace(/\D/g, "").length !== 8 && num(it.qtd) > 0 ? { borderColor: C.red } : {})}</td>
                 <td style={{ width: 56 }}>{I(it.cfop, (v) => setIt(i, "cfop", v))}</td>
-                <td className="text-center whitespace-nowrap" style={{ width: 70, color: C.sub }}>{it.pedida ?? "—"} / {it.faturada || 0}</td>
-                <td style={{ width: 60 }}>{I(it.qtd, (v) => setIt(i, "qtd", v), passa ? { borderColor: C.red, color: C.red } : { fontWeight: 700 })}</td>
-                <td style={{ width: 72 }}>{I(String(it.valorUnit).replace(".", ","), (v) => setIt(i, "valorUnit", v))}</td>
-                <td className="text-right whitespace-nowrap px-1" style={{ width: 84 }}>{brl(num(it.qtd) * num(it.valorUnit))}{num(it.outros) > 0 && <div className="text-[10px]" style={{ color: C.amber }} title="Custos adicionais do pedido: outras despesas acessórias (vOutro)">+ {brl(it.outros)} adic.</div>}</td>
+                <td className="text-center whitespace-nowrap" style={{ width: 80, color: C.text, fontSize: 14 }}><b>{it.pedida ?? "—"}</b> / {it.faturada || 0}</td>
+                <td style={{ width: 70 }}>{I(it.qtd, (v) => setIt(i, "qtd", v), { fontSize: 15, textAlign: "center", ...(passa ? { borderColor: C.red, color: C.red, fontWeight: 700 } : { fontWeight: 700 }) })}</td>
+                <td style={{ width: 84 }}>{I(String(it.valorUnit).replace(".", ","), (v) => setIt(i, "valorUnit", v), { fontSize: 14, textAlign: "right" })}</td>
+                <td className="text-right whitespace-nowrap px-1" style={{ width: 110, fontSize: 14, fontWeight: 600 }}>{brl(num(it.qtd) * num(it.valorUnit))}{num(it.outros) > 0 && <div className="text-[10px]" style={{ color: C.amber }} title="Custos adicionais do pedido: outras despesas acessórias (vOutro)">+ {brl(it.outros)} adic.</div>}</td>
                 <td style={{ width: 20 }}><button onClick={() => setN((o) => refaz({ ...o, itens: o.itens.filter((_, j) => j !== i) }))}><Trash2 size={13} style={{ color: C.sub }} /></button></td>
               </tr>); })}</tbody>
           </table>
@@ -340,7 +340,7 @@ function Sec({ t, children, acao }) {
 function Moldura({ titulo, onClose, children }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto p-4" style={{ background: "rgba(0,0,0,.45)" }}>
-      <div className="w-full max-w-5xl rounded-xl my-6" style={{ background: C.panel }}>
+      <div className="w-full rounded-xl my-6" style={{ background: C.panel, maxWidth: 1500 }}>
         <div className="flex items-center px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <b className="text-sm" style={{ color: C.navy }}>{titulo || "NF-e do pedido"}</b>
           <button onClick={onClose} className="ml-auto"><X size={18} style={{ color: C.sub }} /></button>
