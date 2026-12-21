@@ -1526,7 +1526,8 @@ export function AntecipacaoModal({ user, onClose, onSalvo, iniciais }) {
   const aplicar = async () => {
     setSt("Aplicando…"); setErro("");
     try {
-      const r = await api("/api/fin/antecipacao", "POST", { usuarioId: user.id, acao: "aplicar", arquivo: arq });
+      const r = await api("/api/fin/antecipacao", "POST", { usuarioId: user.id, acao: "aplicar", arquivo: arq, bordero: !!a?.bordero });
+      if (r.bordero) return onSalvo(`Borderô ${r.operacao}: ${r.pagar ? `${r.pagar} cheque(s) próprio(s) no contas a pagar (${moeda(r.valorPagar)}, rateio principal + deságio + taxas)` : "nenhum cheque novo a pagar"}${r.credito ? ` · crédito de ${moeda(r.valorCredito)} no contas a receber (casa com o extrato)` : ""}${r.baixadas ? ` · ${r.baixadas} recebível(is) baixado(s) como descontado(s)` : ""}${r.criadas ? ` · ${r.criadas} criado(s) com crítica` : ""}${r.encargos ? ` · ${r.encargos} encargo(s) pago(s) (${moeda(r.valorEncargos)})` : ""}${r.jaFeitos ? ` · ${r.jaFeitos} já estavam lançados` : ""}.`);   // v1724
       onSalvo(`${r.reprocessado ? "Reprocessado — " : ""}Contrato ${r.contrato}: ${r.baixadas} boleto(s) baixado(s) como descontado(s) (${moeda(r.valorBaixado)})${r.jaBaixadas ? `, ${r.jaBaixadas} já estavam baixados` : ""}${r.criadas ? `, ${r.criadas} criada(s) com crítica (não estavam no sistema: ${moeda(r.valorCriado)})` : ""} · ${r.encargos} encargo(s) lançado(s) no contas a pagar (${moeda(r.valorEncargos)}) · DRE: ${r.dre ? "crédito do extrato aberto em receita cheia − encargos" : "fica pendente até o extrato do dia entrar"}.`);
     } catch (e) { setErro(e.message); setSt(""); }
   };
@@ -1540,13 +1541,14 @@ export function AntecipacaoModal({ user, onClose, onSalvo, iniciais }) {
       {!a && (
         <Soltar onArquivos={ler} className="text-center py-10 rounded-xl" style={{ border: `2px dashed ${C.line}` }}>
           <FileText size={36} className="mx-auto mb-3" style={{ color: C.accent }} />
-          <div className="text-sm mb-1" style={{ color: C.text }}>Envie o PDF do contrato de <b>desconto de duplicatas</b> (Bradesco Net Empresa › Contratos) ou da <b>Antecipação de Recebíveis - Duplicatas</b>.</div>
+          <div className="text-sm mb-1" style={{ color: C.text }}>Envie o PDF do contrato de <b>desconto de duplicatas</b> (Bradesco Net Empresa › Contratos), da <b>Antecipação de Recebíveis - Duplicatas</b> ou o <b>borderô de cheques</b> da factoring (Azul Capital).</div>
           <div className="text-xs mb-4" style={{ color: C.sub }}>Os boletos do contrato são baixados pelo valor cheio (receita inteira), juros, IOF e TAC viram contas a pagar já pagas, e na DRE o crédito do extrato é aberto em receita bruta − encargos financeiros.</div>
           <BtnP onClick={() => ref.current?.click()} disabled={!!st}>{st ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {st || "Escolher PDF"}</BtnP>
           <input ref={ref} type="file" accept=".pdf" className="hidden" onChange={(e) => { ler(e.target.files); e.target.value = ""; }} />
         </Soltar>
       )}
-      {a && (
+      {a?.bordero && <BorderoPrevia a={a} />}
+      {a && !a.bordero && (
         <div className="flex flex-col gap-3">
           {a.jaImportado && <div className="text-xs p-2.5 rounded-lg font-semibold" style={{ background: C.yellowSoft, color: C.yellow }}>Este contrato já foi importado em {new Date(a.jaImportado.em).toLocaleDateString("pt-BR")}. Reprocessar completa o que faltou (cria as contas que não estavam no sistema, baixa as que ainda estão em aberto) sem duplicar nada.</div>}
           <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
@@ -1591,6 +1593,55 @@ export function AntecipacaoModal({ user, onClose, onSalvo, iniciais }) {
       )}
       {erro && <div className="mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
     </Modal>
+  );
+}
+
+/* ---------------- v1724 — borderô de cheques (factoring) ---------------- */
+const ACAO_BD = { PAGAR: ["Conta a pagar do cheque (empréstimo)", C.blue, C.blueSoft], JA_LANCADO: ["Já lançado — acerta o rateio", C.sub, C.panel2], BAIXAR: ["Baixar recebível como descontado", C.green, C.greenSoft], CRIAR: ["Recebível não encontrado — criado com crítica", C.red, C.redSoft] };
+function BorderoPrevia({ a }) {
+  const ok = (x) => (x?.ok ? C.green : C.red);
+  return (
+    <div className="flex flex-col gap-3">
+      {a.jaImportado && <div className="text-xs p-2.5 rounded-lg font-semibold" style={{ background: C.yellowSoft, color: C.yellow }}>Este borderô já foi importado em {new Date(a.jaImportado.em).toLocaleDateString("pt-BR")}. Reprocessar só completa o que faltou, sem duplicar.</div>}
+      <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        {[["Borderô", `nº ${a.operacao}`, `${a.credor} · ${dBR(a.data)}`], ["Valor dos cheques", moeda(a.total), `${a.cheques.length} cheque(s)${a.fator ? ` · fator ${a.fator}%` : ""}`],
+          ["Deságio", moeda(a.cheques.reduce((s, c) => s + c.desagio, 0)), "juros (2135000)"], ["Consulta + tarifas", moeda(a.cheques.reduce((s, c) => s + c.consulta + c.tarifa, 0)), "taxas (2134000)"],
+          ["Líquido creditado", moeda(a.liquido), "o que caiu na conta"]].map(([t, v, sub]) => (
+          <div key={t} className="rounded-lg p-2.5" style={{ border: `1px solid ${C.line}` }}>
+            <div className="text-[11px] font-semibold uppercase" style={{ color: C.sub }}>{t}</div>
+            <div className="text-base font-bold" style={{ color: C.navy }}>{v}</div>
+            {sub && <div className="text-[11px]" style={{ color: C.sub }}>{sub}</div>}
+          </div>))}
+      </div>
+      <div className="text-xs flex flex-wrap gap-x-4 gap-y-1">
+        <span style={{ color: ok(a.prova.valor) }}>Soma dos cheques × operação {a.prova.valor.ok ? "✓" : "✗"}</span>
+        <span style={{ color: ok(a.prova.liquido) }}>Cheques − encargos = líquido {a.prova.liquido.ok ? "✓" : "✗"}</span>
+        {a.creditoEmprestimo > 0 && <span style={{ color: C.sub }}>{a.creditoJa ? "Crédito já lançado no contas a receber" : `Crédito de ${moeda(a.itens.some((c) => !c.proprio) ? a.creditoEmprestimo : a.liquido)} vai para o contas a receber (1133000 ANTECIPAÇÃO FACTORING) e casa com o extrato`}</span>}
+      </div>
+      <div className="overflow-auto rounded-lg" style={{ maxHeight: "50vh", border: `1px solid ${C.line}` }}>
+        <table className="w-full text-xs">
+          <thead className="sticky top-0" style={{ background: C.panel2 }}><tr style={{ color: C.sub }}>
+            {["Cheque", "Emitente", "Vencimento", "Valor", "Deságio", "Consulta + tarifa", "Principal", "Conta no sistema", "O que acontece"].map((h) => <th key={h} className={`px-2 py-2 font-semibold ${["Valor", "Deságio", "Consulta + tarifa", "Principal"].includes(h) ? "text-right" : "text-left"}`}>{h}</th>)}
+          </tr></thead>
+          <tbody>{a.itens.map((x) => {
+            const [t0, c0, bg0] = ACAO_BD[x.acao];
+            return (
+              <tr key={x.cheque} style={{ borderTop: `1px solid ${C.line}` }}>
+                <td className="px-2 py-1.5 font-semibold">{x.cheque}<div style={{ color: C.sub }}>banco {x.banco}</div></td>
+                <td className="px-2 py-1.5">{x.emitenteNome || x.emitente}{x.proprio && <div style={{ color: C.blue }}>cheque próprio</div>}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">{dBR(x.vencimento)}</td>
+                <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">{moeda(x.valor)}</td>
+                <td className="px-2 py-1.5 text-right whitespace-nowrap">{moeda(x.desagio)}</td>
+                <td className="px-2 py-1.5 text-right whitespace-nowrap">{moeda(x.consulta + x.tarifa)}</td>
+                <td className="px-2 py-1.5 text-right whitespace-nowrap">{moeda(x.principal)}</td>
+                <td className="px-2 py-1.5" style={{ maxWidth: 240 }}>{x.conta ? <><div className="truncate font-semibold">{x.conta.titulo}</div><div style={{ color: C.sub }}>{x.conta.parceiro} · {moeda(x.conta.valor)}</div></> : "—"}</td>
+                <td className="px-2 py-1.5"><span className="px-2 py-0.5 rounded-full font-semibold whitespace-nowrap" style={{ color: c0, background: bg0 }}>{t0}</span></td>
+              </tr>);
+          })}</tbody>
+        </table>
+      </div>
+      <div className="text-[11px]" style={{ color: C.sub }}>Cheque próprio é empréstimo: a conta a pagar vale o cheque inteiro e o rateio separa o principal (2131300 PGTO ANTECIPAÇÃO FACTORING) do deságio (2135000 JUROS) e da consulta/tarifa (2134000 TAXAS); na baixa, cada parte vai para a sua conta na DRE.</div>
+    </div>
   );
 }
 

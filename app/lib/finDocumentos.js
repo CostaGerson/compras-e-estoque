@@ -255,7 +255,7 @@ function lerBorderoNovo(L) {
   const V = "([\\d.]+,\\d{2})";
   const re = new RegExp(`^([\\d./-]{11,18})\\s+(.+?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{3,12})\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+(\\d+)\\s+${V}\\s+${V}\\s+${V}\\s+${V}$`);
   const cheques = [];
-  for (const l of L) { const m = l.match(re); if (m) cheques.push({ emitente: m[1].replace(/\D/g, ""), emitenteNome: m[2], banco: m[4], cheque: m[5], vencimento: dataBR(m[6]), valor: num(m[9]), factoring: Math.round((num(m[10]) + num(m[11])) * 100) / 100, liquido: num(m[12]) }); }
+  for (const l of L) { const m = l.match(re); if (m) cheques.push({ emitente: m[1].replace(/\D/g, ""), emitenteNome: m[2], banco: m[4], cheque: m[5], vencimento: dataBR(m[6]), valor: num(m[9]), desagio: num(m[10]), consulta: num(m[11]), factoring: Math.round((num(m[10]) + num(m[11])) * 100) / 100, liquido: num(m[12]) }); }
   const vOp = (t.match(/Valor da opera[çc][ãa]o[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];
   const tar = (t.match(/\(.\)\s*Tarifas[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];
   const liq = (t.match(/L[ií]quido a creditar[ \t]+R\$\s*([\d.]+,\d{2})/i) || [])[1];

@@ -55,7 +55,10 @@ export async function POST(req) {
   if (!u) return soMaster();
   if (!b.arquivo?.conteudo) return Response.json({ error: "Envie o PDF do contrato." }, { status: 400 });
   try {
-    if (b.acao === "analisar") return Response.json(await analisarAntecipacao(b.arquivo.nome, b.arquivo.conteudo));
+    // v1724 — borderô de cheques da factoring (Azul Capital) pelo mesmo botão
+    const { analisarBordero, aplicarBordero } = await import("@/lib/finBordero");
+    if (b.acao === "analisar") return Response.json((await analisarBordero(b.arquivo.nome, b.arquivo.conteudo).catch((e) => (/Border[ôo]/.test(e.message) ? Promise.reject(e) : null))) || await analisarAntecipacao(b.arquivo.nome, b.arquivo.conteudo));
+    if (b.acao === "aplicar" && b.bordero) return Response.json({ bordero: true, ...(await aplicarBordero(b.arquivo.nome, b.arquivo.conteudo, { quem: nomeU(u) })) });
     if (b.acao === "aplicar") return Response.json(await aplicarAntecipacao(b.arquivo.nome, b.arquivo.conteudo, { quem: nomeU(u) }));
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message || "Erro ao ler o contrato." }, { status: 400 }); }
