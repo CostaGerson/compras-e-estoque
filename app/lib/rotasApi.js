@@ -141,7 +141,7 @@ async function motoristaDe(v) {
 }
 
 // corpo da API → corpo de R.salvarDemanda (o mesmo que a tela envia). `x` = demanda atual (null na criação)
-async function entrada(b, x) {
+async function entrada(b, x, avisos = []) {
   const f = x ? {
     id: x.id, objetivo: x.objetivo, data: iso(x.data), destinoTipo: x.destinoTipo, destinoId: x.destinoId, destinoNome: x.destinoNome, tarefa: x.tarefa, endereco: x.endereco,
     contato: x.contato, telefone: x.telefone, horarioTipo: x.horarioTipo, hora1: x.hora1, hora2: x.hora2, motoristaId: x.motoristaId, motoristaNome: x.motoristaNome, veiculo: x.veiculo,
@@ -204,7 +204,14 @@ async function entrada(b, x) {
   }
   if (tem(b, "urgente")) { if (typeof b.urgente !== "boolean") falha(400, "urgente deve ser true ou false."); f.urgente = b.urgente; }
   if (tem(b, "estimada")) { if (typeof b.estimada !== "boolean") falha(400, "estimada deve ser true ou false."); f.pendente = b.estimada; }
-  if (tem(b, "pendencia")) { const v = texto(b, "pendencia", 120); f.pendencia = v; }
+  // pendência = "O que falta confirmar" da tela, que só existe em demanda estimada (lib/rotas.js grava null se não for).
+  //   Texto na pendência marca a demanda como estimada, como na tela; null ou "" limpa só o texto.
+  if (tem(b, "pendencia")) {
+    const v = texto(b, "pendencia", 120) || null;
+    if (v && b.estimada === false) falha(400, "pendencia só existe em demanda estimada: não envie estimada: false junto com o texto.");
+    if (v && !f.pendente) { f.pendente = true; avisos.push("Com pendência, a demanda ficou estimada (como na tela): só entra numa rota depois de confirmada."); }
+    f.pendencia = v;
+  }
   return f;
 }
 
@@ -253,7 +260,7 @@ export async function criarDemanda(ctx, b) {
     return { status: 200, duplicada: true, demanda: await completa(p.demandaId) };
   };
   if (crid) { const r = await ja(); if (r) return r; }
-  const f = await entrada(b, null);
+  const f = await entrada(b, null, avisos);
   let pedido = null;
   if (crid) {
     try { pedido = await prisma.rotaApiPedido.create({ data: { usuarioId: u.id, clientRequestId: crid } }); }
@@ -278,7 +285,7 @@ export async function alterarDemanda(ctx, id, b) {
   if (!campos.length && !st) falha(400, "Nada para alterar.", avisos.length ? { avisos } : {});
   if (campos.length) {
     if (x.status === "CANCELADA") falha(409, "Demanda cancelada não pode ser alterada.");
-    const r = await R.salvarDemanda(await entrada(b, x), u);
+    const r = await R.salvarDemanda(await entrada(b, x, avisos), u);
     if (r.error) falha(/rota ou concluída|já está numa rota/.test(r.error) ? 409 : 400, r.error);
     await auditar(ctx, "EDITOU", { demandaId: x.id, detalhe: { campos } });
     if (r.semMapa && (tem(b, "endereco"))) avisos.push("Endereço não localizado no mapa: confira o endereço ou envie latitude e longitude.");
@@ -401,5 +408,5 @@ export const CAMPOS_DOC = [
   ["dia", "AAAA-MM-DD (obrigatório)"], ["periodo", "manha ou tarde (atalho de horario)"], ["horario", '{"tipo": qualquer | manha | tarde | fixo (hora) | ate (ate) | apos (de) | janela (de, ate)}. Sem informar: qualquer'],
   ["duracao_min", "minutos no local (padrão 15)"], ["motorista", "id ou nome; sem informar, o motorista padrão"], ["veiculo", "carro ou moto"],
   ["endereco", "obrigatório; o ERP localiza no mapa"], ["latitude / longitude", "pino exato do mapa (as duas juntas)"], ["contato / telefone", "texto"], ["observacao", "texto"],
-  ["urgente", "true ou false"], ["estimada / pendencia", "true: só entra numa rota depois de confirmada na tela"],
+  ["urgente", "true ou false"], ["estimada", "true: só entra numa rota depois de confirmada na tela"], ["pendencia", "o que falta confirmar (texto, até 120); com texto, a demanda fica estimada; null ou \"\" limpa"],
 ];
