@@ -21,6 +21,8 @@ const negado = (m = "Sem acesso.") => Response.json({ error: m }, { status: 403 
 
 export async function GET(req) {
   const q = new URL(req.url).searchParams;
+  // API para agentes externos: token rot_ no x-api-key (a tela manda ?u=)
+  if (req.headers.get("x-api-key") && !q.get("u")) { const A = await import("@/lib/rotasApi"); return A.responder(req, (ctx) => A.listarRotas(ctx, q)); }
   const u = await quem(q.get("u"));
   if (!u) return negado();
   if (q.get("destinos")) return Response.json(await destinos());
@@ -58,6 +60,7 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
+  if (req.headers.get("x-api-key")) return Response.json({ error: "Para montar rota pela API use POST /api/rotas/montar; demandas em /api/rotas/demandas." }, { status: 405, headers: { Allow: "GET" } });
   const b = await req.json().catch(() => ({}));
   const u = await quem(b.usuarioId);
   if (!u) return negado();

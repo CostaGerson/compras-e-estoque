@@ -1,5 +1,6 @@
 "use client";
 // Integrações → Agenda: token individual e documentação da API das tarefas (/api/agenda/tarefas)
+// Integrações → Rotas usa a mesma tela, com props (base, textos): /api/rotas/tokens
 import React, { useEffect, useState } from "react";
 import { KeyRound, Copy, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
@@ -9,14 +10,16 @@ const COR = { GET: ["#EAF2FC", "#2E7CD6"], POST: ["#FFF0E6", "#FF6B1A"], PATCH: 
 const quando = (d) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : "nunca");
 const inp = { background: C.panel, color: C.text, border: `1px solid ${C.line}` };
 
-export default function IntegracaoAgenda({ user }) {
+const TXT_AGENDA = { base: "/api/agenda/tokens", titulo: "Meus tokens da agenda", campos: "Campos da tarefa (criar e editar)", alvo: "tarefa",
+  intro: <>Deixa um agente externo (ex.: Muse) ler, criar, editar, concluir e apagar as <b>suas</b> tarefas. O token vai no cabeçalho <code>x-api-key</code> e age em seu nome.</> };
+export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
   const [d, setD] = useState(null);
   const [novo, setNovo] = useState("");
   const [nome, setNome] = useState("Muse");
   const [senha, setSenha] = useState("");
   const [oc, setOc] = useState(false);
   const [copiado, setCopiado] = useState("");
-  const api = (method = "GET", body) => fetch("/api/agenda/tokens", { method, cache: "no-store", headers: { "content-type": "application/json", "x-usuario-id": String(user?.id || "") }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const api = (method = "GET", body) => fetch(txt.base, { method, cache: "no-store", headers: { "content-type": "application/json", "x-usuario-id": String(user?.id || "") }, ...(body ? { body: JSON.stringify(body) } : {}) })
     .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Erro."); return j; });
   useEffect(() => { api().then(setD).catch((e) => setD({ erro: e.message })); }, []);
   const origem = typeof window !== "undefined" ? window.location.origin : "";
@@ -37,9 +40,10 @@ export default function IntegracaoAgenda({ user }) {
   const exemplo = (e) => `curl ${e.metodo === "GET" ? "" : `-X ${e.metodo} `}"${origem}${e.caminho}${e.query || ""}" \\\n  -H "x-api-key: SEU_TOKEN"${e.corpo ? ` \\\n  -H "content-type: application/json" \\\n  -d '${JSON.stringify(e.corpo)}'` : ""}`;
   return (
     <div className="max-w-4xl">
-      <div className="text-sm mb-4" style={{ color: C.sub }}>Deixa um agente externo (ex.: Muse) ler, criar, editar, concluir e apagar as <b>suas</b> tarefas. O token vai no cabeçalho <code>x-api-key</code> e age em seu nome. Endereço base: <b>{origem}</b></div>
+      <div className="text-sm mb-4" style={{ color: C.sub }}>{txt.intro} Endereço base: <b>{origem}</b></div>
+      {d.podeMontar === false && <div className="text-xs mb-4 px-3 py-2 rounded" style={{ background: "#FFF4CC", color: "#6B4D00" }}>Seu usuário não monta rotas: com o seu token, o agente lê, cria, edita e cancela demandas, mas não monta rota nem conclui/reabre.</div>}
       <div className="rounded-xl p-4 mb-4" style={cx}>
-        <div className="flex items-center gap-2 mb-2"><KeyRound size={16} style={{ color: C.accent }} /><span className="font-semibold" style={{ color: C.navy }}>Meus tokens da agenda</span></div>
+        <div className="flex items-center gap-2 mb-2"><KeyRound size={16} style={{ color: C.accent }} /><span className="font-semibold" style={{ color: C.navy }}>{txt.titulo}</span></div>
         {novo && <div className="rounded-lg p-3 mb-3" style={{ background: "#E3F5EA" }}>
           <div className="text-xs mb-1" style={{ color: "#1E7A45" }}><b>Copie agora:</b> o token só aparece desta vez. Ele vale como senha.</div>
           <div className="flex items-center gap-2 flex-wrap"><code className="flex-1 min-w-[240px] text-sm break-all" style={{ color: C.text }}>{novo}</code>
@@ -69,11 +73,11 @@ export default function IntegracaoAgenda({ user }) {
             <pre className="text-[11px] mt-2 p-2 rounded overflow-x-auto" style={{ background: C.panel2, color: C.text }}>{exemplo(e)}</pre>
           </div>))}
       </div>
-      <div className={caixa} style={cx}><Tit>Campos da tarefa (criar e editar)</Tit>
+      <div className={caixa} style={cx}><Tit>{txt.campos}</Tit>
         {d.campos.map(([k, t]) => <div key={k} className="flex gap-3 px-4 py-1.5 text-xs" style={{ borderTop: `1px solid ${C.line}` }}><code className="shrink-0" style={{ color: C.navy, width: 120 }}>{k}</code><span style={{ color: C.sub }}>{t}</span></div>)}
       </div>
       <div className={caixa} style={cx}><Tit>Últimas ações pela API</Tit>
-        {d.acoes.map((a) => <div key={a.id} className="px-4 py-1.5 text-xs" style={{ borderTop: `1px solid ${C.line}`, color: C.text }}>{quando(a.em)} · <b>{a.acao}</b>{a.tarefaId ? ` a tarefa #${a.tarefaId}` : ""} · token {a.tokenNome}</div>)}
+        {d.acoes.map((a) => <div key={a.id} className="px-4 py-1.5 text-xs" style={{ borderTop: `1px solid ${C.line}`, color: C.text }}>{quando(a.em)} · <b>{a.acao}</b>{a.alvo ?? (a.tarefaId ? ` a ${txt.alvo} #${a.tarefaId}` : "")} · token {a.tokenNome}</div>)}
         {!d.acoes.length && <div className="px-4 py-2 text-xs" style={{ color: C.sub }}>Nenhuma ainda.</div>}
       </div>
     </div>

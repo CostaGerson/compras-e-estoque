@@ -2215,6 +2215,42 @@ model AgendaApiPedido {
   @@unique([usuarioId, clientRequestId])
 }
 
+// API de rotas para agentes externos (/api/rotas/*): token próprio, auditoria e idempotência (lib/rotasApi.js)
+model RotaApiToken {
+  id         Int       @id @default(autoincrement())
+  usuarioId  Int                             // age em nome desta pessoa (permissões dela na Rota)
+  nome       String
+  hash       String    @unique
+  final      String
+  criadoEm   DateTime  @default(now())
+  usadoEm    DateTime?
+  revogadoEm DateTime?
+
+  @@index([usuarioId])
+}
+model RotaApiLog {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int
+  tokenId   Int
+  tokenNome String
+  acao      String                           // CRIOU | EDITOU | CONCLUIU | REABRIU | CANCELOU | MONTOU
+  demandaId Int?
+  blocoId   Int?
+  detalhe   Json?
+  em        DateTime @default(now())
+
+  @@index([usuarioId, em])
+}
+model RotaApiPedido {
+  id              Int      @id @default(autoincrement())
+  usuarioId       Int
+  clientRequestId String
+  demandaId       Int?                       // null = criação em andamento
+  em              DateTime @default(now())
+
+  @@unique([usuarioId, clientRequestId])
+}
+
 // v600 — convidados de um evento da agenda: PENDENTE (exclamação amarela, pergunta todo dia) | CONFIRMADO (aparece na agenda) | RECUSADO
 model TarefaConvite {
   id           Int       @id @default(autoincrement())
