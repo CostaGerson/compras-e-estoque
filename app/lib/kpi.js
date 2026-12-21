@@ -78,7 +78,7 @@ export const KPIS_RANKING = {
   vendasPecas: { unidade: "peças", fonte: "Pedidos emitidos no mês" },
   vendasValor: { unidade: "R$", fonte: "Pedidos emitidos no mês" },
   faturamentoValor: { unidade: "R$", fonte: "NFs de saída emitidas no mês", vazio: "Ainda não há NFs de saída classificadas neste mês." },
-  receitaValor: { unidade: "R$", fonte: "Recebimentos do mês (análise financeira); antecipações abertas por cliente" },
+  receitaValor: { unidade: "R$", fonte: "Recebimentos do mês (análise financeira); antecipações abertas por cliente; mês sem planilha: contas a receber baixadas no mês" },
 };
 const NAO_VENDA = /REMESSA|DEVOLU|RETORNO/;
 export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10, acumulado = false) {
@@ -93,13 +93,16 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
   const mesesSem = [];
   for (const m of acumulado ? [...Array(mes)].map((_, i) => i + 1) : [mes]) {
     const antes = lidos;
-    if (kpi === "faturamentoValor" && (await import("@/lib/kpiAuto")).ehMesAuto(ano, m)) {
-      // v674 — mês automático: NFs de saída de venda do Movimento fiscal (mesma base do card)
-      for (const x of await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, m)) somar(x.cliente, x.v, x.cnpj);
-    } else if (kpi === "faturamentoValor") {
-      const de = new Date(Date.UTC(ano, m - 1, 1)), ate = new Date(Date.UTC(ano, m, 1));
-      const nfs = await prisma.finNfSaida.findMany({ where: { emissao: { gte: de, lt: ate } }, select: { destNome: true, destCnpj: true, valor: true, natureza: true } });
-      for (const n of nfs) if (!NAO_VENDA.test(n.natureza || "")) somar(n.destNome, n.valor, n.destCnpj);
+    if (kpi === "faturamentoValor") {
+      // v674 — NFs de saída de venda do Movimento fiscal (mesma base do card) · v1723 — em qualquer mês que tenha nota lá;
+      //   sem nota no Movimento fiscal, as NFs de saída importadas (base antiga)
+      const fx = await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, m);
+      for (const x of fx) somar(x.cliente, x.v, x.cnpj);
+      if (!fx.length) {
+        const de = new Date(Date.UTC(ano, m - 1, 1)), ate = new Date(Date.UTC(ano, m, 1));
+        const nfs = await prisma.finNfSaida.findMany({ where: { emissao: { gte: de, lt: ate } }, select: { destNome: true, destCnpj: true, valor: true, natureza: true } });
+        for (const n of nfs) if (!NAO_VENDA.test(n.natureza || "")) somar(n.destNome, n.valor, n.destCnpj);
+      }
     } else if (kpi === "receitaValor") {
       const comp = `${ano}-${String(m).padStart(2, "0")}`;
       // v1717 — antecipação aberta nos clientes dos títulos antecipados (não no banco); o mesmo CNPJ soma numa linha só
@@ -108,6 +111,17 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
         const dg = String(x.cnpj || "").replace(/\D/g, "");
         if (dg && x.cliente && !nomeDoc.has(dg)) nomeDoc.set(dg, x.cliente);
         somar(nomeDoc.get(dg) || x.cliente, x.v, dg || null);
+      }
+      // v1723 — mês sem a planilha de recebimentos importada: contas a receber baixadas no mês (descontadas entram na data do contrato)
+      if (lidos === antes) {
+        const de = new Date(Date.UTC(ano, m - 1, 1)), ate = new Date(Date.UTC(ano, m, 1));
+        const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: "PAGO", dataPagamento: { gte: de, lt: ate } }, select: { parceiro: true, documento: true, valor: true, valorPago: true } });
+        for (const t of ts) {
+          if (/AZUL\s+CAPITAL|LA\s+ROSSI/i.test(t.parceiro || "")) continue;   // empréstimo, não receita
+          const dg = String(t.documento || "").replace(/\D/g, "");
+          if (dg && t.parceiro && !nomeDoc.has(dg)) nomeDoc.set(dg, t.parceiro);
+          somar(nomeDoc.get(dg) || t.parceiro, Number(t.valorPago ?? t.valor), dg || null);
+        }
       }
     } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m) || (ano === 2026 && m === 10)) {   // v1719 — OUT/2026 também: o relatório antigo vai só até setembro · v618 — vendas por cliente dos pedidos lançados
       for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, m, kpi)) somar(x.cliente, x.v, x.cnpj);
