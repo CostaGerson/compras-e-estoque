@@ -148,6 +148,47 @@ function notaItem(c, o) {
 }
 const NOTA_CONF = { ALTA: 3, MEDIA: 2, BAIXA: 1 };
 
+// ---------- v1722 — pagamento unificado: um comprovante que paga várias contas/lançamentos do mesmo favorecido ----------
+//   Candidatos: em aberto, do favorecido (nome ou CPF/CNPJ/chave PIX), vencimento até 45 dias antes / 15 depois do pagamento.
+//   Procura a combinação (2 ou mais) cuja soma bate com o comprovante, tolerância de R$ 1,00 (arredondamento do PIX).
+//   Só SUGERE: a baixa é sempre confirmada na tela.
+const TOL_GRUPO = 1;
+async function candidatosGrupo(c) {
+  if (!c?.data || !c?.valor || c.propria || c.agendado) return [];
+  const t0 = new Date(`${c.data}T00:00:00Z`).getTime(), de = new Date(t0 - 45 * DIA), ate = new Date(t0 + 15 * DIA);
+  const its = (await prisma.finSemanaItem.findMany({ where: { pago: false, titulo: { tipo: "PAGAR", status: "ABERTO", vencimento: { gte: de, lte: ate } } }, select: SEL_I }))
+    .map(saidaI).filter((o) => o.valor > 0 && (nomeItem(c, o) || docBate(c, o.docs)));
+  const ts = (await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: "ABERTO", vencimento: { gte: de, lte: ate } }, select: { ...SEL_T, chaveImport: true } }))
+    .filter((t) => !String(t.chaveImport || "").startsWith("SEMANA|") && (nomeBate(c.favorecido, t.parceiro) || (so(c.documento).length >= 11 && so(t.documento) === so(c.documento))))
+    .map((t) => ({ ...saida(t), k: `T:${t.id}` })).filter((o) => o.valor > 0);
+  return [...its, ...ts].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || a.valor - b.valor);
+}
+// subconjunto (≥ 2) cuja soma fica mais perto do valor pago, dentro da tolerância; prefere o mais antigo
+export function combinarGrupo(valor, cands) {
+  const alvo = Math.round(valor * 100), tol = Math.round(TOL_GRUPO * 100);
+  const l = cands.slice(0, 40).map((o) => ({ o, v: Math.round(o.valor * 100) }));
+  if (l.length < 2) return null;
+  const tudo = l.reduce((a, x) => a + x.v, 0);
+  if (Math.abs(tudo - alvo) <= tol) return { itens: l.map((x) => x.o), soma: tudo / 100, dif: (alvo - tudo) / 100, todos: true };
+  // soma → índices usados (o primeiro caminho encontrado vem dos mais antigos)
+  let mapa = new Map([[0, []]]);
+  for (let i = 0; i < l.length; i++) {
+    const novo = new Map(mapa);
+    for (const [sm, us] of mapa) { const n = sm + l[i].v; if (n <= alvo + tol && !novo.has(n)) novo.set(n, [...us, i]); }
+    mapa = novo;
+    if (mapa.size > 400000) break;
+  }
+  let best = null;
+  for (let d = 0; d <= tol && !best; d++) for (const sm of [alvo - d, alvo + d]) { const us = mapa.get(sm); if (us && us.length >= 2) { best = { us, sm }; break; } }
+  if (!best) return null;
+  return { itens: best.us.map((i) => l[i].o), soma: best.sm / 100, dif: (alvo - best.sm) / 100, todos: false };
+}
+async function grupoDe(c) {
+  const g = combinarGrupo(c.valor, await candidatosGrupo(c));
+  return g && { ...g, itens: g.itens.map(({ nota, nomes, docs, ...o }) => o) };
+}
+const motivoGrupo = (c, g) => `Pagamento unificado: ${g.itens.length} contas/lançamentos de ${c.favorecido || "favorecido"} somam ${brl(g.soma)}${Math.abs(g.dif) >= 0.005 ? ` (diferença de ${brl(Math.abs(g.dif))} ${g.dif < 0 ? "a menos no PIX" : "a mais no PIX"})` : ""} — confira e confirme a baixa de todas.`;
+
 // por que não baixou sozinho (texto do card amarelo)
 function motivoPendente(c, alvo, exatas) {
   if (!c.valor || !c.data) return "Não consegui ler valor e data do comprovante — informe e escolha a conta.";
@@ -243,8 +284,9 @@ export async function receberComprovantes(u, arquivos) {
         }
         // pendente de confirmação: guarda o comprovante com a melhor sugestão (conta ou lançamento da semana)
         const alvo = await sugestao(c, arqNome, itens);
-        await prisma.finComprovanteEnvio.create({ data: { status: "PENDENTE", usuarioId: u.id, enviadoPor: quem, nome: arqNome, mime, tamanho: Math.floor(conteudo.length * 3 / 4), conteudo, hashArquivo: hA, hashChave, dados: c, tituloId: alvo?.id || null, semanaItemId: alvo?.itemId || null, motivo: motivoPendente(c, alvo, exatas) } });
-        linhas.push(`🟡 Pendente de confirmação: ${c.favorecido || "comprovante"}${c.valor ? ` · ${brl(c.valor)}` : ""}${c.data ? ` · ${dBR(c.data)}` : ""}.${c.agendado ? " Pix ainda aguardando aprovação." : ""}${alvo ? ` Sugestão: ${alvo.titulo}.` : " Sem conta sugerida."} Confirme no Contas a pagar.`);
+        const grupo = exatas.length || (alvo && Math.abs(alvo.valor - c.valor) < 0.005) ? null : await grupoDe(c).catch(() => null);   // v1722
+        await prisma.finComprovanteEnvio.create({ data: { status: "PENDENTE", usuarioId: u.id, enviadoPor: quem, nome: arqNome, mime, tamanho: Math.floor(conteudo.length * 3 / 4), conteudo, hashArquivo: hA, hashChave, dados: c, tituloId: grupo ? null : alvo?.id || null, semanaItemId: grupo ? null : alvo?.itemId || null, motivo: grupo ? motivoGrupo(c, grupo) : motivoPendente(c, alvo, exatas) } });
+        linhas.push(`🟡 Pendente de confirmação: ${c.favorecido || "comprovante"}${c.valor ? ` · ${brl(c.valor)}` : ""}${c.data ? ` · ${dBR(c.data)}` : ""}.${c.agendado ? " Pix ainda aguardando aprovação." : ""}${grupo ? ` Pagamento unificado: ${grupo.itens.length} contas somam ${brl(grupo.soma)}.` : alvo ? ` Sugestão: ${alvo.titulo}.` : " Sem conta sugerida."} Confirme no Contas a pagar.`);
       }
     } catch (e) { linhas.push(`⚠️ ${nomeArq}: ${e.message}`); }
   }
@@ -265,7 +307,7 @@ export async function listarPendentes() {
   const sugT = await prisma.finTitulo.findMany({ where: { id: { in: ps.filter((p) => !p.semanaItemId).map((p) => p.tituloId).filter(Boolean) } }, select: SEL_T });
   const sugI = await prisma.finSemanaItem.findMany({ where: { id: { in: ps.map((p) => p.semanaItemId).filter(Boolean) } }, select: SEL_I });
   const porT = Object.fromEntries(sugT.map((t) => [t.id, saida(t)])), porI = Object.fromEntries(sugI.map((it) => [it.id, saidaI(it)]));
-  return ps.map((p) => {
+  const out = ps.map((p) => {
     const c = p.dados || {};
     const a = porK[String(p.id)];
     // v1181 — recalcula a melhor sugestão ao abrir (a guardada pode ter sido pior ou já estar paga)
@@ -279,6 +321,15 @@ export async function listarPendentes() {
     for (const o of [...(sugerida ? [sugerida] : []), ...doT, ...doI]) if (!vistos.has(o.k)) { vistos.add(o.k); opcoes.push(o); }
     return { id: p.id, nome: p.nome, mime: p.mime, tamanho: p.tamanho, dados: c, motivo, enviadoPor: p.enviadoPor, em: p.createdAt, tituloId: p.tituloId, sugerida, opcoes: opcoes.slice(0, 12) };
   });
+  // v1722 — sem conta de valor igual: analisa se o comprovante pagou várias contas do favorecido de uma vez
+  for (const x of out) {
+    const c = x.dados || {};
+    if (!c.valor || !c.data || c.propria || c.agendado) continue;
+    if (x.sugerida && x.sugerida.status !== "PAGO" && Math.abs(Number(x.sugerida.valor) - c.valor) < 0.005) continue;
+    const g = await grupoDe(c).catch(() => null);
+    if (g) { x.grupo = g; x.motivo = motivoGrupo(c, g); }
+  }
+  return out;
 }
 
 export async function buscarContas(q) {
@@ -355,4 +406,48 @@ export async function rejeitarPendente(id) {
   if (!p || p.status !== "PENDENTE") throw new Error("Comprovante não está mais pendente.");
   await prisma.finComprovanteEnvio.delete({ where: { id: p.id } });
   return { ok: true, texto: "Comprovante rejeitado e excluído. A conta continua em aberto." };
+}
+
+// v1722 — confirma o pagamento unificado: baixa cada conta/lançamento escolhido pelo valor inteiro dele, com a data do comprovante;
+//   o comprovante vai como anexo em cada conta (uma vez por conta). A diferença de centavos fica registrada na observação.
+export async function confirmarGrupo(id, { alvos, data }, u) {
+  const p = await prisma.finComprovanteEnvio.findUnique({ where: { id: Number(id) } });
+  if (!p || p.status !== "PENDENTE") throw new Error("Comprovante não está mais pendente.");
+  const ks = [...new Set((Array.isArray(alvos) ? alvos : []).map(String))];
+  if (ks.length < 1) throw new Error("Marque as contas pagas por este comprovante.");
+  const c = { ...(p.dados || {}) };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(data || ""))) c.data = data;
+  if (!c.data || !c.valor) throw new Error("Informe a data e o valor pago.");
+  c.chave = c.chave || `CEL|ARQ|${p.hashArquivo}`;
+  const os = [];
+  for (const k of ks) {
+    const [kind, idS] = k.split(":");
+    if (kind === "I") { const it = await prisma.finSemanaItem.findUnique({ where: { id: Number(idS) }, select: SEL_I }); if (it && !it.pago) os.push(saidaI(it)); }
+    else if (kind === "T") { const t = await prisma.finTitulo.findUnique({ where: { id: Number(idS) }, select: { ...SEL_T, tipo: true } }); if (t?.tipo === "PAGAR" && t.status === "ABERTO") os.push(saida(t)); }
+  }
+  if (os.length !== ks.length) throw new Error("Alguma conta marcada já foi paga, cancelada ou não existe: reabra os pendentes.");
+  const soma = r2(os.reduce((a, o) => a + o.valor, 0)), dif = r2(c.valor - soma);
+  if (Math.abs(dif) > TOL_GRUPO + 0.001) throw new Error(`As contas marcadas somam ${brl(soma)} e o comprovante é de ${brl(c.valor)} (diferença de ${brl(Math.abs(dif))}).`);
+  const quem = nomeU(u), ext = p.mime === "application/pdf" ? "pdf" : "jpg";
+  const obsDif = Math.abs(dif) >= 0.005 ? ` · PAGO ${brl(c.valor)} PARA ${brl(soma)} (DIFERENÇA ${brl(dif)})` : "";
+  const feitas = [], anexadas = new Set(), erros = [];
+  for (const [i, o] of os.entries()) {
+    const ci = { ...c, valor: o.valor, chave: `${c.chave}|G${i + 1}` };
+    try {
+      if (o.itemId) {
+        const r = await baixarItemManual({ itemId: o.itemId, data: c.data, observacao: `COMPROVANTE UNIFICADO ${c.tipo || ""} ${c.favorecido || ""} ${brl(c.valor)}${obsDif}`.trim(), quem });
+        if (!r.ok) throw new Error(r.erro || "não baixou");
+        if (!anexadas.has(o.id)) {
+          anexadas.add(o.id);
+          await prisma.finTituloAnexo.create({ data: { tituloId: o.id, nome: `COMPROVANTE ${c.tipo || ""} ${c.data.split("-").reverse().join("-")} ${String(o.parceiro || c.favorecido || "").slice(0, 40)}.${ext}`.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " "),
+            mime: p.mime, tamanho: p.tamanho, conteudo: p.conteudo, hash: chaveHash(ci.chave), criadoPorNome: quem } });
+        }
+      } else await baixarAlvo(o, ci, { nome: p.nome, conteudo: p.conteudo, mime: p.mime }, quem);
+      feitas.push(o);
+    } catch (e) { erros.push(`${o.titulo}: ${e.message}`); }
+  }
+  if (!feitas.length) throw new Error(erros[0] || "Nenhuma conta baixada.");
+  await prisma.finComprovanteEnvio.update({ where: { id: p.id }, data: { status: "BAIXADO", conteudo: "", tituloId: feitas[0].id, semanaItemId: feitas[0].itemId || null, dados: { ...c, grupo: feitas.map((o) => o.k) }, motivo: `PAGAMENTO UNIFICADO · ${feitas.length} CONTA(S)`, resolvidoPor: quem, resolvidoEm: new Date() } });
+  const whats = await enviarAoBaixar(p.id, c);
+  return { ok: true, whats, texto: `Pagamento unificado: ${feitas.length} conta(s)/lançamento(s) baixados em ${dBR(c.data)} · ${brl(soma)}${Math.abs(dif) >= 0.005 ? ` (PIX ${brl(c.valor)}, diferença ${brl(dif)} anotada)` : ""}. Comprovante anexado.${erros.length ? ` Não baixou: ${erros.join("; ")}.` : ""}${whats}` };
 }

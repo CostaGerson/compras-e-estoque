@@ -4579,6 +4579,15 @@ function CartaoPendenteCel({ user, p, onFeito }) {
     return () => clearTimeout(t);
   }, [busca]);
   const escolhida = opcoes.find((o) => o.k === alvo);
+  // v1722 — pagamento unificado: várias contas do favorecido que somam o comprovante
+  const [marcG, setMarcG] = useState(() => new Set((p.grupo?.itens || []).map((o) => o.k)));
+  const somaG = (p.grupo?.itens || []).filter((o) => marcG.has(o.k)).reduce((a, o) => a + Number(o.valor || 0), 0);
+  const difG = Math.round(((dd.valor || 0) - somaG) * 100) / 100;
+  const confirmarG = async () => {
+    setOcupado(true); setErro("");
+    try { const r = await api("/api/fin/comprovantes", "POST", { usuarioId: user.id, acao: "confirmarGrupo", id: p.id, alvos: [...marcG], data }); onFeito(r.texto); }
+    catch (e) { setErro(e.message); setOcupado(false); }
+  };
   const confirmarC = async () => {
     if (!alvo) { setErro("Escolha a conta."); return; }
     setOcupado(true); setErro("");
@@ -4602,6 +4611,21 @@ function CartaoPendenteCel({ user, p, onFeito }) {
       <div className="text-sm font-bold" style={{ color: C.navy }}>{dd.favorecido || "Destinatário não lido"}{dd.tipo && dd.tipo !== "OUTRO" ? <span className="font-normal text-xs" style={{ color: C.sub }}> · {dd.tipo}</span> : null}</div>
       {dd.documento && <div className="text-[11px]" style={{ color: C.sub }}>CPF/CNPJ {fmtDoc(dd.documento)}</div>}
       {p.motivo && <div className="text-xs mt-1" style={{ color: C.yellow }}><b>Por que não baixou sozinho:</b> {p.motivo}</div>}
+      {p.grupo?.itens?.length > 0 && (
+        <div className="mt-2 rounded-lg p-2" style={{ background: C.panel, border: `1px solid ${C.green}55` }}>
+          <div className="text-xs font-bold mb-1" style={{ color: C.green }}>Sugestão: pagamento unificado · {p.grupo.itens.length} conta(s) somam R$ {brl(p.grupo.soma)}</div>
+          {p.grupo.itens.map((o) => (
+            <label key={o.k} className="flex items-center gap-2 text-[11px] py-0.5 cursor-pointer" style={{ color: C.text }}>
+              <input type="checkbox" checked={marcG.has(o.k)} onChange={() => setMarcG((m) => { const n = new Set(m); n.has(o.k) ? n.delete(o.k) : n.add(o.k); return n; })} />
+              <span className="flex-1">{dBR(o.vencimento)} · {o.titulo}</span><b>R$ {brl(o.valor)}</b>
+            </label>))}
+          <div className="flex items-center gap-2 mt-1.5">
+            <span className="text-[11px] flex-1" style={{ color: Math.abs(difG) > 1 ? C.red : C.sub }}>Marcadas R$ {brl(somaG)} · comprovante R$ {brl(dd.valor || 0)}{Math.abs(difG) >= 0.005 ? ` · diferença R$ ${brl(difG)}${Math.abs(difG) <= 1 ? " (fica anotada)" : " — passa de R$ 1,00"}` : " · bate"}</span>
+            <button disabled={ocupado || !marcG.size || Math.abs(difG) > 1} onClick={confirmarG} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green, opacity: ocupado || !marcG.size || Math.abs(difG) > 1 ? 0.5 : 1 }}>
+              {ocupado ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Baixar {marcG.size} conta(s)</button>
+          </div>
+        </div>
+      )}
       <div className="grid gap-2 mt-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
         <Campo t="Data do pagamento"><input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inp} style={inpS} /></Campo>
         <Campo t="Valor pago (R$)"><input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" className={inp} style={inpS} /></Campo>

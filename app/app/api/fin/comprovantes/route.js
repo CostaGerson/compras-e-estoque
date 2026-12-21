@@ -31,6 +31,7 @@ export async function POST(req) {
   const u = await usuarioMaster(b.usuarioId);
   if (!u) return negado();
   try {
+    if (b.acao === "confirmarGrupo") return Response.json(await (await import("@/lib/finComprovanteCel")).confirmarGrupo(b.id, b, u));   // v1722
     if (b.acao === "confirmar") return Response.json(await confirmarPendente(b.id, b, u));
     if (b.acao === "rejeitar") return Response.json(await rejeitarPendente(b.id));
     if (b.acao === "novaChave") return Response.json({ chave: await chaveAtalho(u.id, true) });
