@@ -121,23 +121,20 @@ function InfoParcial({ p, tipo }) {
   const pc = (n) => `${Number(n || 0).toLocaleString("pt-BR")} pç`;
   const aEntV = Number(p.aFaturar ?? p.total) || 0, jaV = Math.max(0, (Number(p.total) || 0) - aEntV);
   const aEntP = Number(p.pecasAberto ?? 0), jaP = Number(p.pecasFaturadas ?? Math.max(0, (p.pecas || 0) - aEntP));
-  const L = ({ r, v, cor, b }) => <div className="flex justify-between gap-4"><span style={{ color: C.sub }}>{r}</span><span className={b ? "font-bold" : "font-semibold"} style={{ color: cor || C.text }}>{v}</span></div>;
+  // v1728 — grade de 2 colunas: rótulos à esquerda, valores alinhados à direita, número e "pç" na mesma linha
+  const L = ({ r, v, cor, b }) => <><span className="whitespace-nowrap" style={{ color: C.sub }}>{r}</span><span className={`whitespace-nowrap tabular-nums text-right ${b ? "font-bold" : "font-semibold"}`} style={{ color: cor || C.text }}>{v}</span></>;
   return (
     <span ref={ref} className="relative inline-flex">
       <button onClick={(e) => { e.stopPropagation(); setAberto((x) => !x); }} title="Faturado parcial: ver entregue e a entregar"><Info size={13} style={{ color: C.navy }} /></button>
       {aberto && (
-        <div onClick={(e) => e.stopPropagation()} className="absolute z-40 top-5 left-1/2 -translate-x-1/2 rounded-lg p-2.5 shadow-xl text-xs text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 220 }}>
-          <div className="font-bold mb-1" style={{ color: C.navy }}>Faturamento parcial · {tipo === "pecas" ? "peças" : "valor"}</div>
-          {tipo === "pecas" ? <>
-            <L r="Pedido" v={pc(p.pecas)} />
-            <L r="Já entregue (faturado)" v={pc(jaP)} cor={C.green} />
-            <L r="A entregar" v={pc(aEntP)} cor={C.accent} b />
-          </> : <>
-            <L r="Pedido" v={brl(p.total)} />
-            <L r="Já entregue (faturado)" v={brl(jaV)} cor={C.green} />
-            <L r="A entregar" v={brl(aEntV)} cor={C.accent} b />
-          </>}
-          {p.nfsTxt && <div className="mt-1 pt-1 text-[11px]" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>{p.nfsTxt}</div>}
+        <div onClick={(e) => e.stopPropagation()} className="absolute z-40 top-5 left-1/2 -translate-x-1/2 rounded-lg p-2.5 shadow-xl text-xs text-left whitespace-nowrap" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 260 }}>
+          <div className="font-bold mb-1.5" style={{ color: C.navy }}>Faturamento parcial · {tipo === "pecas" ? "peças" : "valor"}</div>
+          <div className="grid items-baseline gap-x-6 gap-y-1" style={{ gridTemplateColumns: "1fr auto" }}>
+            <L r="Pedido" v={tipo === "pecas" ? pc(p.pecas) : brl(p.total)} />
+            <L r="Já entregue (faturado)" v={tipo === "pecas" ? pc(jaP) : brl(jaV)} cor={C.green} />
+            <L r="A entregar" v={tipo === "pecas" ? pc(aEntP) : brl(aEntV)} cor={C.accent} b />
+          </div>
+          {p.nfsTxt && <div className="mt-1.5 pt-1.5 text-[11px] whitespace-normal" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>{p.nfsTxt}</div>}
         </div>
       )}
     </span>
