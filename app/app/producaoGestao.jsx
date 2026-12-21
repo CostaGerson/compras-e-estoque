@@ -111,23 +111,27 @@ const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.
   : f === "SEM_NOTA" ? <Chip cor={C.green} titulo="Faturado sem NF (a coluna Documentos mostra Sem nota)">Faturado</Chip>   /* v1555 */ : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
 // v1725 — faturado parcial: "i" ao lado de peças e valor; o clique mostra o já entregue (faturado) e o a entregar
 function InfoParcial({ p, tipo }) {
-  const [aberto, setAberto] = useState(false);
-  const ref = useRef(null);
+  // v1729 — cartão fixo na tela (como o do FPD): não fica atrás nem é cortado pela rolagem da tabela
+  const [pos, setPos] = useState(null);
   useEffect(() => {
-    if (!aberto) return;
-    const fora = (e) => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
-    document.addEventListener("mousedown", fora); return () => document.removeEventListener("mousedown", fora);
-  }, [aberto]);
+    if (!pos) return;
+    const f = () => setPos(null);
+    window.addEventListener("scroll", f, true); window.addEventListener("resize", f); document.addEventListener("mousedown", f);
+    return () => { window.removeEventListener("scroll", f, true); window.removeEventListener("resize", f); document.removeEventListener("mousedown", f); };
+  }, [pos]);
   const pc = (n) => `${Number(n || 0).toLocaleString("pt-BR")} pç`;
   const aEntV = Number(p.aFaturar ?? p.total) || 0, jaV = Math.max(0, (Number(p.total) || 0) - aEntV);
   const aEntP = Number(p.pecasAberto ?? 0), jaP = Number(p.pecasFaturadas ?? Math.max(0, (p.pecas || 0) - aEntP));
   // v1728 — grade de 2 colunas: rótulos à esquerda, valores alinhados à direita, número e "pç" na mesma linha
   const L = ({ r, v, cor, b }) => <><span className="whitespace-nowrap" style={{ color: C.sub }}>{r}</span><span className={`whitespace-nowrap tabular-nums text-right ${b ? "font-bold" : "font-semibold"}`} style={{ color: cor || C.text }}>{v}</span></>;
+  const W = 270;
   return (
-    <span ref={ref} className="relative inline-flex">
-      <button onClick={(e) => { e.stopPropagation(); setAberto((x) => !x); }} title="Faturado parcial: ver entregue e a entregar"><Info size={13} style={{ color: C.navy }} /></button>
-      {aberto && (
-        <div onClick={(e) => e.stopPropagation()} className="absolute z-40 top-5 left-1/2 -translate-x-1/2 rounded-lg p-2.5 shadow-xl text-xs text-left whitespace-nowrap" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 260 }}>
+    <>
+      <button onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); const baixo = window.innerHeight - r.bottom > 170;
+        setPos(pos ? null : { left: Math.max(8, Math.min(r.left + r.width / 2 - W / 2, window.innerWidth - W - 8)), ...(baixo ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) }); }}
+        title="Faturado parcial: ver entregue e a entregar"><Info size={13} style={{ color: C.navy }} /></button>
+      {pos && (
+        <div onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} className="fixed z-50 rounded-lg p-3 shadow-xl text-xs text-left whitespace-nowrap" style={{ background: C.panel, border: `1px solid ${C.line}`, width: W, ...pos }}>
           <div className="font-bold mb-1.5" style={{ color: C.navy }}>Faturamento parcial · {tipo === "pecas" ? "peças" : "valor"}</div>
           <div className="grid items-baseline gap-x-6 gap-y-1" style={{ gridTemplateColumns: "1fr auto" }}>
             <L r="Pedido" v={tipo === "pecas" ? pc(p.pecas) : brl(p.total)} />
@@ -137,7 +141,7 @@ function InfoParcial({ p, tipo }) {
           {p.nfsTxt && <div className="mt-1.5 pt-1.5 text-[11px] whitespace-normal" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>{p.nfsTxt}</div>}
         </div>
       )}
-    </span>
+    </>
   );
 }
 // v1556 — AAF: aguardando autorização de faturamento do vendedor. Passar o mouse mostra o motivo (se negado); clicar → autorizar (vendedor ou master)
