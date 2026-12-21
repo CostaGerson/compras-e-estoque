@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { avisarMudanca, useAtualizaSozinho } from "./atualizacao";   // v1376
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy } from "lucide-react";
+import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy, Info } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -109,6 +109,40 @@ const ChipFaturar = ({ f, saldo, nfs, semContas }) => (semContas ? <Chip cor={C.
   : f === "A_FATURAR" ? <Chip cor={C.accent} titulo="Concluído, aguardando o primeiro faturamento">A faturar</Chip>
   : f === "FECHAMENTO" ? <Chip cor={C.navy} titulo="Fatura no fechamento mensal do cliente (card Fechamentos)">Fechamento</Chip>   // v1319
   : f === "SEM_NOTA" ? <Chip cor={C.green} titulo="Faturado sem NF (a coluna Documentos mostra Sem nota)">Faturado</Chip>   /* v1555 */ : f === "NF_SEM_CONTAS" ? <Chip cor={C.red}>NF sem contas</Chip> : null);
+// v1725 — faturado parcial: "i" ao lado de peças e valor; o clique mostra o já entregue (faturado) e o a entregar
+function InfoParcial({ p, tipo }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e) => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
+    document.addEventListener("mousedown", fora); return () => document.removeEventListener("mousedown", fora);
+  }, [aberto]);
+  const pc = (n) => `${Number(n || 0).toLocaleString("pt-BR")} pç`;
+  const aEntV = Number(p.aFaturar ?? p.total) || 0, jaV = Math.max(0, (Number(p.total) || 0) - aEntV);
+  const aEntP = Number(p.pecasAberto ?? 0), jaP = Number(p.pecasFaturadas ?? Math.max(0, (p.pecas || 0) - aEntP));
+  const L = ({ r, v, cor, b }) => <div className="flex justify-between gap-4"><span style={{ color: C.sub }}>{r}</span><span className={b ? "font-bold" : "font-semibold"} style={{ color: cor || C.text }}>{v}</span></div>;
+  return (
+    <span ref={ref} className="relative inline-flex">
+      <button onClick={(e) => { e.stopPropagation(); setAberto((x) => !x); }} title="Faturado parcial: ver entregue e a entregar"><Info size={13} style={{ color: C.navy }} /></button>
+      {aberto && (
+        <div onClick={(e) => e.stopPropagation()} className="absolute z-40 top-5 left-1/2 -translate-x-1/2 rounded-lg p-2.5 shadow-xl text-xs text-left" style={{ background: C.panel, border: `1px solid ${C.line}`, minWidth: 220 }}>
+          <div className="font-bold mb-1" style={{ color: C.navy }}>Faturamento parcial · {tipo === "pecas" ? "peças" : "valor"}</div>
+          {tipo === "pecas" ? <>
+            <L r="Pedido" v={pc(p.pecas)} />
+            <L r="Já entregue (faturado)" v={pc(jaP)} cor={C.green} />
+            <L r="A entregar" v={pc(aEntP)} cor={C.accent} b />
+          </> : <>
+            <L r="Pedido" v={brl(p.total)} />
+            <L r="Já entregue (faturado)" v={brl(jaV)} cor={C.green} />
+            <L r="A entregar" v={brl(aEntV)} cor={C.accent} b />
+          </>}
+          {p.nfsTxt && <div className="mt-1 pt-1 text-[11px]" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>{p.nfsTxt}</div>}
+        </div>
+      )}
+    </span>
+  );
+}
 // v1556 — AAF: aguardando autorização de faturamento do vendedor. Passar o mouse mostra o motivo (se negado); clicar → autorizar (vendedor ou master)
 const ChipAaf = ({ p, user, onMudou }) => {
   const [ab, setAb] = useState(false), [pos, setPos] = useState({ top: 0, left: 0 }), [ocup, setOcup] = useState(false);
@@ -518,8 +552,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
                     <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
-                    <td className="px-3 py-2 tabular-nums text-center" title={p.servico ? "Pedido de serviço: as peças são do cliente e não contam como peças em andamento nem faturadas" : undefined}>{p.pecas}{p.servico && <div className="text-[9px] font-semibold" style={{ color: C.sub }}>serviço</div>}</td>
-                    <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center">{brl(p.total)}</td>
+                    <td className="px-3 py-2 tabular-nums text-center" title={p.servico ? "Pedido de serviço: as peças são do cliente e não contam como peças em andamento nem faturadas" : undefined}><span className="inline-flex items-center gap-1">{p.pecas}{p.faturar === "PARCIAL" && <InfoParcial p={p} tipo="pecas" />}</span>{p.servico && <div className="text-[9px] font-semibold" style={{ color: C.sub }}>serviço</div>}</td>
+                    <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center"><span className="inline-flex items-center gap-1">{brl(p.total)}{p.faturar === "PARCIAL" && <InfoParcial p={p} tipo="valor" />}</span></td>
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-center" style={{ color: p.criticaPrazo ? C.red : C.text, fontWeight: p.criticaPrazo ? 700 : 400 }} title={p.criticaPrazo || ""}>
                       <span className="inline-flex items-center gap-1">{dBR(p.previsto)}</span></td>
