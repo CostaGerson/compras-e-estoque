@@ -235,7 +235,7 @@ export async function gestaoProducao() {
     const fs = await prisma.pedidoVenda.findMany({ where: { status: "FATURADO", OR: [{ faturadoEm: { gte: desde30 } },
       { emissao: { gte: new Date(`${process.env.KM_ENTRADA_DESDE || "2026-10-22"}T00:00:00Z`) }, OR: [{ cronoConcluido: false }, { cronoFimProgramado: { gte: desde30 } }] }] },
       select: CAMPOS_LISTA, orderBy: { faturadoEm: "desc" }, take: 400 });
-    for (const p of fs) { comIdent(p); const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null }); }
+    for (const p of fs) { comIdent(p); const r = resumoPedido({ ...p, status: "ANDAMENTO" }, hoje); lista.push({ ...r, faturado: true, faturar: "FATURADO", status: "FATURADO", semana: false, critica: null, criticaPrazo: null, nfNumero: p.nfNumero || null, prontos: null, pecasSemNf: 0 }); }   // v1726 — faturado na totalidade não tem FPD (nada disponível para faturar)
     // v1336 — todo pedido vendido faturado precisa de contas a receber que cubram o total
     try {
       const alvo = lista.filter((p) => ["FATURADO", "SEM_NOTA", "NF_SEM_CONTAS"].includes(p.faturar) && !p.semFaturar && !p.interno).map((p) => p.numero);
