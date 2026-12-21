@@ -11,16 +11,33 @@ const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_P
 const dUTC = (s) => new Date(`${String(s).slice(0, 10)}T00:00:00Z`);
 
 // pedido da NORT? (lançado pelo canal NORT/loja ou vindo do sistema da NORT)
+// v1730 — todo pedido para a NORT (cliente com o CNPJ da NORT) segue a dinâmica NORT, com ou sem a marcação do canal:
+//   NF da Meridian com metade do custo da FPP, conta = acerto NORT (custo total), sem as contas a receber de venda normal.
+export const RAIZ_NORT = "55116246";
+export const ehCnpjNort = (d) => String(d || "").replace(/\D/g, "").startsWith(RAIZ_NORT);
 export async function pedidoNortInfo(p) {
   if (!p?.numero) return null;
-  const pp = await prisma.pp.findFirst({ where: { numero: String(p.numero) }, select: { id: true, canalVenda: true, extRef: true, nortEstoque: true, nortAcertoNf: true, interno: true } }).catch(() => null);
-  if (!pp || !(pp.canalVenda || String(pp.extRef || "").startsWith("NORT|"))) return null;
-  return { ppId: pp.id, canal: pp.canalVenda || "NORT", estoque: !!pp.nortEstoque, acertoNf: !!pp.nortAcertoNf };
+  const pp = await prisma.pp.findFirst({ where: { numero: String(p.numero) }, select: { id: true, canalVenda: true, extRef: true, nortEstoque: true, nortAcertoNf: true, interno: true, clienteCnpj: true } }).catch(() => null);
+  if (!pp) return null;
+  if (pp.canalVenda || String(pp.extRef || "").startsWith("NORT|")) return { ppId: pp.id, canal: pp.canalVenda || "NORT", estoque: !!pp.nortEstoque, acertoNf: !!pp.nortAcertoNf };
+  let doc = pp.clienteCnpj || p.cnpj;
+  if (!doc && !pp.interno) doc = (await prisma.pedidoVenda.findUnique({ where: { numero: String(p.numero) }, select: { cnpj: true } }).catch(() => null))?.cnpj;
+  if (!pp.interno && ehCnpjNort(doc)) return { ppId: pp.id, canal: "NORT", estoque: !!pp.nortEstoque, acertoNf: true, porCnpj: true };
+  return null;
 }
 export async function numerosPedidosNort() {
-  const l = await prisma.pp.findMany({ where: { numero: { not: null }, OR: [{ canalVenda: { not: null } }, { extRef: { startsWith: "NORT|" } }] }, select: { numero: true } }).catch(() => []);
-  return new Set(l.map((x) => x.numero));
+  const l = await prisma.pp.findMany({ where: { numero: { not: null }, OR: [{ canalVenda: { not: null } }, { extRef: { startsWith: "NORT|" } }, { clienteCnpj: { not: null }, interno: false }] }, select: { numero: true, canalVenda: true, extRef: true, clienteCnpj: true } }).catch(() => []);
+  return new Set(l.filter((x) => x.canalVenda || String(x.extRef || "").startsWith("NORT|") || ehCnpjNort(x.clienteCnpj)).map((x) => x.numero));
 }
+// v1730 — pedido para a NORT: a conta é o acerto; as contas a receber de venda normal (entrada / parcelas do pedido) em aberto saem
+export async function cancelarContasVendaNort(numero, quem) {
+  const ts = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", status: "ABERTO", chaveImport: { startsWith: `PED|${numero}|` } }, select: { id: true, observacao: true } });
+  for (const t of ts) await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: quem || "SISTEMA",
+    observacao: [t.observacao, `PEDIDO PARA A NORT: A CONTA É O ACERTO NORT (CUSTO DA FPP), NÃO A VENDA`].filter(Boolean).join(" · ").slice(0, 4000) } });
+  if (ts.length) try { await (await import("@/lib/comissoes")).sincronizarComissoes(numero, quem || "SISTEMA"); } catch {}
+  return ts.length;
+}
+const CORTE_POR_CNPJ = "2026-12-21";   // NF emitida antes da regra por CNPJ fica como saiu (ex.: venda normal 26115030 · NF 2152)
 
 export async function faturarNort(numero, emissaoId, itensNota, u) {
   const quem = u?.nome ? [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase() : "SISTEMA";
@@ -51,6 +68,7 @@ export async function faturarNort(numero, emissaoId, itensNota, u) {
       if (ja) await prisma.finTitulo.update({ where: { id: ja.id }, data: { ...dados, atualizadoPorNome: quem } });
       else await prisma.finTitulo.create({ data: { ...dados, chaveImport: chave, criadoPorNome: quem } });
       out.acerto = valor;
+      if (info.porCnpj) out.contasCanceladas = await cancelarContasVendaNort(p.numero, quem);   // v1730
     }
   }
   // estoque da SEDE (pedido de estoque da loja)
@@ -90,12 +108,15 @@ let _garAc = 0;
 export async function garantirAcertosNort() {
   if (Date.now() - _garAc < 10 * 60 * 1000) return 0;
   _garAc = Date.now();
-  const l = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { id: true, numero: true, pedidoNumero: true }, orderBy: { id: "desc" }, take: 100 });
+  const l = await prisma.nfeEmissao.findMany({ where: { empresa: "MERIDIAN", ambiente: "PRODUCAO", status: "AUTORIZADA", origem: "PEDIDO", destDoc: "55116246000115", pedidoNumero: { not: null } }, select: { id: true, numero: true, pedidoNumero: true, createdAt: true }, orderBy: { id: "desc" }, take: 100 });
+  // v1730 — pedido NORT só pelo CNPJ: só as NF emitidas a partir da regra nova (as antigas ficam como saíram, nos dois passos abaixo)
+  const vale = new Set();
+  for (const x of l) { const inf = await pedidoNortInfo({ numero: x.pedidoNumero }); if (inf && (!inf.porCnpj || new Date(x.createdAt).toISOString().slice(0, 10) >= CORTE_POR_CNPJ)) vale.add(x.id); }
   let n = 0;
   // v1381 — a NF para a NORT não gera conta (a conta é o acerto): cancela a conta "NF …" que o movimento fiscal criou antes (ex.: NF 2132)
   for (const x of l) {
     // v1543 — só pedido da NORT/loja (com acerto); venda normal para a NORT (ex.: 26115030, NF 2152) fica com a conta da NF
-    if (!(await pedidoNortInfo({ numero: x.pedidoNumero }))) continue;
+    if (!vale.has(x.id)) continue;   // v1543 · v1730
     const em = await prisma.nfeEmissao.findUnique({ where: { id: x.id }, select: { chave: true } });
     const fn = em?.chave ? await prisma.fiscalNota.findFirst({ where: { OR: [{ chave: em.chave }, { chaveRegistro: em.chave }] }, select: { id: true, parcelas: true } }) : null;
     const ids = (Array.isArray(fn?.parcelas) ? fn.parcelas : []).map((pc) => Number(pc.tituloId)).filter(Boolean);
@@ -105,6 +126,7 @@ export async function garantirAcertosNort() {
     if (ts.length) await prisma.fiscalNota.update({ where: { id: fn.id }, data: { acao: "REGISTRADA", motivo: "NF PARA A NORT · CONTA NO ACERTO NORT", parcelas: fn.parcelas.map((pc) => ({ ...pc, situacao: "CANCELADA" })) } }).catch(() => null);
   }
   for (const x of l) {
+    if (!vale.has(x.id)) continue;   // v1730
     if (await prisma.finTitulo.findFirst({ where: { chaveImport: { in: [`NORTPED|${x.pedidoNumero}|NF${x.numero}`, `NORTPED|${x.pedidoNumero}`] } }, select: { id: true } })) continue;
     const r = await faturarNort(x.pedidoNumero, x.id, null, null).catch((e) => ({ erro: e.message }));
     if (r?.acerto) n++;

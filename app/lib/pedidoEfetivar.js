@@ -369,7 +369,11 @@ export async function efetivarPedido(id, quem) {
   // contas a receber: entrada (na data informada) e parcelas contadas da emissão do pedido. NF/entrega: no faturamento
   const lancadas = [];
   const base = { numero, cliente: dados.cliente, cnpj: dados.cnpj, emissao: pp.emissao, quem };
-  if (kmSemPag || mesmoFin) { /* v730 — assumido do KM sem condição montada · v1359 — edição sem mudança financeira: as contas ficam como estão */ }
+  // v1730 — pedido para a NORT (CNPJ da NORT): sem contas de venda; a conta é o acerto NORT lançado na NF (metade do custo na NF, custo total no acerto)
+  const { ehCnpjNort, cancelarContasVendaNort } = await import("@/lib/nortFaturamento");
+  const paraNort = !pp.interno && !pp.canalVenda && !String(pp.extRef || "").startsWith("NORT|") && ehCnpjNort(dados.cnpj || pp.clienteCnpj);
+  if (paraNort) await cancelarContasVendaNort(numero, quem).catch(() => 0);
+  if (kmSemPag || mesmoFin || paraNort) { /* v730 — assumido do KM sem condição montada · v1359 — edição sem mudança financeira: as contas ficam como estão */ }
   else if (calc?.entrada) {
     await titulo({ ...base, chave: chaveEntrada(numero), valor: calc.entrada.valor, venc: calc.entrada.data, nome: `PEDIDO ${numero} - ENTRADA`,
       obs: `ENTRADA DO PEDIDO ${numero} · CONDIÇÃO ${dados.condicao || "—"}` });
@@ -378,7 +382,7 @@ export async function efetivarPedido(id, quem) {
   // v797 — todo pedido gera as contas a receber na hora: as parcelas da NF / da entrega entram com vencimento previsto
   //   (contado do despacho) e o Faturar só acerta a data. Pedido já faturado: as parcelas da NF/entrega ficam como estão.
   const calcPrev = pag ? parcelasCalc(pag, total, { emissao: pp.emissao, nf: despacho || pp.emissao || hojeISO(), entrega: despacho || pp.emissao || hojeISO() }) : null;
-  for (let i = 1; i <= (kmSemPag || mesmoFin ? 0 : 24); i++) {
+  for (let i = 1; i <= (kmSemPag || mesmoFin || paraNort ? 0 : 24); i++) {
     const x = calc?.parcelas?.[i - 1];
     if (x && x.base === "EMISSAO") {
       await titulo({ ...base, chave: chaveParcela(numero, i), valor: x.valor, venc: x.data, nome: `PEDIDO ${numero} - PARC ${i}/${x.de}`,
