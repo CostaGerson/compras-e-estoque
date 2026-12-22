@@ -17,9 +17,10 @@ const TPAG = [["15", "Boleto"], ["17", "PIX"], ["03", "Cartão de crédito"], ["
 
 const ESPECIES = ["CAIXA", "FARDO", "ROLO", "SACO", "PACOTE", "VOLUME"];   // v1245
 
+const FASE_ROT = { COMPRAS: "compras", PROGRAMAR: "a programar", CORTE: "corte", PERSONALIZACAO: "personalização", COSTURA: "costura", EXPEDICAO: "expedição", REVENDA: "revenda" };   // v1735
 // v1300 — soItens (itens concluídos na expedição): o monta notas já vem só com eles; o resto fica com 0
 function soProntos(x, soItens) {
-  if (!soItens?.length || !x?.nota?.itens) return x.nota;
+  if (!soItens?.length || !x?.nota?.itens || x.conferencia) return x.nota;   // v1735 — com a conferência do PCP, a nota já vem só com o pronto
   const N = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
   const cods = new Set(soItens.map((i) => N(i.itemCode)).filter(Boolean)), nomes = soItens.map((i) => N(i.produto)).filter(Boolean);
   const pronto = (it) => cods.has(N(it.codigoProduto)) || cods.has(N(it.codigo)) || nomes.some((nm) => nm && N(it.descricao).startsWith(nm));
@@ -84,7 +85,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
   };
   const setIt = (i, k, v) => setN((o) => refaz({ ...o, itens: o.itens.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   const setDup = (i, k, v) => { setDupMan(true); setN((o) => ({ ...o, dup: o.dup.map((x, j) => (j === i ? { ...x, [k]: v } : x)) })); };
-  const todos = (modo) => setN((o) => refaz({ ...o, itens: o.itens.map((x) => ({ ...x, qtd: modo === "saldo" ? Math.max(0, (x.pedida || 0) - (x.faturada || 0)) : 0 })) }));
+  const todos = (modo) => setN((o) => refaz({ ...o, itens: o.itens.map((x) => ({ ...x, qtd: modo === "pronto" ? x.pronto || 0 : modo === "saldo" ? Math.max(0, (x.pedida || 0) - (x.faturada || 0)) : 0 })) }));
   const pecasNota = n.itens.reduce((s2, i) => s2 + num(i.qtd), 0);
   const total = n.itens.reduce((s, i) => s + Math.round(num(i.qtd) * num(i.valorUnit) * 100) / 100 + num(i.outros), 0) + num(n.vFrete);   // v1636 — + outras despesas   // v1245 — com o frete cobrado
   const somaDup = n.dup.reduce((s, x) => s + num(x.valor), 0);
@@ -237,9 +238,22 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
         <Sec t={`Itens desta nota · ${pecasNota} peça(s) · ${brl(total)}`}>
           <div className="flex flex-wrap items-center gap-3 mb-2" style={{ color: C.sub }}>
             <span>Faturamento parcial: escolha quanto de cada tamanho vai nesta nota. O que ficar de fora continua no pedido, na produção.</span>
-            <span className="ml-auto flex gap-3"><button onClick={() => todos("saldo")} className="underline" style={{ color: C.navy }}>todo o saldo</button><button onClick={() => todos("zero")} className="underline" style={{ color: C.navy }}>zerar</button></span>
+            <span className="ml-auto flex gap-3">{d.conferencia && <button onClick={() => todos("pronto")} className="underline" style={{ color: C.navy }}>só o pronto</button>}<button onClick={() => todos("saldo")} className="underline" style={{ color: C.navy }}>todo o saldo</button><button onClick={() => todos("zero")} className="underline" style={{ color: C.navy }}>zerar</button></span>
           </div>
           {d.pcp && <div className="mb-2" style={{ color: pecasNota > d.pcp.livres ? C.red : C.sub }}>PCP: {d.pcp.concluidas} de {d.pcp.total} peça(s) concluídas na expedição, {d.pcp.faturadas} já faturadas · <b>{d.pcp.livres} livres para faturar</b>{pecasNota > d.pcp.livres ? " — esta nota passa disso: peça em produção não pode ser faturada." : ""}</div>}
+          {/* v1735 — pedido × faturado × pronto, por item */}
+          {d.conferencia?.length > 0 && <div className="mb-3 rounded-lg p-2" style={{ background: "#F1F3F5" }}>
+            <table className="w-full text-xs">
+              <thead><tr style={{ color: C.sub }}><th className="text-left font-semibold px-1">Item do pedido</th>{["Pedido", "Faturado", "Pendente", "Pronto p/ faturar"].map((h) => <th key={h} className="text-right font-semibold px-1">{h}</th>)}<th className="text-left font-semibold px-1 pl-3">Em produção</th></tr></thead>
+              <tbody>{d.conferencia.map((c) => (
+                <tr key={c.idx} style={{ opacity: c.saldo ? 1 : 0.5 }}>
+                  <td className="px-1 py-0.5">{c.descricao}</td><td className="text-right px-1">{c.pedida}</td><td className="text-right px-1">{c.faturada}</td>
+                  <td className="text-right px-1 font-bold" style={{ color: C.navy }}>{c.saldo || "—"}</td>
+                  <td className="text-right px-1 font-bold" style={{ color: c.livre ? "#1E7F4F" : C.sub }}>{c.livre == null ? "sem par no PCP" : c.livre || "—"}</td>
+                  <td className="px-1 pl-3" style={{ color: C.sub }}>{c.saldo ? c.emProducao.map((f) => `${f.pecas} em ${FASE_ROT[f.fase] || f.fase.toLowerCase()}`).join(" · ") : ""}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>}
           <table className="w-full">
             <thead><tr style={{ color: C.sub }} className="text-[11px] uppercase"><th className="text-left">Código</th><th className="text-left">Descrição</th><th>GTIN</th><th>NCM</th><th>CFOP</th><th title="pedido / já faturado">Ped. / fat.</th><th>Nesta NF</th><th>Unit.</th><th className="text-right">Total</th><th></th></tr></thead>
             <tbody>{n.itens.map((it, i) => {

@@ -94,6 +94,12 @@ export async function GET(req) {
     const r = await rascunhoNfePortal(sp.get("cliente"), String(sp.get("pps") || "").split(",").map(Number).filter(Boolean));
     return Response.json(r, { status: r.error ? 404 : 200 });
   }
+  if (sp.get("acao") === "fpd") {   // v1735 — chip FPD: o que está pronto e ainda não foi faturado (valores só para quem fatura)
+    const { rascunhoNfePedido } = await import("@/lib/nfePedido");
+    const r = await rascunhoNfePedido(sp.get("numero"), "MERIDIAN", { soSaldo: true }).catch((e) => ({ error: e.message }));
+    if (!r.error && !podeFaturar(u)) r.conferencia = (r.conferencia || []).map(({ unit, total, ...x }) => x);
+    return Response.json(r, { status: r.error ? 404 : 200 });
+  }
   if (sp.get("acao") === "nfePedido") {   // v1192 — rascunho da NF-e do pedido + NF-e já emitidas para ele
     if (!podeFaturar(u)) return Response.json({ error: "Sem acesso." }, { status: 403 });
     const { rascunhoNfePedido, nfesDoPedido } = await import("@/lib/nfePedido");

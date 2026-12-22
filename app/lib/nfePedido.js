@@ -43,17 +43,15 @@ export function ncmPeloNome(desc) {   // v1251 — exportada para o Bloco K
   return null;
 }
 
-// v1193 — tamanho no fim da descrição do item da NF ("… - M")
-const tamDe = (desc) => { const ps = String(desc || "").split(/\s+-\s+/); return ps.length > 1 ? ps[ps.length - 1].trim().toUpperCase() : ""; };
 // quanto de cada item/tamanho já saiu em NF: produção = NFs casadas com o pedido (movimento fiscal);
 // homologação = NF-e de teste autorizadas para o pedido (não mexem no faturamento)
 async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
   const { lerNfItens } = await import("@/lib/pedidos");
   if (empresa === "NORT") {   // v1381 — NF da NORT para o cliente: o que a NORT já faturou deste pedido (as NFs da Meridian para a NORT não contam)
     const l = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", pedidoNumero: p.numero, ambiente, status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { xml: true, numero: true } });
-    const m = {}, nfs = [];
-    for (const x of l) { nfs.push(String(x.numero)); for (const i of lerNfItens(x.xml).itens) { const k = `${i.codigo}|${tamDe(i.descricao)}`; m[k] = (m[k] || 0) + (Number(i.qtd) || 0); } }
-    return { m, nfs, semXml: false };
+    const itens = [], nfs = [];
+    for (const x of l) { nfs.push(String(x.numero)); itens.push(...lerNfItens(x.xml).itens); }
+    return { itens, nfs, semXml: false };
   }
   const xmls = [];
   if (ambiente === "PRODUCAO") {
@@ -63,16 +61,16 @@ async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
   } else {
     xmls.push(...(await prisma.nfeEmissao.findMany({ where: { pedidoNumero: p.numero, ambiente: "HOMOLOGACAO", status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { xml: true, numero: true } })).map((x) => ({ xml: x.xml, numero: `${x.numero} (homologação)` })));
   }
-  const m = {}, nfs = [];
+  const itens = [], nfs = [];
   for (const x of xmls) {
     if (!x.xml) continue;
     nfs.push(String(x.numero));
-    for (const i of lerNfItens(x.xml).itens) { const k = `${i.codigo}|${tamDe(i.descricao)}`; m[k] = (m[k] || 0) + (Number(i.qtd) || 0); }
+    itens.push(...lerNfItens(x.xml).itens);
   }
-  return { m, nfs, semXml: (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).length > xmls.length && ambiente === "PRODUCAO" };
+  return { itens, nfs, semXml: (Array.isArray(p.nfsFaturadas) ? p.nfsFaturadas : []).length > xmls.length && ambiente === "PRODUCAO" };
 }
 
-export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa = false } = {}) {   // v1574 — remessa: NF de remessa (CFOP 5949/6949, sem duplicatas, não fatura o pedido)
+export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa = false, soSaldo = false } = {}) {   // v1735 — soSaldo: só a conferência do que falta faturar (chip FPD) · v1574 — remessa: NF de remessa (CFOP 5949/6949, sem duplicatas, não fatura o pedido)
   const p = await prisma.pedidoVenda.findUnique({ where: { numero: String(numero) } });
   if (!p) return { error: `Pedido ${numero} não encontrado.` };
   const t = await dadosTributarios();
@@ -107,7 +105,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   if (!dest.codigoMunicipio && c) avisos.push(`Município "${c.municipio || ""}/${c.uf || ""}" do cliente não encontrado na tabela do IBGE: confira o nome.`);
   // v1267 — contribuinte do ICMS pela SEFAZ da UF do cliente (ou SINTEGRA); decide IE, CFOP e DIFAL
   let sit = null;
-  if (doc) { try { const { situacaoIcms } = await import("@/lib/contribuinte"); sit = await situacaoIcms({ cnpj: doc, uf: dest.uf, clienteId: c?.id }); } catch (e) { sit = { error: e.message }; } }
+  if (doc && !soSaldo) { try { const { situacaoIcms } = await import("@/lib/contribuinte"); sit = await situacaoIcms({ cnpj: doc, uf: dest.uf, clienteId: c?.id }); } catch (e) { sit = { error: e.message }; } }
   const contrib = sit && !sit.error ? !!sit.contribuinte : !!(dest.ie && !/ISENT/i.test(dest.ie));
   if (sit?.error) avisos.push(`Não consegui confirmar se o cliente é contribuinte do ICMS (${sit.error}). Considerei ${contrib ? "contribuinte, pela IE do cadastro" : "NÃO contribuinte (sem IE no cadastro)"}: confira.`);
   if (contrib && sit?.ie) dest.ie = sit.ie;
@@ -131,7 +129,6 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   const { mapaGtin, cargaInicialGtin } = await import("@/lib/gtin"); await cargaInicialGtin().catch(() => null);   // v1352
   const gtins = await mapaGtin(itensP.map((i) => i.codigo));
   const fat = await jaFaturado(p, emit.ambiente, paraCliente ? "NORT" : "MERIDIAN");
-  const resto = { ...fat.m };   // consome o já faturado: primeiro o mesmo tamanho, depois a linha sem tamanho do código
   // v1579 — "valor a faturar" diferente da soma dos itens (mix de produtos, ex.: ANAC): o preço de cada item é ajustado na mesma proporção
   const somaItensP = r2(itensP.reduce((a, it) => a + num(it.qtd) * (num(it.preco) || (num(it.total) && num(it.qtd) ? num(it.total) / num(it.qtd) : 0)), 0));
   const fatorMix = !(nortF && !paraCliente) && somaItensP > 0 && Number(p.total) > 0 && Math.abs(Number(p.total) - somaItensP) > 1 ? Number(p.total) / somaItensP : 1;
@@ -146,14 +143,17 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
     for (const l of linhas) {
       if (!l.qtd) continue;
       const tam = String(l.tam || "").toUpperCase();
-      let faturada = 0;
       // v1263 — código especial do cliente (por tamanho) vai no cProd no lugar do nosso código
       const codNf = l.cod || it.codigo || "";
-      for (const k of [...new Set([`${codNf}|${tam}`, `${it.codigo || ""}|${tam}`, `${codNf}|`, `${it.codigo || ""}|`])]) { const u = Math.min(resto[k] || 0, l.qtd - faturada); if (u > 0) { faturada += u; resto[k] -= u; } }
-      itens.push({ idx: itensP.indexOf(it), codigo: codNf, codigoProduto: it.codigo || "", codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, gtin: gtins[`${it.codigo || ""}|${tam}`] || gtins[`${codNf}|${tam}`] || "", ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
-        pedida: l.qtd, faturada, qtd: Math.max(0, l.qtd - faturada), valorUnit: preco });
+      itens.push({ idx: itensP.indexOf(it), codigo: codNf, codigoProduto: it.codigo || "", base: it.descricao, codEspecial: !!l.cod, tam: l.tam || "", descricao: l.tam ? `${it.descricao} - ${l.tam}` : it.descricao, gtin: gtins[`${it.codigo || ""}|${tam}`] || gtins[`${codNf}|${tam}`] || "", ncm: n?.ncm || "", ncmFonte: n?.fonte || "", cfop, unidade: "UN",
+        pedida: l.qtd, faturada: 0, qtd: l.qtd, valorUnit: preco });
     }
   }
+  // v1735 — desconta o já faturado casando pela descrição + tamanho e pelo código (item sem código também)
+  const { casarFaturado, prontasPorItem, conferirPronto } = await import("@/lib/saldoNf");
+  const semPar = casarFaturado(itens, fat.itens);
+  for (const i of itens) i.qtd = Math.max(0, i.pedida - i.faturada);
+  if (semPar.length) avisos.push(`Há itens nas NFs já emitidas que não achei neste pedido (o saldo não os desconta): ${semPar.slice(0, 6).map((x) => `${x.descricao} (${x.qtd})`).join(", ")}${semPar.length > 6 ? ` e mais ${semPar.length - 6}` : ""}. Confira.`);
   // v1579 — mix: fecha o valor a faturar no centavo (ajusta o unitário de uma linha cuja quantidade permite)
   if (fatorMix !== 1) {
     const qt = (i) => (remessa ? i.pedida : i.qtd);
@@ -183,8 +183,17 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
   if (fat.semXml) avisos.push("Há NF casada com o pedido sem XML: o saldo por tamanho pode não descontá-la. Confira.");
   // peças concluídas na expedição (PCP) e ainda não faturadas: o casamento não deixa faturar além disso
   if (!paraCliente) try { const { pecasDoPedidoInfo } = await import("@/lib/faturamentoCasamento"); const info = await pecasDoPedidoInfo(p); if (info.emPcp) pcp = { concluidas: info.concluidas, faturadas: info.faturadas, livres: info.livres, total: info.total }; } catch {}
+  // v1735 — pedido × faturado × pronto no PCP, item a item; "nesta NF" já vem só com o que está pronto
+  let conferencia = null;
+  if (pcp && !pFat && !remessa) {
+    const c = conferirPronto(itens, prontasPorItem(p, itensP.map((it, idx) => ({ idx, descricao: it.descricao, qtd: num(it.qtd) || (it.grade || []).reduce((a, g) => a + num(g.qtd), 0) }))));
+    conferencia = c.conf; avisos.push(...c.avisos);
+    for (const i of itens) i.pronto = i.qtd;
+  }
+  if (soSaldo) return { numero: p.numero, conferencia, pcp, avisosSaldo: [semPar.length ? `Há ${semPar.reduce((a, x) => a + x.qtd, 0)} peça(s) nas NFs emitidas que não achei neste pedido.` : null, fat.semXml ? "Há NF casada com o pedido sem XML: o saldo pode não descontá-la." : null].filter(Boolean) };
   if (!itens.length) avisos.push("O pedido não tem itens com quantidade.");
-  if (itens.length && !itens.some((i) => i.qtd > 0)) avisos.push("Tudo o que foi pedido já foi faturado.");
+  if (itens.length && !itens.some((i) => i.pedida > i.faturada)) avisos.push("Tudo o que foi pedido já foi faturado.");
+  else if (conferencia && itens.length && !itens.some((i) => i.qtd > 0)) avisos.push("Nada pronto para faturar agora: o que falta ainda está em produção no PCP.");
   if (itens.some((i) => !i.ncm)) avisos.push("Há itens sem NCM: preencha antes de emitir.");
   if (itens.some((i) => /^padrão camiseta/.test(i.ncmFonte))) avisos.push(`Produto não identificado com NCM de camiseta (6109.10.00): ${[...new Set(itens.filter((i) => /^padrão camiseta/.test(i.ncmFonte)).map((i) => i.descricao.replace(/\s+-\s+[^-]+$/, "")))].join(", ")}. Confira.`);   // v1369
   if (itens.some((i) => !i.valorUnit)) avisos.push("Há itens sem preço.");
@@ -230,7 +239,7 @@ export async function rascunhoNfePedido(numero, empresa = "MERIDIAN", { remessa 
     }
   }
   return {
-    pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp,
+    pedido: { numero: p.numero, cliente: p.cliente, total: Number(p.total), condicao: p.condicao, oc: p.oc, entrada, entradaRestante, status: p.status }, estrutura, pcp, conferencia,
     nota: { empresa, ambiente: emit.ambiente, remessa: remessa || undefined, natOp: nat?.nome || "VENDA DE PRODUCAO DO ESTABELECIMENTO", indPres: nat?.presenca ?? 9, indFinal: 1, dest, itens, difalUf, difal, contribuinte,
       pICMS: fora ? aliquotaIcms("MG", dest.uf) : 12, dup, tPag: remessa || (nortF && !paraCliente) ? "90" : TPAG_DA_FORMA[p.pagamento?.forma] || "15", nort: nortF && !paraCliente ? nortF : null, nortCliente: paraCliente || undefined, formaPedido: p.pagamento?.forma || null, modFrete, volumes: [{ qVol: 1, esp: "FARDO", pesoB: "", pesoL: "" }], transportadora: null, vFrete: 0, infCpl: terceiros ? [obs, terceiros.texto].filter(Boolean).join(" | ") : obs, terceiros },
     avisos,
@@ -259,7 +268,8 @@ export async function emitirNfePedido(numero, nota, u) {
       const r = (i.idx != null ? rasc.nota.itens.find((x) => x.idx === i.idx && mesmoTam(x)) : null)
         || rasc.nota.itens.find((x) => x.codigo === i.codigo && mesmoTam(x) && x.descricao === i.descricao)
         || (i.codigo ? rasc.nota.itens.find((x) => x.codigo === i.codigo && mesmoTam(x)) : null);
-      if (r && num(i.qtd) > r.qtd + 0.0001) return { error: `${i.descricao}: ${num(i.qtd)} na nota, mas o saldo a faturar é ${r.qtd} (pedido ${r.pedida}, já faturado ${r.faturada}).` };
+      const saldoR = r ? Math.max(0, r.pedida - r.faturada) : 0;   // v1735 — r.qtd agora é só o que está pronto
+      if (r && num(i.qtd) > saldoR + 0.0001) return { error: `${i.descricao}: ${num(i.qtd)} na nota, mas o saldo a faturar é ${saldoR} (pedido ${r.pedida}, já faturado ${r.faturada}).` };
     }
   }
   const cupom = Number(nota.modelo) === 65;   // v1382 — NFC-e (cupom): sem dados do cliente (CPF opcional), só dentro de MG
