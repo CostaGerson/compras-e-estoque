@@ -96,7 +96,7 @@ function demandaSaida(d, num = {}) {
     veiculo: d.veiculo ? d.veiculo.toLowerCase() : null,
     endereco: d.endereco, latitude: d.lat, longitude: d.lng, municipio: d.municipio, uf: d.uf, no_mapa: d.lat != null,
     contato: d.contato, telefone: d.telefone, observacao: d.obs, urgente: !!d.urgente, estimada: !!d.pendente, pendencia: d.pendencia,
-    frete: d.frete ? { tipo: (d.freteTipo || "").toLowerCase(), valor_max: o.freteValorMax, volumes: d.freteVolumes } : null,
+    frete: d.frete ? { tipo: (d.freteTipo || "").toLowerCase(), valor_max: o.freteValorMax, volumes: d.freteVolumes, cotacao_adm: d.admDemandaId || null } : null,
     status: ST_OUT[d.status] || d.status.toLowerCase(),
     rota: d.blocoId ? { id: d.blocoId, numero: num[d.blocoId] != null ? `R${num[d.blocoId]}` : null, ordem: d.ordem } : null,
     origem: d.origem || (d.ocId ? "OC" : "MANUAL"), origem_ref: d.origemRef || (d.ocId ? String(d.ocId) : null),
@@ -109,7 +109,9 @@ async function numerosDe(ds) {
 }
 const completa = async (id) => { const d = await prisma.rotaDemanda.findUnique({ where: { id } }); return demandaSaida(d, await numerosDe([d])); };
 
-const CAMPOS = ["tipo", "destinatario", "titulo", "dia", "periodo", "horario", "duracao_min", "motorista", "veiculo", "endereco", "latitude", "longitude", "contato", "telefone", "observacao", "urgente", "estimada", "pendencia"];
+const CAMPOS = ["tipo", "destinatario", "titulo", "dia", "periodo", "horario", "duracao_min", "motorista", "veiculo", "endereco", "latitude", "longitude", "contato", "telefone", "observacao", "urgente", "estimada", "pendencia", "frete", "frete_tipo"];
+// frete contratado à parte (checkbox "Frete" da tela): tipo → coluna freteTipo
+const FRETE_IN = { TRANSPORTADORA: "TRANSPORTADORA", FRETEBRAS: "FRETEBRAS", UBER: "UBER_CARRO", UBER_CARRO: "UBER_CARRO", UBER_MOTO: "UBER_MOTO" };
 const SEM_SUPORTE = { checklist: "a demanda de rota do ERP não tem checklist (use observacao)" };
 function avisosDe(b, extras) {
   const out = [];
@@ -202,6 +204,24 @@ async function entrada(b, x, avisos = []) {
     if (v && !R.VEICULOS.includes(v)) falha(400, `veiculo inválido${/CAMINH/.test(v) ? " (a Rota do ERP não tem caminhão)" : ""}. Use carro ou moto.`);
     f.veiculo = v;
   }
+  // frete contratado à parte: {"tipo": transportadora | fretebras | uber_carro | uber_moto, "valor_max", "volumes"}; null limpa (volta a ser rota própria)
+  if (tem(b, "frete") && tem(b, "frete_tipo")) falha(400, "Envie frete ou frete_tipo, não os dois.");
+  if (tem(b, "frete") || tem(b, "frete_tipo")) {
+    const fr = tem(b, "frete_tipo") ? (vazio(b.frete_tipo) ? null : { tipo: b.frete_tipo }) : b.frete === false ? null : b.frete;
+    if (fr === null || fr === undefined) Object.assign(f, { frete: false, freteTipo: null, freteValorMax: null, freteVolumes: null });
+    else {
+      if (typeof fr !== "object" || Array.isArray(fr)) falha(400, 'frete: objeto, ex.: {"tipo": "uber_carro"}, ou null para tirar o frete.');
+      const ruins = Object.keys(fr).filter((k) => !["tipo", "valor_max", "volumes", "cotacao_adm"].includes(k)); if (ruins.length) falha(400, `frete: campo não reconhecido (${ruins.join(", ")}). Use tipo, valor_max e volumes.`);
+      const t = FRETE_IN[semAc(fr.tipo).replace(/[\s-]+/g, "_")];
+      if (!t) falha(400, "frete.tipo inválido. Use transportadora, fretebras, uber_carro ou uber_moto.");
+      const mesmo = x?.frete && x.freteTipo === t;
+      let vMax = tem(fr, "valor_max") ? fr.valor_max : mesmo ? x.freteValorMax : null, vol = tem(fr, "volumes") ? fr.volumes : x?.frete ? x.freteVolumes : null;
+      if (vMax != null) { vMax = Number(vMax); if (!(isFinite(vMax) && vMax > 0 && vMax <= 1e6)) falha(400, "frete.valor_max: número maior que zero (reais, ex.: 350.5)."); }
+      if (vol != null && !(Number.isInteger(vol) && vol >= 1 && vol <= 100000)) falha(400, "frete.volumes: número inteiro a partir de 1.");
+      if (t === "FRETEBRAS" && (!vMax || !vol)) falha(400, "Fretebras: informe frete.valor_max e frete.volumes.");
+      Object.assign(f, { frete: true, freteTipo: t, freteValorMax: t === "FRETEBRAS" ? String(vMax).replace(".", ",") : null, freteVolumes: vol ?? null });
+    }
+  }
   if (tem(b, "urgente")) { if (typeof b.urgente !== "boolean") falha(400, "urgente deve ser true ou false."); f.urgente = b.urgente; }
   if (tem(b, "estimada")) { if (typeof b.estimada !== "boolean") falha(400, "estimada deve ser true ou false."); f.pendente = b.estimada; }
   // pendência = "O que falta confirmar" da tela, que só existe em demanda estimada (lib/rotas.js grava null se não for).
@@ -267,6 +287,7 @@ export async function criarDemanda(ctx, b) {
     catch (e) { if (e?.code !== "P2002") throw e; const r = await ja(); if (r) return r; throw e; }
   }
   // só libera o client_request_id quando se sabe que nada foi criado
+  if (f.frete && (tem(b, "motorista") || tem(b, "veiculo"))) avisos.push("Demanda com frete não tem motorista nem veículo da casa: motorista e veiculo foram ignorados.");
   const r = await R.salvarDemanda(f, u);
   if (r.error) { if (pedido) await prisma.rotaApiPedido.delete({ where: { id: pedido.id } }); falha(400, r.error); }
   if (pedido) await prisma.rotaApiPedido.update({ where: { id: pedido.id }, data: { demandaId: r.demanda.id } });
@@ -285,7 +306,11 @@ export async function alterarDemanda(ctx, id, b) {
   if (!campos.length && !st) falha(400, "Nada para alterar.", avisos.length ? { avisos } : {});
   if (campos.length) {
     if (x.status === "CANCELADA") falha(409, "Demanda cancelada não pode ser alterada.");
-    const r = await R.salvarDemanda(await entrada(b, x, avisos), u);
+    const f = await entrada(b, x, avisos);
+    if (f.frete && !x.frete && x.blocoId) falha(409, "A demanda está numa rota montada: tire-a da rota (remonte sem ela) antes de pôr frete.");
+    if (f.frete && (tem(b, "motorista") || tem(b, "veiculo"))) avisos.push("Demanda com frete não tem motorista nem veículo da casa: motorista e veiculo foram ignorados.");
+    if (!f.frete && x.frete) avisos.push("Frete retirado: a demanda volta a ser rota própria.");
+    const r = await R.salvarDemanda(f, u);
     if (r.error) falha(/rota ou concluída|já está numa rota/.test(r.error) ? 409 : 400, r.error);
     await auditar(ctx, "EDITOU", { demandaId: x.id, detalhe: { campos } });
     if (r.semMapa && (tem(b, "endereco"))) avisos.push("Endereço não localizado no mapa: confira o endereço ou envie latitude e longitude.");
@@ -408,5 +433,5 @@ export const CAMPOS_DOC = [
   ["dia", "AAAA-MM-DD (obrigatório)"], ["periodo", "manha ou tarde (atalho de horario)"], ["horario", '{"tipo": qualquer | manha | tarde | fixo (hora) | ate (ate) | apos (de) | janela (de, ate)}. Sem informar: qualquer'],
   ["duracao_min", "minutos no local (padrão 15)"], ["motorista", "id ou nome; sem informar, o motorista padrão"], ["veiculo", "carro ou moto"],
   ["endereco", "obrigatório; o ERP localiza no mapa"], ["latitude / longitude", "pino exato do mapa (as duas juntas)"], ["contato / telefone", "texto"], ["observacao", "texto"],
-  ["urgente", "true ou false"], ["estimada", "true: só entra numa rota depois de confirmada na tela"], ["pendencia", "o que falta confirmar (texto, até 120); com texto, a demanda fica estimada; null ou \"\" limpa"],
+  ["urgente", "true ou false"], ["frete", '{"tipo": transportadora | fretebras | uber_carro | uber_moto, "valor_max": 350.5, "volumes": 3} — contratado à parte, não entra em rota própria. Fretebras exige valor_max e volumes; transportadora abre a cotação no ADM. null tira o frete'], ["estimada", "true: só entra numa rota depois de confirmada na tela"], ["pendencia", "o que falta confirmar (texto, até 120); com texto, a demanda fica estimada; null ou \"\" limpa"],
 ];
