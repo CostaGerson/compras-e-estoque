@@ -142,6 +142,27 @@ export async function processarGuias(novos, quem) {
   return { grupos: res, fora };
 }
 
+// v1738 — boletos de honorários (Financeiro › Boleto) → conta CONTABILIDADE do mês
+export async function processarBoletos(novos, quem) {
+  const { lerBoletoHonorarios, aplicarBoletoHonorarios, INICIO_BOLETOS } = await import("@/lib/honorarios");
+  const reg = await lerReg(), res = [];
+  for (const n of novos) {
+    const hash = hashB64(n.buf.toString("base64"));
+    const base = { id: n.id, nome: n.nome, path: n.path || "", criado: n.criado, hash };
+    try {
+      const b = lerBoletoHonorarios(await linhasGuia(n.buf));
+      if (!b) { reg[n.id] = { ...base, tipo: "NAO_LIDA" }; res.push({ grupo: n.nome, situacao: "NAO_LIDA", titulo: n.nome, total: 0 }); continue; }
+      const guia = { esfera: "HONORÁRIOS", descricao: b.itens.map((i) => i.descricao).join(" + ") || "HONORÁRIOS", valor: b.valor, vencimento: b.vencimento, apuracao: null };
+      if (b.vencimento < INICIO_BOLETOS) { reg[n.id] = { ...base, tipo: "ANTIGO" }; continue; }
+      const r = await aplicarBoletoHonorarios({ nome: n.nome, buf: n.buf, boleto: b }, quem);
+      reg[n.id] = { ...base, tipo: "BOLETO", guia, tituloId: r.tituloId || null, resultado: r.situacao };
+      res.push({ grupo: "HONORARIOS", ...r });
+    } catch (e) { res.push({ grupo: n.nome, titulo: n.nome, total: 0, situacao: `erro: ${e.message}` }); }
+  }
+  await gravarReg(reg);
+  return res;
+}
+
 let rodando = false;
 export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codigo } = {}) {
   if (rodando) throw new Error("A leitura do portal já está em andamento.");
@@ -155,12 +176,16 @@ export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codi
       const p = pastaGuia(d.path);
       return p && p.apuracao >= APURACAO_INICIAL && !/PARCELAMENTO/.test(p.esfera) && ["ESTADUAL", "FEDERAL", "MUNICIPAL"].includes(p.esfera) && (!reg[d.id] || reg[d.id].tipo === "NAO_LIDA") && /\.pdf$/i.test(d.nome);
     }).slice(0, 60);
+    const { ehBoletoHonorarios, INICIO_BOLETOS } = await import("@/lib/honorarios");
+    const bols = [];
+    for (const d of docs.filter((x) => ehBoletoHonorarios(x) && !reg[x.id] && (!x.vencimento || x.vencimento >= INICIO_BOLETOS))) bols.push({ ...d, buf: await api.arquivo(d.pasta, d.id) });
     const lidos = [];
     for (const d of novos) lidos.push({ ...d, buf: await api.arquivo(d.pasta, d.id) });
     const antesNaoLida = new Set(Object.values(reg).filter((x) => x.tipo === "NAO_LIDA").map((x) => x.nome));
     if (antesNaoLida.size) { const g = { ...reg }; for (const d of novos) if (g[d.id]?.tipo === "NAO_LIDA") delete g[d.id]; await gravarReg(g); }
     const r = await processarGuias(lidos, quem);
-    const ultimo = { em, ok: true, documentos: docs.length, novos: lidos.length, grupos: r.grupos, fora: r.fora };
+    r.grupos.push(...(await processarBoletos(bols, quem)));
+    const ultimo = { em, ok: true, documentos: docs.length, novos: lidos.length + bols.length, grupos: r.grupos, fora: r.fora };
     const c = await gravarCfg({ situacao: "OK", mensagem: null, tentativas: null, ultimaOk: em, ultimo });
     await avisar(r, antesNaoLida);
     return c.ultimo;
@@ -179,10 +204,10 @@ async function avisar(r, jaAvisadas = new Set()) {
   for (const g of r.grupos) {
     if (["CONFERE", "PAGA_CONFERE"].includes(g.situacao)) continue;
     const nome = { CORRIGIDA: "corrigida", CRIADA: "conta criada", CONFERIR: "conferir", PAGA_DIFERENTE: "paga com valor diferente" }[g.situacao] || g.situacao;
-    L.push(`• ${g.titulo || g.grupo}${String(g.titulo).includes(mesBR(g.apuracao)) ? "" : `, apuração ${mesBR(g.apuracao)}`}: R$ ${brl(g.total)}${g.antes != null && Math.abs(g.antes - g.total) > 0.01 ? `, estava R$ ${brl(g.antes)}` : ""} — ${nome}`);
+    L.push(`• ${g.titulo || g.grupo}${!g.apuracao || String(g.titulo).includes(mesBR(g.apuracao)) ? "" : `, apuração ${mesBR(g.apuracao)}`}: R$ ${brl(g.total)}${g.antes != null && Math.abs(g.antes - g.total) > 0.01 ? `, estava R$ ${brl(g.antes)}` : ""} — ${nome}`);
   }
   for (const f of r.fora) if (!jaAvisadas.has(f.nome)) L.push(`• ${f.nome}: ${f.motivo}`);
-  if (L.length) await avisarTexto(`Guias novas no portal da contabilidade:\n${L.join("\n")}`);
+  if (L.length) await avisarTexto(`Novidades no portal da contabilidade:\n${L.join("\n")}`);
 }
 
 export async function painelPortal() {

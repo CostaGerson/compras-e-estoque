@@ -36,6 +36,7 @@ export async function register() {
     setTimeout(async () => { try { const { desfazerDuplicadas } = await import("./lib/fixV1599"); await desfazerDuplicadas(); } catch (e) { console.error("[v1599]", e.message); } }, 40 * 1000);   // v1599 — comprovante que baixou duas parcelas
     const { agendarApiBradesco } = await import("./lib/bradescoApi");   // v1438 — fila de instruções pela API de Cobrança (quando ligada)
     agendarApiBradesco();
+    setTimeout(async () => { try { const { ajustarHonorarios } = await import("./lib/fixV1738"); await ajustarHonorarios(); } catch (e) { console.error("[v1738]", e.message); } }, 40 * 1000);   // v1738 — honorários: dia 1 + boletos em aberto
     const { agendarPortal } = await import("./lib/guiasPortal");   // v1736 — guias do portal da contabilidade (Onvio), 1x por dia
     agendarPortal();
     const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade

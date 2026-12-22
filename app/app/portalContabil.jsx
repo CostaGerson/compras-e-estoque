@@ -49,7 +49,7 @@ export default function PortalContabil({ user }) {
   if (!d) return <div className="text-sm" style={{ color: erro ? C.red : C.sub }}>{erro || "Carregando…"}</div>;
   const cx = { background: C.panel, border: `1px solid ${C.line}` }, inp = { border: `1px solid ${C.line}`, background: C.panel, color: C.text };
   const btn = "flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60";
-  const criticas = Object.values(d.contas || {}).filter((t) => /GUIAS DA CONTABILIDADE: /.test(t.critica || ""));
+  const criticas = Object.values(d.contas || {}).filter((t) => /GUIAS DA CONTABILIDADE: |HONORÁRIOS: /.test(t.critica || ""));
   return (
     <div>
       <div className="grid gap-4 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
@@ -73,7 +73,7 @@ export default function PortalContabil({ user }) {
           <div className="text-sm font-bold mb-3" style={{ color: C.navy }}>Leitura diária</div>
           <div className="mb-2"><Chip x={SIT[d.situacao] || [d.situacao, "sub"]} /></div>
           {d.mensagem && <div className="text-sm mb-2" style={{ color: C.red }}>{d.mensagem}</div>}
-          <div className="text-xs mb-3" style={{ color: C.sub }}>Última leitura completa: {hora(d.ultimaOk)}. Roda todo dia a partir das 7h em Fiscal › Apurações. Parcelamentos da negociação não são alterados.</div>
+          <div className="text-xs mb-3" style={{ color: C.sub }}>Última leitura completa: {hora(d.ultimaOk)}. Roda todo dia a partir das 7h em Fiscal › Apurações e nos boletos de honorários. Parcelamentos da negociação não são alterados.</div>
           {d.podeAcesso && d.situacao === "CODIGO" && (
             <form className="flex flex-wrap gap-2 mb-3 items-end" onSubmit={(e) => { e.preventDefault(); acao("LER", { codigo }); }}>
               <div><label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-c">Código de verificação</label>
@@ -93,7 +93,7 @@ export default function PortalContabil({ user }) {
       {criticas.map((t) => (
         <div key={t.id} className="rounded-xl p-3 mb-2 text-sm flex gap-2" style={{ background: C.redSoft, border: `1px solid ${C.red}55` }}>
           <AlertTriangle size={16} className="shrink-0 mt-0.5" style={{ color: C.red }} />
-          <div><b>{t.titulo}</b> · {brl(t.valor)} · vence {dBR(t.vencimento)}<div>{t.critica.split(" ‖ ").find((x) => x.startsWith("GUIAS DA CONTABILIDADE: ")).slice(24)}</div></div>
+          <div><b>{t.titulo}</b> · {brl(t.valor)} · vence {dBR(t.vencimento)}<div>{t.critica.split(" ‖ ").find((x) => /^(GUIAS DA CONTABILIDADE|HONORÁRIOS): /.test(x)).replace(/^[^:]+: /, "")}</div></div>
         </div>
       ))}
       <div className="rounded-xl overflow-x-auto mt-4" style={cx}>

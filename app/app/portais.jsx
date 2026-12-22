@@ -32,7 +32,7 @@ export default function Portais({ user, abrirOnvio }) {
   if (!d) return <div className="text-sm" style={{ color: erro ? C.red : C.sub }}>{erro || "Carregando…"}</div>;
   const m = d.master, set = (k) => (e) => setF({ ...f, [k]: e.target.value }), ic = "p-1.5 rounded";
   const sugerir = (r) => setF({ ...VAZIO, nome: r.parceiro, recorrenciaId: r.id, dia: r.diaVencimento ? Math.max(1, r.diaVencimento - 5) : "", buscar: "Boleto / fatura do mês" });
-  const linhas = [{ onvio: true, id: "onvio", nome: "ONVIO · CONTABILIDADE", url: "https://onvio.com.br/clientcenter/pt/", usuario: d.onvio.usuario, temSenha: d.onvio.temSenha, buscar: "Guias federais, estaduais e municipais", conta: "Tributos sobre vendas, IRPJ/CSLL, ISSQN", ativo: true }, ...d.portais];
+  const linhas = [{ onvio: true, id: "onvio", nome: "ONVIO · CONTABILIDADE", url: "https://onvio.com.br/clientcenter/pt/", usuario: d.onvio.usuario, temSenha: d.onvio.temSenha, buscar: "Guias federais, estaduais e municipais; boleto de honorários", conta: "Tributos sobre vendas, IRPJ/CSLL, ISSQN, Contabilidade", ativo: true }, ...d.portais];
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-3">
