@@ -13,24 +13,25 @@ const Chip = ({ t, cor }) => <span className="inline-block px-2 py-0.5 rounded-f
 const Link = ({ url }) => (url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline" style={{ color: C.blue }}>{new URL(url).hostname.replace(/^www\./, "")} <ExternalLink size={12} /></a> : <span style={{ color: C.sub }}>sem link</span>);
 
 export default function Portais({ user, abrirOnvio }) {
-  const [d, setD] = useState(null), [f, setF] = useState(null), [ver, setVer] = useState({}), [erro, setErro] = useState(""), [st, setSt] = useState(false), [copiado, setCopiado] = useState("");
+  const [d, setD] = useState(null), [chave, setChave] = useState(""), [dig, setDig] = useState(""), [f, setF] = useState(null), [ver, setVer] = useState({}), [erro, setErro] = useState(""), [st, setSt] = useState(false), [copiado, setCopiado] = useState("");
   useEffect(() => { fetch(`/api/fin/portais?u=${user.id}`).then((r) => r.json()).then((j) => (j.error ? setErro(j.error) : setD(j))).catch(() => setErro("Não consegui abrir.")); }, []);
   const chamar = async (corpo) => {
     setErro(""); setSt(true);
     try {
-      const r = await fetch("/api/fin/portais", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) });
+      const r = await fetch("/api/fin/portais", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, senhaErp: chave || dig, ...corpo }) });
       const j = await r.json().catch(() => ({ error: "O servidor não respondeu." }));
       if (!r.ok) { setErro(j.error || "Erro."); return null; }
       if (j.portais) setD(j);
       return j;
     } catch { setErro("Falha de conexão."); return null; } finally { setSt(false); }
   };
+  const abrir = async (e) => { e.preventDefault(); const j = await chamar({ acao: "ABRIR" }); if (j) { setChave(dig); } setDig(""); };
   const salvar = async (e) => { e.preventDefault(); if (await chamar({ acao: "SALVAR", ...f })) { setF(null); setVer({}); } };
   const pegar = async (p) => ver[p.id] ?? (await chamar({ acao: "SENHA", id: p.id }))?.senha ?? null;
   const mostrar = async (p) => { if (ver[p.id]) return setVer(({ [p.id]: _, ...r }) => r); const s = await pegar(p); if (s) setVer((v) => ({ ...v, [p.id]: s })); };
   const copiar = async (k, t) => { if (!t) return; await navigator.clipboard?.writeText(t).catch(() => null); setCopiado(k); setTimeout(() => setCopiado(""), 1500); };
   if (!d) return <div className="text-sm" style={{ color: erro ? C.red : C.sub }}>{erro || "Carregando…"}</div>;
-  const m = d.master, set = (k) => (e) => setF({ ...f, [k]: e.target.value }), ic = "p-1.5 rounded";
+  const m = d.master && !!chave, set = (k) => (e) => setF({ ...f, [k]: e.target.value }), ic = "p-1.5 rounded";
   const sugerir = (r) => setF({ ...VAZIO, nome: r.parceiro, recorrenciaId: r.id, dia: r.diaVencimento ? Math.max(1, r.diaVencimento - 5) : "", buscar: "Boleto / fatura do mês" });
   const linhas = [{ onvio: true, id: "onvio", nome: "ONVIO · CONTABILIDADE", url: "https://onvio.com.br/clientcenter/pt/", usuario: d.onvio.usuario, temSenha: d.onvio.temSenha, buscar: "Guias federais, estaduais e municipais; boleto de honorários", conta: "Tributos sobre vendas, IRPJ/CSLL, ISSQN, Contabilidade", ativo: true }, ...d.portais];
   return (
@@ -39,6 +40,12 @@ export default function Portais({ user, abrirOnvio }) {
         <div className="text-sm flex-1" style={{ color: C.sub, minWidth: 220 }}>Portais onde ficam as contas do mês. As senhas são criptografadas; só o master vê, e cada consulta fica registrada.</div>
         {m && <button onClick={() => { setErro(""); setF({ ...VAZIO }); }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo portal</button>}
       </div>
+      {d.master && !chave && (
+        <form onSubmit={abrir} className="rounded-xl p-4 mb-4 flex flex-wrap items-end gap-3" style={cx}>
+          <div><label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pt-erp">Sua senha do ERP, para ver e editar os acessos</label><input id="pt-erp" type="password" autoComplete="current-password" value={dig} onChange={(e) => setDig(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={{ ...inp, width: 240 }} /></div>
+          <button type="submit" disabled={st || !dig} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Abrir</button>
+        </form>
+      )}
       {f && (
         <form onSubmit={salvar} autoComplete="off" className="rounded-xl p-4 mb-4" style={cx}>
           <div className="flex items-center justify-between mb-3"><b className="text-sm" style={{ color: C.navy }}>{f.id ? "Editar portal" : "Novo portal"}</b><button type="button" onClick={() => setF(null)} aria-label="Fechar" style={{ color: C.sub }}><X size={16} /></button></div>
@@ -66,7 +73,7 @@ export default function Portais({ user, abrirOnvio }) {
             {linhas.map((p) => (
               <tr key={p.id} style={{ borderTop: `1px solid ${C.line}`, opacity: p.ativo ? 1 : 0.55 }}>
                 <td className="px-3 py-2.5"><div className="font-semibold">{p.nome}</div><div className="text-xs"><Link url={p.url} /></div></td>
-                <td className="px-3 py-2.5">{!m ? <span style={{ color: C.sub }}>só o master</span> : p.usuario ? <span className="inline-flex items-center gap-1 break-all">{p.usuario}<button onClick={() => copiar(`u${p.id}`, p.usuario)} title="Copiar usuário" className={ic} style={{ color: copiado === `u${p.id}` ? C.green : C.sub }}><Copy size={13} /></button></span> : "—"}</td>
+                <td className="px-3 py-2.5">{!m ? <span style={{ color: C.sub }}>{d.master ? "••••••" : "só o master"}</span> : p.usuario ? <span className="inline-flex items-center gap-1 break-all">{p.usuario}<button onClick={() => copiar(`u${p.id}`, p.usuario)} title="Copiar usuário" className={ic} style={{ color: copiado === `u${p.id}` ? C.green : C.sub }}><Copy size={13} /></button></span> : "—"}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap">{!p.temSenha ? <span style={{ color: C.yellow }}>não salva</span> : <span className="inline-flex items-center"><span className="font-mono mr-1">{ver[p.id] || "••••••"}</span>
                   {m && !p.onvio && <><button onClick={() => mostrar(p)} title={ver[p.id] ? "Esconder" : "Ver senha"} className={ic} style={{ color: C.sub }}>{ver[p.id] ? <EyeOff size={14} /> : <Eye size={14} />}</button>
                     <button onClick={async () => copiar(`s${p.id}`, await pegar(p))} title="Copiar senha" className={ic} style={{ color: copiado === `s${p.id}` ? C.green : C.sub }}><Copy size={13} /></button></>}</span>}</td>
@@ -83,7 +90,7 @@ export default function Portais({ user, abrirOnvio }) {
           </tbody>
         </table>
       </div>
-      {d.sugestoes.length > 0 && (
+      {m && d.sugestoes.length > 0 && (
         <div className="mt-4">
           <div className="text-xs font-semibold mb-2" style={{ color: C.sub }}>Contas recorrentes ainda sem portal — clique para cadastrar</div>
           <div className="flex flex-wrap gap-2">{d.sugestoes.map((r) => <button key={r.id} onClick={() => { sugerir(r); window.scrollTo?.({ top: 0 }); }} className="text-xs px-3 py-1.5 rounded-full" style={{ ...cx, color: C.text }}>+ {r.parceiro} <span style={{ color: C.sub }}>· {r.titulo}</span></button>)}</div>

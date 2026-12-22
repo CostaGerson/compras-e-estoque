@@ -34,11 +34,12 @@ export async function gravarCfg(muda) {
 // para a tela: sem senha, sem sessão
 export async function infoOnvio() {
   const c = await lerCfg();
-  return { usuario: c.usuario || "", temSenha: !!c.senha, situacao: c.situacao || (c.senha ? "PRONTO" : "SEM_ACESSO"), mensagem: c.mensagem || null, ultimo: c.ultimo || null, ultimaOk: c.ultimaOk || null, salvoPor: c.salvoPor || null, salvoEm: c.salvoEm || null };
+  const masc = String(c.usuario || "").replace(/^(.{2})[^@]*/, "$1•••");   // v1739 — a tela recebe só mascarado
+  return { usuario: masc, temSenha: !!c.senha, situacao: c.situacao || (c.senha ? "PRONTO" : "SEM_ACESSO"), mensagem: c.mensagem || null, ultimo: c.ultimo || null, ultimaOk: c.ultimaOk || null, salvoPor: c.salvoPor || null, salvoEm: c.salvoEm || null };
 }
 export async function salvarAcesso({ usuario, senha, quem }) {
   const c = await lerCfg();
-  const u = String(usuario || "").trim();
+  const u = String(usuario || "").trim() || c.usuario || "";
   if (!u || (!senha && !c.senha)) throw new Error("Informe o usuário e a senha do portal.");
   await gravarCfg({ usuario: u, ...(senha ? { senha: cifrar(senha) } : {}), sessao: null, pendente: null, situacao: "PRONTO", mensagem: null, tentativas: null, salvoPor: quem || null, salvoEm: new Date().toISOString() });
 }

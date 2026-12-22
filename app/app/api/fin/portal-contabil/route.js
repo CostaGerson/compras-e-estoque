@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 import { usuarioMaster, negado } from "@/lib/fin";
+import { conferirSenhaErp } from "@/lib/senhaErp";
 import { nomeU } from "@/lib/finTitulos";
 import { painelPortal, sincronizarPortal, processarGuias } from "@/lib/guiasPortal";
 import { salvarAcesso, apagarAcesso } from "@/lib/onvio";
@@ -19,6 +20,8 @@ export async function POST(req) {
   const b = await req.json().catch(() => ({}));
   const u = b.acao === "ENVIAR" ? await usuarioMaster(b.usuarioId) : await master(b.usuarioId);
   if (!u) return negado();
+  // v1739 — trocar ou apagar o acesso exige a senha do ERP
+  if (["SALVAR", "APAGAR"].includes(b.acao)) { const s = await conferirSenhaErp(u.id, b.senhaErp); if (!s.ok) return Response.json({ error: s.error }, { status: s.status }); }
   try {
     if (b.acao === "SALVAR") await salvarAcesso({ usuario: b.usuario, senha: b.senha, quem: nomeU(u) });
     else if (b.acao === "APAGAR") await apagarAcesso();

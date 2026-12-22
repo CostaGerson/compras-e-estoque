@@ -1052,6 +1052,45 @@ model FinSenhaPdf {
   createdAt DateTime @default(now())
 }
 
+// v1739 — API do contas a pagar para agentes externos: token com permissões, auditoria e idempotência
+model PagarApiToken {
+  id          Int       @id @default(autoincrement())
+  usuarioId   Int                             // age em nome desta pessoa
+  nome        String
+  hash        String    @unique
+  final       String
+  podeAlterar Boolean   @default(false)       // lançar, alterar, anexar e rejeitar comprovante
+  podeBaixar  Boolean   @default(false)       // dar baixa e confirmar comprovante
+  criadoEm    DateTime  @default(now())
+  usadoEm     DateTime?
+  revogadoEm  DateTime?
+
+  @@index([usuarioId])
+}
+model PagarApiLog {
+  id            Int      @id @default(autoincrement())
+  usuarioId     Int
+  tokenId       Int
+  tokenNome     String
+  acao          String                        // CRIOU | EDITOU | BAIXOU | ANEXOU | CONFIRMOU | REJEITOU
+  tituloId      Int?
+  comprovanteId Int?
+  detalhe       Json?
+  em            DateTime @default(now())
+
+  @@index([usuarioId])
+  @@index([tituloId])
+}
+model PagarApiPedido {
+  id              Int      @id @default(autoincrement())
+  usuarioId       Int
+  clientRequestId String
+  tituloId        Int?                        // null = criação em andamento
+  em              DateTime @default(now())
+
+  @@unique([usuarioId, clientRequestId])
+}
+
 // v1737 — portais de fornecedores/contabilidade/bancos onde ficam as contas do mês: link, usuário e senha (cifrada)
 model FinPortal {
   id                Int      @id @default(autoincrement())
@@ -1297,6 +1336,7 @@ model FinTituloAnexo {
   mime          String?
   tamanho       Int       @default(0)
   conteudo      String    // base64
+  tipo          String?   // v1739 — fatura | comprovante | outro (anexos pela API)
   hash          String?   // sha-256 do arquivo — evita importar o mesmo documento duas vezes
   semanaItemId  Int?      // v1437 — anexo de UMA pessoa da conta (comprovante / retorno do Multipag do salário dela)
   criadoPorNome String?

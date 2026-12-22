@@ -8,6 +8,9 @@ import IntegracaoAgenda from "./integracaoAgenda";   // API da agenda (agente ex
 // API das rotas (agente externo): mesma tela de tokens da agenda
 const TXT_ROTAS = { base: "/api/rotas/tokens", titulo: "Meus tokens de rotas", campos: "Campos da demanda de rota (criar e editar)", alvo: "demanda",
   intro: <>Deixa um agente externo (ex.: Muse) ler, criar, editar, concluir e cancelar demandas de rota e montar rotas, com as <b>suas</b> permissões. Token próprio (rot_…), separado do da agenda e do PCP, no cabeçalho <code>x-api-key</code>.</> };
+const TXT_PAGAR = { base: "/api/financeiro/tokens", titulo: "Meus tokens de contas a pagar", campos: "Campos da conta (criar e alterar)", alvo: "conta", nome: "Contas a pagar — Muse Igor",
+  perms: [["podeAlterar", "Pode lançar e alterar (inclui anexar e rejeitar comprovante)"], ["podeBaixar", "Pode dar baixa (registrar pagamento)"]],
+  intro: <>Deixa um agente externo (ex.: Muse) ler o contas a pagar e, se você marcar, lançar, alterar e dar baixa em seu nome. <b>Não exclui contas.</b> Token próprio (pag_…), no cabeçalho <code>x-api-key</code>.</> };
 import { IntegracaoNort } from "./pecasProntas";   // v906
 import { IntegracaoArtes } from "./artesLayouts";   // v1039 — Google Drive dos layouts
 import { AtalhoModal, WhatsModal } from "./contas";   // v1032 — comprovantes: atalho do iPhone e WhatsApp da empresa
@@ -19,14 +22,14 @@ const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733
 export default function Integracoes({ user }) {
   const [aba, setAba] = useState("pcp");
   const fin = !!user && (gerencial(user) || temAlguma(user, "contasPagar", "contasReceber", "docsFinanceiros", "nfEntrada", "faturamento"));
-  const abas = [["pcp", "PCP"], ["agenda", "Agenda"], ["rotas", "Rotas"], ...(fin ? [["comprovantes", "Comprovantes"]] : []), ...(user?.isMaster ? [["nort", "NORT"], ["email", "E-mail"], ["artes", "Artes e layouts"]] : [])];
+  const abas = [["pcp", "PCP"], ["agenda", "Agenda"], ["rotas", "Rotas"], ...(fin ? [["pagar", "Contas a pagar"], ["comprovantes", "Comprovantes"]] : []), ...(user?.isMaster ? [["nort", "NORT"], ["email", "E-mail"], ["artes", "Artes e layouts"]] : [])];
   return (
     <div>
       <div className="text-lg font-bold mb-2" style={{ color: C.navy }}>Integrações</div>
       <div className="flex gap-1 mb-4">{abas.map(([k, t]) => <button key={k} onClick={() => setAba(k)} className="px-3 py-1.5 text-sm font-semibold rounded-md"
         style={{ background: aba === k ? "#EAF2FC" : "transparent", color: aba === k ? "#2E7CD6" : C.text }}>{t}</button>)}</div>
       {aba === "comprovantes" ? <><WhatsModal user={user} embutido /><AtalhoModal user={user} embutido /></>
-        : aba === "agenda" ? <IntegracaoAgenda user={user} /> : aba === "rotas" ? <IntegracaoAgenda key="rotas" user={user} txt={TXT_ROTAS} /> : aba === "email" ? <IntegracaoEmail user={user} /> : aba === "nort" ? <IntegracaoNort user={user} /> : aba === "artes" ? <IntegracaoArtes user={user} /> : <IntegracaoPcp user={user} />}
+        : aba === "pagar" ? <IntegracaoAgenda key="pagar" user={user} txt={TXT_PAGAR} /> : aba === "agenda" ? <IntegracaoAgenda user={user} /> : aba === "rotas" ? <IntegracaoAgenda key="rotas" user={user} txt={TXT_ROTAS} /> : aba === "email" ? <IntegracaoEmail user={user} /> : aba === "nort" ? <IntegracaoNort user={user} /> : aba === "artes" ? <IntegracaoArtes user={user} /> : <IntegracaoPcp user={user} />}
     </div>
   );
 }

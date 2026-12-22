@@ -15,7 +15,8 @@ const TXT_AGENDA = { base: "/api/agenda/tokens", titulo: "Meus tokens da agenda"
 export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
   const [d, setD] = useState(null);
   const [novo, setNovo] = useState("");
-  const [nome, setNome] = useState("Muse");
+  const [nome, setNome] = useState(txt.nome || "Muse");
+  const [perm, setPerm] = useState({});
   const [senha, setSenha] = useState("");
   const [oc, setOc] = useState(false);
   const [copiado, setCopiado] = useState("");
@@ -26,7 +27,7 @@ export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
   const copiar = (txt, k) => { navigator.clipboard?.writeText(txt); setCopiado(k); setTimeout(() => setCopiado(""), 1500); };
   const gerar = async (e) => {
     e.preventDefault(); setOc(true);
-    try { const r = await api("POST", { nome, senha }); setD(r); setNovo(r.token); } catch (x) { alerta(x.message); }
+    try { const r = await api("POST", { nome, senha, ...perm }); setD(r); setNovo(r.token); } catch (x) { alerta(x.message); }
     setSenha(""); setOc(false);
   };
   const revogar = async (t) => {
@@ -51,7 +52,7 @@ export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
         </div>}
         {d.tokens.map((t) => (
           <div key={t.id} className="flex items-center gap-3 py-2 text-sm flex-wrap" style={{ borderTop: `1px solid ${C.line}` }}>
-            <b style={{ color: C.text }}>{t.nome}</b><code className="text-xs" style={{ color: C.sub }}>{t.mascara}</code>
+            <b style={{ color: C.text }}>{t.nome}</b><code className="text-xs" style={{ color: C.sub }}>{t.mascara}</code>{t.permissoes && <span className="text-xs font-semibold px-2 py-0.5 rounded" style={{ background: C.panel2, color: C.navy }}>{t.permissoes}</span>}
             <span className="flex-1 text-xs" style={{ color: C.sub }}>criado em {quando(t.criadoEm)} · último uso: {quando(t.usadoEm)}</span>
             <button onClick={() => revogar(t)} className="px-2 py-1 rounded text-xs flex items-center gap-1" style={{ border: `1px solid ${C.red}`, color: C.red }}><Trash2 size={12} /> Revogar</button>
           </div>))}
@@ -59,6 +60,10 @@ export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
         <form onSubmit={gerar} className="flex items-end gap-2 flex-wrap mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <label className="text-xs" style={{ color: C.sub }}>Quem vai usar<input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} className="block mt-1 px-2 py-2 rounded text-sm outline-none" style={inp} /></label>
           <label className="text-xs" style={{ color: C.sub }}>Sua senha do ERP<input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} className="block mt-1 px-2 py-2 rounded text-sm outline-none" style={inp} /></label>
+          {(txt.perms || []).length > 0 && <div className="w-full order-first mb-1 text-sm" style={{ color: C.text }}>
+            <div className="text-xs mb-1" style={{ color: C.sub }}>Permissões da chave (ler já vem incluído)</div>
+            {txt.perms.map(([k, t]) => <label key={k} className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={!!perm[k]} onChange={(e) => setPerm({ ...perm, [k]: e.target.checked })} /> {t}</label>)}
+          </div>}
           <button disabled={oc || !senha} className="px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: oc || !senha ? 0.5 : 1 }}>{oc && <Loader2 size={14} className="animate-spin" />} Gerar token</button>
         </form>
       </div>

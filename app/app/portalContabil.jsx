@@ -22,10 +22,10 @@ const Chip = ({ x }) => (x ? <span className="inline-block px-2 py-0.5 rounded-f
 
 export default function PortalContabil({ user }) {
   const [d, setD] = useState(null);
-  const [usuario, setUsuario] = useState(""), [senha, setSenha] = useState(""), [codigo, setCodigo] = useState("");
+  const [usuario, setUsuario] = useState(""), [senha, setSenha] = useState(""), [codigo, setCodigo] = useState(""), [senhaErp, setSenhaErp] = useState("");
   const [st, setSt] = useState(""), [erro, setErro] = useState(""), [msg, setMsg] = useState("");
   const arq = useRef(null);
-  const receber = (j) => { setD(j); setUsuario(j.usuario || ""); };
+  const receber = (j) => setD(j);
   useEffect(() => { fetch(`/api/fin/portal-contabil?u=${user.id}`).then((r) => r.json()).then((j) => (j.error ? setErro(j.error) : receber(j))).catch(() => setErro("Não consegui abrir.")); }, []);
   const acao = async (a, extra = {}) => {
     setSt(a); setErro(""); setMsg("");
@@ -34,13 +34,13 @@ export default function PortalContabil({ user }) {
       const j = await r.json().catch(() => ({ error: "O servidor não respondeu." }));
       if (j.docs) receber(j);
       if (!r.ok) { setErro(j.error || "Erro."); return false; }
-      if (a === "SALVAR") { setSenha(""); setMsg("Acesso salvo."); }
+      if (a === "SALVAR") { setSenha(""); setUsuario(""); setSenhaErp(""); setMsg("Acesso salvo."); }
       if (a === "LER") { setCodigo(""); setMsg(j.ultimo?.novos ? `${j.ultimo.novos} documento(s) novo(s) lido(s).` : "Nenhuma guia nova."); }
       if (a === "ENVIAR") setMsg(j.envio?.fora?.length ? j.envio.fora.map((f) => `${f.nome}: ${f.motivo}`).join(" · ") : `${j.envio?.grupos?.length || 0} conta(s) conferida(s).`);
       return true;
     } catch { setErro("Falha de conexão."); return false; } finally { setSt(""); }
   };
-  const salvar = async () => { if (await acao("SALVAR", { usuario, senha })) acao("LER"); };
+  const salvar = async () => { if (await acao("SALVAR", { usuario, senha, senhaErp })) acao("LER"); };
   const enviar = async (fs) => {
     const l = await Promise.all([...fs].map((f) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok({ nome: f.name, conteudo: r.result }); r.readAsDataURL(f); })));
     if (arq.current) arq.current.value = "";
@@ -58,12 +58,14 @@ export default function PortalContabil({ user }) {
           {d.podeAcesso ? (
             <form onSubmit={(e) => { e.preventDefault(); salvar(); }} autoComplete="off">
               <label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-u">Usuário (e-mail)</label>
-              <input id="pc-u" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" className="w-full px-3 py-2 rounded-lg text-sm mb-2" style={inp} />
+              <input id="pc-u" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" placeholder={d.usuario ? `${d.usuario} (digite só para trocar)` : ""} className="w-full px-3 py-2 rounded-lg text-sm mb-2" style={inp} />
               <label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-s">Senha</label>
               <input id="pc-s" type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="new-password" placeholder={d.temSenha ? "Salva — digite só para trocar" : ""} className="w-full px-3 py-2 rounded-lg text-sm mb-3" style={inp} />
+              <label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-e">Sua senha do ERP (para confirmar)</label>
+              <input id="pc-e" type="password" value={senhaErp} onChange={(e) => setSenhaErp(e.target.value)} autoComplete="current-password" className="w-full px-3 py-2 rounded-lg text-sm mb-3" style={inp} />
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={!!st || !usuario.trim() || (!senha && !d.temSenha)} className={btn} style={{ background: C.accent, color: "#fff" }}>{st === "SALVAR" && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
-                {d.temSenha && <button type="button" disabled={!!st} onClick={async () => { if (await confirmar("Apagar o acesso ao portal? A leitura diária para.")) acao("APAGAR"); }} className={btn} style={{ border: `1px solid ${C.line}`, color: C.red }}><Trash2 size={14} /> Apagar</button>}
+                <button type="submit" disabled={!!st || !senhaErp || (!usuario.trim() && !d.usuario) || (!senha && !d.temSenha)} className={btn} style={{ background: C.accent, color: "#fff" }}>{st === "SALVAR" && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
+                {d.temSenha && <button type="button" disabled={!!st || !senhaErp} onClick={async () => { if (await confirmar("Apagar o acesso ao portal? A leitura diária para.")) acao("APAGAR", { senhaErp }); }} className={btn} style={{ border: `1px solid ${C.line}`, color: C.red }}><Trash2 size={14} /> Apagar</button>}
               </div>
               <div className="text-xs mt-3" style={{ color: C.sub }}>A senha fica criptografada e não aparece mais na tela.{d.salvoEm ? ` Salva em ${hora(d.salvoEm)} por ${d.salvoPor || "—"}.` : ""}</div>
             </form>

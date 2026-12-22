@@ -42,7 +42,10 @@ export async function aplicarBoletoHonorarios({ nome, buf, boleto: b }, quem) {
   else if (t.status === "ABERTO") {
     const igual = Math.abs(antes - b.valor) < 0.01 && vAnt === b.vencimento;
     situacao = igual ? "CONFERE" : "CORRIGIDA";
-    if (prev > 0 && Math.abs(b.valor - prev) / prev > 0.05) critica = `boleto R$ ${brl(b.valor)} × previsto R$ ${brl(prev)}${det}`;
+    // v1739 — a taxa de encerramento (honorário em dobro no boleto de janeiro) é combinada: compara só o restante
+    const encerra = comp.endsWith("-01") ? b.itens.filter((i) => /ENCERRAMENTO/i.test(i.descricao)).reduce((a, i) => a + i.valor, 0) : 0;
+    if (prev > 0 && encerra <= prev * 1.1 && Math.abs(b.valor - encerra - prev) / prev <= 0.05) critica = null;
+    else if (prev > 0 && Math.abs(b.valor - prev) / prev > 0.05) critica = `boleto R$ ${brl(b.valor)} × previsto R$ ${brl(prev)}${det}`;
     const em = new Date().toISOString(), alt = Array.isArray(t.alteracoes) ? [...t.alteracoes] : [];
     if (Math.abs(antes - b.valor) >= 0.01) alt.push({ campo: "valor", texto: `Valor alterado de R$ ${brl(antes)} para R$ ${brl(b.valor)} pelo boleto da contabilidade`, em, por: quem, manual: false });
     if (vAnt !== b.vencimento) alt.push({ campo: "vencimento", texto: `Vencimento alterado de ${vAnt.split("-").reverse().join("/")} para ${b.vencimento.split("-").reverse().join("/")} pelo boleto da contabilidade`, em, por: quem, manual: false });
