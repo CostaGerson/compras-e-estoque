@@ -90,6 +90,7 @@ export function formularios(html) {
   return [...String(html).matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].map((m) => ({
     action: attr(` ${m[1]}`, "action"), metodo: (attr(` ${m[1]}`, "method") || "get").toUpperCase(),
     campos: [...m[2].matchAll(/<input\b[^>]*>/gi)].map((i) => ({ nome: attr(i[0], "name"), tipo: (attr(i[0], "type") || "text").toLowerCase(), valor: attr(i[0], "value") || "" })).filter((c) => c.nome),
+    botoes: [...m[2].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map((b) => ({ nome: attr(` ${b[1]}`, "name"), valor: attr(` ${b[1]}`, "value") || "", texto: textoPag(b[2]).slice(0, 60) })),
   }));
 }
 const enviar = (campos, extra) => {
@@ -140,7 +141,16 @@ async function percorrer(nav, p, cred, codigo) {
         const e = new ErroPortal("CODIGO", codigo ? "código não aceito — digite o novo código" : `o portal pediu o código de verificação${/e-?mail/i.test(txt) ? " enviado por e-mail" : /sms|telefone|phone/i.test(txt) ? " enviado por SMS" : " do aplicativo autenticador"}`);
         e.pendente = { url: p.url, html: p.html }; throw e;
       }
-      throw new ErroPortal("MFA", "o portal pediu uma verificação que não é por código (aprovação no celular ou chave de acesso)");
+      // v1741 — lista de métodos: escolhe um que seja por código (app, e-mail, SMS); tela de aprovação/chave: abre a lista de métodos
+      const bs = forms.flatMap((x) => x.botoes.filter((b) => b.nome).map((b) => ({ ...b, form: x })));
+      const porCodigo = [/^otp/i, /^email/i, /^sms/i, /^phone/i].map((rx) => bs.find((b) => b.nome === "action" && rx.test(b.valor))).find(Boolean);
+      const outro = bs.find((b) => b.nome === "action" && /pick-authenticator|try-another/i.test(b.valor));
+      const vai = porCodigo && !vistos.met ? porCodigo : outro && !vistos.outro ? outro : null;
+      if (vai) {
+        vistos[vai === porCodigo ? "met" : "outro"] = 1;
+        p = await nav.pagina(new URL(vai.form.action || p.url, p.url).href, enviar(vai.form.campos, { action: vai.valor })); continue;
+      }
+      throw new ErroPortal("MFA", `o portal só ofereceu verificação sem código (tela ${caminho.split("/").pop()}; opções: ${bs.map((b) => b.valor || b.texto).filter(Boolean).slice(0, 8).join(", ") || "nenhuma"})`);
     }
     if (/passkey|webauthn/.test(caminho) && f && !vistos.pk) { vistos.pk = 1; p = await nav.pagina(url(), enviar(f.campos, { action: "abort-passkey-enrollment" })); continue; }
     throw new ErroPortal("ERRO", `tela de login não reconhecida (${new URL(p.url).hostname}${caminho}, ${p.status}): ${txt.slice(0, 160)}`);

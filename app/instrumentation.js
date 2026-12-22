@@ -38,6 +38,7 @@ export async function register() {
     agendarApiBradesco();
     setTimeout(async () => { try { const { ajustarHonorarios } = await import("./lib/fixV1738"); await ajustarHonorarios(); } catch (e) { console.error("[v1738]", e.message); } }, 40 * 1000);   // v1738 — honorários: dia 1 + boletos em aberto
     setTimeout(async () => { try { const { ajustarValorContabilidade } = await import("./lib/fixV1739"); await ajustarValorContabilidade(); } catch (e) { console.error("[v1739]", e.message); } }, 70 * 1000);   // v1739 — honorários R$ 2.431,50
+    setTimeout(async () => { try { const { baixarHonorarios } = await import("./lib/fixV1741"); await baixarHonorarios(); } catch (e) { console.error("[v1741]", e.message); } }, 50 * 1000);   // v1741 — baixa dos honorários de out e nov
     const { agendarPortal } = await import("./lib/guiasPortal");   // v1736 — guias do portal da contabilidade (Onvio), 1x por dia
     agendarPortal();
     const { agendarPacoteContab } = await import("./lib/nfeContabPacote");   // v1247 — fechou o mês: XML + DANFE das NF-e do ERP vão para a Contabilidade
