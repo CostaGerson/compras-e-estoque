@@ -2156,8 +2156,8 @@ function desenharRelatorio(itens, P) {
   });
   // total
   const total = itens.reduce((a, t) => a + (Number(t.valor) || 0), 0);
-  y += 14; g.fillStyle = "#001E41"; g.fillRect(W - PAD - 380, y, 380, 44);
-  fonte(15, 600); g.fillStyle = "#fff"; g.fillText(`TOTAL (${itens.length})`, W - PAD - 364, y + 28);
+  y += 14; g.fillStyle = "#001E41"; g.fillRect(PAD, y, W - 2 * PAD, 44);
+  fonte(15, 600); g.fillStyle = "#fff"; g.fillText(`TOTAL (${itens.length})`, PAD + 12, y + 28);
   fonte(18, 800); g.textAlign = "right"; g.fillText(moeda(total).replace(" ", " "), W - PAD - 16, y + 29); g.textAlign = "left";
   return { cv, W, H };
 }
