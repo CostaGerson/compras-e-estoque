@@ -1052,6 +1052,26 @@ model FinSenhaPdf {
   createdAt DateTime @default(now())
 }
 
+// v1737 — portais de fornecedores/contabilidade/bancos onde ficam as contas do mês: link, usuário e senha (cifrada)
+model FinPortal {
+  id                Int      @id @default(autoincrement())
+  nome              String
+  url               String?
+  usuario           String?
+  senha             String?                      // AES-256-GCM (lib/portais.js) — nunca vai na lista
+  buscar            String?                      // o que pegar lá: 2ª via do boleto, fatura, NF…
+  dia               Int?                         // dia do mês em que a conta costuma estar disponível
+  recorrenciaId     Int?                         // conta recorrente que ele alimenta
+  observacao        String?
+  automacao         String?                      // ONVIO = leitura diária pronta; vazio = só registrado
+  ativo             Boolean  @default(true)
+  consultas         Json     @default("[]")      // quem viu a senha e quando (últimas 30)
+  criadoPorNome     String?
+  atualizadoPorNome String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
 // Plano de contas (conta-caixa). 1xxxxxx receita · 2xxxxxx despesa · 3xxxxxx conciliação
 model FinConta {
   id        Int      @id @default(autoincrement())

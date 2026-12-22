@@ -9,7 +9,7 @@ import {
   FolderArchive, Loader2, Copy, HelpCircle, Scissors, Pencil, Tag, Search, RefreshCw, ListTree, Wand2,
   ChevronUp, ChevronDown, ChevronsUp, FlaskConical, ArrowUpDown, ShieldCheck, Link2, Undo2, ChevronRight as ChevR,
   LayoutDashboard, Sparkles, CalendarRange, Scale, Grid3x3, ArrowLeftRight, LineChart, Construction, BookOpen, ArrowLeft, TrendingUp, TrendingDown, PieChart as PieIco, FileStack,
-  Building2, Landmark, Database, Table2, Mail, Send, Download, FileSpreadsheet, Paperclip, FileCode2, CreditCard, Gauge, Check,
+  Building2, Database, Table2, Mail, Send, Download, FileSpreadsheet, Paperclip, FileCode2, CreditCard, Gauge, Check,
 } from "lucide-react";
 import { unzipSync } from "fflate";
 import MatrizCustos from "./matriz";
@@ -23,6 +23,7 @@ import ConferenciaIntegracao from "./conferencia";
 import FinAndamento from "./finAndamento";   // v1475 — substitui a tela antiga (pedidosAndamento.jsx): mesmos pedidos e ordem da Operação
 import SpedErp from "./spedErp";   // v1035
 import PortalContabil from "./portalContabil";   // v1736
+import Portais from "./portais";   // v1737
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
 import { NATUREZAS, naturezaDe, pendente, blocoDaNatureza, NAT_PIX, NAT_COB, NAT_ANT, NF_NA, nfNaoSeAplica } from "@/lib/recebTipo";   // v1213/v1216
 // v1214 — ordenação das linhas dentro de cada grupo
@@ -90,10 +91,11 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
   if (tela.v === "mes") migalhas.push({ t: nomeComp(tela.comp) });
   if (tela.v === "conferencia") migalhas.push({ t: `Conferência de integração ${tela.ano}` });
   if (tela.v === "identAno") migalhas.push({ t: `Identificação ${tela.ano}${tela.nomeGrupoDre ? ` · ${tela.nomeGrupoDre}` : ""}` });
-  if (["dados", "contas", "regras", "senhas", "portal"].includes(tela.v)) migalhas.push({ t: "Dados financeiros", go: () => ir({ v: "dados" }) });
+  if (["dados", "contas", "regras", "senhas"].includes(tela.v)) migalhas.push({ t: "Dados financeiros", go: () => ir({ v: "dados" }) });
   if (tela.v === "contas") migalhas.push({ t: "Plano de contas" });
   if (tela.v === "regras") migalhas.push({ t: "Palavras-chave" });
   if (tela.v === "senhas") migalhas.push({ t: "Senhas de PDF" });
+  if (["portais", "portal"].includes(tela.v)) migalhas.push({ t: "Portais e senhas", go: () => ir({ v: "portais" }) });
   if (tela.v === "portal") migalhas.push({ t: "Portal da contabilidade" });
   if (tela.v === "matriz") migalhas.push({ t: "Matriz de custos" });
   if (tela.v === "pagrec") migalhas.push({ t: "Contas a pagar e receber" });
@@ -136,6 +138,7 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
       {tela.v === "contas" && <PlanoContas user={user} />}
       {tela.v === "regras" && <Regras user={user} comp={mesAnterior()} />}
       {tela.v === "senhas" && <Senhas user={user} />}
+      {tela.v === "portais" && <Portais user={user} abrirOnvio={() => ir({ v: "portal" })} />}
       {tela.v === "portal" && <PortalContabil user={user} />}
       {tela.v === "matriz" && ger && <MatrizCustos user={user} irMetas={irMetas} abrirId={telaInicial?.id || null} />}
       {tela.v === "pagrec" && <ContasPagarReceber user={user} inicial={telaInicial?.v === "pagrec" ? telaInicial.rec : null} />}
@@ -157,6 +160,13 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
 }
 
 /* ---------------- v173 — Transmissão de arquivos: botão pequeno → página com o card e o histórico ---------------- */
+// v1737 — portais onde ficam as contas do mês
+function BotaoPortais({ ir }) {
+  return (
+    <button onClick={() => ir({ v: "portais" })} title="Links, usuários e senhas dos portais onde ficam as contas do mês" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md"
+      style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}><KeyRound size={14} /> Portais e senhas</button>
+  );
+}
 function BotaoTransmissao({ ir }) {
   return (
     <button onClick={() => ir({ v: "transmissao" })} title="Enviar documentos: o sistema identifica e leva cada um para o lugar certo"
@@ -186,8 +196,9 @@ function FinOperacional({ user, ir }) {
   ].filter(Boolean);
   return (
     <div>
-      <div className="flex justify-end gap-2 mb-3">
+      <div className="flex flex-wrap justify-end gap-2 mb-3">
         <BotaoTransmissao ir={ir} />
+        <BotaoPortais ir={ir} />
         <button onClick={() => ir({ v: "dados" })} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
           <Database size={14} style={{ color: C.accent }} /> Dados
         </button>
@@ -307,8 +318,9 @@ function FinDashboard({ user, ir }) {
   const hoje = new Date();
   return (
     <div>
-      <div className="flex justify-end gap-2 mb-3">
+      <div className="flex flex-wrap justify-end gap-2 mb-3">
         <BotaoTransmissao ir={ir} />
+        <BotaoPortais ir={ir} />
         <button onClick={() => ir({ v: "dados" })} title="Plano de contas, palavras-chave e senhas de PDF"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md"
           style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
@@ -369,7 +381,6 @@ const DADOS_FIN = [
   ["contas", BookOpen, "Plano de contas", "Contas-caixa da DRE"],
   ["regras", Wand2, "Palavras-chave", "Identificação automática"],
   ["senhas", KeyRound, "Senhas de PDF", "Abertura automática"],
-  ["portal", Landmark, "Portal da contabilidade", "Acesso ao Onvio e guias"],
 ];
 export function DadosFinanceiros({ user, ir }) {
   const [sub, setSub] = useState(null);   // usado só quando aberto pela guia Dados (sem ir)
@@ -386,7 +397,6 @@ export function DadosFinanceiros({ user, ir }) {
         {sub === "contas" && <PlanoContas user={user} />}
         {sub === "regras" && <Regras user={user} comp={mesAnterior()} />}
         {sub === "senhas" && <Senhas user={user} />}
-        {sub === "portal" && <PortalContabil user={user} />}
       </div>
     );
   }

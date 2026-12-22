@@ -168,7 +168,7 @@ export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codi
     const antes = await lerCfg();
     const situacao = e.situacao || "ERRO", msg = e.message;
     await gravarCfg({ situacao, mensagem: msg, ultimo: { em, ok: false, erro: msg } });
-    if (antes.situacao !== situacao && situacao !== "SEM_ACESSO" && !codigo) await avisarTexto(`Portal da contabilidade (Onvio): não consegui entrar — ${msg}. Abra Financeiro › Dados › Portal da contabilidade.`);
+    if (antes.situacao !== situacao && situacao !== "SEM_ACESSO" && !codigo) await avisarTexto(`Portal da contabilidade (Onvio): não consegui entrar — ${msg}. Abra Financeiro › Portais e senhas › Onvio.`);
     throw e;
   } finally { rodando = false; }
 }
