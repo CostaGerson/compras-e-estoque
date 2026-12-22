@@ -171,7 +171,7 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
       if (!ferias && !coletiva && docs.length) {   // v1598 — com recibo/médias: férias + documentos + conta a pagar
         const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "aplicarDocs", coletiva: false,
           itens: [{ pessoaId: f.pessoaId, nome: doc?.nome || d.pessoas.find((p) => p.id === f.pessoaId)?.nomeCompleto || d.pessoas.find((p) => p.id === f.pessoaId)?.nome || "", inicio: f.inicio, fim, liquido: Number(String(doc?.liquido ?? "").toString().replace(",", ".")) || 0, vencimento: doc?.vencimento || "", arquivos: docs }] });
-        return onOk(`Férias lançadas${r.lancamentos ? ` · conta a pagar #${r.contas[0]?.id} de ${brl(r.contas[0]?.total)} vencendo ${dBR(r.contas[0]?.vencimento)}` : ""}${r.semPix ? " · sem chave PIX no cadastro" : ""}.`);
+        return onOk(`${r.semRecibo?.length ? "⚠ Falta o recibo: a conta a pagar NÃO foi lançada · " : ""}Férias lançadas${r.lancamentos ? ` · conta a pagar #${r.contas[0]?.id} de ${brl(r.contas[0]?.total)} vencendo ${dBR(r.contas[0]?.vencimento)}` : ""}${r.semPix ? " · sem chave PIX no cadastro" : ""}.`);
       }
       const body = { id: ferias?.id, inicio: f.inicio, fim, status: f.status, abono: f.abono, obs: f.obs, todaColetiva: f.todaColetiva };
       if (coletiva && !ferias) Object.assign(body, { coletiva: true, pessoas: [...sel] }); else body.pessoaId = f.pessoaId;
@@ -283,10 +283,12 @@ function ImportarFerias({ user, d, onClose, onOk }) {
   const sel = itens.filter((x) => x.incluir);
   const total = sel.reduce((a, x) => a + (Number(x.liquido) || 0), 0);
   const lancar = async () => {
+    const semRec = sel.filter((x) => x.soMedias && !x.ja?.conta);   // v1733
+    if (semRec.length && !(await confirmar(`Falta o recibo de férias de ${semRec.map((x) => x.nome).join(", ")}. Sem ele, a conta a pagar NÃO será lançada. Continuar assim mesmo?`))) return;
     setSt(true); setErro("");
     try {
       const r = await api("/api/rh/ferias", "POST", { usuarioId: user.id, acao: "aplicarDocs", coletiva, itens: sel });
-      onOk(`${r.ferias} férias registradas · ${r.documentos} PDF(s) nos documentos${r.anexadas ? ` · ${r.anexadas} relatório(s) de médias anexado(s) à conta de férias` : ""} · ${r.lancamentos} lançamento(s) em ${r.contas.map((c) => `#${c.id} (${brl(c.total)}, vence ${dBR(c.vencimento)})`).join(", ") || "nenhuma conta"}${r.semPix ? ` · ${r.semPix} sem chave PIX` : ""}${r.pulados.length ? ` · ${r.pulados.join("; ")}` : ""}.`);
+      onOk(`${r.semRecibo?.length ? `⚠ SEM CONTA A PAGAR (falta o recibo): ${r.semRecibo.join(", ")} · ` : ""}${r.ferias} férias registradas · ${r.documentos} PDF(s) nos documentos${r.anexadas ? ` · ${r.anexadas} relatório(s) de médias anexado(s) à conta de férias` : ""} · ${r.lancamentos} lançamento(s) em ${r.contas.map((c) => `#${c.id} (${brl(c.total)}, vence ${dBR(c.vencimento)})`).join(", ") || "nenhuma conta"}${r.semPix ? ` · ${r.semPix} sem chave PIX` : ""}${r.pulados.length ? ` · ${r.pulados.join("; ")}` : ""}.`);
     } catch (e) { setErro(e.message); setSt(false); }
   };
   const pessoas = res?.pessoas || d.pessoas;

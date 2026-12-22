@@ -35,6 +35,9 @@ export function calcFuncionario(f, par) {
   const vr = n(f.vr), ps = n(f.ps);                         // N, O
   const ass = n(f.assPct) * F;                              // P = % × salário
   const saldoLivre = n(f.saldoLivre);                       // Q
+  // v1733 — consultoria de RH cobrada por pessoa (sócio tem valor próprio); valor digitado no funcionário vale mais que o padrão
+  const cr = par.consultoriaRH;
+  const consRh = !cr ? 0 : f.consRh !== undefined && f.consRh !== null && f.consRh !== "" ? n(f.consRh) : dir ? n(cr.porSocio) : n(cr.porColaborador);
   const decimo = dir ? (F + G) / 12 : F / 12;               // R = 13º (diretor: salário + bônus)
   const ferias = est ? 0 : F / 12 + F / 36;                 // S = 1/12 + 1/3 de férias
   const aviso = clt ? F / 12 : 0;                           // T
@@ -43,8 +46,8 @@ export function calcFuncionario(f, par) {
   const provisoes = decimo + ferias + aviso + multa + rFerias;
   // custo para a empresa = líquido + INSS func (recolhido) + encargos + benefícios + provisões
   // (o desconto de VT já está dentro do líquido — não é descontado de novo)
-  const total = G + liquido + inssPatronal + inssFunc + fgts + vt + vr + ps + ass + saldoLivre + provisoes;
-  return { F, G, liquido, inssPatronal, inssFunc, fgts, vt, vtDesc, vr, ps, ass, saldoLivre, decimo, ferias, aviso, multa, rFerias, provisoes, total };
+  const total = G + liquido + inssPatronal + inssFunc + fgts + vt + vr + ps + ass + saldoLivre + consRh + provisoes;
+  return { F, G, liquido, inssPatronal, inssFunc, fgts, vt, vtDesc, vr, ps, ass, saldoLivre, consRh, decimo, ferias, aviso, multa, rFerias, provisoes, total };
 }
 
 // ---------- tabela Pessoal x Freelancer ----------
@@ -200,7 +203,8 @@ export const FORMULAS = {
     ["Aviso", "salário ÷ 12 (só CLT)"],
     ["Multa", "40% do FGTS (só CLT)"],
     ["Adiantamento", "quem tem a caixa marcada recebe 20% do líquido no dia 20; o restante vai no salário (5º dia útil). Não muda o custo, só a data de pagamento."],
-    ["Total", "bônus + líquido + INSS patronal + INSS funcionário + FGTS + VT + VR + PS + ASS + saldo livre + 13º + férias + aviso + multa + R. férias. O desconto de VT entra uma vez só (dentro do líquido)."],
+    ["Consultoria RH", "valor que a consultoria cobra por colaborador ou por sócio (aba Parâmetros); a mensalidade fixa fica na Administração"],
+    ["Total", "bônus + líquido + INSS patronal + INSS funcionário + FGTS + VT + VR + PS + ASS + saldo livre + consultoria RH + 13º + férias + aviso + multa + R. férias. O desconto de VT entra uma vez só (dentro do líquido)."],
   ],
   painel: [
     ["Custo da operação", "vida vegetativa + pessoal + logística/manutenção + administração + sistemas"],

@@ -13,6 +13,7 @@ import { normRegra } from "@/lib/fin";
 import { dataUTC, mesDe, r2, vencNoMes } from "@/lib/finTitulos";
 import { conferirFolhaMatriz, deptoDaFuncao } from "@/lib/finFolhaMatriz";
 import { CONTA_DEPTO } from "@/lib/finMatrizRec";
+import { ehFatura as ehFaturaRh, ehBoleto as ehBoletoRh, lerFatura as lerFaturaRh, lerBoletoRh, conferirConsultoria, rateioConsultoria, juntarCritica } from "@/lib/consultoriaRh";
 
 const MESES = ["JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
 const num = (s) => { const x = Number(String(s || "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
@@ -158,6 +159,9 @@ DETECTORES.push(
     },
   },
 );
+
+// ---- v1733 — consultoria de RH (Freccia): fatura por colaborador e boleto ----
+DETECTORES.unshift({ tipo: "FATURARH", casa: ehFaturaRh, ler: lerFaturaRh }, { tipo: "BOLETORH", casa: ehBoletoRh, ler: lerBoletoRh });
 
 // ---- iFood: relatório de recarga (+ boleto, se vier junto) ----
 DETECTORES.push(
@@ -484,6 +488,50 @@ export async function analisarDocumentos(docs) {
       novo: { titulo: nort ? "NORT - COLAB+ — MENSALIDADE" : "COLAB+ — MENSALIDADE", parceiro: "IFOOD BENEFÍCIOS", vencimento: d.vencimento, contaId: rateio?.[0]?.contaId || null },
     });
   }
+  // v1733 — consultoria de RH: fatura + boleto (juntos ou um de cada vez) → conta recorrente do mês do vencimento
+  {
+    const porMes = {};
+    for (const d of docs.filter((x) => x.tipo === "FATURARH" || x.tipo === "BOLETORH")) {
+      const c = d.vencimento ? mesDe(d.vencimento) : new Date().toISOString().slice(0, 7);
+      const g = (porMes[c] = porMes[c] || []);
+      // dois do mesmo tipo no mesmo mês: um lançamento para cada (não mistura)
+      const livre = g.find((x) => !x[d.tipo]);
+      if (livre) livre[d.tipo] = d; else g.push({ [d.tipo]: d });
+    }
+    if (Object.keys(porMes).length) {
+      const { garantirConsultoriaRh, recConsultoria } = await import("@/lib/consultoriaRhDb");
+      await garantirConsultoriaRh().catch(() => null);
+      const { dados, rec } = await recConsultoria();
+      const { lerPessoal } = await import("@/lib/rh");
+      const { pessoas } = await lerPessoal();
+      for (const [comp, grupos] of Object.entries(porMes)) for (const [gi, g] of grupos.entries()) {
+        const fat = g.FATURARH || null, bol = g.BOLETORH || null;
+        const opcoes = await contasDoMes(comp);
+        const cand = opcoes.filter((t) => (rec && t.recorrenciaId === rec.id) || /FRECCIA/.test(normRegra(`${t.titulo} ${t.parceiro}`)));
+        const alvo = cand.find((t) => rec && t.recorrenciaId === rec.id) || cand.find((t) => t.status === "ABERTO") || cand[0] || null;
+        const { erros, avisos, resumo, porSetor } = conferirConsultoria({ fat, bol, dados, pessoas });
+        // o outro documento já enviado antes para a mesma conta
+        if (alvo && !(fat && bol)) {
+          const outro = await prisma.rhEnvio.findFirst({ where: { tituloId: alvo.id, categoria: fat ? "CONSRH_BOLETO" : "CONSRH_FATURA" }, orderBy: { createdAt: "desc" }, select: { valor: true } });
+          const v = r2((fat || bol).valor);
+          if (outro?.valor != null && Math.abs(Number(outro.valor) - v) > 0.009) erros.push(`${fat ? "Fatura" : "Boleto"} de R$ ${v.toFixed(2).replace(".", ",")} diferente ${fat ? "do boleto" : "da fatura"} já enviado(a), de R$ ${Number(outro.valor).toFixed(2).replace(".", ",")}.`);
+          if (!outro) avisos.push(fat ? "Falta o boleto: envie junto ou depois, no mesmo card." : "Falta a fatura: sem ela não dá para conferir os colaboradores cobrados.");
+        }
+        if (alvo?.status === "PAGO") avisos.push("A conta deste mês já está baixada: os documentos só serão anexados.");
+        const contasR = await prisma.finConta.findMany({ select: { id: true, codigo: true } });
+        const idR = Object.fromEntries(contasR.map((c) => [c.codigo, c.id]));
+        const rateio = fat ? rateioConsultoria(porSetor, idR) : null;
+        itens.push({
+          chave: `CONSRH|${comp}|${gi}`, tipo: "CONSRH", empresa: "MERIDIAN", comp, refTexto: fat?.ref ? nomeMes(fat.ref) : nomeMes(comp),
+          descricao: `Consultoria RH${fat ? ` · fatura ${fat.numero || ""} (${fat.colaboradores.length} pessoas)` : ""}${bol ? " · boleto" : ""} · vence ${dBR((bol || fat).vencimento)}`,
+          valor: r2(bol?.valor || fat?.valor), vencimento: (bol || fat).vencimento, arquivos: [fat?.arquivo, bol?.arquivo].filter(Boolean),
+          avisos, criticas: erros, resumo, rateio, fatura: fat ? { arquivo: fat.arquivo, valor: r2(fat.valor) } : null, boleto: bol ? { arquivo: bol.arquivo, linha: bol.linha, vencimento: bol.vencimento, valor: bol.valor } : null,
+          alvo: saida(alvo), opcoes: opcoes.map(saida),
+          novo: { titulo: rec?.titulo || "CONSULTORIA RH", parceiro: rec?.parceiro || "FRECCIA CONSULTORIA", vencimento: (bol || fat).vencimento, contaId: rateio?.[0]?.contaId || idR["2122000"] || null },
+        });
+      }
+    }
+  }
   // boletos soltos (sem relatório no envio) viram "outro documento" com valor e vencimento
   for (const b of boletos.filter((x) => !boletoUsado.has(x.arquivo))) {
     docs.push({ arquivo: b.arquivo, tipo: "DESCONHECIDO", texto: [b.beneficiario, b.ifood ? "IFOOD" : ""], boleto: b });
@@ -660,8 +708,20 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
     if (String(it.pix || "").trim()) {
       await prisma.finTitulo.update({ where: { id }, data: { chavePix: String(it.pix).trim(), formaPagamento: "PIX" } }).catch(() => null);
       r.linhas.push("PIX copia e cola gravado na conta (copiável)");
-    } else if (it.tipo === "COLAB" || (it.tipo === "IFOOD" && it.boleto)) {
+    } else if (it.tipo === "COLAB" || ((it.tipo === "IFOOD" || it.tipo === "CONSRH") && it.boleto)) {
       await prisma.finTitulo.update({ where: { id }, data: { formaPagamento: "BOLETO" } }).catch(() => null);
+    }
+    // v1733 — consultoria de RH: divergência da fatura/boleto vira crítica na conta e avisa o financeiro
+    if (it.tipo === "CONSRH") {
+      const erros = (Array.isArray(it.criticas) ? it.criticas : []).map(String);
+      const t = await prisma.finTitulo.findUnique({ where: { id }, select: { critica: true, titulo: true } });
+      const nova = juntarCritica(t?.critica, erros, { troca: !!it.fatura });
+      if (nova !== (t?.critica || null)) await prisma.finTitulo.update({ where: { id }, data: { critica: nova, criticaVista: null } });
+      if (erros.length) {
+        r.linhas.push(`${erros.length} crítica(s) na conta`);
+        const { notificarFinanceiro } = await import("@/lib/rh");
+        await notificarFinanceiro(`Consultoria RH (${it.refTexto || it.comp}): a fatura/boleto de R$ ${valor.toFixed(2).replace(".", ",")} tem divergência — ${erros.join(" ")} Conta "${t?.titulo}". Por ${quem || "—"}.`, usuarioId).catch(() => null);
+      }
     }
     // v1079 — folha / adiantamento: um lançamento por pessoa dentro da conta (como os freelancers), líquido + PIX do cadastro
     if (it.tipo === "FOLHA" && Array.isArray(it.funcionarios) && it.funcionarios.length && (await prisma.finTitulo.findUnique({ where: { id }, select: { status: true } }))?.status === "ABERTO") {
@@ -693,7 +753,7 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
         const h = it.hashes?.[i] || null;
         if (h && await prisma.rhEnvio.findFirst({ where: { hash: h }, select: { id: true } })) continue;
         const { mesAtual: mesHoje } = await import("@/lib/finTitulos");
-        await prisma.rhEnvio.create({ data: { competencia: it.tipo === "IFOOD" ? mesHoje() : t?.competencia || it.comp || "", empresa: emp, categoria: categoriaEnvio(it, t), arquivo: n, tituloId: id, valor, hash: h, criadoPorNome: quem || null } });
+        await prisma.rhEnvio.create({ data: { competencia: it.tipo === "IFOOD" ? mesHoje() : t?.competencia || it.comp || "", empresa: emp, categoria: it.tipo === "CONSRH" ? (it.boleto?.arquivo === n ? "CONSRH_BOLETO" : "CONSRH_FATURA") : categoriaEnvio(it, t), arquivo: n, tituloId: id, valor, hash: h, criadoPorNome: quem || null } });
       }
     } catch { /* o registro não pode travar o lançamento */ }
     for (const n of it.arquivos || []) {

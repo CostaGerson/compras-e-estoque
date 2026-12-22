@@ -88,7 +88,7 @@ export async function analisarFerias(arquivos) {
     const p = m.pessoaId ? pessoas.find((x) => x.id === m.pessoaId) : null;
     const avisos = [];
     const soMedias = !g.arquivos.some((x) => x.tipo === "RECIBO");   // v1633 — médias subidas depois do recibo
-    if (soMedias) avisos.push("Só o relatório de médias: vai para os documentos do funcionário e é anexado à conta de férias dele (se já existir).");
+    if (soMedias) avisos.push("FALTA O RECIBO DE FÉRIAS: só com o relatório de médias a conta a pagar NÃO é lançada (ele não traz o líquido). Se a conta já existir, o relatório é anexado a ela.");   // v1733
     if (!g.arquivos.some((x) => x.tipo === "MEDIAS")) avisos.push("Sem relatório de médias.");
     if (!m.pessoaId) avisos.push("Funcionário não encontrado na Matriz: escolha na lista.");
     if (m.duvida) avisos.push("Casado só pelo primeiro nome — confira.");
@@ -117,7 +117,7 @@ export async function aplicarFerias(b, u) {
   const fichas = await prisma.rhFuncionario.findMany({ select: { id: true, pessoaId: true, dados: true } });
   const contas = await prisma.finConta.findMany({ select: { id: true, codigo: true } });
   const idC = Object.fromEntries(contas.map((c) => [c.codigo, c.id]));
-  const out = { ferias: 0, documentos: 0, lancamentos: 0, contas: [], semPix: 0, pulados: [] };
+  const out = { ferias: 0, documentos: 0, lancamentos: 0, contas: [], semPix: 0, pulados: [], semRecibo: [] };
 
   // 1) férias no plano
   const coletivaIds = {};
@@ -199,7 +199,7 @@ export async function aplicarFerias(b, u) {
   // v1633 — relatório de médias subido sem o recibo: anexa na conta de férias já lançada da pessoa
   for (const it of itens.filter((x) => !(Number(x.liquido) > 0))) {
     const fi = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(it.nome), descricao: { contains: dBR(it.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true } });
-    if (!fi) continue;
+    if (!fi) { out.semRecibo.push(it.nome); continue; }   // v1733 — sem recibo e sem conta: avisa que nada foi para o contas a pagar
     for (const a of (it.arquivos || []).filter((x) => x.conteudo)) {
       if (await prisma.finTituloAnexo.findFirst({ where: { tituloId: fi.tituloId, nome: a.nome }, select: { id: true } })) continue;
       await prisma.finTituloAnexo.create({ data: { tituloId: fi.tituloId, nome: String(a.nome).slice(0, 200), mime: "application/pdf", tamanho: Math.floor(a.conteudo.length * 3 / 4), conteudo: a.conteudo, hash: hashB64(a.conteudo), criadoPorNome: quem } });
@@ -207,4 +207,24 @@ export async function aplicarFerias(b, u) {
     }
   }
   return { ok: true, ...out };
+}
+
+// v1733 — férias do mês com o relatório de médias enviado e sem o recibo (nem conta a pagar): ficam pendentes no calendário do RH
+//   (dez/2026: as médias do AYRLLON, NORT, entraram sozinhas e a conta de férias dele nunca foi criada)
+export async function feriasSemRecibo(comp) {
+  const [a, m] = comp.split("-").map(Number);
+  const l = await prisma.rhFerias.findMany({ where: { status: "CONFIRMADA", inicio: { gte: new Date(Date.UTC(a, m - 1, 1)), lt: new Date(Date.UTC(a, m, 1)) } } });
+  if (!l.length) return [];
+  const fichas = await prisma.rhFuncionario.findMany({ where: { pessoaId: { in: l.map((x) => x.pessoaId) } }, select: { pessoaId: true, nomeCompleto: true, documentos: { where: { tipo: { startsWith: "FÉRIAS" } }, select: { tipo: true, nome: true, createdAt: true } } } });
+  const pessoas = await pessoasRH();
+  const out = [];
+  for (const f of l) {
+    const ficha = fichas.find((x) => x.pessoaId === f.pessoaId), p = pessoas.find((x) => x.id === f.pessoaId);
+    // só documentos destas férias (enviados de 90 dias antes do início em diante)
+    const docs = (ficha?.documentos || []).filter((d) => d.createdAt >= new Date(f.inicio.getTime() - 90 * 86400000));
+    if (!p || !docs.some((d) => /M[ÉE]DIAS/.test(d.tipo)) || docs.some((d) => /RECIBO/.test(d.tipo))) continue;
+    const ini = iso(f.inicio);
+    out.push({ id: f.id, nome: ficha?.nomeCompleto || p.nome, empresa: p.empresa || "MERIDIAN", inicio: ini, fim: iso(f.fim), vencimento: vencimentoFerias(ini) });
+  }
+  return out;
 }

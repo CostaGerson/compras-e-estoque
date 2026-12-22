@@ -141,14 +141,14 @@ function Calendario({ user, cal, onAnexar, onMudou }) {
       <div className="flex items-center gap-2 mb-3">
         <CalendarClock size={18} style={{ color: C.accent }} />
         <div className="font-bold text-sm" style={{ color: C.navy }}>Calendário de obrigações · {["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][cal.mes - 1]}/{cal.ano}</div>
-        <div className="text-xs ml-auto" style={{ color: C.sub }}>Folha até o 3º dia útil · adiantamento e impostos até o dia 17 · iFood até o dia 25 · clique ou arraste o documento no card</div>
+        <div className="text-xs ml-auto" style={{ color: C.sub }}>Folha até o 3º dia útil · adiantamento e impostos até o dia 17 · iFood e consultoria RH até o dia 25 · clique ou arraste o documento no card</div>
       </div>
       <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))" }}>
         {cal.itens.map((i) => {
           const [c, bg, t] = COR_ST[i.status];
           return (
-            <Soltar key={`${i.empresa}-${i.obrigacao}`} onArquivos={(fs) => onAnexar?.(fs)} dica="Solte para enviar">
-            <button onClick={() => (i.anexos?.length ? setVer(i) : onAnexar?.(null))} title={i.anexos?.length ? "Clique para ver e baixar os anexos" : "Clique para enviar o documento"} className="w-full h-full text-left rounded-lg p-3 transition-shadow hover:shadow-md" style={{ background: bg }}>
+            <Soltar key={`${i.empresa}-${i.obrigacao}`} onArquivos={(fs) => (i.onde ? alerta(i.onde) : onAnexar?.(fs))} dica="Solte para enviar">
+            <button onClick={() => (i.onde ? alerta(i.onde) : i.anexos?.length ? setVer(i) : onAnexar?.(null))} title={i.anexos?.length ? "Clique para ver e baixar os anexos" : "Clique para enviar o documento"} className="w-full h-full text-left rounded-lg p-3 transition-shadow hover:shadow-md" style={{ background: bg }}>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold" style={{ color: C.sub }}>{i.empresa}</span>
                 <span className="text-[10px] font-bold flex items-center gap-1" style={{ color: c }}>
@@ -160,6 +160,7 @@ function Calendario({ user, cal, onAnexar, onMudou }) {
                 até {dBR(i.prazo)}{i.status !== "OK" && (i.dias >= 0 ? ` · faltam ${i.dias} dia(s)` : ` · ${-i.dias} dia(s) de atraso`)}
                 {i.parcial && ` · falta ${i.faltam.join(" e ")}`}
               </div>
+              {i.critica && <div className="text-[11px] mt-1 font-semibold flex items-start gap-1" style={{ color: C.red }}><AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span>{i.critica}</span></div>}   {/* v1733 */}
               <div className="text-[10px] mt-1 flex items-center gap-1" style={{ color: c }}>{i.anexos?.length ? <><Paperclip size={11} /> {i.anexos.length} anexo(s) · clique para baixar</> : <><Upload size={11} /> {i.status === "OK" ? "enviar outro" : "enviar documento"}</>}</div>
             </button>
             </Soltar>
@@ -586,7 +587,7 @@ function FichaModal({ user, pessoa, onClose }) {
 }
 
 /* ---------------- financeiro do RH ---------------- */
-const CAT = { FOLHA: "Folha", DECIMO13: "13º salário", ADIANTAMENTO: "Adiantamento", INSS: "INSS", FGTS: "FGTS", IFOOD: "iFood", COLAB: "Colab+", RESCISAO: "Rescisão", ESTAGIO: "Estágio", OUTRO: "Outro" };
+const CAT = { FOLHA: "Folha", DECIMO13: "13º salário", ADIANTAMENTO: "Adiantamento", INSS: "INSS", FGTS: "FGTS", IFOOD: "iFood", COLAB: "Colab+", CONSRH_FATURA: "Consultoria RH · fatura", CONSRH_BOLETO: "Consultoria RH · boleto", RESCISAO: "Rescisão", ESTAGIO: "Estágio", OUTRO: "Outro" };
 function FinanceiroRH({ user, d, onSalvo, onAnexar }) {
   const setImp = () => onAnexar(null);
   const [ifood, setIfood] = useState(false);
@@ -601,7 +602,7 @@ function FinanceiroRH({ user, d, onSalvo, onAnexar }) {
         </Soltar>
         <button onClick={() => setConta(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Receipt size={15} /> Lançar conta a pagar</button>
         <div className="text-xs ml-2 flex-1" style={{ color: C.sub, minWidth: 260 }}>
-          Folhas (fopag + líquidos), guias de INSS e FGTS, relatório de recarga do iFood (com o boleto em PDF ou o TXT do PIX copia e cola), boleto Colab+, recibos, rescisões e outros: o sistema reconhece cada documento, acha a conta a pagar certa, atualiza e anexa.
+          Folhas (fopag + líquidos), guias de INSS e FGTS, relatório de recarga do iFood (com o boleto em PDF ou o TXT do PIX copia e cola), boleto Colab+, fatura e boleto da consultoria RH, recibos, rescisões e outros: o sistema reconhece cada documento, acha a conta a pagar certa, atualiza e anexa.
         </div>
       </div>
       <Calendario user={user} cal={d.calendario} onAnexar={onAnexar} onMudou={() => onSalvo?.("Arquivo excluído.")} />

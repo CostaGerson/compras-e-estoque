@@ -1061,7 +1061,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
 }
 
 /* ---------------- importar documento (folha de pagamento, resumo de líquidos, recibo…) ---------------- */
-const TIPO_DOC = { JA: ["Já importado", C.red, C.redSoft], FOLHA: ["Folha de pagamento", C.blue, C.blueSoft], RECIBO: ["Recibo", C.roxo, C.roxoSoft], GUIA: ["Guia", C.yellow, C.yellowSoft], OUTRO: ["Outro documento", C.sub, C.panel2], IFOOD: ["iFood · recarga", C.red, C.redSoft], COLAB: ["Colab+ · boleto", C.red, C.redSoft] };
+const TIPO_DOC = { JA: ["Já importado", C.red, C.redSoft], FOLHA: ["Folha de pagamento", C.blue, C.blueSoft], RECIBO: ["Recibo", C.roxo, C.roxoSoft], GUIA: ["Guia", C.yellow, C.yellowSoft], OUTRO: ["Outro documento", C.sub, C.panel2], IFOOD: ["iFood · recarga", C.red, C.redSoft], COLAB: ["Colab+ · boleto", C.red, C.redSoft], CONSRH: ["Consultoria RH", C.blue, C.blueSoft] };
 export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
   const [arqs, setArqs] = useState([]);       // [{ nome, conteudo }]
   const [r, setR] = useState(null);           // { itens, naoReconhecidos }
@@ -1120,7 +1120,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
       setAn(Object.fromEntries((j.analise || []).map((x) => [x.nome, { ok: !x.jaEnviado, competencia: x.competencia }])));
       const ja = (j.analise || []).map((x) => x.arquivoId).filter(Boolean);
       if (ja.length) setBaixaIds((v) => [...new Set([...v, ...ja])]);
-      setEsc(Object.fromEntries(j.itens.map((it) => [it.chave, { destino: it.jaImportado ? "IGNORAR" : it.alvo ? it.alvo.id : ["RECIBO", "GUIA", "BORDERO", "COLAB"].includes(it.tipo) || (it.tipo === "FOLHA" && it.novo) ? "CRIAR" : "IGNORAR", criar: it.novo || { titulo: it.descricao, parceiro: "", vencimento: "", contaId: null },
+      setEsc(Object.fromEntries(j.itens.map((it) => [it.chave, { destino: it.jaImportado ? "IGNORAR" : it.alvo ? it.alvo.id : ["RECIBO", "GUIA", "BORDERO", "COLAB", "CONSRH"].includes(it.tipo) || (it.tipo === "FOLHA" && it.novo) ? "CRIAR" : "IGNORAR", criar: it.novo || { titulo: it.descricao, parceiro: "", vencimento: "", contaId: null },
         valor: it.valor, atualizarValor: !!it.atualizarValor, vencimento: it.vencimento || "", pix: it.pix || "" }])));
       return j;
     }
@@ -1154,6 +1154,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
         const e = esc[it.chave];
         return { tipo: it.tipo, valor: it.tipo === "OUTRO" ? Number(e.valor) || 0 : it.valor, comp: it.comp, descricao: it.descricao, arquivos: it.arquivos,
           rateio: it.rateio || null, vencimento: (it.tipo === "IFOOD" || it.tipo === "COLAB" ? e.vencimento : it.vencimento) || null, pix: e.pix || "", boleto: it.boleto || null, empresa: it.empresa, guia: it.guia, atualizarValor: !!e.atualizarValor, hashes: it.hashes || [],
+          ...(it.tipo === "CONSRH" ? { criticas: it.criticas || [], fatura: it.fatura || null, refTexto: it.refTexto } : {}),   // v1733
           ...(it.tipo === "FOLHA" ? { funcionarios: it.funcionarios, adiantamento: !!it.adiantamento, refTexto: it.refTexto } : {}),   // v1079 — um lançamento por pessoa
           ...(e.destino === "CRIAR" ? { criar: e.criar } : { alvoId: Number(e.destino) }) };
       });
@@ -1304,6 +1305,19 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
                 {it.tipo === "RECIBO" && it.itens?.length > 0 && (
                   <div className="text-xs mb-2" style={{ color: C.sub }}>{it.itens.map((x) => `${x.desc}: ${brl(x.valor)}`).join(" · ")}</div>
                 )}
+                {/* v1733 — consultoria de RH: cobrado × esperado pela Matriz e críticas */}
+                {it.tipo === "CONSRH" && it.resumo && (
+                  <div className="text-xs mb-2 p-2.5 rounded-lg" style={{ background: C.panel2, color: C.text }}>
+                    Fixo <b>{moeda(it.resumo.fixo)}</b> + {it.resumo.qtd} pessoa(s) <b>{moeda(it.resumo.variavel)}</b> = <b>{moeda(it.resumo.valor)}</b>
+                    <div style={{ color: C.sub }}>Esperado pela Matriz: {moeda(it.resumo.esperado)} ({it.resumo.qtdEsperada} pessoas){Math.abs(it.resumo.dif) > 0.009 ? <b style={{ color: it.resumo.dif > 0 ? C.red : C.yellow }}> · cobrado {moeda(Math.abs(it.resumo.dif))} a {it.resumo.dif > 0 ? "mais" : "menos"}</b> : " · confere"}</div>
+                  </div>
+                )}
+                {it.tipo === "CONSRH" && (it.criticas?.length > 0 ? (
+                  <div className="text-xs mb-2 p-2.5 rounded-lg" style={{ background: C.redSoft, color: C.text, border: `1px solid ${C.red}44` }}>
+                    <div className="font-bold mb-1" style={{ color: C.red }}>⚠ {it.criticas.length} divergência(s) — vira crítica na conta</div>
+                    {it.criticas.map((a, i) => <div key={i}>{a}</div>)}
+                  </div>
+                ) : it.fatura && <div className="text-xs mb-2 p-2 rounded" style={{ background: C.greenSoft, color: C.green }}>✓ Fatura{it.boleto ? " e boleto" : ""} sem erro de cobrança.</div>)}
                 {it.avisos.length > 0 && <div className="text-xs mb-2 p-2 rounded" style={{ background: C.yellowSoft, color: C.text }}>{it.avisos.map((a, i) => <div key={i}>⚠ {a}</div>)}</div>}
                 {it.tipo === "FOLHA" && it.matriz && !it.matriz.semMatriz && (() => {
                   const m = mtz[it.chave] || {};
@@ -1371,7 +1385,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
                 )}
                 {alvo && alvo.status !== "PAGO" && it.rateio?.length > 0 && (
                   <div className="text-[11px] mt-1" style={{ color: C.sub }}>
-                    Novo rateio (pelo líquido de cada setor): {it.rateio.map((x) => `${contasPorId[x.contaId] ? `${contasPorId[x.contaId].codigo} ${contasPorId[x.contaId].nome}` : x.contaId} ${brl(x.pct)}%`).join(" · ")}
+                    Novo rateio ({it.tipo === "CONSRH" ? "fixo na administração, colaboradores por setor" : "pelo líquido de cada setor"}): {it.rateio.map((x) => `${contasPorId[x.contaId] ? `${contasPorId[x.contaId].codigo} ${contasPorId[x.contaId].nome}` : x.contaId} ${brl(x.pct)}%`).join(" · ")}
                   </div>
                 )}
                 {e.destino === "CRIAR" && (

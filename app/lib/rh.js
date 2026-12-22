@@ -242,6 +242,37 @@ export async function calendario(comp = mesAtual()) {
         enviados: env.map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anexFer.filter((x) => x.tituloId === t.id), tituloId: t.id });
     }
   } catch (e) { console.log("rh/calendario ferias:", e.message); }
+  // v1733 — médias de férias enviadas sem o recibo: a conta a pagar não foi criada
+  try {
+    const { feriasSemRecibo } = await import("@/lib/rhFeriasDoc");
+    for (const f of await feriasSemRecibo(comp)) {
+      const dias = Math.round((new Date(`${f.vencimento}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000), br = (s) => s.split("-").reverse().join("/");
+      out.push({ empresa: f.empresa, obrigacao: `FERIASREC|${f.id}`, descricao: `Recibo de férias de ${f.nome} · gozo ${br(f.inicio)} a ${br(f.fim)}`, prazo: f.vencimento, dias, feito: false, parcial: false, faltam: ["recibo"],
+        status: dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE", critica: "Só as médias foram enviadas: sem o recibo, a conta a pagar não foi lançada.", enviados: [], anexos: [], onde: "Envie o recibo em RH › Plano de férias › Recibos e médias. A conta a pagar é criada com o líquido do recibo." });
+    }
+  } catch (e) { console.log("rh/calendario ferias sem recibo:", e.message); }
+  // v1733 — consultoria de RH (Freccia): fatura + boleto do mês (vence dia 25), a partir de dez/2026; vão para a conta recorrente
+  if (comp >= "2026-12") try {
+    const { garantirConsultoriaRh, recConsultoria } = await import("@/lib/consultoriaRhDb");
+    const { criticaNossa } = await import("@/lib/consultoriaRh");
+    await garantirConsultoriaRh();
+    const { rec } = await recConsultoria();
+    if (rec) {
+      const t = await prisma.finTitulo.findFirst({ where: { recorrenciaId: rec.id, competencia: comp, status: { not: "CANCELADO" } }, select: { id: true, critica: true } });
+      const env = envios.filter((e) => /^CONSRH_/.test(e.categoria));
+      const ids = [...new Set([t?.id, ...env.map((e) => e.tituloId)].filter(Boolean))];
+      const anx = ids.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: ids } }, orderBy: { createdAt: "asc" }, select: { id: true, tituloId: true, nome: true, tamanho: true, criadoPorNome: true, createdAt: true } }) : [];
+      const crits = ids.length ? await prisma.finTitulo.findMany({ where: { id: { in: ids } }, select: { critica: true } }) : [];
+      // o arquivo excluído pelo card volta a faltar
+      const temDoc = (cat) => env.some((e) => e.categoria === cat && anx.some((x) => x.nome === e.arquivo));
+      const faltam = [["CONSRH_FATURA", "fatura"], ["CONSRH_BOLETO", "boleto"]].filter(([c]) => !temDoc(c)).map(([, n]) => n);
+      const feito = !faltam.length, prazo = iso(diasUteisAntes(`${comp}-25`, 3));
+      const dias = Math.round((new Date(`${prazo}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000);
+      out.push({ empresa: "MERIDIAN", obrigacao: "CONSRH", descricao: `Consultoria RH: fatura de ${nomeMes(ant)} + boleto · vence 25/${String(mm).padStart(2, "0")}`, prazo, dias, feito, parcial: faltam.length === 1, faltam,
+        status: feito ? "OK" : dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE", critica: crits.map((x) => criticaNossa(x.critica)).filter(Boolean).join(" ") || null,
+        enviados: env.map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anx, tituloId: t?.id || null });
+    }
+  } catch (e) { console.log("rh/calendario consultoria:", e.message); }
   return { competencia: comp, ano: a, mes: mm, itens: out };
 }
 

@@ -13,7 +13,7 @@ import { ehGuia, guiasComValor } from "@/lib/finGuias";
 export const assinaturaMatriz = (p, rateio, valorGuia) => ({
   titulo: String(p.titulo || "").toUpperCase(), parceiro: SEM_PARCEIRO(p.parceiro) ? null : String(p.parceiro).toUpperCase(),
   valor: valorGuia ? null : r2(p.valor), dia: Number(p.dia) || 1, util: !!p.util, periodicidade: Math.max(1, Number(p.periodicidade) || 1),
-  rateio: String(p.chave || "").startsWith("MATRIZ|pessoal|") ? (rateio || []).map((r) => [Number(r.contaId) || null, r2(r.pct)]).sort() : null,
+  rateio: p.espelhaRateio || String(p.chave || "").startsWith("MATRIZ|pessoal|") ? (rateio || []).map((r) => [Number(r.contaId) || null, r2(r.pct)]).sort() : null,
 });
 // jsonb do Postgres reordena as chaves: compara em ordem fixa
 const canon = (o) => Array.isArray(o) ? o.map(canon) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o;
@@ -32,6 +32,7 @@ async function matrizOficial() {
 
 export async function montarMatrizRec() {
   await garantirContas();
+  try { await (await import("@/lib/consultoriaRhDb")).garantirConsultoriaRh(); } catch (e) { console.log("consultoria rh:", e.message); }   // v1733 — uma vez
   const m = await matrizOficial();
   if (!m) return { error: "Matriz oficial não encontrada." };
   const { propostas, totalMatriz } = propostasDaMatriz(m.dados);
@@ -48,7 +49,7 @@ export async function montarMatrizRec() {
     const difValor = e && ((!valorGuia && Math.abs(Number(e.valor) - r2(p.valor)) > 0.009)
       || e.diaVencimento !== p.dia || !!e.diaUtil !== !!p.util
       || (e.periodicidade || 1) !== Math.max(1, Number(p.periodicidade) || 1));
-    const difRateio = e && p.chave.startsWith("MATRIZ|pessoal|") && !mesmoRateio(e.rateio, rateio);
+    const difRateio = e && (p.espelhaRateio || p.chave.startsWith("MATRIZ|pessoal|")) && !mesmoRateio(e.rateio, rateio);
     // v192 — nome e fornecedor também espelham (fornecedor "A DEFINIR" na Matriz não apaga o que foi informado na conta)
     const difNome = e && (String(e.titulo) !== String(p.titulo).toUpperCase() || (!SEM_PARCEIRO(p.parceiro) && String(e.parceiro) !== String(p.parceiro).toUpperCase()));
     const sig = assinaturaMatriz(p, rateio, valorGuia);
@@ -95,7 +96,7 @@ export async function aplicarMatrizRec({ quem, chaves, atualizar = [], encerrar 
         const up = { ...(p.valorGuia ? {} : { valor: r2(p.valor) }), diaVencimento: p.dia, diaUtil: !!p.util,
                      periodicidade: Math.max(1, Number(p.periodicidade) || 1), ...(p.obs ? { observacao: p.obs } : {}),
                      titulo: String(p.titulo).toUpperCase(), ...(SEM_PARCEIRO(p.parceiro) ? {} : { parceiro: String(p.parceiro).toUpperCase() }), matrizSnap: p.sig };
-        if (p.chave.startsWith("MATRIZ|pessoal|") && rt.rateio) up.rateio = rt.rateio;
+        if ((p.espelhaRateio || p.chave.startsWith("MATRIZ|pessoal|")) && rt.rateio) up.rateio = rt.rateio;
         const rec = await prisma.finRecorrencia.update({ where: { id: p.recorrenciaId }, data: up });
         // v192 — as contas em aberto deste mês em diante espelham a Matriz (nome, fornecedor, valor, rateio e vencimento),
         // menos as alteradas pontualmente no contas a pagar
@@ -333,7 +334,7 @@ const ehPessoal = (k) => k.startsWith("MATRIZ|pessoal|") || /^NORT\|(FOLHA5|ADIA
 export async function sincronizarPessoal(quem) {
   const m = await montarMatrizRec();
   if (m.error) return m;
-  const pes = (m.propostas || []).filter((p) => ehPessoal(p.chave));
+  const pes = (m.propostas || []).filter((p) => ehPessoal(p.chave) || p.espelhaRateio);   // v1733 — + consultoria de RH (muda com o quadro)
   return aplicarMatrizRec({
     quem, chaves: pes.filter((p) => !p.jaExiste).map((p) => p.chave), atualizar: pes.filter((p) => p.mudou).map((p) => p.chave),
     encerrar: (m.obsoletas || []).filter((o) => o.chave.startsWith("MATRIZ|pessoal|")).map((o) => o.id),

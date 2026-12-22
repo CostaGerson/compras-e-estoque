@@ -3,6 +3,7 @@
 // · demais custos → uma conta recorrente cada (pessoal: salário por pessoa + guias/benefícios com rateio por área)
 // · faturas de cartão (Bradesco, BB, Itaú, Caixa) com valor zero
 import { calcularMatriz } from "@/lib/matriz";
+import { CONTA_FIXO, contaVariavel } from "@/lib/consultoriaRh";
 
 const N = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -41,6 +42,7 @@ export const PCT_ADIANTAMENTO = 0.4;
 // Pró-labore dos sócios (IGOR, PEDRO, MAYCON): fixo por mês
 export const PRO_LABORE_FIXO = 6000;
 
+const soma0 = (m, k, v) => { if (v) m[k] = (m[k] || 0) + v; };
 // soma por conta → rateio em % (fecha 100 no último)
 function rateioDe(mapa) {
   const tot = Object.values(mapa).reduce((s, v) => s + v, 0);
@@ -66,6 +68,17 @@ export function propostasDaMatriz(dados) {
       // o item pode definir dia próprio e periodicidade; num item periódico o `valor` da Matriz
       // é o peso MENSAL e `valorParcela` é o que sai do caixa de fato naquele mês
       const per = Math.max(1, Number(it.periodicidade) || 1);
+      // v1733 — consultoria de RH: um boleto só = mensalidade fixa + valor de cada pessoa ativa; o rateio separa por setor
+      if (area === "administracao" && it.consultoriaRH) {
+        const m = { [CONTA_FIXO]: Number(it.valor) || 0 };
+        for (const p of calc.pessoas) soma0(m, contaVariavel(p.depto), p.c.consRh);
+        const cob = calc.pessoas.filter((p) => p.c.consRh > 0), tot0 = Object.values(m).reduce((s, v) => s + v, 0);
+        add({ chave: `MATRIZ|${area}|${it.id}`, grupo, titulo: it.natureza, valor: tot0, pesoMensal: r2(tot0), periodicidade: 1, inicio: it.inicio || null,
+          ...(it.dia ? { dia: Number(it.dia) } : {}), ...(it.parceiro ? { parceiro: String(it.parceiro).toUpperCase() } : {}),
+          rateio: rateioDe(m), espelhaRateio: true,
+          obs: `Fixo R$ ${r2(it.valor).toFixed(2).replace(".", ",")} + ${cob.length} pessoa(s) ativa(s) na Matriz (R$ ${r2(tot0 - (Number(it.valor) || 0)).toFixed(2).replace(".", ",")}) · a fatura enviada pelo RH atualiza o valor do mês` });
+        continue;
+      }
       add({
         chave: `MATRIZ|${area}|${it.id}`, grupo, titulo: it.natureza,
         valor: per > 1 ? (it.valorParcela ?? r2(Number(it.valor) * per)) : it.valor,

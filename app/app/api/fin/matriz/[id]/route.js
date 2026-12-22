@@ -7,6 +7,7 @@ const MAX_VERSOES = 60;
 
 export async function GET(req, { params }) {
   if (!(await usuarioGerencial(new URL(req.url).searchParams.get("u")))) return negadoGerencial();
+  try { await (await import("@/lib/consultoriaRhDb")).garantirConsultoriaRh(); } catch (e) { console.log("consultoria rh:", e.message); }   // v1733
   const m = await prisma.finMatriz.findUnique({ where: { id: Number(params.id) } });
   if (!m) return Response.json({ error: "Matriz não encontrada." }, { status: 404 });
   // v173 — crítica: freelancer do mês passado acima do % previsto na Matriz

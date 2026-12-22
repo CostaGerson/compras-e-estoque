@@ -351,7 +351,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
       {aba === "pessoal" && <Pessoal dados={dados} calc={calc} muda={muda} cenario={!doc.oficial} />}
       {aba === "vidaVegetativa" && <Lista titulo="Vida vegetativa" sub="Custos fixos do imóvel e da estrutura." itens={dados.vidaVegetativa} set={(f) => muda("vidaVegetativa", f)} cdb />}
       {aba === "logistica" && <Lista titulo="Logística / Manutenção" sub="Veículos, seguros, impostos e manutenção." itens={dados.logistica} set={(f) => muda("logistica", f)} cdb />}
-      {aba === "administracao" && <Lista titulo="Administração" sub="Contribuições, serviços, assinaturas e eventos." itens={dados.administracao} set={(f) => muda("administracao", f)} cdb />}
+      {aba === "administracao" && <Lista titulo="Administração" sub="Contribuições, serviços, assinaturas e eventos." itens={dados.administracao} set={(f) => muda("administracao", f)} cdb variavelRh={calc.pessoas.reduce((a, p) => a + p.c.consRh, 0)} />}
       {aba === "sistemas" && <Lista titulo="Sistemas especializados" sub="Softwares de produção e gestão." itens={dados.sistemas} set={(f) => muda("sistemas", f)} cdb />}
       {aba === "dividas" && <Lista titulo="Dívidas" sub={dados.notas?.dividas || "Parcelas mensais de dívidas e empréstimos."} itens={dados.dividas} set={(f) => muda("dividas", f)} />}
       {aba === "producao" && <Producao dados={dados} calc={calc} muda={muda} mg={doc.oficial ? dados.metasGestao : null} />}
@@ -666,7 +666,7 @@ function KvBase({ k, v, cor, extra, compacto }) {
 }
 
 /* ---------------- LISTAS (vida vegetativa, logística, adm, sistemas, dívidas) ---------------- */
-function Lista({ titulo, sub, itens = [], set, cdb }) {
+function Lista({ titulo, sub, itens = [], set, cdb, variavelRh = null }) {
   const total = itens.filter((i) => i.ativo !== false).reduce((s, i) => s + (Number(i.valor) || 0), 0);
   const alt = (id, k, v) => set((l) => l.map((i) => (i.id === id ? { ...i, [k]: v } : i)));
   const add = () => set((l) => [...(l || []), { id: novoId("i"), natureza: "", valor: 0, cdb: false, obs: "" }]);
@@ -697,7 +697,8 @@ function Lista({ titulo, sub, itens = [], set, cdb }) {
           <tbody>{itens.map((i) => (
             <tr key={i.id} style={{ borderTop: `1px solid ${C.line}`, opacity: i.ativo === false ? 0.45 : 1 }}>
               <td className="px-4 py-1.5" style={{ minWidth: 220 }}><TxtInput value={i.natureza} onChange={(v) => alt(i.id, "natureza", v)} placeholder="NATUREZA" />
-                {i.semRecorrencia && <div className="text-[10px] mt-0.5" style={{ color: C.sub }} title="As parcelas já estão lançadas uma a uma no contas a pagar">parcelas no contas a pagar · não gera recorrência</div>}</td>
+                {i.semRecorrencia && <div className="text-[10px] mt-0.5" style={{ color: C.sub }} title="As parcelas já estão lançadas uma a uma no contas a pagar">parcelas no contas a pagar · não gera recorrência</div>}
+                {i.consultoriaRH && <div className="text-[10px] mt-0.5" style={{ color: C.sub }}>só a mensalidade fixa · o valor por colaborador está no custo de cada funcionário{variavelRh != null ? ` (${moeda(variavelRh)}) · boleto previsto ${moeda((Number(i.valor) || 0) + variavelRh)}` : ""}</div>}</td>
               <td className="px-2 py-1.5" style={{ minWidth: 200 }}><TxtInput value={i.parceiro || ""} onChange={(v) => alt(i.id, "parceiro", v)} placeholder="A DEFINIR" /></td>
               <td className="px-2 py-1.5 text-right"><NumInput value={i.valor} onChange={(v) => alt(i.id, "valor", v)} width={120} /></td>
               {cdb && <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={!!i.cdb} onChange={(e) => alt(i.id, "cdb", e.target.checked)} /></td>}
@@ -718,7 +719,7 @@ function Lista({ titulo, sub, itens = [], set, cdb }) {
 /* ---------------- PESSOAL ---------------- */
 const COLS_TODAS = [
   ["F", "Salário"], ["G", "Bônus"], ["liquido", "Líquido"], ["inssPatronal", "INSS patr."], ["inssFunc", "INSS func."], ["fgts", "FGTS"],
-  ["vt", "VT"], ["vtDesc", "VT desc."], ["vr", "VR"], ["ps", "PS"], ["ass", "ASS"], ["saldoLivre", "Saldo livre"],
+  ["vt", "VT"], ["vtDesc", "VT desc."], ["vr", "VR"], ["ps", "PS"], ["ass", "ASS"], ["saldoLivre", "Saldo livre"], ["consRh", "Cons. RH"],
   ["decimo", "13º"], ["ferias", "Férias"], ["aviso", "Aviso"], ["multa", "Multa"], ["rFerias", "R. férias"], ["total", "TOTAL"],
 ];
 function Pessoal({ dados, calc, muda, cenario }) {
@@ -779,7 +780,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
                 {ps.map((p) => {
                   const c = calcFuncionario(p, par);
                   const enc = c.inssPatronal + c.inssFunc + c.fgts;
-                  const ben = c.vt + c.vtDesc + c.vr + c.ps + c.ass + c.saldoLivre;
+                  const ben = c.vt + c.vtDesc + c.vr + c.ps + c.ass + c.saldoLivre + c.consRh;
                   const off = p.ativo === false;
                   return (
                     <tr key={p.id} style={{ borderTop: `1px solid ${C.line}`, opacity: off ? 0.45 : 1 }} className="hover:bg-gray-50">
@@ -865,6 +866,7 @@ function EditarFuncionario({ p: inicial, par, onClose, onSalvar, onExcluir }) {
             <Campo t="Plano de saúde"><NumInput value={p.ps} onChange={(v) => s("ps", v)} width="100%" /></Campo>
             <Campo t="Assiduidade" dica="% do salário"><NumInput tipo="pct" value={p.assPct} onChange={(v) => s("assPct", v)} width="100%" /></Campo>
             <Campo t="R. férias"><NumInput value={p.rFerias} onChange={(v) => s("rFerias", v)} width="100%" /></Campo>
+            {par.consultoriaRH && <Campo t="Consultoria RH" dica="0 = não é cobrado"><NumInput value={c.consRh} onChange={(v) => s("consRh", v)} width="100%" /></Campo>}
             <Campo t="Adiantamento salarial" dica="dia 20">
               <label className="flex items-center gap-1.5 text-xs mt-1.5"><input type="checkbox" checked={!!p.adiantamento} onChange={(e) => s("adiantamento", e.target.checked)} /> recebe 40% do salário base</label>
             </Campo>
@@ -876,7 +878,7 @@ function EditarFuncionario({ p: inicial, par, onClose, onSalvar, onExcluir }) {
         </div>
         <div className="rounded-lg p-3 text-xs self-start" style={{ background: C.panel2 }}>
           <div className="font-bold mb-2" style={{ color: C.navy }}>Cálculo ao vivo</div>
-          {[["Líquido", c.liquido], ["INSS patronal", c.inssPatronal], ["INSS funcionário", c.inssFunc], ["FGTS", c.fgts], ["Desconto VT", c.vtDesc], ["Assiduidade", c.ass],
+          {[["Líquido", c.liquido], ["INSS patronal", c.inssPatronal], ["INSS funcionário", c.inssFunc], ["FGTS", c.fgts], ["Desconto VT", c.vtDesc], ["Assiduidade", c.ass], ...(c.consRh ? [["Consultoria RH", c.consRh]] : []),
             ["13º", c.decimo], ["Férias", c.ferias], ["Aviso", c.aviso], ["Multa FGTS", c.multa]].map(([k, v]) => (
             <div key={k} className="flex justify-between py-0.5"><span style={{ color: C.sub }}>{k}</span><span style={{ color: v < 0 ? C.red : C.text }}>{brl(v)}</span></div>
           ))}
@@ -892,6 +894,7 @@ function EditarFuncionario({ p: inicial, par, onClose, onSalvar, onExcluir }) {
               ["Dia 20 · INSS e FGTS", c.inssPatronal + c.inssFunc + c.fgts],
               ["Dia 29 · iFood", c.vt + c.vtDesc + c.vr + c.saldoLivre],
               ["Dia 10 · plano de saúde", c.ps],
+              ["Dia 25 · consultoria RH", c.consRh],
               ["Dia 30 · provisões (CDB)", c.provisoes],
             ].filter(([, v]) => Math.abs(v) > 0.004);
             return (
@@ -1051,6 +1054,13 @@ function Parametros({ dados, muda }) {
           <div key={k} className="flex items-center justify-between py-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
             <span>{t}</span>
             <NumInput tipo={tipo} casas={tipo === "num" ? 0 : 2} value={p[k]} onChange={(v) => s(k, v)} width={100} />
+          </div>
+        ))}
+        {/* v1733 — consultoria de RH cobrada por pessoa */}
+        {p.consultoriaRH && [["porColaborador", "Consultoria RH · por colaborador (R$/mês)"], ["porSocio", "Consultoria RH · por sócio (R$/mês)"]].map(([k, t]) => (
+          <div key={k} className="flex items-center justify-between py-2 text-sm" style={{ borderTop: `1px solid ${C.line}` }}>
+            <span>{t}</span>
+            <NumInput value={p.consultoriaRH[k]} onChange={(v) => s("consultoriaRH", { ...p.consultoriaRH, [k]: v })} width={100} />
           </div>
         ))}
       </Cartao>
