@@ -324,6 +324,21 @@ async function cancelarEncargosGemeos() {
   return n;
 }
 
+// v1740 — portal próprio: quem antecipa é o PRÓPRIO cliente, então o crédito no extrato já é o pagamento final.
+// Contrato casado com o crédito → os títulos dele ficam pagos pelo cliente na data do crédito (nada a esperar no vencimento).
+async function liquidarPortalProprio(quem) {
+  const { liquidar } = await import("@/lib/finAntecipados");
+  const cs = await prisma.finAntecipacao.findMany({ where: { forma: "PORTAL_PROPRIO", lancamentoId: { not: null } }, select: { id: true, data: true, lancamentoId: true } });
+  let n = 0;
+  for (const c of cs) {
+    const ts = await prisma.finTitulo.findMany({ where: { antecipacaoId: c.id, tipo: "RECEBER", status: "PAGO", liquidadoEm: null, antecipadoForma: "PORTAL_PROPRIO" }, select: { id: true } });
+    if (!ts.length) continue;
+    const l = await prisma.finLancamento.findUnique({ where: { id: c.lancamentoId }, select: { data: true } });
+    for (const t of ts) { await liquidar(t.id, new Date(l?.data || c.data).toISOString().slice(0, 10), quem || "EXTRATO DO BANCO", { relatorio: true }); n++; }
+  }
+  return n;
+}
+
 export async function conciliarAntecipacoesPendentes(quem) {
   const vinc = await prisma.finAntecipacao.findMany({ where: { lancamentoId: { not: null } }, select: { id: true, lancamentoId: true } });
   const ids = vinc.map((v) => v.lancamentoId);
@@ -337,6 +352,7 @@ export async function conciliarAntecipacoesPendentes(quem) {
   pend.sort((x, y) => Number(x.contrato.startsWith("REC-")) - Number(y.contrato.startsWith("REC-")));   // o contrato numerado abre o crédito primeiro
   for (const a of pend) if (await abrirCredito(a, quem).catch(() => false)) n++;
   await cancelarEncargosGemeos().catch(() => 0);
+  await liquidarPortalProprio(quem).catch((e) => console.error("[v1740]", e.message));
   return n;
 }
 

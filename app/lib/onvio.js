@@ -100,6 +100,18 @@ const enviar = (campos, extra) => {
 };
 const textoPag = (html) => ent(String(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 
+// v1740 — só vale como verificação humana quando ela está NA TELA (campo ou caixa do desafio); a palavra "captcha" em scripts,
+// estilos e textos de configuração da página não conta. Achou → para: o sistema não resolve nem contorna.
+export function pedeCaptcha(html) {
+  const tela = String(html || "").replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>|<template[\s\S]*?<\/template>/gi, " ");
+  for (const [tag] of tela.matchAll(/<(?:input|div|iframe|img|section)\b[^>]*>/gi)) {
+    if (/\sname\s*=\s*["']?(captcha|g-recaptcha-response|h-captcha-response|cf-turnstile-response|arkose)/i.test(tag)) return "campo de captcha";
+    const prov = tag.match(/data-captcha-provider\s*=\s*["']?([\w-]+)/i); if (prov) return prov[1];
+    if (/data-captcha-sitekey|class\s*=\s*["'][^"']*(g-recaptcha|h-captcha|cf-turnstile)|src\s*=\s*["'][^"']*(recaptcha|hcaptcha|challenges\.cloudflare|arkoselabs)/i.test(tag)) return "desafio na página";
+  }
+  return null;
+}
+
 // anda pelas telas do login a partir da página atual; devolve { code, state }
 async function percorrer(nav, p, cred, codigo) {
   const vistos = {};
@@ -110,7 +122,8 @@ async function percorrer(nav, p, cred, codigo) {
     // formulário de volta para o Onvio (code + state)
     const volta = forms.find((f) => f.action && /onvio\.com\.br/.test(f.action) && f.campos.some((c) => c.nome === "code"));
     if (volta) { p = await nav.pagina(new URL(volta.action, p.url).href, { ...enviar(volta.campos.map((c) => ({ ...c, tipo: "hidden" })), {}) }); continue; }
-    if (/name=["']captcha["']|data-captcha|arkose|hcaptcha|recaptcha|turnstile/i.test(p.html) && /captcha/i.test(p.html)) throw new ErroPortal("CAPTCHA", "o portal pediu a verificação de “não sou um robô”; o sistema não passa por ela");
+    const cap = pedeCaptcha(p.html);
+    if (cap) throw new ErroPortal("CAPTCHA", `o portal pediu a verificação de “não sou um robô” (${cap}, em ${caminho}); o sistema não passa por ela`);
     const f = forms.find((x) => x.campos.some((c) => ["username", "password", "code"].includes(c.nome))) || forms.find((x) => x.metodo === "POST");
     const url = () => new URL(f?.action || p.url, p.url).href;
     if (/\/login\/identifier/.test(caminho)) {

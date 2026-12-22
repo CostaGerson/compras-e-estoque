@@ -52,6 +52,11 @@ const inpS = { background: C.panel, border: `1px solid ${C.line}`, color: C.text
 export function sitAntecipado(t) {
   // v546 — pago (cliente pagou) · recompra solicitada · recomprado (aguarda o cliente) · a vencer · vencido
   const k = t.sitAnt || (t.cobranca === "RECOMPRADO" ? (t.status === "PAGO" ? "LIQUIDADO" : "RECOMPRADO") : t.liquidadoEm ? (t.liquidacao === "RECOMPRA" ? "RECOMPRADO" : "LIQUIDADO") : t.recompraId ? "COBRADO" : t.vencimento < hojeISO() ? "VENCIDO" : "A_VENCER");
+  // v1740 — portal próprio do cliente: a baixa é o crédito no extrato, não o vencimento do título
+  if (t.antecipadoForma === "PORTAL_PROPRIO" && ["A_VENCER", "VENCIDO"].includes(k)) {
+    const lim = t.antecipadoEm ? new Date(Date.parse(`${String(t.antecipadoEm).slice(0, 10)}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10) : null;
+    return lim && lim < hojeISO() ? { k, t: "Crédito do portal não achado no extrato", c: C.red, bg: C.redSoft } : { k, t: "Antecipado — aguarda crédito no extrato", c: C.yellow, bg: C.yellowSoft };
+  }
   const dPago = t.cobranca === "RECOMPRADO" ? t.dataPagamento : t.liquidadoEm;
   return {
     A_VENCER: { k, t: "A vencer", c: C.yellow, bg: C.yellowSoft },
