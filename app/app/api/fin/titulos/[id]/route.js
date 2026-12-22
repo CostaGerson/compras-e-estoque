@@ -81,13 +81,13 @@ export async function PATCH(req, { params }) {
       const hist = Array.isArray(t.reprogramacoes) ? [...t.reprogramacoes] : [];
       const dVolta = ant.vencAntes ? dataUTC(ant.vencAntes) : t.vencimento;
       if (ant.vencAntes && ant.vencAntes !== t.vencimento.toISOString().slice(0, 10)) hist.push({ de: t.vencimento.toISOString().slice(0, 10), para: ant.vencAntes, em, por, desfeito: true });
-      notas.push({ texto: `PROTESTO SUSTADO/RETIRADO (${ant.cartorio}º Tabelionato). Valor volta a ${brl(ant.principal)}.`, por, em });
+      notas.push({ texto: `PROTESTO SUSTADO/RETIRADO (${ant.cartorio === "DIGITAL" ? "protesto digital" : `${ant.cartorio}º Tabelionato`}). Valor volta a ${brl(ant.principal)}.`, por, em });
       const n = await prisma.finTitulo.update({ where: { id }, data: { protesto: Prisma.DbNull, valor: ant.principal, rateio: ant.rateioOrig || t.rateio, vencimento: dVolta,
         ...(t.recorrenciaId ? {} : { competencia: mesDe(dVolta.toISOString().slice(0, 10)) }), ...(ant.vencOrigAntes === null ? { vencimentoOriginal: null } : {}), reprogramacoes: hist, notas, ...quem } });
       return Response.json(tituloOut(n));
     }
-    const cart = Number(b.cartorio);
-    if (![1, 2, 3, 4].includes(cart)) return Response.json({ error: "Escolha o tabelionato (1º a 4º)." }, { status: 400 });
+    const cart = b.cartorio === "DIGITAL" ? "DIGITAL" : Number(b.cartorio);   // v1731 — protesto digital
+    if (!["DIGITAL", 1, 2, 3, 4].includes(cart)) return Response.json({ error: "Escolha o tabelionato (1º a 4º) ou protesto digital." }, { status: 400 });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.prazo || ""))) return Response.json({ error: "Informe a data máxima de pagamento." }, { status: 400 });
     const principal = r2(ant ? ant.principal : Number(t.valor));
     const total = r2(Number(String(b.total ?? "").replace(/\./g, "").replace(",", ".")) || Number(b.total) || 0);
@@ -109,7 +109,7 @@ export async function PATCH(req, { params }) {
     if (b.prazo !== vAtual) hist.push({ de: vAtual, para: b.prazo, em, por, motivo: "protesto" });
     const protesto = { cartorio: cart, prazo: b.prazo, total, principal, taxas, rateioOrig, em, por,
       vencAntes: ant ? ant.vencAntes : vAtual, vencOrigAntes: ant ? ant.vencOrigAntes : (t.vencimentoOriginal ? t.vencimentoOriginal.toISOString().slice(0, 10) : null) };
-    notas.push({ texto: `PROTESTADO no ${cart}º Tabelionato de Protesto de Títulos de BH · pagar até ${b.prazo.split("-").reverse().join("/")} · total ${brl(total)} (principal ${brl(principal)} + taxas ${brl(taxas)}).`, por, em });
+    notas.push({ texto: `PROTESTADO ${cart === "DIGITAL" ? "· protesto digital" : `no ${cart}º Tabelionato de Protesto de Títulos de BH`} · pagar até ${b.prazo.split("-").reverse().join("/")} · total ${brl(total)} (principal ${brl(principal)} + taxas ${brl(taxas)}).`, por, em });
     const n = await prisma.finTitulo.update({ where: { id }, data: { protesto, valor: total, rateio, vencimento: dataUTC(b.prazo),
       ...(t.recorrenciaId ? {} : { competencia: mesDe(b.prazo) }), ...(t.vencimentoOriginal ? {} : { vencimentoOriginal: t.vencimento }), reprogramacoes: hist, notas, ...quem } });
     return Response.json(tituloOut(n));
