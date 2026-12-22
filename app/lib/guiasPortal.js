@@ -7,6 +7,7 @@
 import { prisma } from "@/lib/prisma";
 import { hashB64, jaImportados } from "@/lib/finHash";
 import { APURACAO_INICIAL, pastaGuia, lerGuia, destinoGuia, guiasVigentes, textoCritica, trocarCritica, mesBR, brl, r2 } from "@/lib/guiasFiscais";
+import { pontoAtivo } from "@/lib/onvioCodigo";
 import { entrar, listarDocumentos, lerCfg, gravarCfg, infoOnvio, ErroPortal } from "@/lib/onvio";
 
 const K = "PORTAL|ONVIO|DOCS";
@@ -164,7 +165,7 @@ export async function processarBoletos(novos, quem) {
 }
 
 let rodando = false;
-export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codigo } = {}) {
+export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codigo, automatico = false } = {}) {
   if (rodando) throw new Error("A leitura do portal já está em andamento.");
   rodando = true;
   const em = new Date().toISOString();
@@ -186,14 +187,17 @@ export async function sincronizarPortal({ quem = "PORTAL DA CONTABILIDADE", codi
     const r = await processarGuias(lidos, quem);
     r.grupos.push(...(await processarBoletos(bols, quem)));
     const ultimo = { em, ok: true, documentos: docs.length, novos: lidos.length + bols.length, grupos: r.grupos, fora: r.fora };
-    const c = await gravarCfg({ situacao: "OK", mensagem: null, tentativas: null, ultimaOk: em, ultimo });
+    const c = await gravarCfg({ situacao: "OK", mensagem: null, tentativas: null, ultimaOk: em, ultimo, diaOk: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) });
     await avisar(r, antesNaoLida);
     return c.ultimo;
   } catch (e) {
     const antes = await lerCfg();
     const situacao = e.situacao || "ERRO", msg = e.message;
     await gravarCfg({ situacao, mensagem: msg, ultimo: { em, ok: false, erro: msg } });
-    if (antes.situacao !== situacao && situacao !== "SEM_ACESSO" && !codigo) await avisarTexto(`Portal da contabilidade (Onvio): não consegui entrar — ${msg}. Abra Financeiro › Portais e senhas › Onvio.`);
+    // v1742 — com o e-mail ligado, o código chega sozinho: só avisa se em 10 minutos o login não andou
+    const espera = situacao === "CODIGO" && !codigo && pontoAtivo(antes);
+    if (espera) setTimeout(async () => { const c = await lerCfg(); if (c.situacao === "CODIGO" && c.ultimo?.em === em) await avisarTexto("Portal da contabilidade (Onvio): o código do e-mail não chegou em 10 minutos. Abra Financeiro › Portais e senhas › Onvio e clique em Ler agora."); }, 10 * 60e3);
+    else if ((automatico || antes.situacao !== situacao) && situacao !== "SEM_ACESSO" && (!codigo || automatico)) await avisarTexto(`Portal da contabilidade (Onvio): não consegui entrar — ${msg}. Abra Financeiro › Portais e senhas › Onvio.`);
     throw e;
   } finally { rodando = false; }
 }
@@ -225,7 +229,7 @@ export function agendarPortal() {
   const rodar = async () => {
     try {
       const c = await lerCfg();
-      if (!c.senha || ["SENHA", "CODIGO", "CAPTCHA", "MFA"].includes(c.situacao)) return;
+      if (!c.senha || ["SENHA", "CAPTCHA", "MFA"].includes(c.situacao) || (c.situacao === "CODIGO" && !pontoAtivo(c))) return;   // v1742 — com o e-mail ligado, o código não trava a rotina
       const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
       const dia = `${p.year}-${p.month}-${p.day}`;
       if (Number(p.hour) < 7 || c.diaOk === dia) return;
@@ -233,7 +237,6 @@ export function agendarPortal() {
       if (tent >= 3) return;
       await gravarCfg({ tentativas: { dia, n: tent + 1 } });
       const r = await sincronizarPortal();
-      await gravarCfg({ diaOk: dia });
       console.log(`[v1736] portal da contabilidade: ${r.novos} documento(s) novo(s)`);
     } catch (e) { console.error("[v1736] portal:", e.message); }
   };

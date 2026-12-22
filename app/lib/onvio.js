@@ -35,7 +35,7 @@ export async function gravarCfg(muda) {
 export async function infoOnvio() {
   const c = await lerCfg();
   const masc = String(c.usuario || "").replace(/^(.{2})[^@]*/, "$1•••");   // v1739 — a tela recebe só mascarado
-  return { usuario: masc, temSenha: !!c.senha, situacao: c.situacao || (c.senha ? "PRONTO" : "SEM_ACESSO"), mensagem: c.mensagem || null, ultimo: c.ultimo || null, ultimaOk: c.ultimaOk || null, salvoPor: c.salvoPor || null, salvoEm: c.salvoEm || null };
+  return { usuario: masc, temSenha: !!c.senha, situacao: c.situacao || (c.senha ? "PRONTO" : "SEM_ACESSO"), mensagem: c.mensagem || null, ultimo: c.ultimo || null, ultimaOk: c.ultimaOk || null, salvoPor: c.salvoPor || null, salvoEm: c.salvoEm || null, emailVistoEm: c.emailVistoEm || null, emailAtivo: !!c.emailVistoEm && Date.now() - Date.parse(c.emailVistoEm) < 10 * 60e3 };
 }
 export async function salvarAcesso({ usuario, senha, quem }) {
   const c = await lerCfg();
@@ -188,7 +188,7 @@ export async function entrar({ codigo } = {}) {
   if (!c.usuario || !c.senha) throw new ErroPortal("SEM_ACESSO", "cadastre o usuário e a senha do portal");
   let s = {}; try { s = c.sessao ? JSON.parse(decifrar(c.sessao)) : {}; } catch { s = {}; }
   const nav = new Navegador(s.jar);
-  const guardar = (muda) => gravarCfg({ sessao: cifrar(JSON.stringify({ jar: nav.jar, token: muda.token ?? null })), pendente: muda.pendente ? cifrar(JSON.stringify(muda.pendente)) : null });
+  const guardar = (muda) => gravarCfg({ sessao: cifrar(JSON.stringify({ jar: nav.jar, token: muda.token ?? null })), pendente: muda.pendente ? cifrar(JSON.stringify(muda.pendente)) : null, pendenteEm: muda.pendente ? new Date().toISOString() : null });
   if (s.token && !codigo) {
     try { const api = API(nav, s.token); await api.json("/api/storage/v1/containers/documents?from=1&pageSize=1"); return api; }
     catch (e) { if (e.situacao !== "SESSAO") throw e; }

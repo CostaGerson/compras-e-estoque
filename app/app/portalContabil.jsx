@@ -41,6 +41,15 @@ export default function PortalContabil({ user }) {
     } catch { setErro("Falha de conexão."); return false; } finally { setSt(""); }
   };
   const salvar = async () => { if (await acao("SALVAR", { usuario, senha, senhaErp })) acao("LER"); };
+  const [copiado, setCopiado] = useState(false);
+  const copiarScript = async () => {
+    setErro("");
+    try {
+      const r = await fetch("/api/fin/portal-contabil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, acao: "SCRIPT", senhaErp }) });
+      const j = await r.json(); if (!r.ok) return setErro(j.error || "Erro.");
+      await navigator.clipboard.writeText(j.script); setCopiado(true); setTimeout(() => setCopiado(false), 3000);
+    } catch { setErro("Não consegui copiar o script."); }
+  };
   const enviar = async (fs) => {
     const l = await Promise.all([...fs].map((f) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok({ nome: f.name, conteudo: r.result }); r.readAsDataURL(f); })));
     if (arq.current) arq.current.value = "";
@@ -76,6 +85,7 @@ export default function PortalContabil({ user }) {
           <div className="mb-2"><Chip x={SIT[d.situacao] || [d.situacao, "sub"]} /></div>
           {d.mensagem && <div className="text-sm mb-2" style={{ color: C.red }}>{d.mensagem}</div>}
           <div className="text-xs mb-3" style={{ color: C.sub }}>Última leitura completa: {hora(d.ultimaOk)}. Roda todo dia a partir das 7h em Fiscal › Apurações e nos boletos de honorários. Parcelamentos da negociação não são alterados.</div>
+          {d.podeAcesso && d.situacao === "CODIGO" && d.emailAtivo && <div className="text-sm mb-3" style={{ color: C.blue }}>O código está sendo buscado no e-mail da Meridian (leva até 2 minutos). Se preferir, digite abaixo.</div>}
           {d.podeAcesso && d.situacao === "CODIGO" && (
             <form className="flex flex-wrap gap-2 mb-3 items-end" onSubmit={(e) => { e.preventDefault(); acao("LER", { codigo }); }}>
               <div><label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-c">Código de verificação</label>
@@ -92,6 +102,18 @@ export default function PortalContabil({ user }) {
           {erro && <div className="text-sm mt-3" style={{ color: C.red }}>{erro}</div>}
         </div>
       </div>
+      {d.podeAcesso && d.temSenha && (
+        <div className="rounded-xl p-4 mb-4" style={cx}>
+          <div className="flex flex-wrap items-center gap-2 mb-2"><b className="text-sm" style={{ color: C.navy }}>Código pelo e-mail da Meridian</b><Chip x={d.emailAtivo ? ["Ligado", "green"] : d.emailVistoEm ? ["Parado", "red"] : ["Não instalado", "yellow"]} />{d.emailVistoEm && <span className="text-xs" style={{ color: C.sub }}>último contato {hora(d.emailVistoEm)}</span>}</div>
+          {!d.emailAtivo && <ol className="text-sm mb-3 pl-5" style={{ listStyle: "decimal", color: C.text }}>
+            <li>Digite sua senha do ERP acima e clique em <b>Copiar script</b>.</li>
+            <li>Logado em contato@meridianpro.com.br, abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer" className="underline" style={{ color: C.blue }}>um projeto novo do Apps Script</a>, apague o que estiver lá e cole.</li>
+            <li>Salve, escolha a função <b>instalar</b>, clique em Executar e autorize.</li>
+          </ol>}
+          <button disabled={!!st || !senhaErp} onClick={copiarScript} className={btn} style={{ border: `1px solid ${C.accent}`, color: C.accent }}>{copiado ? "Copiado" : "Copiar script"}</button>
+          <div className="text-xs mt-2" style={{ color: C.sub }}>O script só procura a mensagem da Thomson Reuters quando há login esperando, e envia apenas os 6 dígitos. O ERP não guarda a senha do e-mail.</div>
+        </div>
+      )}
       {criticas.map((t) => (
         <div key={t.id} className="rounded-xl p-3 mb-2 text-sm flex gap-2" style={{ background: C.redSoft, border: `1px solid ${C.red}55` }}>
           <AlertTriangle size={16} className="shrink-0 mt-0.5" style={{ color: C.red }} />

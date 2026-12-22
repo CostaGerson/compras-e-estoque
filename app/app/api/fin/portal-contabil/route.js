@@ -21,10 +21,11 @@ export async function POST(req) {
   const u = b.acao === "ENVIAR" ? await usuarioMaster(b.usuarioId) : await master(b.usuarioId);
   if (!u) return negado();
   // v1739 — trocar ou apagar o acesso exige a senha do ERP
-  if (["SALVAR", "APAGAR"].includes(b.acao)) { const s = await conferirSenhaErp(u.id, b.senhaErp); if (!s.ok) return Response.json({ error: s.error }, { status: s.status }); }
+  if (["SALVAR", "APAGAR", "SCRIPT"].includes(b.acao)) { const s = await conferirSenhaErp(u.id, b.senhaErp); if (!s.ok) return Response.json({ error: s.error }, { status: s.status }); }
   try {
     if (b.acao === "SALVAR") await salvarAcesso({ usuario: b.usuario, senha: b.senha, quem: nomeU(u) });
     else if (b.acao === "APAGAR") await apagarAcesso();
+    else if (b.acao === "SCRIPT") { const { SCRIPT, tokenCodigo } = await import("@/lib/onvioCodigo"); return Response.json({ script: SCRIPT.replace("COLE_AQUI_O_TOKEN", await tokenCodigo()) }, { headers: { "Cache-Control": "no-store" } }); }   // v1742
     else if (b.acao === "LER") await sincronizarPortal({ codigo: b.codigo ? String(b.codigo).replace(/\D/g, "").slice(0, 10) : undefined });
     else if (b.acao === "ENVIAR") {
       const l = (b.arquivos || []).slice(0, 20).map((a, i) => ({ id: `UP|${Date.now()}|${i}`, nome: String(a.nome || "guia.pdf").slice(0, 200), path: "", criado: new Date().toISOString(), buf: Buffer.from(String(a.conteudo || "").split(",").pop(), "base64") })).filter((a) => a.buf.length && a.buf.length < 15e6);
