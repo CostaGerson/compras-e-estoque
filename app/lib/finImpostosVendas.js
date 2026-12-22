@@ -96,3 +96,11 @@ export async function impostosSobreVendas() {
   }
   return { criadas, atualizadas };
 }
+
+// v1736 — o que o ERP calcula para a apuração (AAAA-MM), para comparar com a guia da contabilidade
+export async function calculoImposto(chave, apuracao) {
+  const g = IMPOSTOS_VENDAS[chave]; if (!g) return null;
+  const fat = g.base === "FATURAMENTO";
+  const f = (fat ? await faturamentos([apuracao]) : await recebimentos([apuracao]))[apuracao] || 0;
+  return { valor: r2(f * g.pct), base: f, pct: g.pct, txt: `${pctTxt(g.pct)} × ${fat ? "faturamento" : "receita"} R$ ${brl(f)}` };
+}

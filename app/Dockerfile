@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM node:20-slim
-RUN apt-get update -y && apt-get install -y openssl tesseract-ocr tesseract-ocr-por && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -y && apt-get install -y openssl tesseract-ocr tesseract-ocr-por poppler-utils && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm install
