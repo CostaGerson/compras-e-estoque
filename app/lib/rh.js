@@ -248,7 +248,7 @@ export async function calendario(comp = mesAtual()) {
     for (const f of await feriasSemRecibo(comp)) {
       const dias = Math.round((new Date(`${f.vencimento}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000), br = (s) => s.split("-").reverse().join("/");
       out.push({ empresa: f.empresa, obrigacao: `FERIASREC|${f.id}`, descricao: `Recibo de férias de ${f.nome} · gozo ${br(f.inicio)} a ${br(f.fim)}`, prazo: f.vencimento, dias, feito: false, parcial: false, faltam: ["recibo"],
-        status: dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE", critica: "Só as médias foram enviadas: sem o recibo, a conta a pagar não foi lançada.", enviados: [], anexos: [], onde: "Envie o recibo em RH › Plano de férias › Recibos e médias. A conta a pagar é criada com o líquido do recibo." });
+        status: dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE", critica: f.contaId ? `Falta o recibo: a conta #${f.contaId} foi lançada com valor calculado (R$ ${f.valorCalculado.toFixed(2).replace(".", ",")}).` : "Só as médias foram enviadas: sem o recibo, a conta a pagar não foi lançada.", enviados: [], anexos: [], onde: "Envie o recibo em RH › Plano de férias › Recibos e médias. A conta a pagar é criada (ou corrigida) com o líquido do recibo." });
     }
   } catch (e) { console.log("rh/calendario ferias sem recibo:", e.message); }
   // v1733 — consultoria de RH (Freccia): fatura + boleto do mês (vence dia 25), a partir de dez/2026; vão para a conta recorrente

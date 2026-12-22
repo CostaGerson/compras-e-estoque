@@ -96,9 +96,10 @@ export async function analisarFerias(arquivos) {
     let ja = null;
     if (m.pessoaId && g.inicio) {
       const f = await prisma.rhFerias.findFirst({ where: { pessoaId: m.pessoaId, inicio: dUTC(g.inicio), status: { not: "CANCELADA" } }, select: { id: true } });
-      const it = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(g.nome), descricao: { contains: dBR(g.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true } });
+      const it = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", nome: semAcento(g.nome), descricao: { contains: dBR(g.inicio) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true, descricao: true } });
       if (f || it) ja = { ferias: !!f, conta: it?.tituloId || null };
-      if (it && !soMedias) avisos.push(`Já está na conta de férias #${it.tituloId}: não lança de novo.`);
+      if (it && /CALCULADO/.test(it.descricao || "")) { if (!soMedias) { ja.conta = null; avisos.push(`A conta #${it.tituloId} está com valor calculado: o recibo corrige o valor.`); } }
+      else if (it && !soMedias) avisos.push(`Já está na conta de férias #${it.tituloId}: não lança de novo.`);
     }
     itens.push({ ...g, arquivos: g.arquivos.map(({ nome, tipo, conteudo }) => ({ nome, tipo, conteudo })), pessoaId: m.pessoaId, por: m.por, depto: p?.depto || null,
       vencimento: g.inicio ? vencimentoFerias(g.inicio) : null, ja, soMedias, avisos });
@@ -171,11 +172,22 @@ export async function aplicarFerias(b, u) {
         observacao: `RECIBOS DE FÉRIAS · PAGAMENTO ATÉ 2 DIAS ANTES DO INÍCIO DO GOZO (ART. 145 CLT) · LANÇADA PELO RH (${quem})`, forma: "RH", chaveImport: chave,
         criadoPorId: u.id, criadoPorNome: quem } });
     }
-    const existentes = await prisma.finSemanaItem.findMany({ where: { tituloId: tit.id, grupo: "FERIAS" }, select: { nome: true, descricao: true } });
+    const existentes = await prisma.finSemanaItem.findMany({ where: { tituloId: tit.id, grupo: "FERIAS" }, select: { id: true, nome: true, descricao: true, valor: true, pago: true } });
     for (const it of g.itens) {
       const nome = semAcento(it.nome);
-      const desc = `FÉRIAS ${dBR(it.inicio)} A ${dBR(it.fim)} (${diasEntre(it.inicio, it.fim)} DIAS) · LÍQUIDO DO RECIBO`;
-      if (existentes.some((x) => x.nome === nome && String(x.descricao || "").includes(dBR(it.inicio)))) { out.pulados.push(`${it.nome}: já estava na conta #${tit.id}`); continue; }
+      const desc = `FÉRIAS ${dBR(it.inicio)} A ${dBR(it.fim)} (${diasEntre(it.inicio, it.fim)} DIAS) · ${it.calculado ? "LÍQUIDO CALCULADO SEM O RECIBO (CONFERIR)" : "LÍQUIDO DO RECIBO"}`;   // v1734 — calculado: o recibo, quando chegar, corrige o valor
+      const jaItem = existentes.find((x) => x.nome === nome && String(x.descricao || "").includes(dBR(it.inicio)));
+      if (jaItem && !it.calculado && /CALCULADO/.test(jaItem.descricao || "")) {   // v1734 — chegou o recibo de um valor calculado
+        const dif = r2(Number(it.liquido)) - r2(Number(jaItem.valor));
+        if (jaItem.pago) out.pulados.push(`${it.nome}: já pago pelo valor calculado (R$ ${r2(jaItem.valor).toFixed(2)})${Math.abs(dif) > 0.009 ? ` — o recibo é de R$ ${r2(it.liquido).toFixed(2)}: ACERTAR A DIFERENÇA` : ""}`);
+        await prisma.finSemanaItem.update({ where: { id: jaItem.id }, data: jaItem.pago ? { observacao: Math.abs(dif) > 0.009 ? `RECIBO DE R$ ${r2(it.liquido).toFixed(2)}: ACERTAR DIFERENÇA DE R$ ${r2(dif).toFixed(2)}` : null, descricao: desc } : { valor: r2(Number(it.liquido)), descricao: desc } });
+        for (const a of (it.arquivos || []).filter((x) => x.conteudo)) {
+          if (await prisma.finTituloAnexo.findFirst({ where: { tituloId: tit.id, nome: a.nome }, select: { id: true } })) continue;
+          await prisma.finTituloAnexo.create({ data: { tituloId: tit.id, nome: String(a.nome).slice(0, 200), mime: "application/pdf", tamanho: Math.floor(a.conteudo.length * 3 / 4), conteudo: a.conteudo, hash: hashB64(a.conteudo), criadoPorNome: quem } });
+        }
+        continue;
+      }
+      if (jaItem) { out.pulados.push(`${it.nome}: já estava na conta #${tit.id}`); continue; }
       const ficha = fichas.find((x) => x.pessoaId === it.pessoaId);
       const pix = String((ficha?.dados && typeof ficha.dados === "object" ? ficha.dados.pix : "") || "").trim();
       if (!pix) out.semPix++;
@@ -191,7 +203,7 @@ export async function aplicarFerias(b, u) {
     }
     const { recalcular } = await import("@/lib/finSemana");
     const rc = await recalcular(tit.id);
-    await prisma.rhEnvio.create({ data: { competencia: mesDe(g.venc), empresa: g.empresa, categoria: "FERIAS", arquivo: `${g.itens.length} recibo(s) de férias`, tituloId: tit.id, valor: rc.total, criadoPorNome: quem } }).catch(() => null);
+    await prisma.rhEnvio.create({ data: { competencia: mesDe(g.venc), empresa: g.empresa, categoria: "FERIAS", arquivo: g.itens.every((x) => x.calculado) ? `${g.itens.length} férias com valor calculado (sem recibo)` : `${g.itens.length} recibo(s) de férias`, tituloId: tit.id, valor: rc.total, criadoPorNome: quem } }).catch(() => null);
     out.contas.push({ id: tit.id, titulo: tit.titulo, vencimento: g.venc, total: rc.total, pessoas: rc.itens });
   }
   // v1687 — quem tem recibo sai da conta de férias estimada (lançada no total / por colaborador)
@@ -224,7 +236,8 @@ export async function feriasSemRecibo(comp) {
     const docs = (ficha?.documentos || []).filter((d) => d.createdAt >= new Date(f.inicio.getTime() - 90 * 86400000));
     if (!p || !docs.some((d) => /M[ÉE]DIAS/.test(d.tipo)) || docs.some((d) => /RECIBO/.test(d.tipo))) continue;
     const ini = iso(f.inicio);
-    out.push({ id: f.id, nome: ficha?.nomeCompleto || p.nome, empresa: p.empresa || "MERIDIAN", inicio: ini, fim: iso(f.fim), vencimento: vencimentoFerias(ini) });
+    const calc = await prisma.finSemanaItem.findFirst({ where: { grupo: "FERIAS", descricao: { contains: dBR(ini) }, nome: { startsWith: semAcento(ficha?.nomeCompleto || p.nome) }, titulo: { status: { not: "CANCELADO" } } }, select: { tituloId: true, valor: true } });   // v1734
+    out.push({ contaId: calc?.tituloId || null, valorCalculado: calc ? Number(calc.valor) : null, id: f.id, nome: ficha?.nomeCompleto || p.nome, empresa: p.empresa || "MERIDIAN", inicio: ini, fim: iso(f.fim), vencimento: vencimentoFerias(ini) });
   }
   return out;
 }
