@@ -9,4 +9,5 @@
 - v1757: assinaturas das testemunhas mais compactas (aditivo em uma página).
 - v1758: situação junto do nome da operação.
 - v1759: uma faixa de quitação programada por conta (credores diferentes não se misturam).
+- v1760: PDF de cada minuta (`pdfDe`), botões Abrir aditivo / Anexar assinado na linha e zip de todos; termo de quitação com ressalva dos juros a vencer; mútuo de sócio sem contrato não gera crítica nem aviso.
 - O repositório é público: dados pessoais e link da pasta ficam só no banco.

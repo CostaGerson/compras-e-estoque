@@ -10,6 +10,20 @@ export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioGerencial(sp.get("u")))) return negadoGerencial();
   if (sp.get("texto")) return Response.json(await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("texto")) || 0 }, select: { id: true, nome: true, texto: true } }) || {});
+  // v1760 — ?zip=aditivos: todos os aditivos que faltam assinar, em PDF e Word
+  if (sp.get("zip")) {
+    const l = await prisma.finContratoDoc.findMany({ where: { tipo: "ADITIVO", situacao: "MINUTA" }, select: { nome: true, conteudo: true, pdf: true }, orderBy: { nome: "asc" } });
+    if (!l.length) return Response.json({ error: "Nenhum aditivo para assinar." }, { status: 404 });
+    const { zipSync } = await import("fflate"), z = {};
+    for (const d of l) { if (d.pdf) z[`PDF/${d.nome.replace(/\.docx$/i, "")}.pdf`] = new Uint8Array(Buffer.from(d.pdf, "base64")); z[`Word/${d.nome}`] = new Uint8Array(Buffer.from(d.conteudo, "base64")); }
+    return new Response(Buffer.from(zipSync(z)), { headers: { "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="Aditivos para assinar.zip"' } });
+  }
+  if (sp.get("doc") && sp.get("pdf")) {
+    const d = await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("doc")) || 0 }, select: { nome: true, pdf: true } });
+    if (!d?.pdf) return Response.json({ error: "PDF não encontrado." }, { status: 404 });
+    const n = `${d.nome.replace(/\.docx$/i, "")}.pdf`;
+    return new Response(Buffer.from(d.pdf, "base64"), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${n.normalize("NFD").replace(/[^\x20-\x7E]|"/g, "")}"; filename*=UTF-8''${encodeURIComponent(n)}` } });
+  }
   if (sp.get("doc")) {
     const d = await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("doc")) || 0 }, select: { nome: true, mime: true, conteudo: true } });
     if (!d) return Response.json({ error: "Documento não encontrado." }, { status: 404 });
@@ -48,7 +62,7 @@ export async function POST(req) {
     }
     if (b.acao === "excluirDoc") { await prisma.finContratoDoc.delete({ where: { id: Number(b.id) || 0 } }); return resp({ ok: true }); }
     if (b.acao === "partes") { await prisma.finContrato.update({ where: { id: Number(b.contratoId) || 0 }, data: { partes: b.partes || {} } }); return resp({ ok: true }); }
-    if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data }, quem));
+    if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data, ressalva: b.ressalva }, quem));
     if (b.acao === "quitacao") return resp(await programarQuitacao({ contratoIds: b.contratoIds, tituloId: b.tituloId }, quem));
     return resp({ error: "Ação inválida." });
   } catch (e) { console.log("fin/mutuos:", e.message); return Response.json({ error: e.message.slice(0, 300) }, { status: 500 }); }

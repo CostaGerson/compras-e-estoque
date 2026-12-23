@@ -106,7 +106,7 @@ export async function painelMutuos() {
     contratos: cs.map((c) => {
       const t = tits.find((x) => x.id === c.quitacaoTituloId), v = isoD(c.vencimentoUnico);
       return { id: c.id, nome: c.nome, op: numOp(c.nome), credor: c.credor, capital: Number(c.capital), taxaMensal: c.taxaMensal == null ? null : Number(c.taxaMensal), jurosMes: Math.round(Number(c.capital) * Number(c.taxaMensal || 0)) / 100,
-        dataContrato: isoD(c.dataContrato), vencimento: v, semContrato: !c.quitado && !docs.some((d) => d.contratoId === c.id && d.tipo === "CONTRATO" && d.situacao === "ASSINADO"), faltam: v ? dias(v) : null, quitado: c.quitado, quitadoEm: isoD(c.quitadoEm), observacao: c.observacao, partes: c.partes || null,
+        dataContrato: isoD(c.dataContrato), vencimento: v, socio: !!c.partes?.socio, semContrato: !c.quitado && !c.partes?.socio && !docs.some((d) => d.contratoId === c.id && d.tipo === "CONTRATO" && d.situacao === "ASSINADO"), faltam: v ? dias(v) : null, quitado: c.quitado, quitadoEm: isoD(c.quitadoEm), observacao: c.observacao, partes: c.partes || null,
         quitacao: t ? { id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento), status: t.status } : null, docs: docs.filter((d) => d.contratoId === c.id).map(doc) };
     }),
     gerais: docs.filter((d) => !cs.some((c) => c.id === d.contratoId)).map(doc),
@@ -194,6 +194,7 @@ export async function avisarMutuos() {
   const p = await painelMutuos(), itens = [];
   for (const c of p.contratos) {
     if (c.quitado) { if (novosQuit.includes(c.id)) itens.push({ k: `QUIT|${c.id}`, t: `✅ ${c.nome}: quitado em ${dBR(c.quitadoEm)}. Falta arquivar o termo de quitação assinado${c.partes?.promissoria ? " e pegar de volta a nota promissória" : ""}.` }); continue; }
+    if (c.socio) continue;   // v1760 — mútuo de sócio, sem contrato: não cobra vencimento
     if (c.quitacao) { const f = dias(c.quitacao.vencimento), mk = marco(f); if (mk && mk !== "30") itens.push({ k: `PAGQ|${c.quitacao.id}|${c.quitacao.vencimento}|${mk}`, t: `💰 Quitação dos mútuos de ${c.credor}: ${brl(c.quitacao.valor)} ${f < 0 ? `venceu em ${dBR(c.quitacao.vencimento)} e está em aberto` : f === 0 ? "vence HOJE" : `em ${dBR(c.quitacao.vencimento)} (${f} dia${f > 1 ? "s" : ""})`}.` }); continue; }
     const min = c.docs.find((d) => d.situacao === "MINUTA" && d.tipo === "ADITIVO");
     const mk = marco(c.faltam);
@@ -218,21 +219,21 @@ export function agendarAvisosMutuos() {
 }
 
 /* ---------- minutas ---------- */
-export async function gerarMinuta({ contratoId, tipo, novoVencimento, data }, quem) {
+export async function gerarMinuta({ contratoId, tipo, novoVencimento, data, ressalva }, quem) {
   const c = await prisma.finContrato.findUnique({ where: { id: Number(contratoId) || 0 } });
   if (!c || c.tipo !== "MUTUO") return { error: "Contrato não encontrado." };
   if (c.quitado && tipo === "ADITIVO") return { error: "Contrato já quitado." };
   const dia = dUTC(data) ? String(data).slice(0, 10) : hojeSP(), novo = dUTC(novoVencimento) ? String(novoVencimento).slice(0, 10) : null;
   if (tipo === "ADITIVO" && !novo) return { error: "Informe o novo vencimento." };
   const ficha = { nome: c.nome, op: numOp(c.nome), capital: Number(c.capital), vencimento: isoD(c.vencimentoUnico), partes: c.partes };
-  const { docxAditivo, docxQuitacao } = await import("@/lib/mutuoDocx");
+  const { docxAditivo, docxQuitacao, pdfDe } = await import("@/lib/mutuoDocx");
   let d;
   try {
     const numero = 1 + await prisma.finContratoDoc.count({ where: { contratoId: c.id, tipo: "ADITIVO", situacao: "ASSINADO" } });
-    d = tipo === "ADITIVO" ? docxAditivo(ficha, { numero, novo, assinatura: dia }) : docxQuitacao(ficha, { data: dia });
+    d = tipo === "ADITIVO" ? docxAditivo(ficha, { numero, novo, assinatura: dia }) : docxQuitacao(ficha, { data: dia, ressalva: dUTC(ressalva) ? String(ressalva).slice(0, 10) : null });
   } catch (e) { return { error: e.message }; }
   await prisma.finContratoDoc.updateMany({ where: { contratoId: c.id, tipo, situacao: "MINUTA" }, data: { situacao: "SUBSTITUIDA" } });
   const r = await guardarDoc({ contratoId: c.id, tipo, situacao: "MINUTA", nome: d.nome, buf: d.buf, dataDoc: dia, novoVencimento: tipo === "ADITIVO" ? novo : null, vencAnterior: ficha.vencimento }, quem);
-  if (r.repetido) await prisma.finContratoDoc.update({ where: { id: r.id }, data: { situacao: "MINUTA" } });
+  await prisma.finContratoDoc.update({ where: { id: r.id }, data: { situacao: "MINUTA", pdf: (await pdfDe(d.blocos, d.titulo)).toString("base64") } });
   return { ok: true, id: r.id, nome: d.nome };
 }

@@ -3741,6 +3741,7 @@ model FinContratoDoc {
   tamanho        Int       @default(0)
   conteudo       String    // base64
   hash           String
+  pdf            String?   // v1760 — base64: a minuta em PDF, para abrir e assinar
   texto          String?
   pasta          String?   // pasta de origem no Drive
   origemId       String?   // id do arquivo no Drive

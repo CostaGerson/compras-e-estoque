@@ -63,7 +63,7 @@ export function calcular(c, hoje = new Date()) {
       saldoCapital: c.quitado ? 0 : capital,                 // mútuo só amortiza no vencimento
       compromisso: c.quitado ? 0 : valorAPagar,
       diasRestantes: venc ? Math.round((venc - hoje) / MS_DIA) : null,
-      vencido: !!venc && venc < hoje && !c.quitado,
+      vencido: !!venc && venc < hoje && !c.quitado && !c.partes?.socio,   // v1760 — sócio: sem contrato, sem crítica de vencimento
       mensal: jurosMes,                                      // o que pesa no mês
     });
     const confere = (rot, calc, info) => {
