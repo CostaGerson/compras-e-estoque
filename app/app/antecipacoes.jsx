@@ -395,7 +395,7 @@ function LiquidarModal({ itens, onClose, onOk }) {
       rodape={<><button onClick={onClose} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
         <button disabled={salvando} onClick={async () => { setSalvando(true); await onOk(data); }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>
           {salvando && <Loader2 size={14} className="animate-spin" />} Baixar</button></>}>
-      <div className="text-sm mb-3"><b>{itens.length} título(s) antecipado(s)</b> · {moeda(itens.reduce((s, t) => s + t.valor, 0))}. O cliente pagou o banco/factoring — a antecipação fica liquidada e não vira conta a pagar.</div>
+      <div className="text-sm mb-3"><b>{itens.length} título(s) antecipado(s)</b> · {moeda(itens.reduce((s, t) => s + t.valor, 0))}. O cliente pagou: a conta a receber fica baixada. Se ele pagou direto à Meridian, o banco ainda vai cobrar, e a recompra entra ou continua no contas a pagar.</div>
       <label className="text-xs" style={{ color: C.sub }}>Data do pagamento do cliente
         <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
     </Modal>
@@ -424,7 +424,7 @@ export default function Antecipacoes({ user }) {
   const lista = useMemo(() => {
     const n = busca.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     return (d?.titulos || []).filter((t) => (!fForma || t.antecipadoForma === fForma)
-      && (!fSit || fSit === "TODOS" || t.sitAnt === fSit)
+      && (!fSit || fSit === "TODOS" || (fSit === "EM_ABERTO" ? ["A_VENCER", "VENCIDO"].includes(t.sitAnt) : t.sitAnt === fSit))
       && (!n || [t.titulo, t.parceiro, t.numeroDoc, brl(t.valor), t.critica].some((x) => String(x || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(n))));
   }, [d, busca, fForma, fSit]);
   const tot = useMemo(() => {
@@ -522,7 +522,7 @@ export default function Antecipacoes({ user }) {
               <option value="">Todas as formas</option>{Object.entries(FORMAS_ANT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <select value={fSit} onChange={(e) => setFSit(e.target.value)} className="rounded-lg px-2 py-2 text-sm outline-none" style={inpS}>
-              <option value="">Todas as situações</option><option value="A_VENCER">A vencer</option><option value="VENCIDO">Vencido (aguarda relatório do banco)</option>
+              <option value="">Todas as situações</option><option value="EM_ABERTO">Em aberto (vencidos e a vencer)</option><option value="A_VENCER">A vencer</option><option value="VENCIDO">Vencido (aguarda relatório do banco)</option>
               <option value="COBRADO">Recompra solicitada (conta a pagar gerada)</option><option value="RECOMPRADO">Recomprado (recompra paga · aguarda cliente)</option><option value="LIQUIDADO">Pago pelo cliente</option>
             </select>
           </div>
@@ -578,7 +578,7 @@ export default function Antecipacoes({ user }) {
               )}
           </div>
           <div className="text-[11px]" style={{ color: C.sub }}>
-            Título antecipado não baixado até 3 dias úteis depois do vencimento vira conta a pagar em vermelho (quem antecipou cobra da Meridian). Baixar essa conta a pagar baixa também o título original.
+            O título que aparece no relatório de Títulos Vencidos do Bradesco vira recompra no contas a pagar. A recompra só é baixada quando o banco cobra (Títulos Baixados), e o título original só é baixado quando o cliente paga.
           </div>
         </>
       )}
