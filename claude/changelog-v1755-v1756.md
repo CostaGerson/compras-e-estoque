@@ -7,4 +7,5 @@
 - **Programar quitação:** liga contratos a uma conta a pagar; baixou a conta, ficam quitados. Se forem todos do credor, os juros posteriores saem do contas a pagar (lixeira) e da Matriz (cópia em `FinConfig` `MUTUO|JUROS_ENCERRADOS|…`).
 - **Avisos** (caixa de entrada + celular, masters): 30, 7 e 1 dia, no dia, e semanal depois de vencido; aditivo há 3 dias sem assinatura; quitação paga.
 - v1757: assinaturas das testemunhas mais compactas (aditivo em uma página).
+- v1758: situação junto do nome da operação.
 - O repositório é público: dados pessoais e link da pasta ficam só no banco.
