@@ -17,6 +17,7 @@ export async function GET(req, { params }) {
     },
   });
   if (!fme) return Response.json({ error: "FME não encontrada" }, { status: 404 });
+  if (!fme.excluidoEm) fme.movimentacoes = fme.movimentacoes.filter((m) => !m.excluidoEm);
   return Response.json(fme);
 }
 
@@ -62,4 +63,23 @@ export async function POST(req, { params }) {
     await tx.fme.update({ where: { id: f.id }, data: { excluidoEm: null, excluidoPorNome: null } });
   });
   return Response.json({ ok: true, texto: `${f.numero} restaurada.` });
+}
+
+// v1750 — PATCH /api/fme/[id] { usuarioId, perfil, itens: [{ id, retirado, devolvido, pedido, remover }] } → edita os materiais
+//         PATCH { usuarioId, movId, quantidade } → corrige um movimento · { usuarioId, movId, excluir: true } → apaga o movimento
+export async function PATCH(req, { params }) {
+  const b = await req.json().catch(() => ({}));
+  const quem = await nomeU(b.usuarioId);
+  if (!quem) return Response.json({ error: "Usuário inválido." }, { status: 403 });
+  const { editarFme, editarMovimento } = await import("@/lib/fmeEdicao");
+  const ctx = { quem, usuarioId: Number(b.usuarioId), perfil: b.perfil || null };
+  try {
+    const arts = b.movId ? await editarMovimento(params.id, b.movId, b.excluir ? null : b.quantidade ?? "", ctx) : await editarFme(params.id, b.itens, ctx);
+    const { checarEstoqueMinimo } = await import("@/lib/estoqueMinimo");
+    for (const a of arts) await checarEstoqueMinimo(prisma, a, ctx.usuarioId).catch(() => {});
+    return Response.json({ ok: true });
+  } catch (e) {
+    if (!e.usuario) console.log("fme/editar:", e.message);
+    return Response.json({ error: e.usuario ? e.message : "Erro ao salvar a FME." }, { status: e.usuario ? 400 : 500 });
+  }
 }

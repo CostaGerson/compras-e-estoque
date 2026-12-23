@@ -45,6 +45,14 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 export const duracao = (seg) => { seg = Math.max(0, Math.round(seg || 0)); const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60); return h ? `${h}h${String(m).padStart(2, "0")}` : m ? `${m} min` : `${seg % 60}s`; };
 const inp = "w-full rounded-lg px-2 py-1.5 text-sm outline-none";
+// v1750 — campo que cresce com o texto: tudo visível sem rolagem interna (quem rola é a janela da tarefa)
+function TextoCresce({ linhas = 3, style, ...p }) {
+  const ref = useRef(null);
+  const medir = () => { const el = ref.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`; };
+  useLayoutEffect(medir, [p.value]);
+  useEffect(() => { let w = 0; const ro = new ResizeObserver(() => { const n = ref.current?.offsetWidth || 0; if (n !== w) { w = n; medir(); } }); ro.observe(ref.current); return () => ro.disconnect(); }, []);
+  return <textarea ref={ref} rows={linhas} {...p} style={{ ...style, resize: "none", overflow: "hidden", display: "block" }} />;
+}
 const inpS = { border: `1px solid ${C.line}`, color: C.text, background: "#fff" };
 
 // relógio que avança a cada segundo
@@ -472,8 +480,8 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
         </label>
       </div>}
       <label className="block text-xs mb-3" style={{ color: C.sub }}>Demanda
-        <input value={f.titulo} onChange={(e) => set("titulo", e.target.value)} autoFocus placeholder={f.evento ? "Nome do evento (obrigatório)" : "O que precisa ser feito (obrigatório)"} className={`${inp} mt-1`} style={inpS} />
-        <textarea value={f.descricao} onChange={(e) => set("descricao", e.target.value)} rows={3} placeholder="Detalhes (opcional)" className={`${inp} mt-1`} style={{ ...inpS, resize: "vertical" }} />
+        <TextoCresce value={f.titulo} onChange={(e) => set("titulo", e.target.value.replace(/\s*\n\s*/g, " "))} linhas={1} autoFocus placeholder={f.evento ? "Nome do evento (obrigatório)" : "O que precisa ser feito (obrigatório)"} className={`${inp} mt-1`} style={inpS} />
+        <TextoCresce value={f.descricao} onChange={(e) => set("descricao", e.target.value)} linhas={3} placeholder="Detalhes (opcional)" className={`${inp} mt-1`} style={inpS} />
       </label>
       {!recorrente && <label className="flex items-center gap-2 mb-2 text-xs cursor-pointer select-none" style={{ color: f.multi ? C.navy : C.sub }}>
         <span className="relative inline-block rounded-full" style={{ width: 30, height: 17, background: f.multi ? C.accent : C.line, transition: "background .15s" }}>

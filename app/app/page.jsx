@@ -2468,14 +2468,15 @@ function FME({ user, perfil }) {
   const [ocup, setOcup] = useState(null);
   const [lixo, setLixo] = useState(null);   // v1699 — FMEs na lixeira
   const [card, setCard] = useState(null);   // v1705 — FME em card PNG
+  const [edit, setEdit] = useState(null);   // v1750 — FME em edição
 
   const verLixeira = () => fetch("/api/fme?lixeira=1", { cache: "no-store" }).then((r) => r.json()).then((l) => setLixo(Array.isArray(l) ? l : [])).catch(() => setLixo([]));
   const excluirFme = async (f) => {
     const its = (f.itens || []).map((it) => `• ${it.nomeItem || it.artigo?.nome}${it.cor ? ` · ${it.cor}` : ""}: ${fmtNum((Number(it.qtdRetirada) || 0) - (Number(it.qtdDevolvida) || 0))} ${it.unidade || ""} volta ao estoque`).join("\n");
-    if (!(await confirmar(`Excluir a ${f.numero}?\n\n${its}\n\nOs movimentos dela saem do estoque, o custo sai da DRE do(s) pedido(s) e a FME fica 30 dias na lixeira.`))) return;
+    if (!(await confirmar(`Excluir a ${f.numero}?\n\n${its}\n\nOs movimentos dela saem do estoque, o custo sai da DRE do(s) pedido(s) e a FME fica 30 dias na lixeira.`))) return false;
     const r = await fetch(`/api/fme/${f.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id }) });
     const x = await r.json().catch(() => ({})); if (!r.ok) return alerta(x.error || "Erro ao excluir.");
-    carregar(); await alerta(x.texto);
+    carregar(); await alerta(x.texto); return true;
   };
   const restaurarFme = async (f) => {
     if (!(await confirmar(`Restaurar a ${f.numero}? O material sai do estoque de novo e o custo volta para o(s) pedido(s).`))) return;
@@ -2529,7 +2530,7 @@ function FME({ user, perfil }) {
   };
 
   if (loading) return <div style={{ color: C.sub }}>Carregando…</div>;
-  const G = { display: "grid", gridTemplateColumns: "90px 90px minmax(0,1fr) 100px minmax(0,1.6fr) 110px 110px 110px 110px 90px", columnGap: 12, alignItems: "center" };
+  const G = { display: "grid", gridTemplateColumns: "90px 90px minmax(0,1fr) 100px minmax(0,1.6fr) 110px 110px 110px 110px 116px", columnGap: 12, alignItems: "center" };
 
   return (
     <div>
@@ -2566,6 +2567,7 @@ function FME({ user, perfil }) {
                   ? <button disabled={ocup === l.it.id} onClick={() => devolver(l)} title="Devolução: o que sobrou volta para o estoque (e sai do custo do pedido)" className="inline-flex items-center justify-center rounded-full" style={{ width: 26, height: 26, background: C.greenSoft, color: C.green, border: `1px solid ${C.green}` }}><IcoSubst size={13} /></button>
                   : <span className="text-[10px]" style={{ color: C.sub }}>devolvido</span>}
                 <button onClick={() => setCard({ fme: l.f, resp: nomeResp(l.f.responsavelEstoque) })} title="Card da FME (PNG)" style={{ color: C.sub }}><Printer size={14} /></button>
+                <button onClick={() => setEdit(l.f)} title="Editar a FME: quantidades e pedido" style={{ color: C.sub }}><Pencil size={14} /></button>
                 <button onClick={() => excluirFme(l.f)} title="Excluir a FME (lixeira): o material volta ao estoque e o custo sai do pedido" style={{ color: C.sub }}><Trash2 size={14} /></button>
               </div>
             </div>
@@ -2578,7 +2580,9 @@ function FME({ user, perfil }) {
         onClose={() => setNovo(false)}
         onSalvo={(fme) => { setNovo(false); setCard({ fme, resp: `${user.nome} ${user.sobrenome || ""}`.trim() }); carregar(); }} />}
       {card && <CardFmeModal fme={card.fme} responsavel={card.resp} onClose={() => setCard(null)} />}
-      {hist && <HistoricoFmeModal fmeId={hist} usuarios={usuarios} onClose={() => setHist(null)} />}
+      {hist && <HistoricoFmeModal key={`${hist}-${edit ? 1 : 0}`} fmeId={hist} usuarios={usuarios} user={user} onMudou={carregar} onEditar={(f) => setEdit(f)}
+        onExcluir={async (f) => { if (await excluirFme(f) === true) setHist(null); }} onClose={() => setHist(null)} />}
+      {edit && <EditarFmeModal fme={edit} user={user} perfil={perfil} onClose={() => setEdit(null)} onSalvo={() => { setEdit(null); carregar(); }} />}
       {lixo && (
         <div className="fixed inset-0 z-50 flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.4)", paddingTop: 16 }} onClick={() => setLixo(null)}>
           <div className="rounded-xl w-full max-w-3xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
@@ -2678,12 +2682,25 @@ function DevolucaoModal({ fme, user, perfil, onClose, onSalvo }) {
   );
 }
 
-function HistoricoFmeModal({ fmeId, usuarios, onClose }) {
+function HistoricoFmeModal({ fmeId, usuarios, user, onMudou, onEditar, onExcluir, onClose }) {
   const [fme, setFme] = useState(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    fetch(`/api/fme/${fmeId}`).then((r) => r.json()).then((d) => { setFme(d && d.id ? d : null); setLoading(false); }).catch(() => setLoading(false));
-  }, [fmeId]);
+  const ler = () => fetch(`/api/fme/${fmeId}`, { cache: "no-store" }).then((r) => r.json()).then((d) => { setFme(d && d.id ? d : null); setLoading(false); }).catch(() => setLoading(false));
+  useEffect(() => { ler(); }, [fmeId]);
+  // v1750 — corrigir ou apagar um movimento da FME (o estoque recebe a diferença)
+  const mov = async (m, excluir) => {
+    const saida = m.tipo === "SAIDA", nome = `${saida ? "saída" : "retorno"} de ${fmtNum(m.quantidade)} ${m.artigo?.unidade || ""} · ${m.artigo?.nome}`;
+    let quantidade;
+    if (excluir) {
+      if (!(await confirmar(`Excluir a ${nome}?\n\n${saida ? "O material sai da FME e volta ao estoque, com as devoluções dele." : "A quantidade devolvida sai do estoque e volta a contar como consumida."}`))) return;
+    } else {
+      quantidade = await perguntar(`Corrigir a ${nome}\n\nQuantidade certa:`, Number(m.quantidade).toLocaleString("pt-BR", { useGrouping: false, maximumFractionDigits: 3 }));
+      if (quantidade === null || !String(quantidade).trim()) return;
+    }
+    const r = await fetch(`/api/fme/${fmeId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, movId: m.id, ...(excluir ? { excluir: true } : { quantidade }) }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) return alerta(j.error || "Erro ao salvar.");
+    ler(); onMudou?.();
+  };
   const nomeUser = (id) => { const u = (usuarios || []).find((x) => x.id === id); return u ? `${u.nome} ${u.sobrenome || ""}`.trim() : (id ? "—" : "—"); };
   const dataHora = (d) => { try { return new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
   const fmtNum = (n) => Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2693,7 +2710,12 @@ function HistoricoFmeModal({ fmeId, usuarios, onClose }) {
       <div className="rounded-xl w-full max-w-2xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="font-semibold">Histórico · {fme?.numero || "FME"}</div>
-          <button onClick={onClose} style={{ color: C.sub }}><X size={18} /></button>
+          <div className="flex items-center gap-2">
+            {fme && !fme.excluidoEm && <>
+              <button onClick={() => onEditar(fme)} className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}><Pencil size={13} /> Editar</button>
+              <button onClick={() => onExcluir(fme)} className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.red || "#D92D20" }}><Trash2 size={13} /> Excluir</button></>}
+            <button onClick={onClose} className="ml-1" style={{ color: C.sub }}><X size={18} /></button>
+          </div>
         </div>
         <div className="p-5">
           {loading && <div style={{ color: C.sub }}>Carregando…</div>}
@@ -2736,12 +2758,62 @@ function HistoricoFmeModal({ fmeId, usuarios, onClose }) {
                       <span style={{ color: C.text, flex: 1 }}>{m.artigo?.nome}{m.artigo?.cor ? ` · ${m.artigo.cor}` : ""}</span>
                       <span style={{ color: C.sub }}>{fmtNum(m.quantidade)} {m.artigo?.unidade}</span>
                       <span className="w-40 text-right text-xs" style={{ color: C.sub }}>{nomeUser(m.usuarioId)} · {dataHora(m.createdAt)}</span>
+                      {!fme.excluidoEm && <span className="flex items-center gap-2 pl-1 shrink-0">
+                        <button onClick={() => mov(m)} title="Corrigir a quantidade" style={{ color: C.sub }}><Pencil size={13} /></button>
+                        <button onClick={() => mov(m, true)} title="Excluir este movimento" style={{ color: C.sub }}><Trash2 size={13} /></button></span>}
                     </div>
                   );
                 })}
               </div>
             </>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// v1750 — editar a FME: retirado, devolvido e pedido de cada material (o estoque recebe só a diferença)
+function EditarFmeModal({ fme, user, perfil, onClose, onSalvo }) {
+  const n = (v) => Number(v || 0).toLocaleString("pt-BR", { useGrouping: false, maximumFractionDigits: 3 });
+  const [l, setL] = useState(() => (fme.itens || []).map((it) => ({ it, retirado: n(it.qtdRetirada), devolvido: Number(it.qtdDevolvida) ? n(it.qtdDevolvida) : "", pedido: it.pedidoNumero || "", remover: false })));
+  const [erro, setErro] = useState(""), [salvando, setSalvando] = useState(false);
+  const set = (i, x) => setL((v) => v.map((y, k) => (k === i ? { ...y, ...x } : y)));
+  const mudou = (x) => x.remover || x.retirado !== n(x.it.qtdRetirada) || (x.devolvido || "0") !== n(x.it.qtdDevolvida) || x.pedido.trim() !== (x.it.pedidoNumero || "");
+  const salvar = async () => {
+    const itens = l.filter(mudou).map((x) => ({ id: x.it.id, retirado: x.retirado, devolvido: x.devolvido, pedido: x.pedido, remover: x.remover }));
+    if (!itens.length) return onClose();
+    setSalvando(true); setErro("");
+    const r = await fetch(`/api/fme/${fme.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, perfil, itens }) });
+    const j = await r.json().catch(() => ({})); setSalvando(false);
+    if (!r.ok) return setErro(j.error || "Erro ao salvar.");
+    onSalvo();
+  };
+  const st = { border: `1px solid ${C.line}`, background: C.panel, color: C.text };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-start justify-center p-4 overflow-y-auto" style={{ background: "rgba(0,0,0,.4)", paddingTop: 16 }} onClick={onClose}>
+      <div className="rounded-xl w-full max-w-3xl" style={{ background: C.panel }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+          <div className="font-semibold">Editar · {fme.numero}</div>
+          <button onClick={onClose} style={{ color: C.sub }}><X size={18} /></button>
+        </div>
+        <div className="p-5 space-y-3">
+          {l.map((x, i) => (
+            <div key={x.it.id} className="rounded-lg p-3" style={{ border: `1px solid ${C.line}`, opacity: x.remover ? 0.55 : 1 }}>
+              <div className="flex items-center gap-2 mb-2 text-sm"><span className="flex-1 font-semibold" style={{ textDecoration: x.remover ? "line-through" : "none" }}>{x.it.nomeItem || x.it.artigo?.nome}{(x.it.cor || x.it.artigo?.cor) && <span className="font-normal" style={{ color: C.sub }}> · {x.it.cor || x.it.artigo?.cor}</span>}</span>
+                {l.length > 1 && <button onClick={() => set(i, { remover: !x.remover })} className="text-xs underline" style={{ color: x.remover ? C.sub : C.red || "#D92D20" }}>{x.remover ? "manter" : "tirar da FME"}</button>}</div>
+              <div className="grid grid-cols-3 gap-3">
+                {[["retirado", `Retirado (${x.it.unidade || ""})`, "0"], ["devolvido", `Devolvido (${x.it.unidade || ""})`, "0"], ["pedido", "Pedido", "sem pedido"]].map(([k, t, ph]) => (
+                  <label key={k} className="text-xs" style={{ color: C.sub }}>{t}
+                    <input value={x[k]} disabled={x.remover} placeholder={ph} inputMode={k === "pedido" ? "numeric" : "decimal"} onChange={(e) => set(i, { [k]: e.target.value })} className="block w-full mt-1 rounded-md px-2 py-1.5 text-sm outline-none" style={st} /></label>))}
+              </div>
+            </div>))}
+          <div className="text-xs" style={{ color: C.sub }}>O estoque recebe só a diferença, e o custo do pedido acompanha.</div>
+          {erro && <div className="text-sm" style={{ color: C.red || "#D92D20" }}>{erro}</div>}
+          <div className="flex justify-end gap-2">
+            <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
+            <button onClick={salvar} disabled={salvando} className="px-4 py-2 rounded-md text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{salvando ? "Salvando…" : "Salvar"}</button>
+          </div>
         </div>
       </div>
     </div>
