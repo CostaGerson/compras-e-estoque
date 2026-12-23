@@ -28,12 +28,14 @@ const esc = (s) => String(s ?? "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").
 // **negrito** dentro do texto
 const runs = (t) => String(t).split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((x) => { const b = x.startsWith("**"); return `<w:r><w:rPr>${b ? "<w:b/>" : ""}<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">${esc(b ? x.slice(2, -2) : x).replace(/R\$ (?=\d)/g, "R$\u00a0").replace(/(\d)-(?=\d{2}\b)/g, '$1</w:t><w:noBreakHyphen/><w:t xml:space="preserve">')}</w:t></w:r>`; }).join("");
 const p = (t, { jc = "both", antes = 0, depois = 140, junto = false } = {}) => `<w:p><w:pPr>${junto ? "<w:keepNext/>" : ""}<w:spacing w:before="${antes}" w:after="${depois}" w:line="264" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr>${t ? runs(t) : ""}</w:p>`;
-const cel = (a) => `<w:tc><w:tcPr><w:tcW w:w="4252" w:type="dxa"/></w:tcPr>${a ? p("_______________________________", { jc: "center", depois: 0, antes: 400, junto: true }) + a.map((t, i) => p(t, { jc: "center", depois: 0, junto: i < a.length - 1 })).join("") : p("", {})}</w:tc>`;
-function assinaturas(l) {
+const cel = (a, antes) => `<w:tc><w:tcPr><w:tcW w:w="4252" w:type="dxa"/></w:tcPr>${a ? p("_______________________________", { jc: "center", depois: 0, antes, junto: true }) + a.map((t, i) => p(t, { jc: "center", depois: 0, junto: i < a.length - 1 })).join("") : p("", {})}</w:tc>`;
+function assinaturas(l, antes = 400) {
   let t = "";
-  for (let i = 0; i < l.length; i += 2) t += `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cel(l[i])}${cel(l[i + 1])}</w:tr>`;
+  for (let i = 0; i < l.length; i += 2) t += `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cel(l[i], antes)}${cel(l[i + 1], antes)}</w:tr>`;
   return `<w:tbl><w:tblPr><w:tblW w:w="8504" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4252"/><w:gridCol w:w="4252"/></w:tblGrid>${t}</w:tbl>`;
 }
+// o Word exige um parágrafo depois da tabela: de 1 pt, para não empurrar a página
+const FIM = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
 function montar(corpo, titulo) {
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const f = {
@@ -61,7 +63,7 @@ function conferir(c) {
 const tituloContrato = (x) => x.titulo || "Contrato de Mútuo";
 const preambulo = (x, c, oQue) => `Pelo presente instrumento particular, de um lado **${up(x.mutuante.nome)}**, ${x.mutuante.texto}, doravante ${fem(x.mutuante) ? "denominada" : "denominado"} simplesmente **MUTUANTE**; e, de outro lado, **${up(x.mutuario.nome)}**, ${x.mutuario.texto}, doravante ${fem(x.mutuario) ? "denominada" : "denominado"} simplesmente **${fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO"}**, ${oQue} ao ${tituloContrato(x)} firmado em **${dataExt(x.firmadoEm)}**, no valor de **${moeda(c.capital)} (${valorExt(c.capital)})**, mediante as cláusulas seguintes:`;
 const assina = (x) => [[`**${up(x.mutuante.nome)}**`, `CPF: ${x.mutuante.doc}`, "MUTUANTE"], [`**${up(x.mutuario.nome)}**`, `CPF: ${x.mutuario.doc}`, fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO"]];
-const testem = (x) => ((x.testemunhas || []).length ? p("**TESTEMUNHAS:**", { antes: 200, depois: 0, jc: "left", junto: true }) + assinaturas(x.testemunhas.map((t) => [`**${up(t.nome)}**`, `CPF: ${t.doc}`])) : "");
+const testem = (x) => ((x.testemunhas || []).length ? p("", { depois: 0, junto: true }) + assinaturas(x.testemunhas.map((t) => [`**${up(t.nome)}**`, `CPF: ${t.doc}`, "TESTEMUNHA"]), 160) : "");
 const ORD = ["", "PRIMEIRA", "SEGUNDA", "TERCEIRA", "QUARTA", "QUINTA", "SEXTA"];
 
 // c = { nome, op, capital, vencimento, partes }, numero = nº do aditivo, novo/assinatura = AAAA-MM-DD
@@ -86,7 +88,7 @@ export function docxAditivo(c, { numero = 1, novo, assinatura }) {
     + p(preambulo(x, c, "resolvem celebrar o presente **ADITIVO CONTRATUAL**"))
     + cl.map(([t, ps], i) => p(`**CLÁUSULA ${ORD[i + 1]} – ${t}**`, { antes: 80, depois: 60, junto: true }) + ps.map((y) => p(y)).join("")).join("")
     + p("E, por estarem assim justos e acordados, assinam o presente aditivo em duas vias de igual teor e forma.", { antes: 80 })
-    + p(`Belo Horizonte, ${dataExt(assinatura)}`, { jc: "center", antes: 80, depois: 0, junto: true }) + assinaturas(assina(x)) + testem(x) + p("", { depois: 0 });
+    + p(`Belo Horizonte, ${dataExt(assinatura)}`, { jc: "center", antes: 80, depois: 0, junto: true }) + assinaturas(assina(x)) + testem(x) + FIM;
   return { nome: `Aditivo ${numero} - ${c.nome.replace(/\s*-\s*(GIRO|ARREMATE W3)\s*$/i, "")} - ate ${novo.split("-").reverse().join("-")}.docx`, buf: montar(corpo, tit) };
 }
 
@@ -102,6 +104,6 @@ export function docxQuitacao(c, { data }) {
     + p(preambulo(x, c, "firmam o presente **TERMO DE QUITAÇÃO** relativo"))
     + cl.map(([t, ps], i) => p(`**CLÁUSULA ${ORD[i + 1]} – ${t}**`, { antes: 80, depois: 60, junto: true }) + ps.map((y) => p(y)).join("")).join("")
     + p("E, por estarem assim justos e acordados, assinam o presente termo em duas vias de igual teor e forma.", { antes: 80 })
-    + p(`Belo Horizonte, ${dataExt(data)}`, { jc: "center", antes: 80, depois: 0, junto: true }) + assinaturas(assina(x)) + testem(x) + p("", { depois: 0 });
+    + p(`Belo Horizonte, ${dataExt(data)}`, { jc: "center", antes: 80, depois: 0, junto: true }) + assinaturas(assina(x)) + testem(x) + FIM;
   return { nome: `Termo de quitacao - ${c.nome.replace(/\s*-\s*(GIRO|ARREMATE W3)\s*$/i, "")}.docx`, buf: montar(corpo, tit) };
 }
