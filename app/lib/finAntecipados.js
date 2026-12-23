@@ -209,11 +209,11 @@ export async function recompraPorVencido(id, { encargos = 0, vencBanco, quem, cl
     observacao: [`TÍTULO A RECEBER #${t.id} · ${t.titulo} · CLIENTE ${t.parceiro}${t.documento ? ` (${t.documento})` : ""} · NF/DOC ${t.numeroDoc || "—"}${t.nossoNumero ? ` · NOSSO Nº ${t.nossoNumero}` : ""}`,
       `VENCIDO NO BANCO · VENC. ORIGINAL ${dBR(t.vencimento)}${vencBanco ? ` · VENCIMENTO BRADESCO ${dBR(vencBanco)}` : ""} (${FORMAS_ANT[forma]}${ctr ? ` · CONTRATO ${ctr.contrato}` : ""})`,
       enc ? `NOTA R$ ${Number(t.valor).toFixed(2)} + ENCARGOS R$ ${enc.toFixed(2)}` : null,
-      `ORIGEM: RELATÓRIO TÍTULOS VENCIDOS (BRADESCO)`].filter(Boolean).join(" · ").slice(0, 1000),
-    critica: `Título antecipado ${t.titulo} (${t.parceiro}) apareceu no relatório de Títulos Vencidos do Bradesco — virou recompra${enc ? ` (nota + encargos de R$ ${enc.toFixed(2)})` : ""}. A conta a receber é independente: continua em aberto até o cliente pagar.`,
+      `ORIGEM: RELATÓRIO TÍTULOS VENCIDOS (BRADESCO)`, clientePagou ? `CLIENTE PAGOU À MERIDIAN EM ${dBR(t.liquidadoEm)} — ${AGUARDA_BAIXADOS} PARA DAR COMO PAGA` : null].filter(Boolean).join(" · ").slice(0, 1000),
+    critica: `Título antecipado ${t.titulo} (${t.parceiro}) apareceu no relatório de Títulos Vencidos do Bradesco — virou recompra${enc ? ` (nota + encargos de R$ ${enc.toFixed(2)})` : ""}. ${clientePagou ? `O cliente já pagou direto à Meridian em ${dBR(t.liquidadoEm)}; a conta a receber continua baixada.` : "A conta a receber é independente: continua em aberto até o cliente pagar."}`,
   } });
   await prisma.finTitulo.update({ where: { id: t.id }, data: { recompraId: p.id, atualizadoPorNome: quem || null,
-    critica: [t.critica, `Apareceu nos Títulos Vencidos do Bradesco — virou conta a pagar de recompra (${dBR(venc)}).`].filter(Boolean).join(" · ").slice(0, 500) } });
+    critica: clientePagou ? t.critica : [t.critica, `Apareceu nos Títulos Vencidos do Bradesco — virou conta a pagar de recompra (${dBR(venc)}).`].filter(Boolean).join(" · ").slice(0, 500) } });
   return { id: p.id, valor, vencimento: venc.toISOString().slice(0, 10) };
 }
 

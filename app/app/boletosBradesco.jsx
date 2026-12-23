@@ -10,6 +10,7 @@ const Transmissao = dynamic(() => import("./transmissao"), { ssr: false });   //
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", green: "#12A150", red: "#D92D20", amber: "#B54708" };
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dBR = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+const dHora = (s) => (s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");   // v1747
 const ST = { PENDENTE: ["esperando remessa", C.amber], ENVIADA: ["enviada ao banco", C.navy], CONFIRMADA: ["confirmada", C.green], REJEITADA: ["REJEITADA", C.red] };
 const ACOES = [["REGISTRO", "Emitir boleto"], ["VENCIMENTO", "Alterar vencimento"], ["VALOR", "Alterar valor"], ["ABATIMENTO", "Conceder abatimento"], ["CANC_ABATIMENTO", "Cancelar abatimento"],
   ["BAIXA", "Baixar / cancelar boleto"], ["PROTESTO", "Protestar"], ["SUSTAR", "Sustar protesto e baixar"]];
@@ -205,7 +206,7 @@ export function RemessaBradesco({ user }) {
     const r = await post({ acao: "cancelar", id: i.id }); if (r.error) return alerta(r.error); if (r.aviso) alerta(r.aviso); carregar();
   };
   const detalhe = (i) => i.tipo === "VENCIMENTO" ? `vencimento ${dBR(i.dados?.de)} → ${dBR(i.dados?.vencimento)}` : i.tipo === "VALOR" ? `valor ${brl(i.dados?.de)} → ${brl(i.dados?.valor)}`
-    : i.tipo === "ABATIMENTO" ? `abatimento ${brl(i.dados?.abatimento)}` : i.tipo === "BAIXA" ? (i.dados?.motivo || "baixar no banco") : i.tipo === "REGISTRO" ? `nosso nº ${i.conta?.nossoNumero || "—"}` : "";
+    : i.tipo === "ABATIMENTO" ? `abatimento ${brl(i.dados?.abatimento)}` : i.tipo === "BAIXA" ? (i.dados?.motivo || "baixar no banco") : i.tipo === "REGISTRO" ? `nosso nº ${i.conta?.nossoNumero || i.dados?.nossoNumero || "—"}` : "";
   if (!d) return <div className="p-6 text-center"><Loader2 size={18} className="animate-spin inline" /></div>;
   const vistar = async (corpo, txt) => { if (!(await confirmar(txt, { titulo: "Vistar crítica", okTexto: "Vistar" }))) return; const r = await post({ acao: "vistar", ...corpo }); if (r.error) return alerta(r.error); carregar(); };   // v1420
   return (
@@ -238,26 +239,50 @@ export function RemessaBradesco({ user }) {
             </tr>))}</tbody>
         </table>}
       </div>
+      {/* v1747 — enviadas e remessas geradas em tabela, com as mesmas colunas e cores da fila acima */}
       {(d.enviadas || []).length > 0 && <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="font-semibold mb-2" style={{ color: C.navy }}>Enviadas ao banco, esperando o retorno · {d.enviadas.length}</div>
-        <div className="space-y-1 text-xs">{d.enviadas.slice(0, 60).map((i) => <div key={i.id} className="flex gap-3"><span style={{ color: i.status === "REJEITADA" ? C.red : C.navy }} className="font-semibold w-40">{i.nome}</span>
-          <span className="flex-1">{i.conta?.parceiro} · {i.conta?.titulo} · {brl(i.conta?.valor)}</span><span style={{ color: i.status === "REJEITADA" ? C.red : C.sub }}>{i.status === "REJEITADA" ? `rejeitada: ${i.retornoTxt || ""}` : `remessa ${(d.remessas || []).find((r) => r.id === i.remessaId)?.sequencial || "—"}`}</span>
-          {i.status === "REJEITADA" && <button onClick={() => vistar({ instrucaoId: i.id }, `Vistar a rejeição de "${i.nome}" · ${i.conta?.parceiro || ""} · ${i.conta?.titulo || ""}?\n\n${i.retornoTxt || ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>}</div>)}</div>
+        <div className="flex items-baseline gap-3 mb-3 flex-wrap">
+          <div className="font-semibold" style={{ color: C.navy }}>Enviadas ao banco, esperando o retorno · {d.enviadas.length}</div>
+          <div className="text-xs" style={{ color: C.sub }}>saem daqui quando o arquivo de retorno do Bradesco é importado</div>
+        </div>
+        <div className="overflow-x-auto"><table className="w-full text-xs whitespace-nowrap">
+          <thead><tr style={{ color: C.sub }}><th className="text-left py-1 pr-6">Instrução</th><th className="text-left pr-6">Cliente</th><th className="text-left pr-6">Conta</th><th className="text-right pr-6">Valor</th>
+            <th className="text-left pr-6 w-full">Detalhe</th><th className="text-left pr-6">Remessa</th><th className="text-left">Gerada em</th></tr></thead>
+          <tbody>{d.enviadas.slice(0, 60).map((i) => { const rem = (d.remessas || []).find((r) => r.id === i.remessaId), rej = i.status === "REJEITADA"; return (
+            <tr key={i.id} style={{ borderTop: `1px solid ${C.line}`, background: rej ? "#FEF3F2" : undefined }}>
+              <td className="py-1.5 pr-6 font-semibold" style={{ color: i.tipo === "REGISTRO" ? C.navy : i.tipo === "BAIXA" ? C.red : C.amber }}>{i.nome}</td>
+              <td className="pr-6">{i.conta?.parceiro || "—"}</td><td className="pr-6">{i.conta?.titulo || "—"}</td>
+              <td className="pr-6 text-right font-semibold tabular-nums">{brl(i.conta?.valor)}</td>
+              <td className="pr-6 whitespace-normal" style={{ color: rej ? C.red : C.sub, minWidth: 180 }}>{rej ? <><b>Rejeitada:</b> {i.retornoTxt || "sem motivo informado"}{" "}
+                <button onClick={() => vistar({ instrucaoId: i.id }, `Vistar a rejeição de "${i.nome}" · ${i.conta?.parceiro || ""} · ${i.conta?.titulo || ""}?\n\n${i.retornoTxt || ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline ml-1" style={{ color: C.navy }}>vistar</button></> : detalhe(i)}</td>
+              <td className="pr-6 font-semibold">{rem ? `nº ${rem.sequencial}` : "—"}</td><td style={{ color: C.sub }}>{dHora(rem?.createdAt)}</td>
+            </tr>); })}</tbody>
+        </table></div>
       </div>}
       <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="font-semibold mb-2" style={{ color: C.navy }}>Remessas geradas</div>
+        <div className="font-semibold mb-3" style={{ color: C.navy }}>Remessas geradas{(d.remessas || []).length ? ` · ${d.remessas.length}` : ""}</div>
         {!(d.remessas || []).length ? <div className="text-xs" style={{ color: C.sub }}>Nenhuma remessa gerada pelo ERP ainda.</div> :
-        <div className="space-y-1 text-xs">{d.remessas.map((r) => <div key={r.id} className="flex items-center gap-3"><b className="w-20">nº {r.sequencial}</b><span className="w-32">{r.arquivo}</span><span className="w-24">{r.qtd} instrução(ões)</span>
-          <span className="flex-1" style={{ color: C.sub }}>{new Date(r.createdAt).toLocaleString("pt-BR")} · {r.criadoPorNome || "—"}</span>
-          {/^RECUSADA /.test(r.arquivo) ? <>{(() => { const x = r.situacao; if (!x) return <span className="font-semibold" style={{ color: C.red }}>recusada · instruções voltaram para a fila</span>;
-            const ok = x.confirmadas + x.aguardando === x.total && !x.problemas.length;
-            return <span className="font-semibold" style={{ color: ok ? C.green : C.red }} title={x.problemas.join("\n")}>recusada · {x.confirmadas} de {x.total} confirmada(s) pelo banco{x.aguardando ? ` · ${x.aguardando} aguardando retorno` : ""}{x.naFila ? ` · ${x.naFila} na fila` : ""}{x.rejeitadas ? ` · ${x.rejeitadas} rejeitada(s)` : ""}{x.outras ? ` · ${x.outras} a conferir` : ""}{x.remessas.length ? ` · reenviada na(s) remessa(s) ${x.remessas.join(", ")}` : ""}</span>; })()}
-            <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${r.situacao?.problemas?.length ? `\n\nAtenção:\n${r.situacao.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button></> : <>
-          <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> baixar de novo</button>
-          <button onClick={async () => {   // v1324
-            if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;
-            const x = await post({ acao: "refazerRemessa", id: r.id }); if (x.error) return alerta(x.error); carregar();
-          }} title="Use só se o Bradesco recusou o arquivo: as instruções voltam para a fila" className="inline-flex items-center gap-1" style={{ color: C.sub, textDecoration: "underline" }}>marcar como recusada</button></>}</div>)}</div>}
+        <div className="overflow-x-auto"><table className="w-full text-xs whitespace-nowrap">
+          <thead><tr style={{ color: C.sub }}><th className="text-left py-1 pr-6">Remessa</th><th className="text-left pr-6">Arquivo</th><th className="text-right pr-6">Instruções</th><th className="text-left pr-6">Gerada em</th><th className="text-left pr-6">Por</th>
+            <th className="text-left pr-6 w-full">Situação</th><th /></tr></thead>
+          <tbody>{d.remessas.map((r) => { const rec = /^RECUSADA /.test(r.arquivo), x = r.situacao, falta = (d.enviadas || []).filter((i) => i.remessaId === r.id && i.status === "ENVIADA").length;
+            const ok = x && x.confirmadas + x.aguardando === x.total && !x.problemas.length; return (
+            <tr key={r.id} style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="py-1.5 pr-6 font-semibold">nº {r.sequencial}</td><td className="pr-6">{r.arquivo.replace(/^RECUSADA /, "")}</td>
+              <td className="pr-6 text-right tabular-nums">{r.qtd}</td><td className="pr-6">{dHora(r.createdAt)}</td><td className="pr-6" style={{ color: C.sub }}>{r.criadoPorNome || "—"}</td>
+              <td className="pr-6 whitespace-normal" style={{ minWidth: 200 }}>{rec ? <span className="font-semibold" style={{ color: ok ? C.green : C.red }} title={x?.problemas?.join("\n")}>{!x ? "Recusada · instruções voltaram para a fila"
+                  : `Recusada · ${[`${x.confirmadas} de ${x.total} confirmada(s) pelo banco`, x.aguardando && `${x.aguardando} aguardando retorno`, x.naFila && `${x.naFila} na fila`, x.rejeitadas && `${x.rejeitadas} rejeitada(s)`, x.outras && `${x.outras} a conferir`, x.remessas.length && `reenviada na(s) remessa(s) ${x.remessas.join(", ")}`].filter(Boolean).join(" · ")}`}</span>
+                : falta ? <span style={{ color: C.amber }}>{falta === r.qtd ? "Aguardando retorno" : `${falta} de ${r.qtd} aguardando retorno`}</span> : <span style={{ color: C.sub }}>Sem retorno pendente</span>}</td>
+              <td className="text-right">{rec
+                ? <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${x?.problemas?.length ? `\n\nAtenção:\n${x.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>
+                : <span className="inline-flex items-center gap-4">
+                  <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> Baixar de novo</button>
+                  <button onClick={async () => {   // v1324
+                    if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;
+                    const y = await post({ acao: "refazerRemessa", id: r.id }); if (y.error) return alerta(y.error); carregar();
+                  }} title="Use só se o Bradesco recusou o arquivo: as instruções voltam para a fila" className="underline" style={{ color: C.sub }}>Marcar como recusada</button></span>}</td>
+            </tr>); })}</tbody>
+        </table></div>}
       </div>
       <LixeiraRemessa user={user} post={post} onMudou={carregar} />   {/* v1448 */}
     </div>

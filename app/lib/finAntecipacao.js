@@ -610,7 +610,11 @@ export async function analisarVencidos(b64) {
       ...it, sacado: it.sacado || d?.parceiro || "", seuNumero: nfRel(it.seuNumero) || d?.numeroDoc || it.seuNumero,   // v1132
       titulo: d ? { id: d.id, titulo: d.titulo, parceiro: d.parceiro, valor: Number(d.valor), vencimento: d.vencimento, numeroDoc: d.numeroDoc, nossoNumero: d.nossoNumero, jaLiquidado: !!d.liquidadoEm, temRecompra: !!temRecompraViva } : null,
       total: r2((it.valorNota || 0) + (it.encargos || 0)),
-      status: !d ? "SEM_CONTA" : d.liquidadoEm ? "JA_LIQUIDADO" : temRecompraViva ? "JA_RECOMPRA" : "RECOMPRAR",
+      // v1748 — cliente pagou direto à Meridian (PIX/TED): o banco não recebeu e vai cobrar → cria a recompra, e a conta a receber segue baixada.
+      //   Só não cria quando o próprio banco já confirmou o pagamento do boleto (retorno) ou o título já foi recomprado.
+      clientePagou: !!d?.liquidadoEm && /^CLIENTE/.test(d.liquidacao || ""),
+      status: !d ? "SEM_CONTA" : temRecompraViva ? "JA_RECOMPRA"
+        : d.liquidadoEm && (!/^CLIENTE/.test(d.liquidacao || "") || /CLIENTE PAGOU O T[ÍI]TULO ANTECIPADO \(RETORNO/.test(d.observacao || "")) ? "JA_LIQUIDADO" : "RECOMPRAR",
     };
   });
   return {
@@ -630,7 +634,7 @@ export async function aplicarVencidos(b64, { ids, quem } = {}) {
   const out = { recompradas: 0, valor: 0, linhas: [], erros: [] };
   for (const l of alvo) {
     try {
-      const res = await recompraPorVencido(l.titulo.id, { encargos: l.encargos, vencBanco: l.vencimento, quem });
+      const res = await recompraPorVencido(l.titulo.id, { encargos: l.encargos, vencBanco: l.vencimento, quem, clientePagou: l.clientePagou });
       if (!res?.ja) { out.recompradas++; out.valor = r2(out.valor + (res.valor || l.total)); out.linhas.push(`${l.titulo.titulo} · ${l.sacado}: recompra criada (R$ ${(res.valor || l.total).toFixed(2)})`); }
     } catch (e) { out.erros.push(`${l.sacado} (NF ${l.seuNumero}): ${e.message}`); }
   }
