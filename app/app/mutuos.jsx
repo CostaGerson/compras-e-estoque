@@ -75,28 +75,27 @@ export default function Mutuos({ user }) {
       {verGerais && <div className="rounded-xl p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}><Docs l={d.gerais} {...{ d, user, post, setModal }} /></div>}
       <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-xs">
-          <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{["Operação", "Mutuante → mutuário", "Capital", "Taxa", "Juros/mês", "Depósito", "Vencimento", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${[2, 3, 4].includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+          <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{["Operação", "Mutuante → mutuário", "Capital", "Taxa", "Juros/mês", "Depósito", "Vencimento"].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${[2, 3, 4].includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
           <tbody>{lista.map((c) => { const [t, cor, bg, , min] = situacao(c), on = aberto === c.id; return (
             <Fragment key={c.id}>
               <tr style={{ borderTop: `1px solid ${C.line}`, background: on ? C.panel2 : undefined }}>
-                <td className="px-3 py-2 font-semibold whitespace-nowrap"><button onClick={() => setAberto(on ? null : c.id)} aria-expanded={on} className="inline-flex items-center gap-1 hover:underline" style={{ color: C.navy }}>{on ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {c.nome}</button><div className="flex flex-col items-start gap-1 mt-1 ml-4"><Selo cor={cor} bg={bg}>{t}</Selo>{min && <Selo cor={C.yellow} bg={C.yellowSoft}>ADITIVO ATÉ {dBR(min.novoVencimento)} SEM ASSINATURA</Selo>}{c.semContrato && <Selo cor={C.red} bg={C.redSoft} title="Nenhum contrato assinado arquivado nesta operação">FALTA CONTRATO ASSINADO</Selo>}</div></td>
-                <td className="px-3 py-2 whitespace-nowrap"><div>{c.partes?.mutuante?.nome || c.credor || "—"}</div><div style={{ color: C.sub }}>→ {c.partes?.mutuario?.nome || "—"}</div></td>
-                <td className="px-3 py-2 text-right font-bold whitespace-nowrap">{brl(c.capital)}</td><td className="px-3 py-2 text-right whitespace-nowrap">{c.taxaMensal == null ? "—" : `${String(c.taxaMensal).replace(".", ",")}%`}</td><td className="px-3 py-2 text-right whitespace-nowrap">{brl(c.jurosMes)}</td>
-                <td className="px-3 py-2 whitespace-nowrap">{dBR(c.dataContrato)}</td><td className="px-3 py-2 whitespace-nowrap font-semibold">{dBR(c.vencimento)}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap"><div className="flex flex-col items-end gap-1">
+                <td className="px-3 py-2 font-semibold whitespace-nowrap"><button onClick={() => setAberto(on ? null : c.id)} aria-expanded={on} className="inline-flex items-center gap-1 hover:underline" style={{ color: C.navy }}>{on ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {c.nome}</button><div className="flex flex-col items-start gap-1 mt-1 ml-4"><Selo cor={cor} bg={bg}>{t}</Selo>{min && <Selo cor={C.yellow} bg={C.yellowSoft}>ADITIVO ATÉ {dBR(min.novoVencimento)} SEM ASSINATURA</Selo>}{c.semContrato && <Selo cor={C.red} bg={C.redSoft} title="Nenhum contrato assinado arquivado nesta operação">FALTA CONTRATO ASSINADO</Selo>}</div><div className="flex flex-wrap gap-1.5 mt-2 ml-4">
                   {min && <a href={`/api/fin/mutuos?u=${user.id}&doc=${min.id}&pdf=1`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={13} /> Abrir aditivo</a>}
                   {min && <Btn cor={C.green} onClick={() => setModal({ t: "assinado", x: min })}><Upload size={13} /> Anexar assinado</Btn>}
                   {!min && !c.quitado && !c.quitacao && !c.socio && <Btn cor={C.accent} onClick={() => setModal({ t: "aditivo", c })}><FileSignature size={13} /> Gerar aditivo</Btn>}
                   {c.quitacao && c.docs.filter((x) => x.tipo === "QUITACAO" && x.situacao === "MINUTA").map((x) => <a key={x.id} href={`/api/fin/mutuos?u=${user.id}&doc=${x.id}&pdf=1`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy, background: "#fff" }}><FileText size={13} /> Abrir termo de quitação</a>)}</div></td>
+                <td className="px-3 py-2 whitespace-nowrap"><div>{c.partes?.mutuante?.nome || c.credor || "—"}</div><div style={{ color: C.sub }}>→ {c.partes?.mutuario?.nome || "—"}</div></td>
+                <td className="px-3 py-2 text-right font-bold whitespace-nowrap">{brl(c.capital)}</td><td className="px-3 py-2 text-right whitespace-nowrap">{c.taxaMensal == null ? "—" : `${String(c.taxaMensal).replace(".", ",")}%`}</td><td className="px-3 py-2 text-right whitespace-nowrap">{brl(c.jurosMes)}</td>
+                <td className="px-3 py-2 whitespace-nowrap">{dBR(c.dataContrato)}</td><td className="px-3 py-2 whitespace-nowrap font-semibold">{dBR(c.vencimento)}</td>
               </tr>
-              {on && <tr><td colSpan={8} className="px-4 pb-4 pt-2" style={{ background: C.panel2 }}>
+              {on && <tr><td colSpan={7} className="px-4 pb-4 pt-2" style={{ background: C.panel2 }}>
                 {c.observacao && <div className="mb-2 px-3 py-2 rounded-lg flex gap-2" style={{ background: C.yellowSoft, color: C.yellow }}><AlertTriangle size={14} className="shrink-0" /><span className="whitespace-pre-line">{c.observacao}</span></div>}
                 <Docs l={c.docs} {...{ d, user, post, setModal }} />
                 <div className="flex flex-wrap gap-2 mt-3"><Btn onClick={() => setModal({ t: "anexar", c })}><Upload size={13} /> Anexar documento</Btn>{!c.quitado && !c.socio && <Btn onClick={() => setModal({ t: "aditivo", c })}><FileSignature size={13} /> {min ? "Refazer aditivo" : "Gerar aditivo"}</Btn>}<Btn onClick={() => setModal({ t: "partes", c })}><Pencil size={13} /> Dados das partes</Btn>
                   <Btn onClick={() => setModal({ t: "termo", c })}><FileText size={13} /> Termo de quitação</Btn></div>
               </td></tr>}
             </Fragment>); })}
-            {!lista.length && <tr><td colSpan={8} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhum mútuo em aberto.</td></tr>}
+            {!lista.length && <tr><td colSpan={7} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhum mútuo em aberto.</td></tr>}
           </tbody>
         </table>
       </div>
