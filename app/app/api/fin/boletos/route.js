@@ -20,6 +20,7 @@ export async function GET(req) {
     const ascii = nome.normalize("NFD").replace(/[^\x20-\x7E]/g, "");
     return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${ascii}.pdf"; filename*=UTF-8''${encodeURIComponent(nome)}.pdf` } });
   }
+  if (sp.get("operacoes")) { const r = await (await import("@/lib/boletos")).operacoesRemessa(sp.get("operacoes")); return Response.json(r, { status: r.error ? 404 : 200 }); }   // v1754
   if (sp.get("lista") === "remessa") return Response.json(await listaRemessa());
   if (sp.get("lista") === "lixeira") return Response.json(await (await import("@/lib/boletos")).lixeiraRemessa());   // v1448   // v1275 — guia Remessa
   if (sp.get("boletos")) {

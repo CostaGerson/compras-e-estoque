@@ -352,6 +352,27 @@ export async function instrucoesPorEdicao(antes, depois, quem) {
   return feitas;
 }
 
+// v1754 — operações de uma remessa, lidas do próprio arquivo .REM (o que de fato foi ao banco), com a situação atual de cada uma
+export async function operacoesRemessa(id) {
+  const r = await prisma.boletoRemessa.findUnique({ where: { id: Number(id) || 0 }, select: { id: true, conteudo: true } });
+  if (!r) return { error: "Remessa não encontrada." };
+  const itens = String(r.conteudo || "").split(/\r?\n/).filter((l) => l[0] === "1").map((l) => {
+    const v = l.slice(120, 126);
+    return { nn: l.slice(70, 81), oc: l.slice(108, 110), doc: l.slice(110, 120).trim(), venc: /^\d{6}$/.test(v) && Number(v) ? `20${v.slice(4)}-${v.slice(2, 4)}-${v.slice(0, 2)}` : null, valor: Number(l.slice(126, 139)) / 100 || 0, nome: l.slice(234, 274).trim() };
+  });
+  if (!itens.length) return { operacoes: [] };
+  const ts = await prisma.finTitulo.findMany({ where: { OR: [...new Set(itens.map((i) => i.nn))].filter((n) => Number(n)).map((n) => ({ nossoNumero: { startsWith: n } })) }, select: { id: true, titulo: true, parceiro: true, valor: true, valorBruto: true, vencimento: true, nossoNumero: true } });
+  const ins = await prisma.boletoInstrucao.findMany({ where: { tituloId: { in: ts.map((t) => t.id) } }, orderBy: { id: "desc" } });
+  return { operacoes: itens.map((i, k) => {
+    const t = ts.find((x) => String(x.nossoNumero || "").startsWith(i.nn)) || null;
+    const daConta = t ? ins.filter((x) => x.tituloId === t.id && x.ocorrencia === i.oc) : [];
+    const x = daConta.find((y) => y.remessaId === r.id) || daConta.find((y) => y.status !== "CANCELADA") || daConta[0] || null;
+    const tipo = x?.tipo || Object.keys(TIPOS).find((q) => TIPOS[q].oc === i.oc) || null;
+    return { id: k, tipo, nome: TIPOS[tipo]?.nome || `Ocorrência ${i.oc}`, dados: x?.dados || null, status: x?.status || null, retornoTxt: x?.retornoTxt || null, outraRemessa: !!x && x.remessaId !== r.id,
+      conta: { titulo: t?.titulo || i.doc || "—", parceiro: t?.parceiro || i.nome || "—", valor: t ? Number(t.valorBruto || t.valor) : i.valor, vencimento: t?.vencimento ? dISO(t.vencimento) : i.venc, nossoNumero: t?.nossoNumero || i.nn } };
+  }) };
+}
+
 // guia Remessa: instruções esperando remessa com a conta e o cliente
 export async function listaRemessa() {
   globalThis.__pixGrupo = 0; await pixEntreEmpresas().catch(() => null);   // v1447 — NORT × Meridian não vai para a remessa

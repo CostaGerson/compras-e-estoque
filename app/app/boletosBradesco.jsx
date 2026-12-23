@@ -1,8 +1,8 @@
 "use client";
 // v1196 — Boletos Bradesco pelo ERP: emitir boleto, alterar vencimento/valor, abatimento, baixa, protesto e sustação
 //   das contas marcadas; instruções esperando remessa; gerar o arquivo .REM (padrão do KM) e imprimir boletos.
-import React, { useEffect, useState } from "react";
-import { Loader2, X, Download, Printer, Trash2, FileCode2 } from "lucide-react";
+import React, { Fragment, useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Loader2, X, Download, Printer, Trash2, FileCode2 } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";
 import dynamic from "next/dynamic";
 const Transmissao = dynamic(() => import("./transmissao"), { ssr: false });   // v1420 — mesmo transmissor de arquivos do Financeiro
@@ -161,6 +161,14 @@ function Sec({ t, children }) {
 // v1275 — guia Remessa (Contas a receber): todo boleto emitido e toda alteração de conta com boleto (vencimento, valor,
 //   baixa) espera aqui; o financeiro seleciona e gera o arquivo CNAB 400 (.REM) para subir no Bradesco. O retorno do banco confirma.
 export function RemessaBradesco({ user }) {
+  // v1754 — clicar na remessa abre abaixo dela as operações do arquivo
+  const [aberta, setAberta] = useState(null), [ops, setOps] = useState({});
+  const abrirRemessa = async (id) => {
+    if (aberta === id) return setAberta(null);
+    setAberta(id); setOps((o) => ({ ...o, [id]: null }));
+    const x = await fetch(`/api/fin/boletos?u=${user.id}&operacoes=${id}`).then((y) => y.json()).catch((e) => ({ error: e.message }));
+    setOps((o) => ({ ...o, [id]: x }));
+  };
   const [d, setD] = useState(null), [sel, setSel] = useState([]), [st, setSt] = useState("");
   const carregar = () => fetch(`/api/fin/boletos?u=${user.id}&lista=remessa`).then((r) => r.json()).then((x) => { setD(x); setSel((s) => s.filter((id) => (x.pendentes || []).some((i) => i.id === id))); }).catch(() => setD({ pendentes: [], enviadas: [], remessas: [] }));
   useEffect(() => { carregar(); }, []);
@@ -267,8 +275,9 @@ export function RemessaBradesco({ user }) {
             <th className="text-left pr-6 w-full">Situação</th><th /></tr></thead>
           <tbody>{d.remessas.map((r) => { const rec = /^RECUSADA /.test(r.arquivo), x = r.situacao, falta = (d.enviadas || []).filter((i) => i.remessaId === r.id && i.status === "ENVIADA").length;
             const ok = x && x.confirmadas + x.aguardando === x.total && !x.problemas.length; return (
-            <tr key={r.id} style={{ borderTop: `1px solid ${C.line}` }}>
-              <td className="py-1.5 pr-6 font-semibold">nº {r.sequencial}</td><td className="pr-6">{r.arquivo.replace(/^RECUSADA /, "")}</td>
+            <Fragment key={r.id}><tr style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="py-1.5 pr-6 font-semibold"><button onClick={() => abrirRemessa(r.id)} aria-expanded={aberta === r.id} title="Ver as operações desta remessa" className="inline-flex items-center gap-1 font-semibold hover:underline" style={{ color: C.navy }}>{aberta === r.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />} nº {r.sequencial}</button></td>
+              <td className="pr-6"><button onClick={() => abrirRemessa(r.id)} title="Ver as operações desta remessa" className="hover:underline">{r.arquivo.replace(/^RECUSADA /, "")}</button></td>
               <td className="pr-6 text-right tabular-nums">{r.qtd}</td><td className="pr-6">{dHora(r.createdAt)}</td><td className="pr-6" style={{ color: C.sub }}>{r.criadoPorNome || "—"}</td>
               <td className="pr-6 whitespace-normal" style={{ minWidth: 200 }}>{rec ? <span className="font-semibold" style={{ color: ok ? C.green : C.red }} title={x?.problemas?.join("\n")}>{!x ? "Recusada · instruções voltaram para a fila"
                   : `Recusada · ${[`${x.confirmadas} de ${x.total} confirmada(s) pelo banco`, x.aguardando && `${x.aguardando} aguardando retorno`, x.naFila && `${x.naFila} na fila`, x.rejeitadas && `${x.rejeitadas} rejeitada(s)`, x.outras && `${x.outras} a conferir`, x.remessas.length && `reenviada na(s) remessa(s) ${x.remessas.join(", ")}`].filter(Boolean).join(" · ")}`}</span>
@@ -276,7 +285,7 @@ export function RemessaBradesco({ user }) {
               <td className="text-right">{rec
                 ? <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${x?.problemas?.length ? `\n\nAtenção:\n${x.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>
                 : <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> Baixar de novo</button>}</td>
-            </tr>); })}</tbody>
+            </tr>{aberta === r.id && <tr><td colSpan={7} className="pb-3"><OperacoesRemessa x={ops[r.id]} detalhe={detalhe} /></td></tr>}</Fragment>); })}</tbody>
         </table></div>}
       </div>
       <LixeiraRemessa user={user} post={post} onMudou={carregar} />   {/* v1448 */}
@@ -285,6 +294,27 @@ export function RemessaBradesco({ user }) {
 }
 
 // v1448 — lixeira da remessa: o que foi tirado da fila, as remessas vistadas e os arquivos de remessa excluídos ficam 30 dias
+// v1754 — operações de uma remessa (abaixo da linha dela)
+function OperacoesRemessa({ x, detalhe }) {
+  if (!x) return <div className="p-3"><Loader2 size={14} className="animate-spin" style={{ color: C.sub }} /></div>;
+  if (x.error || !x.operacoes?.length) return <div className="p-3" style={{ color: x.error ? C.red : C.sub }}>{x.error || "O arquivo não tem operações."}</div>;
+  const sit = (o) => (o.status === "PENDENTE" ? ["voltou para a fila", C.amber] : o.status === "ENVIADA" ? [o.outraRemessa ? "reenviada em outra remessa" : "aguardando retorno", C.amber] : o.status === "CANCELADA" ? ["cancelada", C.sub] : ST[o.status] || ["—", C.sub]);
+  return (
+    <div className="rounded-lg px-3 py-2 ml-4" style={{ background: C.panel2 }}>
+      <table className="w-full text-xs">
+        <thead><tr style={{ color: C.sub }}><th className="text-left py-1 pr-6">Operação</th><th className="text-left pr-6">Cliente</th><th className="text-left pr-6">Conta</th><th className="text-left pr-6">Vencimento</th><th className="text-right pr-6">Valor</th><th className="text-left pr-6 w-full">Detalhe</th><th className="text-left">Situação</th></tr></thead>
+        <tbody>{x.operacoes.map((o) => { const [t, cor] = sit(o); return (
+          <tr key={o.id} style={{ borderTop: `1px solid ${C.line}` }}>
+            <td className="py-1.5 pr-6 font-semibold" style={{ color: o.tipo === "REGISTRO" ? C.navy : o.tipo === "BAIXA" ? C.red : C.amber }}>{o.nome}</td>
+            <td className="pr-6">{o.conta.parceiro}</td><td className="pr-6">{o.conta.titulo}</td><td className="pr-6">{dBR(o.conta.vencimento) || "—"}</td>
+            <td className="pr-6 text-right font-semibold tabular-nums">{brl(o.conta.valor)}</td>
+            <td className="pr-6 whitespace-normal" style={{ color: C.sub, minWidth: 180 }}>{detalhe(o)}</td>
+            <td className="font-semibold" style={{ color: cor }}>{t}{o.status === "REJEITADA" && o.retornoTxt && <div className="font-normal whitespace-normal">{o.retornoTxt}</div>}</td>
+          </tr>); })}</tbody>
+      </table>
+    </div>);
+}
+
 function LixeiraRemessa({ user, post, onMudou }) {
   const [l, setL] = useState(null), [ab, setAb] = useState(false);
   const ler = () => fetch(`/api/fin/boletos?u=${user.id}&lista=lixeira`).then((r) => r.json()).then((x) => setL(x.itens || [])).catch(() => setL([]));
