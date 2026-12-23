@@ -1763,6 +1763,10 @@ model FinContrato {
   naMatriz                Boolean   @default(false)
   observacao              String?
   criadoPorNome           String?
+  // v1755 — mútuos: partes do contrato (os dados pessoais ficam só no banco) e quitação
+  partes                  Json?     // { mutuante: { nome, doc, texto }, mutuario: { nome, doc, texto }, conta, promissoria }
+  quitacaoTituloId        Int?      // conta a pagar que quita o contrato
+  quitadoEm               DateTime? @db.Date
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
@@ -3724,4 +3728,30 @@ model NfHistorico {
   createdAt   DateTime  @default(now())
 
   @@index([emissao])
+}
+
+// v1755 — documentos dos contratos de mútuo (contrato, aditivo, promissória, modelos, controle). contratoId vazio = documento geral.
+model FinContratoDoc {
+  id             Int       @id @default(autoincrement())
+  contratoId     Int?
+  tipo           String    // CONTRATO | ADITIVO | PROMISSORIA | QUITACAO | COMPROVANTE | MODELO | CONTROLE | OUTRO
+  situacao       String    @default("ASSINADO") // ASSINADO | MINUTA (aguardando assinatura) | SUBSTITUIDA
+  nome           String
+  mime           String?
+  tamanho        Int       @default(0)
+  conteudo       String    // base64
+  hash           String
+  texto          String?
+  pasta          String?   // pasta de origem no Drive
+  origemId       String?   // id do arquivo no Drive
+  dataDoc        DateTime? @db.Date
+  vencAnterior   DateTime? @db.Date
+  novoVencimento DateTime? @db.Date   // aditivo: vale para o contrato quando assinado
+  observacao     String?
+  criadoPorNome  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([contratoId])
+  @@index([origemId])
 }

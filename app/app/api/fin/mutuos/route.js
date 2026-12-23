@@ -1,0 +1,53 @@
+// v1755 — Mútuos: painel, documentos, aditivos e encerramento (só master e diretoria)
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+import { prisma } from "@/lib/prisma";
+import { usuarioGerencial, negadoGerencial } from "@/lib/fin";
+import { nomeU } from "@/lib/finTitulos";
+import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, TIPOS_DOC, dUTC } from "@/lib/mutuos";
+
+export async function GET(req) {
+  const sp = new URL(req.url).searchParams;
+  if (!(await usuarioGerencial(sp.get("u")))) return negadoGerencial();
+  if (sp.get("texto")) return Response.json(await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("texto")) || 0 }, select: { id: true, nome: true, texto: true } }) || {});
+  if (sp.get("doc")) {
+    const d = await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("doc")) || 0 }, select: { nome: true, mime: true, conteudo: true } });
+    if (!d) return Response.json({ error: "Documento não encontrado." }, { status: 404 });
+    const ver = /^(application\/pdf|image\/(png|jpeg))$/.test(d.mime || "") && !sp.get("baixar");
+    return new Response(Buffer.from(d.conteudo, "base64"), { headers: { "Content-Type": d.mime || "application/octet-stream", "X-Content-Type-Options": "nosniff", "Content-Disposition": `${ver ? "inline" : "attachment"}; filename="${d.nome.normalize("NFD").replace(/[^\x20-\x7E]|"/g, "")}"; filename*=UTF-8''${encodeURIComponent(d.nome)}` } });
+  }
+  return Response.json(await painelMutuos());
+}
+
+export async function POST(req) {
+  const b = await req.json().catch(() => ({}));
+  const u = await usuarioGerencial(b.usuarioId);
+  if (!u) return negadoGerencial();
+  const quem = nomeU(u), resp = (r) => Response.json(r, { status: r?.error ? 400 : 200 });
+  const bufDe = () => Buffer.from(String(b.conteudo || ""), "base64");
+  try {
+    if (b.acao === "drive") return resp(await importarDrive(b.link, quem));
+    if (b.acao === "assinado") return resp(await anexarAssinado({ minutaId: b.minutaId, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc }, quem));
+    if (b.acao === "anexar") {
+      if (!TIPOS_DOC[b.tipo]) return resp({ error: "Escolha o tipo do documento." });
+      if (b.novoVencimento && !dUTC(b.novoVencimento)) return resp({ error: "Data inválida." });
+      const r = await guardarDoc({ contratoId: Number(b.contratoId) || null, tipo: b.tipo, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc, novoVencimento: b.tipo === "ADITIVO" ? b.novoVencimento : null, observacao: b.observacao || null }, quem);
+      if (r.id && b.tipo === "ADITIVO") r.aplicado = await aplicarAditivo(r.id);
+      return resp(r);
+    }
+    if (b.acao === "editarDoc") {
+      const d = {};
+      if ("contratoId" in b) d.contratoId = Number(b.contratoId) || null;
+      if (TIPOS_DOC[b.tipo]) d.tipo = b.tipo;
+      if ("dataDoc" in b) d.dataDoc = dUTC(b.dataDoc);
+      if ("novoVencimento" in b) d.novoVencimento = dUTC(b.novoVencimento);
+      if ("observacao" in b) d.observacao = b.observacao ? String(b.observacao).slice(0, 1000) : null;
+      await prisma.finContratoDoc.update({ where: { id: Number(b.id) || 0 }, data: d });
+      return resp({ ok: true });
+    }
+    if (b.acao === "excluirDoc") { await prisma.finContratoDoc.delete({ where: { id: Number(b.id) || 0 } }); return resp({ ok: true }); }
+    if (b.acao === "partes") { await prisma.finContrato.update({ where: { id: Number(b.contratoId) || 0 }, data: { partes: b.partes || {} } }); return resp({ ok: true }); }
+    if (b.acao === "quitacao") return resp(await programarQuitacao({ contratoIds: b.contratoIds, tituloId: b.tituloId }, quem));
+    return resp({ error: "Ação inválida." });
+  } catch (e) { console.log("fin/mutuos:", e.message); return Response.json({ error: e.message.slice(0, 300) }, { status: 500 }); }
+}

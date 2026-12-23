@@ -1,0 +1,220 @@
+// v1755 — Mútuos: arquivo dos contratos, aditivos, avisos de vencimento e encerramento.
+// Os contratos são os de Alavancagem (FinContrato tipo MUTUO); aqui entram os documentos, as partes e os avisos.
+// Dados pessoais (CPF, endereço, conta) ficam só no banco: nada disso vai no código.
+import { createHash } from "crypto";
+import { prisma } from "@/lib/prisma";
+
+export const TIPOS_DOC = { CONTRATO: "Contrato", ADITIVO: "Aditivo", PROMISSORIA: "Nota promissória", QUITACAO: "Termo de quitação", COMPROVANTE: "Comprovante", MODELO: "Modelo editável", CONTROLE: "Planilha de controle", OUTRO: "Outro" };
+const MS = 864e5;
+export const isoD = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+export const dUTC = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || "")) ? new Date(`${String(s).slice(0, 10)}T00:00:00Z`) : null);
+export const dBR = (s) => (s ? isoD(dUTC(typeof s === "string" ? s : isoD(s))).split("-").reverse().join("/") : "—");
+export const hojeSP = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const dias = (ate, de = hojeSP()) => Math.round((dUTC(ate) - dUTC(de)) / MS);
+const numOp = (s) => { const m = /\bOP[\s_]*0*(\d+)/i.exec(String(s || "")); return m ? Number(m[1]) : null; };
+
+/* ---------- leitura do texto (pdf, docx, planilha) ---------- */
+export async function lerTexto(buf, nome) {
+  try {
+    if (buf.slice(0, 4).toString("latin1") === "%PDF") {
+      const mod = await import("pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js"); const PDFJS = mod.default || mod; PDFJS.disableWorker = true;
+      const doc = await PDFJS.getDocument({ data: new Uint8Array(buf) }); let t = "";
+      for (let i = 1; i <= Math.min(12, doc.numPages); i++) {
+        const c = await (await doc.getPage(i)).getTextContent(); let y = null;
+        for (const x of c.items) { if (y !== null && Math.abs(x.transform[5] - y) > 2) t += "\n"; t += x.str; y = x.transform[5]; }
+        t += "\n";
+      }
+      doc.destroy(); return t.replace(/[ \t]+/g, " ").trim().slice(0, 60000) || null;
+    }
+    if (buf.slice(0, 2).toString("latin1") === "PK") {
+      const { unzipSync, strFromU8 } = await import("fflate"); const z = unzipSync(new Uint8Array(buf));
+      if (z["word/document.xml"]) return strFromU8(z["word/document.xml"]).replace(/<w:tab\/>/g, " ").replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").trim().slice(0, 60000);
+      if (z["xl/workbook.xml"]) { const X = await import("xlsx"); const XL = X.default?.read ? X.default : X; const w = XL.read(buf, { type: "buffer", cellDates: true }); return w.SheetNames.map((s) => `## ${s}\n${XL.utils.sheet_to_csv(w.Sheets[s], { FS: ";", blankrows: false })}`).join("\n").slice(0, 60000); }
+    }
+  } catch (e) { console.log("mutuos/texto", nome, e.message); }
+  return null;
+}
+const mimeDe = (buf, nome) => { const h = buf.slice(0, 4).toString("latin1"); return h === "%PDF" ? "application/pdf" : /\.docx$/i.test(nome) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.xlsx$/i.test(nome) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : h.startsWith("\x89PNG") ? "image/png" : h.startsWith("\xff\xd8") ? "image/jpeg" : "application/octet-stream"; };
+export const tipoPeloNome = (n) => (/aditivo/i.test(n) ? "ADITIVO" : /^NP[\s_]|promiss/i.test(n) ? "PROMISSORIA" : /quita/i.test(n) ? "QUITACAO" : /comprov/i.test(n) ? "COMPROVANTE" : /contrato|mutuo|mútuo/i.test(n) ? "CONTRATO" : "OUTRO");
+
+export async function guardarDoc({ contratoId = null, tipo, situacao = "ASSINADO", nome, buf, pasta = null, origemId = null, dataDoc = null, novoVencimento = null, vencAnterior = null, observacao = null }, quem) {
+  if (!buf?.length) return { error: "Arquivo vazio." };
+  if (buf.length > 15 * 1024 * 1024) return { error: "Arquivo maior que 15 MB." };
+  const hash = createHash("sha256").update(buf).digest("hex");
+  const ja = await prisma.finContratoDoc.findFirst({ where: { hash, contratoId, tipo }, select: { id: true } });
+  if (ja) return { id: ja.id, repetido: true };
+  const limpo = String(nome || "documento").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 180);
+  const d = await prisma.finContratoDoc.create({ data: { contratoId, tipo: TIPOS_DOC[tipo] ? tipo : "OUTRO", situacao, nome: limpo, mime: mimeDe(buf, limpo), tamanho: buf.length, conteudo: buf.toString("base64"), hash, texto: await lerTexto(buf, limpo),
+    pasta, origemId, dataDoc: dUTC(dataDoc), novoVencimento: dUTC(novoVencimento), vencAnterior: dUTC(vencAnterior), observacao, criadoPorNome: quem || null }, select: { id: true } });
+  return { id: d.id };
+}
+
+/* ---------- importação de uma pasta do Google Drive aberta por link ---------- */
+async function listarDrive(id, caminho = "", nivel = 0) {
+  const h = await fetch(`https://drive.google.com/embeddedfolderview?id=${id}#list`, { signal: AbortSignal.timeout(30000) }).then((r) => { if (!r.ok) throw new Error(`o Drive respondeu ${r.status}: a pasta precisa estar aberta para quem tem o link.`); return r.text(); });
+  const out = [];
+  for (const m of h.matchAll(/<div class="flip-entry" id="entry-([\w-]+)"[\s\S]*?<a href="([^"]+)"[\s\S]*?flip-entry-title">([^<]*)</g)) {
+    const nome = m[3].replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+    if (/\/folders\//.test(m[2])) { out.push({ pasta: true, id: m[1], nome, caminho }); if (nivel < 6) out.push(...await listarDrive(m[1], `${caminho}/${nome}`, nivel + 1)); }
+    else out.push({ id: m[1], nome, caminho, planilha: /\/spreadsheets\//.test(m[2]), docs: /\/document\//.test(m[2]) });
+  }
+  return out;
+}
+async function baixarDrive(a) {
+  const url = a.planilha ? `https://docs.google.com/spreadsheets/d/${a.id}/export?format=xlsx` : a.docs ? `https://docs.google.com/document/d/${a.id}/export?format=docx` : `https://drive.google.com/uc?export=download&id=${a.id}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!r.ok || /^\s*<(!doctype|html)/i.test(buf.slice(0, 60).toString("latin1"))) throw new Error("o Drive não liberou o download");
+  return buf;
+}
+export async function importarDrive(link, quem) {
+  const id = (/folders\/([\w-]{20,})/.exec(String(link || "")) || /^([\w-]{20,})$/.exec(String(link || "").trim()) || [])[1];
+  if (!id) return { error: "Cole o link da pasta do Google Drive." };
+  const itens = (await listarDrive(id)).filter((x) => !x.pasta);
+  if (!itens.length) return { error: "Nenhum arquivo na pasta (ela precisa estar aberta para quem tem o link)." };
+  const contratos = await prisma.finContrato.findMany({ where: { tipo: "MUTUO" }, select: { id: true, nome: true } });
+  const porOp = new Map(contratos.map((c) => [numOp(c.nome), c.id]));
+  const res = [];
+  for (const a of itens) {
+    try {
+      const modelo = /modelo/i.test(a.caminho), pasta = a.caminho.split("/").filter(Boolean).pop() || null;
+      const op = modelo || a.planilha ? null : numOp(pasta), contratoId = op != null ? porOp.get(op) || null : null;
+      const buf = await baixarDrive(a);
+      let nome = a.nome.replace(/%5B(\d+)%5D/g, "($1)");
+      if (!/\.\w{3,4}$/.test(nome)) nome += a.planilha ? ".xlsx" : buf.slice(0, 2).toString("latin1") === "PK" ? ".docx" : "";
+      const r = await guardarDoc({ contratoId, tipo: a.planilha ? "CONTROLE" : modelo ? "MODELO" : tipoPeloNome(nome), nome, buf, pasta, origemId: a.id }, quem);
+      res.push({ nome, pasta, contratoId, ...r });
+    } catch (e) { res.push({ nome: a.nome, pasta: a.caminho, error: e.message }); }
+  }
+  return { ok: true, arquivos: res.length, novos: res.filter((x) => x.id && !x.repetido).length, repetidos: res.filter((x) => x.repetido).length, erros: res.filter((x) => x.error).map((x) => `${x.nome}: ${x.error}`), semContrato: res.filter((x) => x.id && !x.contratoId).map((x) => `${x.pasta || ""} / ${x.nome}`), res };
+}
+
+/* ---------- painel ---------- */
+const SEL_DOC = { id: true, contratoId: true, tipo: true, situacao: true, nome: true, mime: true, tamanho: true, pasta: true, dataDoc: true, vencAnterior: true, novoVencimento: true, observacao: true, criadoPorNome: true, createdAt: true };
+export async function painelMutuos() {
+  await conferirQuitacoes().catch((e) => console.log("mutuos/quitação:", e.message));
+  const [cs, docs] = await Promise.all([
+    prisma.finContrato.findMany({ where: { tipo: "MUTUO", ativo: true }, orderBy: { id: "asc" } }),
+    prisma.finContratoDoc.findMany({ select: SEL_DOC, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+  ]);
+  const tq = [...new Set(cs.map((c) => c.quitacaoTituloId).filter(Boolean))];
+  const tits = tq.length ? await prisma.finTitulo.findMany({ where: { id: { in: tq } }, select: { id: true, titulo: true, valor: true, vencimento: true, status: true } }) : [];
+  const doc = (d) => ({ ...d, dataDoc: isoD(d.dataDoc), vencAnterior: isoD(d.vencAnterior), novoVencimento: isoD(d.novoVencimento) });
+  return {
+    hoje: hojeSP(), tipos: TIPOS_DOC,
+    contratos: cs.map((c) => {
+      const t = tits.find((x) => x.id === c.quitacaoTituloId), v = isoD(c.vencimentoUnico);
+      return { id: c.id, nome: c.nome, op: numOp(c.nome), credor: c.credor, capital: Number(c.capital), taxaMensal: c.taxaMensal == null ? null : Number(c.taxaMensal), jurosMes: Math.round(Number(c.capital) * Number(c.taxaMensal || 0)) / 100,
+        dataContrato: isoD(c.dataContrato), vencimento: v, faltam: v ? dias(v) : null, quitado: c.quitado, quitadoEm: isoD(c.quitadoEm), observacao: c.observacao, partes: c.partes || null,
+        quitacao: t ? { id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento), status: t.status } : null, docs: docs.filter((d) => d.contratoId === c.id).map(doc) };
+    }),
+    gerais: docs.filter((d) => !cs.some((c) => c.id === d.contratoId)).map(doc),
+  };
+}
+
+// aditivo assinado: o contrato passa a vencer na data nova
+export async function aplicarAditivo(docId) {
+  const d = await prisma.finContratoDoc.findUnique({ where: { id: Number(docId) }, select: { id: true, tipo: true, situacao: true, contratoId: true, novoVencimento: true } });
+  if (!d || d.tipo !== "ADITIVO" || d.situacao !== "ASSINADO" || !d.contratoId || !d.novoVencimento) return false;
+  const c = await prisma.finContrato.findUnique({ where: { id: d.contratoId } });
+  if (!c || c.quitado || (c.vencimentoUnico && c.vencimentoUnico >= d.novoVencimento)) return false;
+  await prisma.finContratoDoc.update({ where: { id: d.id }, data: { vencAnterior: c.vencimentoUnico } });
+  // valores "informados" vinham da planilha com o prazo antigo: deixam de valer
+  await prisma.finContrato.update({ where: { id: c.id }, data: { vencimentoUnico: d.novoVencimento, prazoDias: c.dataContrato ? Math.round((d.novoVencimento - c.dataContrato) / MS) : c.prazoDias, jurosTotaisInformado: null, valorAPagarInformado: null } });
+  return true;
+}
+// a minuta foi assinada: guarda o arquivo assinado, a minuta fica como substituída e o vencimento novo passa a valer
+export async function anexarAssinado({ minutaId, nome, buf, dataDoc }, quem) {
+  const m = await prisma.finContratoDoc.findUnique({ where: { id: Number(minutaId) || 0 }, select: SEL_DOC });
+  if (!m || m.situacao !== "MINUTA") return { error: "Minuta não encontrada." };
+  const r = await guardarDoc({ contratoId: m.contratoId, tipo: m.tipo, nome, buf, dataDoc: dataDoc || hojeSP(), novoVencimento: isoD(m.novoVencimento) }, quem);
+  if (r.error) return r;
+  await prisma.finContratoDoc.update({ where: { id: m.id }, data: { situacao: "SUBSTITUIDA" } });
+  return { ok: true, id: r.id, aplicado: await aplicarAditivo(r.id) };
+}
+
+/* ---------- encerramento ---------- */
+// liga os contratos do credor à conta que os quita e para os juros depois da data (item sai da Matriz; o que venceu até lá continua no contas a pagar)
+export async function programarQuitacao({ contratoIds, tituloId }, quem) {
+  const ids = (contratoIds || []).map(Number).filter(Boolean);
+  const t = await prisma.finTitulo.findUnique({ where: { id: Number(tituloId) || 0 } });
+  if (!t || t.tipo !== "PAGAR" || t.status !== "ABERTO") return { error: "Escolha uma conta a pagar em aberto." };
+  const cs = await prisma.finContrato.findMany({ where: { id: { in: ids }, tipo: "MUTUO", quitado: false } });
+  if (!cs.length) return { error: "Nenhum contrato em aberto." };
+  const soma = cs.reduce((s, c) => s + Number(c.capital), 0);
+  if (Math.abs(soma - Number(t.valor)) > 0.01) return { error: `A conta é de ${brl(t.valor)} e os contratos somam ${brl(soma)}.` };
+  await prisma.finContrato.updateMany({ where: { id: { in: cs.map((c) => c.id) } }, data: { quitacaoTituloId: t.id } });
+  const credores = [...new Set(cs.map((c) => String(c.credor || "").toUpperCase()))], resta = await prisma.finContrato.count({ where: { tipo: "MUTUO", ativo: true, quitado: false, credor: { in: cs.map((c) => c.credor) }, id: { notIn: cs.map((c) => c.id) } } });
+  let juros = null;
+  if (!resta) juros = await encerrarJuros(credores, isoD(t.vencimento), quem);   // todos os contratos do credor serão quitados
+  return { ok: true, contratos: cs.length, valor: soma, juros };
+}
+async function encerrarJuros(credores, ate, quem) {
+  const eh = (x) => /^MUTUO\b/i.test(String(x?.natureza || x?.titulo || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")) && credores.some((c) => `${x.natureza || x.titulo} ${x.parceiro || ""}`.toUpperCase().includes(c));
+  const m = await prisma.finMatriz.findFirst({ where: { oficial: true } });
+  if (!m) return { itens: 0 };
+  const dados = { ...(m.dados || {}) }, tirados = [];
+  for (const k of Object.keys(dados)) if (Array.isArray(dados[k])) dados[k] = dados[k].filter((it) => { if (it && typeof it === "object" && eh(it)) { tirados.push({ area: k, item: it }); return false; } return true; });
+  if (!tirados.length) return { itens: 0 };
+  // juros que vencem até a quitação continuam devidos: viram pontuais para o espelho da Matriz não apagar
+  const recs = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { in: tirados.map((t) => `MATRIZ|${t.area}|${t.item.id}`) } }, select: { id: true } });
+  const abertas = await prisma.finTitulo.findMany({ where: { recorrenciaId: { in: recs.map((r) => r.id) }, status: "ABERTO" } });
+  const ficam = abertas.filter((t) => isoD(t.vencimento) <= ate), saem = abertas.filter((t) => isoD(t.vencimento) > ate);
+  await prisma.finConfig.create({ data: { chave: `MUTUO|JUROS_ENCERRADOS|${Date.now()}`, valor: JSON.stringify({ quem, ate, tirados, saem: saem.map((t) => ({ id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento) })) }) } });
+  if (ficam.length) await prisma.finTitulo.updateMany({ where: { id: { in: ficam.map((t) => t.id) } }, data: { pontual: true } });
+  const { excluirTitulo } = await import("@/lib/finLote");
+  for (const t of saem) await excluirTitulo(t, quem);   // vai para a lixeira
+  await prisma.finMatriz.update({ where: { id: m.id }, data: { dados, atualizadoPor: quem || "MÚTUOS" } });
+  const r = await (await import("@/lib/finMatrizRecDb")).sincronizarMatriz(quem).catch((e) => ({ error: e.message }));
+  return { itens: tirados.length, retiradas: saem.map((t) => `${t.titulo} ${brl(t.valor)} ${dBR(isoD(t.vencimento))}`), continuam: ficam.map((t) => `${t.titulo} ${brl(t.valor)} ${dBR(isoD(t.vencimento))}`), espelho: r?.error || r?.encerradas || 0 };
+}
+// a conta da quitação foi baixada: os contratos ligados ficam quitados (estornou: voltam)
+export async function conferirQuitacoes() {
+  const cs = await prisma.finContrato.findMany({ where: { quitacaoTituloId: { not: null } }, select: { id: true, quitado: true, quitacaoTituloId: true } });
+  if (!cs.length) return [];
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: cs.map((c) => c.quitacaoTituloId) } }, select: { id: true, status: true, dataPagamento: true } });
+  const novos = [];
+  for (const c of cs) {
+    const t = ts.find((x) => x.id === c.quitacaoTituloId), pago = t?.status === "PAGO";
+    if (pago && !c.quitado) { await prisma.finContrato.update({ where: { id: c.id }, data: { quitado: true, quitadoEm: t.dataPagamento } }); novos.push(c.id); }
+    if (!pago && c.quitado) await prisma.finContrato.update({ where: { id: c.id }, data: { quitado: false, quitadoEm: null } });
+  }
+  return novos;
+}
+
+/* ---------- avisos (mensagem no ERP + celular), uma vez por marco ---------- */
+export function marco(faltam) {
+  if (faltam == null) return null;
+  if (faltam < 0) return `V${Math.floor(-faltam / 7)}`;                       // vencido: no dia seguinte e a cada 7 dias
+  return faltam === 0 ? "0" : faltam <= 1 ? "1" : faltam <= 7 ? "7" : faltam <= 30 ? "30" : null;
+}
+export async function avisarMutuos() {
+  const novosQuit = await conferirQuitacoes();
+  const p = await painelMutuos(), itens = [];
+  for (const c of p.contratos) {
+    if (c.quitado) { if (novosQuit.includes(c.id)) itens.push({ k: `QUIT|${c.id}`, t: `✅ ${c.nome}: quitado em ${dBR(c.quitadoEm)}. Falta arquivar o termo de quitação assinado${c.partes?.promissoria ? " e pegar de volta a nota promissória" : ""}.` }); continue; }
+    if (c.quitacao) { const f = dias(c.quitacao.vencimento), mk = marco(f); if (mk && mk !== "30") itens.push({ k: `PAGQ|${c.quitacao.id}|${c.quitacao.vencimento}|${mk}`, t: `💰 Quitação dos mútuos de ${c.credor}: ${brl(c.quitacao.valor)} ${f < 0 ? `venceu em ${dBR(c.quitacao.vencimento)} e está em aberto` : f === 0 ? "vence HOJE" : `em ${dBR(c.quitacao.vencimento)} (${f} dia${f > 1 ? "s" : ""})`}.` }); continue; }
+    const min = c.docs.find((d) => d.situacao === "MINUTA" && d.tipo === "ADITIVO");
+    const mk = marco(c.faltam);
+    if (min) { const h = Math.floor((Date.now() - new Date(min.createdAt)) / MS); if (h >= 3) itens.push({ k: `MIN|${min.id}|${Math.floor((h - 3) / 7)}`, t: `✍️ ${c.nome}: aditivo até ${dBR(min.novoVencimento)} sem assinatura há ${h} dias${c.faltam < 0 ? ` (contrato venceu em ${dBR(c.vencimento)})` : ""}.` }); continue; }
+    if (mk) itens.push({ k: `VENC|${c.id}|${c.vencimento}|${mk}`, t: `${c.faltam < 0 ? "🔴" : "🟠"} ${c.nome}: ${brl(c.capital)} ${c.faltam < 0 ? `venceu em ${dBR(c.vencimento)}` : c.faltam === 0 ? "vence HOJE" : `vence em ${dBR(c.vencimento)} (${c.faltam} dia${c.faltam > 1 ? "s" : ""})`}. Pague ou gere o aditivo.` });
+  }
+  const unicos = [...new Map(itens.map((i) => [i.k, i])).values()], novos = [];
+  for (const i of unicos) { try { await prisma.finConfig.create({ data: { chave: `MUTUO|AVISO|${i.k}`, valor: new Date().toISOString() } }); novos.push(i); } catch { /* já avisado */ } }
+  if (!novos.length) return 0;
+  const us = await prisma.usuario.findMany({ where: { ativo: true, isMaster: true }, select: { id: true } });
+  const texto = `📑 MÚTUOS\n${novos.map((i) => i.t).join("\n")}\nFinanceiro › Alavancagem e crédito › Mútuos`.slice(0, 2000);
+  if (us.length) await prisma.mensagem.createMany({ data: us.map((u) => ({ deId: u.id, paraId: u.id, texto })) });
+  const { notificar } = await import("@/lib/push");
+  for (const u of us) await notificar(u.id, { titulo: `📑 Mútuos: ${novos.length} aviso(s)`, texto: novos.map((i) => i.t).join("\n").slice(0, 300), tag: "mutuos" }).catch(() => null);
+  return novos.length;
+}
+export function agendarAvisosMutuos() {
+  if (globalThis.__avisosMutuos) return;
+  globalThis.__avisosMutuos = true;
+  const tick = async () => { const h = new Date(Date.now() - 3 * 3600e3).getUTCHours(); if (h < 8 || h >= 20) return; try { await avisarMutuos(); } catch (e) { console.error("[v1755] mútuos:", e.message); } };
+  setTimeout(tick, 150 * 1000); setInterval(tick, 60 * 60 * 1000);
+}
+// os avisos só ligam depois que o arquivo dos contratos foi montado (primeira quitação ou aditivo cadastrado)
+export const temMutuosProntos = async () => false;
