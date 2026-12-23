@@ -18,6 +18,9 @@ export const blocoDaNatureza = (nat) => (nat === NAT_COB ? "BOLETO" : "CREDITO")
 // v1219 — NF "NÃO SE APLICA": identificado só com a OBS preenchida (CNPJ e pagador dispensados)
 export const NF_NA = "NÃO SE APLICA";
 export const nfNaoSeAplica = (l) => String(l?.nf || "").toUpperCase() === NF_NA;
+// v1743 — antecipação de NF cancelada: fica fora do total da planilha
+export const NF_CANCELADA = "NF CANCELADA: NÃO É RECEITA";
+export const ehNfCancelada = (l) => String(l?.obs || "").includes(NF_CANCELADA);
 export const incompleta = (l) => (nfNaoSeAplica(l) ? !String(l.obs || "").trim() : !l.nomePagador || !l.cnpj || (!l.nf && naturezaDe(l) !== NAT_ANT));
 // pendente: ainda "A confirmar" ou incompleta → fica no topo
 export const pendente = (l) => l.bloco === "CONFIRMAR" || incompleta(l);

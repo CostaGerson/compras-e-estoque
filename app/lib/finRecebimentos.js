@@ -26,7 +26,7 @@ const cnpjDoHistorico = (h) => { const m = String(h || "").match(/\b(\d{2}\.?\d{
 // v1213 — quem paga o desconto de duplicatas é o banco (Bradesco), não o cliente: cliente e NF vão só como referência na OBS
 export const BRADESCO = { nome: "BANCO BRADESCO S.A.", cnpj: "60.746.948/0001-12" };
 export { TIPOS_RECEB, tipoRecebimento } from "@/lib/recebTipo";
-import { NATUREZAS, naturezaDe, blocoDaNatureza, incompleta, NAT_ANT, NAT_PIX, NAT_COB } from "@/lib/recebTipo";
+import { NATUREZAS, naturezaDe, blocoDaNatureza, incompleta, NAT_ANT, NAT_PIX, NAT_COB, NF_CANCELADA, ehNfCancelada } from "@/lib/recebTipo";
 export function tituloDoHistorico(h) {
   const t = semAcento(h);
   if (/DESCONTO\s+DE\s+DUPLICATA/.test(t)) return "DESCONTO DE DUPLICATAS";
@@ -272,9 +272,10 @@ export async function gerar(competencia) {
     if (ehDescontoDuplicata(`${l.titulo} ${l.nomePagador} ${l.obs || ""}`)) { const r = await expandirDesconto(l.id).catch(() => null); if (r?.ok && !r.ja) descontos++; }
   await normalizarDescontos(competencia);
   await normalizarNaturezas(competencia);
+  const canceladas = await separarCanceladas(competencia);
   const total = await prisma.finRecebimento.count({ where: { competencia } });
   return {
-    descontos,
+    descontos, canceladas,
     criadas: criar.length, preservadas: travadas.length, total,
     ignoradas: ignoradas.length,
     ignoradasValor: ignoradas.reduce((s, i) => s + i.valor, 0),
@@ -507,7 +508,7 @@ export async function parcelasDoDesconto({ lancamentoId, data, valor }) {
     const c = porId[i.contaId] || null;
     const seu = String(i.seu || c?.numeroDoc || "").trim();
     const nfN = (seu.match(/^0*(\d{2,})/) || String(c?.titulo || "").match(/\bNF\s*(\d{2,})/i) || [])[1] || null;
-    const pm = seu.match(/(\d+)\s*\/\s*(\d+)\s*$/);
+    const pm = seu.match(/(\d+)\s*\/\s*(\d+)(?:-[A-Z]\d*)?\s*$/i);
     const v = k === a.itens.length - 1 ? liq - acum : Math.round((cent(i.valor) * liq) / face); acum += v;
     return { numero: nfN, valor: v / 100, valorFace: Number(i.valor), tipo: pm ? (Number(pm[2]) <= 1 ? "TOTAL" : `${Number(pm[1])}/${Number(pm[2])}`) : null,
       destNome: (i.sacado || c?.parceiro || "").toUpperCase() || null, destCnpj: c?.documento ? formatarCnpj(c.documento) : null, vencimento: i.vencimento, seu };
@@ -563,6 +564,23 @@ export async function normalizarDescontos(competencia) {
   }
 }
 
+// v1743 — antecipação de NF cancelada não é receita (o banco cobra de volta): sai do total e fica em "A confirmar", marcada na OBS
+export async function separarCanceladas(competencia) {
+  const ls = (await prisma.finRecebimento.findMany({ where: { competencia, bloco: "CREDITO", obs: { startsWith: "REF. NF" } } })).filter((l) => !ehNfCancelada(l));
+  const num = (l) => chaveNf((l.obs.match(/^REF\. NF\s+(\d+)/) || [])[1] || l.nf);
+  const nums = [...new Set(ls.map(num).filter(Boolean))];
+  if (!nums.length) return 0;
+  const fs = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", empresa: "MERIDIAN", numero: { in: nums } }, select: { numero: true, motivo: true } });
+  const canc = new Set(fs.filter((f) => /CANCELADA/i.test(f.motivo || "")).map((f) => chaveNf(f.numero)));
+  for (const f of fs) if (!/CANCELADA/i.test(f.motivo || "")) canc.delete(chaveNf(f.numero));   // mesmo número vigente em outra série: não mexe
+  let n = 0;
+  for (const l of ls) if (canc.has(num(l))) {
+    await prisma.finRecebimento.update({ where: { id: l.id }, data: { bloco: "CONFIRMAR", editado: true, obs: l.obs.replace(/^(REF\. NF\s+\d+(?: \([^)]*\))?)/, `$1 · ${NF_CANCELADA}`).slice(0, 190) } });
+    n++;
+  }
+  return n;
+}
+
 // v1216 — TÍTULO vira a NATUREZA (PIX/TED recebido, liquidação de cobrança, antecipação de recebíveis, outros);
 // linha "A confirmar" que já foi conferida e está completa vai para o seu lugar
 export async function normalizarNaturezas(competencia) {
@@ -571,7 +589,7 @@ export async function normalizarNaturezas(competencia) {
     const titulo = naturezaDe(l);
     const data = {};
     if (l.titulo !== titulo && !(l.titulo === "DESCONTO DE DUPLICATAS" && !l.editado)) data.titulo = titulo;
-    if (l.bloco === "CONFIRMAR" && l.editado && !incompleta({ ...l, titulo })) data.bloco = blocoDaNatureza(titulo);
+    if (l.bloco === "CONFIRMAR" && l.editado && !ehNfCancelada(l) && !incompleta({ ...l, titulo })) data.bloco = blocoDaNatureza(titulo);
     const dg = String(l.cnpj || "").replace(/\D/g, "");   // v1218 — CNPJ sem zeros à esquerda
     if (dg.length === 12 || dg.length === 13) data.cnpj = formatarCnpj(dg.padStart(14, "0"));
     if (Object.keys(data).length) await prisma.finRecebimento.update({ where: { id: l.id }, data });

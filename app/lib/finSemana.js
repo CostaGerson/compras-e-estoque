@@ -224,6 +224,7 @@ export async function recalcular(tituloId) {
       })
     : [];
   await prisma.finTitulo.update({ where: { id: Number(tituloId) }, data: { valor: total, rateio, previsao: total === 0 } });
+  if (itens.length && itens.every((i) => i.pago)) await fecharSemanasZeradas(Number(tituloId));   // v1743
   return { total, itens: itens.length, rateio };
 }
 
@@ -520,6 +521,14 @@ export async function sugerirBaixaParcial(itemId, valor) {
   const somaMax = Math.round(escolha.reduce((t, i) => t + ps[i].total, 0) * 100);
   return { ok: true, tipo: "PEDIDOS", valor: r2(somaMax / 100), sobra: r2(alvo - somaMax / 100),
     pedidos: ps.map((p, i) => ({ pedido: p.pedido, total: p.total, linhas: p.linhas.length, sugerido: escolha.includes(i) })) };
+}
+
+// v1743 — saldo zerado fora da baixa (o último lançamento em aberto foi excluído ou mudou de semana): fecha como paga.
+//   Só a partir do vencimento: antes disso ainda pode entrar lançamento na semana.
+export async function fecharSemanasZeradas(id = null) {
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const ts = await prisma.finTitulo.findMany({ where: { ...(id ? { id } : {}), status: "ABERTO", chaveImport: { startsWith: "SEMANA|" }, vencimento: { lte: new Date(`${hoje}T00:00:00.000Z`) } }, select: { id: true } });
+  for (const t of ts) await fecharSemanaSePaga(t.id, "SISTEMA (SALDO ZERADO)");
 }
 
 async function fecharSemanaSePaga(tituloId, quem) {

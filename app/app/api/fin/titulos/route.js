@@ -48,6 +48,7 @@ export async function GET(req) {
   if (tipo === "PAGAR") { const { separarGuiasNort } = await import("@/lib/finMatrizRecDb"); await separarGuiasNort().catch(() => null); }
   if (tipo === "PAGAR") { const { encargosSociosAdm } = await import("@/lib/finMatrizRecDb"); await encargosSociosAdm().catch(() => null); }   // implantação: semanas antes de 09/10/2026 saem (uma vez)
   if (tipo === "PAGAR") await garantirSemanas(de0).catch(() => null);   // as duas contas de cada sexta
+  if (tipo === "PAGAR") await import("@/lib/finSemana").then((m) => m.fecharSemanasZeradas()).catch((e) => console.log("semana/fechar zeradas:", e.message));   // v1743
   const de = sp.get("de") || mesAtual(), ate = sp.get("ate") || de;
   const hoje = mesAtual();
   const okD = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));

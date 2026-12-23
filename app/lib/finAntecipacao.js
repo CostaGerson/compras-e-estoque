@@ -78,7 +78,7 @@ export async function lerAntecipacao(buf) {
   };
   if (!c.contrato || !c.data) throw new Error("Não achei o nº e a data do contrato.");
   const itens = [];
-  const re = /(\d{2}\/\d{2}\/\d{4})\s+(\d{1,3})\s+(\d{3,})\s+(\d+-\d+\/\d+)\s+(.*?)\s+([\d.]+,\d{2})(?=\s|$)/g;
+  const re = /(\d{2}\/\d{2}\/\d{4})\s+(\d{1,3})\s+(\d{3,})\s+(\d+-\d+\/\d+(?:-[A-Z]\d*)?)\s+(.*?)\s+([\d.]+,\d{2})(?=\s|$)/g;   // v1743 — "1929-2/2-P" (parcela prorrogada) ficava de fora
   let m;
   while ((m = re.exec(t))) {
     let meio = m[5].trim(), situacao = "A VENCER";
