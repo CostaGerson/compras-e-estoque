@@ -61,9 +61,9 @@ export function sitAntecipado(t) {
   return {
     A_VENCER: { k, t: "A vencer", c: C.yellow, bg: C.yellowSoft },
     VENCIDO: { k, t: "Vencido — aguarda relatório do banco", c: C.red, bg: C.redSoft },
-    COBRADO: { k, t: "Recompra solicitada", c: C.red, bg: C.redSoft },
+    COBRADO: { k, t: "Em aberto · aguarda cliente (recompra lançada)", c: C.red, bg: C.redSoft },
     LIQUIDADO: { k, t: `Pago pelo cliente${dPago ? ` ${dBR(dPago).slice(0, 5)}` : ""}`, c: C.green, bg: C.greenSoft },
-    RECOMPRADO: { k, t: `Recomprado${t.liquidadoEm ? ` ${dBR(t.liquidadoEm).slice(0, 5)}` : ""} · aguarda cliente`, c: C.roxo, bg: C.roxoSoft },
+    RECOMPRADO: { k, t: `Em aberto · aguarda cliente (recompra paga${t.liquidadoEm ? ` ${dBR(t.liquidadoEm).slice(0, 5)}` : ""})`, c: C.roxo, bg: C.roxoSoft },
   }[k];
 }
 export const ehAntecipado = (t) => t && (t.antecipadoForma || t.cobranca === "DESCONTADO");
@@ -97,7 +97,7 @@ function RecompraModal({ t, user, onClose, onOk }) {
         <button onClick={ir} disabled={s} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.red, color: "#fff" }}>{s && <Loader2 size={14} className="animate-spin" />} Criar conta a pagar</button></>}>
       <div className="text-sm font-semibold" style={{ color: C.navy }}>{t.titulo} · {t.parceiro}</div>
       <div className="text-xs mb-3" style={{ color: C.sub }}>{moeda(t.valor)} · vence {dBR(t.vencimento)} · {FORMAS_ANT[t.antecipadoForma] || "Bradesco"}</div>
-      <div className="text-xs mb-3 px-3 py-2 rounded-lg" style={{ background: C.redSoft, color: C.red }}>Cria uma conta a pagar com os dados deste título, vencendo 2 dias úteis antes do vencimento original. Ao pagá-la, este título fica baixado (recomprado).</div>
+      <div className="text-xs mb-3 px-3 py-2 rounded-lg" style={{ background: C.redSoft, color: C.red }}>Cria uma conta a pagar com os dados deste título, vencendo 2 dias úteis antes do vencimento original. A conta a receber não muda: continua em aberto até o cliente pagar (se a nota foi cancelada, cancele a conta).</div>
       <label className="text-xs" style={{ color: C.sub }}>Motivo
         <input value={motivo} onChange={(e) => setMotivo(e.target.value.toUpperCase())} className="block w-full rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
       {erro && <div className="mt-2 text-xs" style={{ color: C.red }}>{erro}</div>}
@@ -457,7 +457,7 @@ export default function Antecipacoes({ user }) {
   const acoes = (t) => (
     <>
       {antPendente(t) && !t.recompraId && <button onClick={() => setModal({ t: "liq", itens: [t] })} title="Cliente pagou — baixar" className="mr-2" style={{ color: C.green }}><CheckCircle2 size={15} /></button>}
-      {antPendente(t) && t.recompraId && <button onClick={() => setModal({ t: "liq", itens: [t] })} title="Cliente pagou depois — baixar (cancela a conta a pagar em aberto)" className="mr-2" style={{ color: C.green }}><CheckCircle2 size={15} /></button>}
+      {antPendente(t) && t.recompraId && <button onClick={() => setModal({ t: "liq", itens: [t] })} title="Cliente pagou — baixar (a recompra continua a pagar até o banco cobrar)" className="mr-2" style={{ color: C.green }}><CheckCircle2 size={15} /></button>}
       {t.sitAnt === "RECOMPRADO" && t.status === "ABERTO" && <button onClick={() => setModal({ t: "liq", itens: [t] })} title="Cliente pagou (depois da recompra) — baixar" className="mr-2" style={{ color: C.green }}><CheckCircle2 size={15} /></button>}
       <BotaoRecompra t={t} user={user} onFeito={ok} />
       <BotaoObs t={t} user={user} onFeito={carregar} />

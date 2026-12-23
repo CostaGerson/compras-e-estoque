@@ -3,7 +3,8 @@
 // Falta saber se o CLIENTE pagou quem antecipou: isso é a "liquidação" (liquidadoEm).
 //  - liquidado pelo retorno do banco, pela baixa manual ou em lote;
 //  - não liquidado até 3 dias úteis depois do vencimento → vira conta a PAGAR (em vermelho): quem antecipou cobra da Meridian;
-//  - pagou a conta a pagar → o título original fica liquidado (RECOMPRA); estornou → volta a pendente;
+//  - v1744 — a recompra (a pagar) e o título (a receber) são independentes: o título só é baixado quando o CLIENTE paga, com ou
+//    sem recompra; a recompra só é baixada quando o banco acusa a cobrança. Cliente que já pagou continua baixado;
 //  - cliente pagou depois e a conta a pagar ainda está em aberto → a conta a pagar é cancelada.
 import { prisma } from "@/lib/prisma";
 import { garantirContas } from "@/lib/fin";
@@ -65,7 +66,7 @@ async function cobrarVencidos(quem) {
           numeroDoc: t.numeroDoc, valor: t.valor, vencimento: venc, competencia: mesDe(venc), previsao: false, status: "ABERTO",
           rateio: conta ? [{ contaId: conta.id, pct: 100 }] : [], forma: "MANUAL", formaPagamento: "DEBITO_AUTOMATICO", chaveImport: chave, valorConfirmado: true,
           observacao: `TÍTULO A RECEBER #${t.id} ANTECIPADO (${FORMAS_ANT[t.antecipadoForma] || t.antecipadoForma}) VENCIDO EM ${dBR(t.vencimento)} SEM PAGAMENTO DO CLIENTE`,
-          critica: `O cliente ${t.parceiro} não pagou o título antecipado ${t.titulo} (venc. ${dBR(t.vencimento)}) até ${dBR(prazo)}: ${FORMAS_ANT[t.antecipadoForma] || "quem antecipou"} cobra da Meridian. Pagando esta conta, o título volta a ficar em aberto para receber do cliente.`,
+          critica: `O cliente ${t.parceiro} não pagou o título antecipado ${t.titulo} (venc. ${dBR(t.vencimento)}) até ${dBR(prazo)}: ${FORMAS_ANT[t.antecipadoForma] || "quem antecipou"} cobra da Meridian. A conta a receber é independente: continua em aberto até o cliente pagar.`,
           criadoPorNome: quem || "SISTEMA",
         },
       });
@@ -124,7 +125,14 @@ async function padronizarNomes() {
   return antigos.length;
 }
 
+// v1744 — texto antigo da crítica das recompras em aberto dizia que pagar a recompra reabria o título
+async function corrigirTextoRecompra() {
+  const l = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", chaveImport: { startsWith: "RECOMPRA|" }, critica: { contains: "Pagando esta conta, o título volta" } }, select: { id: true, critica: true } });
+  for (const t of l) await prisma.finTitulo.update({ where: { id: t.id }, data: { critica: t.critica.replace(/Pagando esta conta, o título volta[^.]*\./, "A conta a receber é independente: continua em aberto até o cliente pagar.") } });
+}
+
 export async function sincronizarAntecipados(quem) {
+  await corrigirTextoRecompra().catch((e) => console.log("antecipados/texto recompra:", e.message));
   await padronizarNomes().catch((e) => console.log("antecipados/nomes:", e.message));
   await completarAntigos().catch((e) => console.log("antecipados/antigos:", e.message));
   try { const { corrigirCriticasDesconto } = await import("@/lib/finRetorno"); await corrigirCriticasDesconto(quem); } catch (e) { console.log("antecipados/retorno-desconto:", e.message); }   // v538
@@ -175,10 +183,10 @@ export async function recomprar(id, motivo, quem) {
 
 // v335 — cria a conta a pagar de recompra a partir do relatório "Títulos Vencidos" do Bradesco.
 // Só títulos que aparecem nesse relatório viram recompra. Valor = nota + encargos (o que o banco vai debitar).
-export async function recompraPorVencido(id, { encargos = 0, vencBanco, quem } = {}) {
+export async function recompraPorVencido(id, { encargos = 0, vencBanco, quem, clientePagou = false } = {}) {
   const t = await prisma.finTitulo.findUnique({ where: { id: Number(id) } });
   if (!ehAntecipado(t) || t.status !== "PAGO") throw new Error("Só título antecipado pode ser recomprado.");
-  if (t.liquidadoEm) throw new Error("O título já está liquidado (cliente pagou).");
+  if (t.liquidadoEm && !clientePagou) throw new Error("O título já está liquidado (cliente pagou).");
   const chave = `RECOMPRA|${t.id}`;
   if (t.recompraId) {
     const c = await prisma.finTitulo.findUnique({ where: { id: t.recompraId }, select: { status: true } });
@@ -202,7 +210,7 @@ export async function recompraPorVencido(id, { encargos = 0, vencBanco, quem } =
       `VENCIDO NO BANCO · VENC. ORIGINAL ${dBR(t.vencimento)}${vencBanco ? ` · VENCIMENTO BRADESCO ${dBR(vencBanco)}` : ""} (${FORMAS_ANT[forma]}${ctr ? ` · CONTRATO ${ctr.contrato}` : ""})`,
       enc ? `NOTA R$ ${Number(t.valor).toFixed(2)} + ENCARGOS R$ ${enc.toFixed(2)}` : null,
       `ORIGEM: RELATÓRIO TÍTULOS VENCIDOS (BRADESCO)`].filter(Boolean).join(" · ").slice(0, 1000),
-    critica: `Título antecipado ${t.titulo} (${t.parceiro}) apareceu no relatório de Títulos Vencidos do Bradesco — virou recompra${enc ? ` (nota + encargos de R$ ${enc.toFixed(2)})` : ""}. Pagando esta conta, o título volta a ficar em aberto para receber do cliente.`,
+    critica: `Título antecipado ${t.titulo} (${t.parceiro}) apareceu no relatório de Títulos Vencidos do Bradesco — virou recompra${enc ? ` (nota + encargos de R$ ${enc.toFixed(2)})` : ""}. A conta a receber é independente: continua em aberto até o cliente pagar.`,
   } });
   await prisma.finTitulo.update({ where: { id: t.id }, data: { recompraId: p.id, atualizadoPorNome: quem || null,
     critica: [t.critica, `Apareceu nos Títulos Vencidos do Bradesco — virou conta a pagar de recompra (${dBR(venc)}).`].filter(Boolean).join(" · ").slice(0, 500) } });
@@ -210,18 +218,19 @@ export async function recompraPorVencido(id, { encargos = 0, vencBanco, quem } =
 }
 
 // v540 — relatório "Títulos Baixados": o banco cobrou a recompra da Meridian. Baixa a conta a pagar da recompra
-// (cria, se ainda não existir) e o título volta a ficar em aberto para receber do cliente (amarrarCobrancas).
+// (cria, se ainda não existir). v1744 — o título a receber não muda por causa da recompra: cliente já pagou → continua baixado;
+// não pagou → segue em aberto aguardando o cliente (amarrarCobrancas só troca a etiqueta para "recompra paga").
 export async function pagarRecompra(id, { data, valor, quem } = {}) {
   let t = await prisma.finTitulo.findUnique({ where: { id: Number(id) } });
   if (!t) throw new Error("Título não encontrado.");
-  if (t.liquidadoEm && t.liquidacao === "CLIENTE" && t.status === "PAGO") {   // liquidado como "cliente pagou" por engano: o banco cobrou a recompra
-    t = await prisma.finTitulo.update({ where: { id: t.id }, data: { liquidadoEm: null, liquidacao: null, liquidadoPorNome: null,
-      observacao: [t.observacao, "LIQUIDAÇÃO 'CLIENTE PAGOU' DESFEITA: O BANCO COBROU A RECOMPRA (TÍTULOS BAIXADOS)"].filter(Boolean).join(" · ").slice(0, 1000) } });
-  }
+  const clientePagou = !!t.liquidadoEm && /^CLIENTE/.test(t.liquidacao || "") && t.status === "PAGO";
+  // o próprio banco tinha informado o pagamento do boleto e agora cobra a recompra: não reabre, só avisa para conferir
+  if (clientePagou && /CLIENTE PAGOU O (TÍTULO ANTECIPADO|BOLETO NO BANCO) \((RETORNO|RELATÓRIO)/.test(t.observacao || "") && !/debitou a recompra/.test(t.critica || ""))
+    t = await prisma.finTitulo.update({ where: { id: t.id }, data: { critica: [t.critica, "O banco informou que o cliente pagou o boleto, mas também debitou a recompra: confira com o Bradesco."].filter(Boolean).join(" · ").slice(0, 500) } });
   let c = t.recompraId ? await prisma.finTitulo.findUnique({ where: { id: t.recompraId } }) : null;
   if (!c || c.status === "CANCELADO") {
     const enc = valor && Number(valor) > Number(t.valor) ? r2(Number(valor) - Number(t.valor)) : 0;
-    const x = await recompraPorVencido(t.id, { encargos: enc, quem });
+    const x = await recompraPorVencido(t.id, { encargos: enc, quem, clientePagou });
     c = await prisma.finTitulo.findUnique({ where: { id: x.id } });
   }
   const dt = dataUTC(data || new Date().toISOString().slice(0, 10));

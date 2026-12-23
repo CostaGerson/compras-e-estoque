@@ -535,7 +535,7 @@ export async function analisarBaixados(b64) {
       ...it, sacado: it.sacado || d?.parceiro || "", seuNumero: nfRel(it.seuNumero) || d?.numeroDoc || it.seuNumero,   // v1132 — relatório sem sacado/NF: mostra os do sistema
       titulo: d ? { id: d.id, titulo: d.titulo, parceiro: d.parceiro, valor: Number(d.valor), vencimento: d.vencimento, numeroDoc: d.numeroDoc, nossoNumero: d.nossoNumero, jaLiquidado: !!d.liquidadoEm, temRecompra: !!d.recompraId } : null,
       // v540 — Títulos PAGOS: cliente pagou o boleto → liquida o título.
-      //        Títulos BAIXADOS: o banco cobrou da Meridian → baixa a conta a pagar da recompra; o título volta a receber do cliente.
+      //        Títulos BAIXADOS: o banco cobrou da Meridian → baixa a conta a pagar da recompra; a conta a receber não muda (v1744).
       status: !d ? "SEM_CONTA"
         : pagos ? ((d.status === "PAGO" && !d.liquidadoEm) || (d.status === "ABERTO" && d.cobranca === "RECOMPRADO") ? "LIQUIDAR" : "JA_LIQUIDADO")   // v545 — recomprado em aberto: o banco diz que o cliente pagou o boleto
         : (d.cobranca === "RECOMPRADO" || d.liquidacao === "RECOMPRA" || (d.recompraId && recs[d.recompraId]?.status === "PAGO")) ? "JA_RECOMPRA_PAGA"
@@ -554,7 +554,7 @@ export async function aplicarBaixados(b64, { ids, quem } = {}) {
   for (const l of alvo) {
     try {
       if (l.status === "LIQUIDAR") { await liquidar(l.titulo.id, l.dataBaixa, quem, { relatorio: true }); out.liquidados++; out.valor = r2(out.valor + l.titulo.valor); out.linhas.push(`${l.titulo.titulo} · ${l.sacado}: liquidada (cliente pagou em ${dBR(l.dataBaixa)})`); }
-      else { const x = await pagarRecompra(l.titulo.id, { data: l.dataBaixa, valor: l.valorBaixado, quem }); out.recompras++; out.valor = r2(out.valor + x.valor); out.linhas.push(`${l.titulo.titulo} · ${l.sacado}: recompra paga em ${dBR(l.dataBaixa)} (R$ ${x.valor.toFixed(2)}) — título volta a receber do cliente`); }
+      else { const x = await pagarRecompra(l.titulo.id, { data: l.dataBaixa, valor: l.valorBaixado, quem }); out.recompras++; out.valor = r2(out.valor + x.valor); out.linhas.push(`${l.titulo.titulo} · ${l.sacado}: recompra paga em ${dBR(l.dataBaixa)} (R$ ${x.valor.toFixed(2)}) — a conta a receber segue pelo pagamento do cliente`); }
     } catch (e) { out.erros.push(`${l.sacado} (NF ${l.seuNumero}): ${e.message}`); }
   }
   return { ...out, total: r.total, semConta: r.semConta, jaLiquidados: r.jaLiquidados };

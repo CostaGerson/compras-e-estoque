@@ -1706,7 +1706,7 @@ export function BaixadosModal({ user, onClose, onSalvo, iniciais }) {
         <Soltar onArquivos={ler} className="text-center py-10 rounded-xl" style={{ border: `2px dashed ${C.line}` }}>
           <FileCode2 size={36} className="mx-auto mb-3" style={{ color: C.accent }} />
           <div className="text-sm mb-1" style={{ color: C.text }}>Envie o relatório <b>Títulos Baixados</b> ou <b>Títulos Pagos</b> (desconto de duplicatas) do Bradesco.</div>
-          <div className="text-xs mb-4" style={{ color: C.sub }}>Títulos Pagos: o cliente pagou o boleto — o título é baixado. Títulos Baixados: o banco cobrou a recompra de você — baixa a conta a pagar da recompra e o título volta a receber do cliente.</div>
+          <div className="text-xs mb-4" style={{ color: C.sub }}>Títulos Pagos: o cliente pagou o boleto — o título é baixado. Títulos Baixados: o banco cobrou a recompra de você — baixa a conta a pagar da recompra. A conta a receber não muda: só é baixada quando o cliente paga.</div>
           <BtnP onClick={() => ref.current?.click()} disabled={!!st}>{st ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {st || "Escolher o PDF"}</BtnP>
           <input ref={ref} type="file" accept=".pdf,.PDF" className="hidden" onChange={(e) => { ler(e.target.files); e.target.value = ""; }} />
           <div className="text-[11px] mt-2" style={{ color: C.sub }}>ou arraste o arquivo para cá</div>
@@ -2771,7 +2771,7 @@ function BaixaModal({ t, P, onClose, onOk }) {
       <div className="text-xs mb-4" style={{ color: C.sub }}>{t.parceiro} · vence {dBR(t.vencimento)} · {moeda(t.valor)}</div>
       {antPendente(t) ? (
         <>
-          <div className="text-xs mb-3 px-3 py-2 rounded-lg" style={{ background: C.yellowSoft, color: C.yellow }}>Título antecipado — o valor já entrou pela antecipação. Esta baixa só confirma que o cliente pagou quem antecipou{t.recompraId ? " (a conta a pagar da cobrança, se ainda em aberto, é cancelada)" : ""}.</div>
+          <div className="text-xs mb-3 px-3 py-2 rounded-lg" style={{ background: C.yellowSoft, color: C.yellow }}>Título antecipado — o valor já entrou pela antecipação. Esta baixa só confirma que o cliente pagou quem antecipou{t.recompraId ? " — a recompra continua no contas a pagar até o banco cobrar" : ""}.</div>
           <Campo t="Data do pagamento do cliente"><input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className={inp} style={inpS} /></Campo>
         </>
       ) : (

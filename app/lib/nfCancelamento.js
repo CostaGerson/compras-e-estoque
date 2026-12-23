@@ -84,7 +84,7 @@ export async function conferirCanceladasSefaz({ forcar = false, limite = 40, dia
   if (!forcar && Date.now() - _confEm < 6 * 3600e3) return null;
   _confEm = Date.now();
   const desde = new Date(Date.now() - dias * 864e5);
-  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: "NF-e", empresa: "MERIDIAN", chave: { not: null }, ...(ids ? { id: { in: ids.map(Number) } } : { emissao: { gte: desde } }), NOT: { motivo: { contains: "CANCELADA" } } },
+  const l = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", modelo: "NF-e", empresa: "MERIDIAN", chave: { not: null }, ...(ids ? { id: { in: ids.map(Number) } } : { emissao: { gte: desde } }), OR: [{ motivo: null }, { NOT: { motivo: { contains: "CANCELADA" } } }] },   // v1745 — sem motivo (NULL) o NOT sozinho deixava a nota de fora: a conferência não via nenhuma nota vigente
     orderBy: { emissao: "desc" }, select: { id: true, chave: true } });
   const { consultarChave } = await import("@/lib/nfeSefaz");
   const out = { conferidas: 0, canceladas: [] };
