@@ -27,8 +27,8 @@ export async function register() {
     setTimeout(async () => { try { const { prisma } = await import("./lib/prisma"); if (!(await prisma.usuario.findUnique({ where: { login: "estoque" } }))) { await prisma.usuario.create({ data: { nome: "ESTOQUE", login: "estoque", senha: "", setor: "ESTOQUE", permissoes: ["fme", "SO_ESTOQUE"] } }); console.log("[v1197] usuário estoque criado"); } } catch (e) { console.error("[v1197]", e.message); } }, 30 * 1000);
     const { agendarPendenciasClientes } = await import("./lib/clientePendencias");   // v1148 — vendedor avisado dos cadastros incompletos
     agendarPendenciasClientes();
-    const { agendarAvisosMutuos, temMutuosProntos } = await import("./lib/mutuos");   // v1755 — mútuo a vencer, vencido, aditivo sem assinatura e quitação paga
-    if (await temMutuosProntos()) agendarAvisosMutuos();
+    const { agendarAvisosMutuos } = await import("./lib/mutuos");   // v1755 — mútuo a vencer, vencido, aditivo sem assinatura e quitação paga
+    agendarAvisosMutuos();
     const { agendarVigiaBoletos } = await import("./lib/boletoVigia");   // v1227 — boleto sem remessa / sem registro em 2 dias úteis
     agendarVigiaBoletos();
     setTimeout(async () => { try { const { regularizarHiperativa } = await import("./lib/fixV1440"); await regularizarHiperativa(); } catch (e) { console.error("[v1440]", e.message); } }, 35 * 1000);   // v1440 — Hiperativa: NFs 2100/2104 + sem nota em nov

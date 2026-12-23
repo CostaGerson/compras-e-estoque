@@ -15,6 +15,7 @@ import { unzipSync } from "fflate";
 import MatrizCustos from "./matriz";
 import ContasPagarReceber, { BaixasModal } from "./contas";
 import Alavancagem from "./alavancagem";
+import Mutuos from "./mutuos";
 import Patrimonio from "./patrimonio";   // v368
 import PrevistoRealizado from "./prevReal";   // v382
 import Transmissao from "./transmissao";
@@ -100,7 +101,7 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
   if (tela.v === "matriz") migalhas.push({ t: "Matriz de custos" });
   if (tela.v === "pagrec") migalhas.push({ t: "Contas a pagar e receber" });
   if (tela.v === "dfc") migalhas.push({ t: "DFC · fluxo de caixa futuro" });
-  if (tela.v === "alavancagem" || tela.v === "credito") migalhas.push({ t: "Alavancagem e crédito" });
+  if (["alavancagem", "credito", "mutuos"].includes(tela.v)) migalhas.push({ t: "Alavancagem e crédito" });
   if (tela.v === "patrimonio") migalhas.push({ t: "Patrimônio" });
   if (tela.v === "pedidos") migalhas.push({ t: "Pedidos em andamento" });
   if (tela.v === "transmissao") migalhas.push({ t: "Transmissão de arquivos" });
@@ -143,14 +144,14 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
       {tela.v === "matriz" && ger && <MatrizCustos user={user} irMetas={irMetas} abrirId={telaInicial?.id || null} />}
       {tela.v === "pagrec" && <ContasPagarReceber user={user} inicial={telaInicial?.v === "pagrec" ? telaInicial.rec : null} />}
       {/* v841 — alavancagem e posição de crédito num card só, com guias */}
-      {(tela.v === "alavancagem" || tela.v === "credito") && ger && <>
+      {["alavancagem", "credito", "mutuos"].includes(tela.v) && ger && <>
         <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
-          {[["alavancagem", "Alavancagem"], ["credito", "Posição de crédito"]].map(([v, t]) => (
+          {[["alavancagem", "Alavancagem"], ["mutuos", "Mútuos"], ["credito", "Posição de crédito"]].map(([v, t]) => (
             <button key={v} onClick={() => setTela({ ...tela, v })} className="px-4 py-2 text-sm font-semibold -mb-px"
               style={{ color: tela.v === v ? C.accent : C.sub, borderBottom: `2px solid ${tela.v === v ? C.accent : "transparent"}` }}>{t}</button>
           ))}
         </div>
-        <Alavancagem user={user} master aba={tela.v === "credito" ? "credito" : "dividas"} />
+        {tela.v === "mutuos" ? <Mutuos user={user} /> : <Alavancagem user={user} master aba={tela.v === "credito" ? "credito" : "dividas"} />}
       </>}
       {tela.v === "dfc" && ger && <Dfc user={user} />}
       {tela.v === "pedidos" && ger && <FinAndamento user={user} />}

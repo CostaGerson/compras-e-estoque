@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioGerencial, negadoGerencial } from "@/lib/fin";
 import { nomeU } from "@/lib/finTitulos";
-import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, TIPOS_DOC, dUTC } from "@/lib/mutuos";
+import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, TIPOS_DOC, dUTC } from "@/lib/mutuos";
 
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
@@ -38,6 +38,7 @@ export async function POST(req) {
     if (b.acao === "editarDoc") {
       const d = {};
       if ("contratoId" in b) d.contratoId = Number(b.contratoId) || null;
+      if (["ASSINADO", "MINUTA", "SUBSTITUIDA"].includes(b.situacao)) d.situacao = b.situacao;
       if (TIPOS_DOC[b.tipo]) d.tipo = b.tipo;
       if ("dataDoc" in b) d.dataDoc = dUTC(b.dataDoc);
       if ("novoVencimento" in b) d.novoVencimento = dUTC(b.novoVencimento);
@@ -47,6 +48,7 @@ export async function POST(req) {
     }
     if (b.acao === "excluirDoc") { await prisma.finContratoDoc.delete({ where: { id: Number(b.id) || 0 } }); return resp({ ok: true }); }
     if (b.acao === "partes") { await prisma.finContrato.update({ where: { id: Number(b.contratoId) || 0 }, data: { partes: b.partes || {} } }); return resp({ ok: true }); }
+    if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data }, quem));
     if (b.acao === "quitacao") return resp(await programarQuitacao({ contratoIds: b.contratoIds, tituloId: b.tituloId }, quem));
     return resp({ error: "Ação inválida." });
   } catch (e) { console.log("fin/mutuos:", e.message); return Response.json({ error: e.message.slice(0, 300) }, { status: 500 }); }

@@ -1,0 +1,9 @@
+# v1755–v1756 (23/12/2026) — Mútuos
+
+- **Financeiro › Alavancagem e crédito › Mútuos** (master e diretoria): contratos da Alavancagem com documentos, partes, aditivos e quitação.
+- Modelo `FinContratoDoc` (arquivo e texto no banco); `FinContrato` ganhou `partes`, `quitacaoTituloId`, `quitadoEm`.
+- **Importar do Drive:** pasta aberta por link; o nº da OP no nome da pasta escolhe o contrato. Reimportar não duplica.
+- **Aditivo e termo de quitação** em .docx (`lib/mutuoDocx.js`). Vencido na assinatura: o texto diz que as condições valem desde o vencimento. O vencimento do contrato só muda quando o assinado é anexado.
+- **Programar quitação:** liga contratos a uma conta a pagar; baixou a conta, ficam quitados. Se forem todos do credor, os juros posteriores saem do contas a pagar (lixeira) e da Matriz (cópia em `FinConfig` `MUTUO|JUROS_ENCERRADOS|…`).
+- **Avisos** (caixa de entrada + celular, masters): 30, 7 e 1 dia, no dia, e semanal depois de vencido; aditivo há 3 dias sem assinatura; quitação paga.
+- O repositório é público: dados pessoais e link da pasta ficam só no banco.
