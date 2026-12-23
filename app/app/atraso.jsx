@@ -158,6 +158,19 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
   const soAnt = escolhidas.length > 0 && !escAbertas.length;
   const tAnt = "Título antecipado: o cliente paga o banco (ou, depois da recompra paga, a Meridian). Baixa, execução e perda só depois da recompra.";
   const marcar = (id, on) => setSel((s) => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n; });
+  // v1751 — a baixa abre pela linha ou pelo botão de cima (marcadas, ou a única conta da tela)
+  const abrirBaixa = async (l) => {
+    if (!l.length) return setErro("Marque na lista a(s) conta(s) que quer baixar, ou use o ✓ no fim da linha.");
+    setErro(""); setSel(new Set(l.map((t) => t.id)));
+    // v1587 — antecipada: só baixa se o cliente pagou direto à Meridian (PIX/DOC); a recompra continua prevista
+    if (l.some((t) => t.antecipado)) {
+      const v = await escolher(`${l.filter((t) => t.antecipado).length} conta(s) antecipada(s) no banco.\n\nO cliente pagou direto à Meridian por PIX ou DOC?\nSe sim, a cobrança é baixada, o recebimento entra no caixa e a recompra continua prevista (o banco ainda vai cobrar).`,
+        [{ valor: "PIX", texto: "Sim, por PIX" }, { valor: "DOC", texto: "Sim, por DOC" }]);
+      if (!v) return;
+      setDireto(v);
+    } else setDireto(null);
+    setModal("baixar");
+  };
   const todas = lista.length > 0 && lista.every((t) => sel.has(t.id));
   return (
     <div>
@@ -175,16 +188,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
         <BtnA cor={C.blue} disabled={!escolhidas.length} onClick={() => setModal("email")} title="Rascunho do e-mail de cobrança por cliente"><Mail size={14} /> E-mail de cobrança</BtnA>
         <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("card")} title="Card em PNG por cliente com os títulos em aberto"><ImageIcon size={14} /> Gerar card cobrança</BtnA>
         <BtnA cor={C.accent} disabled={!escolhidas.length} onClick={() => setModal("disparar")} title="Envia por e-mail, a cada cliente, o card de cobrança no corpo e as NFs anexadas"><Send size={14} /> Disparar card de cobrança</BtnA>
-        <BtnA cor={C.green} disabled={!escolhidas.length} onClick={async () => {
-          // v1587 — antecipada: só baixa se o cliente pagou direto à Meridian (PIX/DOC); a recompra continua prevista
-          if (escolhidas.some((t) => t.antecipado)) {
-            const v = await escolher(`${escolhidas.filter((t) => t.antecipado).length} conta(s) antecipada(s) no banco.\n\nO cliente pagou direto à Meridian por PIX ou DOC?\nSe sim, a cobrança é baixada, o recebimento entra no caixa e a recompra continua prevista (o banco ainda vai cobrar).`,
-              [{ valor: "PIX", texto: "Sim, por PIX" }, { valor: "DOC", texto: "Sim, por DOC" }]);
-            if (!v) return;
-            setDireto(v);
-          } else setDireto(null);
-          setModal("baixar");
-        }} title="Baixar como recebida (justificativa ou arquivo obrigatório); antecipada: só se o cliente pagou direto à Meridian"><CheckCircle2 size={14} /> Baixar</BtnA>
+        <BtnA cor={C.green} onClick={() => abrirBaixa(escolhidas.length ? escolhidas : lista.length === 1 ? [lista[0]] : [])} title="Baixar como recebida (justificativa ou arquivo obrigatório); antecipada: só se o cliente pagou direto à Meridian"><CheckCircle2 size={14} /> Baixar</BtnA>
         <BtnA cor={C.navy} disabled={!escAbertas.length} onClick={() => setModal("execucao")} title={soAnt ? tAnt : undefined}><Gavel size={14} /> Mover para execução</BtnA>
         <BtnA cor={C.red} disabled={!escAbertas.length} onClick={() => setModal("perda")} title={soAnt ? tAnt : undefined}><Ban size={14} /> Reconhecer perda</BtnA>
       </div>
@@ -213,7 +217,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
                   ? <div title={tAnt}><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.redSoft, color: C.red }}>ANTECIPADO · CLIENTE NÃO PAGOU</span>
                       <div className="text-[10px] mt-0.5 whitespace-nowrap" style={{ color: C.sub }}>{t.antecipado.recompra ? `recompra ${moeda(t.antecipado.recompra.valor)} · ${t.antecipado.recompra.status === "PAGO" ? "paga" : `vence ${dBR(t.antecipado.recompra.vencimento)}`}` : "sem recompra ainda"}</div></div>
                   : <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.yellowSoft, color: C.yellow }}>EM COBRANÇA</span>}</td>
-                <td className="px-3 py-2 text-right">{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}</td>
+                <td className="px-3 py-2 text-right whitespace-nowrap"><button onClick={() => abrirBaixa([t])} title="Baixar esta conta como recebida" className="p-1 rounded" style={{ color: C.green }}><CheckCircle2 size={14} /></button>{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}</td>
               </tr>
             ))}
             {!lista.length && <tr><td colSpan={9} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhuma conta a receber atrasada.</td></tr>}

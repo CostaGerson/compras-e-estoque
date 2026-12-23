@@ -8,6 +8,11 @@ import { excluirRegistro } from "@/lib/fiscal";
 export async function GET(req, { params }) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioMaster(sp.get("u")))) return negado();
+  if (/^H\d+$/.test(params.id)) {   // v1751 — histórico do KM (só consulta)
+    const a = await (await import("@/lib/nfHistorico")).arquivoHistorico(params.id, sp.get("arq"), sp.get("seq")).catch((e) => ({ erro: e.message }));
+    if (!a || a.erro) return Response.json({ error: a?.erro || "Arquivo não encontrado." }, { status: a ? 500 : 404 });
+    return new Response(a.corpo, { headers: { "Content-Type": a.tipo, "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${a.nome.normalize("NFD").replace(/[^\x20-\x7E]/g, "")}"; filename*=UTF-8''${encodeURIComponent(a.nome)}` } });
+  }
   const n = await prisma.fiscalNota.findUnique({ where: { id: Number(params.id) }, select: { numero: true, modelo: true, xml: true, xmlNome: true, pdf: true, pdfNome: true, motivo: true, tipo: true, parceiro: true } });
   const cancelada = /CANCELADA/.test(String(n?.motivo || ""));   // v1269 — PDF com a marca d'água
   // v1315 — PDF da nota de saída: "NF 2122 - CLIENTE" (NFS-e: "NFS-e 11 - CLIENTE"); com filename e filename* (o leitor de PDF usa o filename ao salvar)
@@ -37,6 +42,7 @@ export async function DELETE(req, { params }) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioSoMaster(b.usuarioId, "nfEntrada", "contasPagar", "contasReceber", "faturamento");
   if (!u) return soMaster();
+  if (/^H/.test(params.id)) return Response.json({ error: "Nota do histórico do KM: só consulta." }, { status: 400 });
   const r = await excluirRegistro(params.id, nomeU(u));
   if (r.error) return Response.json(r, { status: 400 });
   return Response.json(r);

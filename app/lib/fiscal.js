@@ -723,6 +723,8 @@ export async function listar({ de, ate, tipo, busca, km = false }) {
   // v408 — NFs emitidas no KM sem XML/PDF no sistema (só no Movimento fiscal)
   let doKm = [];
   if (km && tipo !== "ENTRADA") { try { doKm = await (await import("@/lib/kmNfs")).pendentesMovimento({ de, ate, busca }); } catch (e) { console.log("fiscal/km:", e.message); } }
+  // v1751 — histórico de notas do KM (tabela à parte, só consulta)
+  if (km) { try { doKm = [...doKm, ...(await (await import("@/lib/nfHistorico")).historicoMovimento({ de, ate, tipo })).filter((n) => !b || sem(`${n.numero} ${n.parceiro} ${n.documento || ""} ${n.natureza || ""} ${n.chave}`).includes(b) || n.valor.toFixed(2).includes(b.replace(",", ".")))]; } catch (e) { console.log("fiscal/histórico:", e.message); } }
   const out = l
     .map((n) => ({
       ...n, valor: Number(n.valor), emissao: n.emissao ? new Date(n.emissao).toISOString().slice(0, 10) : null,

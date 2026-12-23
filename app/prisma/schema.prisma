@@ -3700,3 +3700,28 @@ model NortCliente {
   @@index([nomeBusca])
   @@index([documento])
 }
+
+// v1751 — notas do sistema antigo (KM), só para consulta no Movimento fiscal. Tabela à parte de propósito:
+// nenhuma rotina (contas, DRE, SPED, KPIs, retorno, pedidos, estoque) lê daqui.
+model NfHistorico {
+  id          Int       @id @default(autoincrement())
+  chave       String    @unique
+  tipo        String    // ENTRADA | SAIDA
+  modelo      String    @default("NF-e")
+  numero      String
+  serie       String?
+  emissao     DateTime  @db.Date
+  parceiro    String
+  documento   String?
+  natureza    String?
+  valor       Decimal   @db.Decimal(14, 2)
+  canceladaEm DateTime? @db.Date
+  motivo      String?
+  xml         String
+  eventos     Json?     // [{ tipo: CANCELAMENTO | CCE, seq, em, texto, xml }]
+  origem      String    @default("KM")
+  importadoPor String?
+  createdAt   DateTime  @default(now())
+
+  @@index([emissao])
+}

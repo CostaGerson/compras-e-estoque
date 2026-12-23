@@ -270,6 +270,25 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
     try { await api("/api/fiscal", "POST", { usuarioId: user.id, acao: "vistarKm", id: n.kmId }); setMsg(`NF ${n.numero} do KM vistada.`); carregar(); }
     catch (e) { alerta(e.message); }
   };
+  // v1751 — histórico do KM: o arquivo (.json.gz) é aberto aqui e enviado em lotes; só guarda XML/PDF para consulta
+  const [hist, setHist] = useState("");
+  const importarHist = async (arq) => {
+    if (!arq) return;
+    let novas = 0, rep = 0; const erros = [];
+    try {
+      setErro(""); setHist("Lendo o arquivo…");
+      const notas = JSON.parse(await new Response(/\.gz$/i.test(arq.name) ? arq.stream().pipeThrough(new DecompressionStream("gzip")) : arq).text());
+      if (!Array.isArray(notas) || !notas.length) throw new Error("o arquivo não tem notas.");
+      for (let i = 0; i < notas.length; i += 25) {
+        setHist(`Guardando ${Math.min(i + 25, notas.length)} de ${notas.length}…`);
+        const x = await api("/api/fiscal/historico", "POST", { usuarioId: user.id, notas: notas.slice(i, i + 25).map(({ xml, canceladaEm, motivo, eventos }) => ({ xml, canceladaEm, motivo, eventos })) });
+        novas += x.novas; rep += x.repetidas; erros.push(...x.erros);
+      }
+      setMsg(`Histórico do KM: ${novas} nota(s) guardada(s)${rep ? ` · ${rep} já estava(m)` : ""}${erros.length ? ` · ${erros.length} com erro: ${erros.slice(0, 5).join("; ")}` : ""}. Só consulta: nenhuma conta foi criada.`);
+      setDe("2025-01-01"); carregar();
+    } catch (e) { setErro(`Histórico do KM: ${e.message}${novas ? ` (${novas} já guardada(s); pode enviar o arquivo de novo)` : ""}`); }
+    setHist("");
+  };
   const atalho = (k) => {
     const h = hojeISO();
     if (k === "mes") { setDe(iniMes()); setAte(fimMes()); }
@@ -295,6 +314,9 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <Soltar onArquivos={(f) => setImportar([...f])} dica="Solte aqui" className="rounded-xl">
           <BtnP onClick={() => setImportar([])}><Upload size={15} /> Importar NFs</BtnP>
         </Soltar>}
+        {user.isMaster && <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }} title="Guarda as notas do KM só para consulta: não cria contas nem altera nada">
+          {hist ? <><Loader2 size={14} className="animate-spin" /> {hist}</> : <><Upload size={14} /> Histórico do KM</>}
+          <input type="file" accept=".gz,.json" className="hidden" disabled={!!hist} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; importarHist(f); }} /></label>}
       </div>
 
       {empFis === "MERIDIAN" && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <NfsContraMeridian user={user} onImportar={(arqs) => setImportar(arqs)} />}   {/* v1446 — #118 */}
@@ -384,7 +406,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
           <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="rounded px-2 py-1 text-xs" style={inpS} />
           <span className="text-xs" style={{ color: C.sub }}>até</span>
           <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="rounded px-2 py-1 text-xs" style={inpS} />
-          <Chip onClick={() => atalho("mes")}>Mês</Chip><Chip onClick={() => atalho("ant")}>Mês anterior</Chip><Chip onClick={() => atalho("ano")}>Ano</Chip>
+          <Chip onClick={() => atalho("mes")}>Mês</Chip><Chip onClick={() => atalho("ant")}>Mês anterior</Chip><Chip onClick={() => atalho("ano")}>Ano</Chip><Chip onClick={() => { setDe("2025-01-01"); setAte(`${hojeISO().slice(0, 4)}-12-31`); }}>Tudo</Chip>
           {grupo && <button onClick={() => { setGrupo(""); setSub(""); }} className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>
             {{ fat: "Faturamento disponível", fatn: "Faturamento disponível", ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
         </div>
@@ -427,7 +449,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                     <td className="pl-3 py-2">{!n.km && <input type="checkbox" checked={selNf.includes(n.id)} onChange={(e) => setSelNf(e.target.checked ? [...selNf, n.id] : selNf.filter((x) => x !== n.id))} style={{ accentColor: C.accent }} />}</td>
                     <td className="px-3 py-2"><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold" style={{ background: T.bg, color: T.c }}><T.I size={12} /> {T.t}</span></td>
                     <td className="px-3 py-2">{dBR(n.emissao)}</td>
-                    <td className="px-3 py-2 font-semibold whitespace-nowrap">{n.modelo} {n.numero}<ObsNf texto={n.obsNf} />{n.empresa === "NORT" && <span className="ml-1 px-1.5 rounded text-[10px]" style={{ background: C.roxoSoft, color: C.roxo }}>NORT</span>}{n.origem === "IMPORTAÇÃO CONTABILIDADE" && <div className="text-[10px] font-normal" style={{ color: C.sub }}>via contabilidade</div>}{n.km && <div className="text-[10px] font-normal" style={{ color: C.sub }}>emitida no KM</div>}</td>
+                    <td className="px-3 py-2 font-semibold whitespace-nowrap">{n.modelo} {n.numero}<ObsNf texto={n.obsNf} />{n.empresa === "NORT" && <span className="ml-1 px-1.5 rounded text-[10px]" style={{ background: C.roxoSoft, color: C.roxo }}>NORT</span>}{n.historico && <div className="text-[10px] font-normal" style={{ color: C.sub }}>histórico KM</div>}{n.origem === "IMPORTAÇÃO CONTABILIDADE" && <div className="text-[10px] font-normal" style={{ color: C.sub }}>via contabilidade</div>}{n.km && <div className="text-[10px] font-normal" style={{ color: C.sub }}>emitida no KM</div>}</td>
                     <td className="px-3 py-2"><div className="font-semibold">{n.parceiro}</div><div style={{ color: C.sub }}>{fmtDoc(n.documento)}</div>
                       {n.tipo === "SAIDA" && !n.km && (n.pedido
                         ? <div className="mt-0.5"><a href={`/?v=pedido&numero=${encodeURIComponent(n.pedido.numero)}`} target="_blank" rel="noopener" title="Abrir o pedido na Operação (nova guia)" className="px-1.5 py-0.5 rounded text-[10px] font-semibold hover:underline" style={{ background: C.panel2 || "#F1F3F5", color: C.sub || "#667085" }}>Pedido {n.pedido.numero}</a></div>
@@ -442,7 +464,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                         : n.critica
                         ? <span className="font-semibold" style={{ color: C.red }}>{n.critica}{podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <BotoesCritica user={user} n={n} onFeito={carregar} C={C} />}</span>
                         : n.acao === "REGISTRADA"
-                        ? <span className="px-2 py-0.5 rounded-full" style={{ background: C.panel2, color: C.sub }} title={n.motivo || ""}>só registro</span>
+                        ? <span className="px-2 py-0.5 rounded-full" style={{ background: C.panel2, color: C.sub }} title={n.motivo || ""}>{n.historico ? "só consulta" : "só registro"}</span>
                         : <div className="flex flex-wrap gap-1 justify-center">{n.parcelas.map((p, i) => {
                             const [c, bg, t] = ST_PARC[p.status] || ST_PARC.ABERTO;
                             return <span key={i} className="px-1.5 py-0.5 rounded whitespace-nowrap" style={{ background: bg, color: c }} title={p.situacao === "CRIADA" ? "conta criada por esta importação" : "ligada a conta que já existia"}>
@@ -456,6 +478,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                       {n.temPdf && <a href={`/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`} download onClick={(e) => abrirPdf(e, `/api/fiscal/${n.id}?u=${user.id}&arq=pdf&baixar=1`)} className="inline-flex items-center gap-0.5 font-semibold" style={{ color: C.red }}><FileText size={13} /> PDF</a>}
                       {n.boletos?.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletosPdf=${n.boletos.join(",")}&baixar=1&nome=${encodeURIComponent(`Boletos NF ${n.numero}`)}`} download title={`${n.boletos.length} boleto(s) Bradesco desta nota`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.red }}><FileText size={13} /> Boleto{n.boletos.length > 1 ? `s (${n.boletos.length})` : ""}</a>}
                       {/* v1643 — ações da nota numa listinha lateral (por cima das outras telas) */}
+                      {(n.cces || []).map((c) => <a key={c.seq} href={`/api/fiscal/${n.id}?u=${user.id}&arq=cce&seq=${c.seq}&baixar=1`} download title={`Carta de correção ${c.seq} de ${dBR(c.em)}: ${c.texto || ""}`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e{n.cces.length > 1 ? ` ${c.seq}` : ""}</a>)}
                       {(n.erp?.cces || []).map((c) => <a key={c.id} href={`/api/tributario?u=${user.id}&acao=cceImprimir&id=${c.id}`} target="_blank" rel="noopener" title={`Carta de correção ${c.nSeq} registrada`} className="inline-flex items-center gap-0.5 ml-2 font-semibold" style={{ color: C.navy || "#001E41" }}><FilePen size={13} /> CC-e{n.erp.cces.length > 1 ? ` ${c.nSeq}` : ""}</a>)}
                       </div>
                       {n.estoqueStatus === "PENDENTE" && <div className="mt-1 text-[10px] font-semibold" style={{ color: C.accent }}>falta dar entrada no estoque</div>}
@@ -471,7 +494,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                           <BtnOp onClick={() => cancelarNota(n)} title={`Cancelar a ${n.erp.tipo} ${n.numero}`} cor={C.red}><Ban size={11} /> Cancelar</BtnOp>
                         </>}
                         {/* v1631 — NF de devolução: entrada → devolver ao fornecedor · saída → cliente devolveu */}
-                        {!n.km && (n.empresa || "MERIDIAN") === "MERIDIAN" && n.modelo === "NF-e" && (n.temXml || n.erp) && !n.cancelada && n.erp?.status !== "CANCELADA" && !/DEVOLU/i.test(n.natureza || "")
+                        {!n.km && !n.historico && (n.empresa || "MERIDIAN") === "MERIDIAN" && n.modelo === "NF-e" && (n.temXml || n.erp) && !n.cancelada && n.erp?.status !== "CANCELADA" && !/DEVOLU/i.test(n.natureza || "")
                           && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <BtnOp onClick={() => setDevId(n.id)} cor={C.navy || "#001E41"}
                           title={n.tipo === "ENTRADA" ? "Emitir NF de devolução desta compra para o fornecedor" : "Cliente devolveu a mercadoria: emitir a NF de entrada de devolução"}>↩ {n.tipo === "ENTRADA" ? "Devolver ao fornecedor" : "Devolução do cliente"}</BtnOp>}
                         {["PENDENTE", "IGNORADO"].includes(n.estoqueStatus) && <BtnOp onClick={() => setParamId(n.id)} title="Parametrizar os itens e dar entrada no estoque" cor={C.accent}>Dar entrada no estoque</BtnOp>}
@@ -488,9 +511,9 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                         {podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => dispensarEtq(n)} title="Apagar: esta nota não precisa de etiquetas" className="ml-0.5 font-bold" style={{ color: C.red }}>×</button>}</span>}
                       {(n.cancelada || n.erp?.status === "CANCELADA")
                       ? <span title={n.obsCancel || ""}><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: C.redSoft, color: C.red }}>CANCELADA</span>{n.obsCancel && n.obsCancel !== "motivo não registrado" ? <span className="ml-1" style={{ color: C.sub }}>{n.obsCancel}</span> : null}</span>
-                      : <ObsEditavel n={n} pode={!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} />}
-                      {(n.cancelada || n.erp?.status === "CANCELADA") && <ObsEditavel n={n} pode={!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} compacto />}</td>
-                    <td className="px-3 py-2">{!n.km && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title={n.erp?.status === "AUTORIZADA" ? "Nota autorizada: cancele antes de excluir" : "Excluir registro"} style={{ opacity: n.erp?.status === "AUTORIZADA" ? 0.3 : 1, color: C.sub }}><Trash2 size={14} /></button>}</td>
+                      : <ObsEditavel n={n} pode={!n.km && !n.historico && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} />}
+                      {(n.cancelada || n.erp?.status === "CANCELADA") && <ObsEditavel n={n} pode={!n.km && !n.historico && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento")} user={user} onFeito={carregar} compacto />}</td>
+                    <td className="px-3 py-2">{!n.km && !n.historico && podeImportar(user, "nfEntrada", "contasPagar", "contasReceber", "faturamento") && <button onClick={() => excluir(n)} title={n.erp?.status === "AUTORIZADA" ? "Nota autorizada: cancele antes de excluir" : "Excluir registro"} style={{ opacity: n.erp?.status === "AUTORIZADA" ? 0.3 : 1, color: C.sub }}><Trash2 size={14} /></button>}</td>
                   </tr>
                 );
               })}
