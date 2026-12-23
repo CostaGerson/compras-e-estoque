@@ -2,7 +2,6 @@
 // v158 — ADM › Movimento fiscal (NFs de entrada/saída → contas a pagar/receber) e Demandas ADM; Logística › Rota
 import { podeImportar } from "@/lib/acesso";
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { CasarNotaModal } from "./casamentoNf";   // v555
 import { unzipSync } from "fflate";
 import {
   Upload, Loader2, Search, Trash2, FileCode2, FileText, AlertTriangle, CheckCircle2, X, Plus, ArrowDownLeft, ArrowUpRight,
@@ -150,7 +149,6 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
     else { motivo = await perguntar(`Dispensar as etiquetas de volume da NF ${n.numero} (${n.parceiro})?\nA crítica "etiquetas não emitidas" sai desta nota.\n\nMotivo (opcional):`, "Material não precisa de etiqueta"); if (motivo === null) return; }
     try { await api("/api/fiscal", "POST", { usuarioId: user.id, acao: "dispensarEtiquetas", id: n.id, motivo, desfazer }); carregar(); } catch (e) { alerta(e.message); }
   };
-  const [casarNota, setCasarNota] = useState(null);   // v555 — id da NF de saída para casar com pedido
   // v1264 — cancelar NF-e / NFS-e e carta de correção (NF-e) emitidas pelo ERP, direto do movimento fiscal
   const postTrib = (corpo) => fetch("/api/tributario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((x) => x.json()).catch((e) => ({ error: e.message }));
   const [eventoSt, setEventoSt] = useState("");
@@ -452,8 +450,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                     <td className="px-3 py-2 font-semibold whitespace-nowrap">{n.modelo} {n.numero}<ObsNf texto={n.obsNf} />{n.empresa === "NORT" && <span className="ml-1 px-1.5 rounded text-[10px]" style={{ background: C.roxoSoft, color: C.roxo }}>NORT</span>}{n.historico && <div className="text-[10px] font-normal" style={{ color: C.sub }}>histórico KM</div>}{n.origem === "IMPORTAÇÃO CONTABILIDADE" && <div className="text-[10px] font-normal" style={{ color: C.sub }}>via contabilidade</div>}{n.km && <div className="text-[10px] font-normal" style={{ color: C.sub }}>emitida no KM</div>}</td>
                     <td className="px-3 py-2"><div className="font-semibold">{n.parceiro}</div><div style={{ color: C.sub }}>{fmtDoc(n.documento)}</div>
                       {n.tipo === "SAIDA" && !n.km && (n.pedido
-                        ? <div className="mt-0.5"><a href={`/?v=pedido&numero=${encodeURIComponent(n.pedido.numero)}`} target="_blank" rel="noopener" title="Abrir o pedido na Operação (nova guia)" className="px-1.5 py-0.5 rounded text-[10px] font-semibold hover:underline" style={{ background: C.panel2 || "#F1F3F5", color: C.sub || "#667085" }}>Pedido {n.pedido.numero}</a></div>
-                        : n.acao !== "REGISTRADA" && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <button onClick={() => setCasarNota(n.id)} className="mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>Casar com pedido</button>)}</td>
+                        ? <div className="mt-0.5"><a href={`/?v=pedido&numero=${encodeURIComponent(n.pedido.numero)}`} target="_blank" rel="noopener" title="Abrir o pedido na Operação (nova guia)" className="px-1.5 py-0.5 rounded text-[10px] font-semibold hover:underline" style={{ background: C.panel2 || "#F1F3F5", color: C.sub || "#667085" }}>Pedido {n.pedido.numero}</a></div> : null)}</td>
                     <td className="px-3 py-2" style={{ color: C.sub, maxWidth: 200 }}>{n.natureza || "—"}</td>
                     <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">{moeda(n.valor)}</td>
                     <td className="px-3 py-2 text-center">
@@ -525,7 +522,6 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
       {devId && <NfDevolucaoModal id={devId} user={user} onClose={() => { setDevId(null); carregar(); }} />}
       {paramId && <ParametrizarNf user={user} id={paramId} onFim={(x) => { setParamId(null); if (x) carregar(); }} />}
       {importar && <ImportarNfs user={user} iniciais={importar} onClose={() => setImportar(null)} onFim={(m) => { setImportar(null); setMsg(m); carregar(); }} />}
-      {casarNota && <CasarNotaModal user={user} fiscalNotaId={casarNota} onClose={() => setCasarNota(null)} onFeito={carregar} />}
     </div>
   );
 }
