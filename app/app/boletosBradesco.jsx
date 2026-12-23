@@ -275,12 +275,7 @@ export function RemessaBradesco({ user }) {
                 : falta ? <span style={{ color: C.amber }}>{falta === r.qtd ? "Aguardando retorno" : `${falta} de ${r.qtd} aguardando retorno`}</span> : <span style={{ color: C.sub }}>Sem retorno pendente</span>}</td>
               <td className="text-right">{rec
                 ? <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${x?.problemas?.length ? `\n\nAtenção:\n${x.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>
-                : <span className="inline-flex items-center gap-4">
-                  <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> Baixar de novo</button>
-                  <button onClick={async () => {   // v1324
-                    if (!(await confirmar(`O Bradesco recusou a remessa nº ${r.sequencial} (${r.arquivo})?\n\nAs ${r.qtd} instrução(ões) dela voltam para a fila e saem na próxima remessa, com número novo. Não envie mais o arquivo ${r.arquivo}.`))) return;
-                    const y = await post({ acao: "refazerRemessa", id: r.id }); if (y.error) return alerta(y.error); carregar();
-                  }} title="Use só se o Bradesco recusou o arquivo: as instruções voltam para a fila" className="underline" style={{ color: C.sub }}>Marcar como recusada</button></span>}</td>
+                : <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> Baixar de novo</button>}</td>
             </tr>); })}</tbody>
         </table></div>}
       </div>
