@@ -8,4 +8,5 @@
 - **Avisos** (caixa de entrada + celular, masters): 30, 7 e 1 dia, no dia, e semanal depois de vencido; aditivo há 3 dias sem assinatura; quitação paga.
 - v1757: assinaturas das testemunhas mais compactas (aditivo em uma página).
 - v1758: situação junto do nome da operação.
+- v1759: uma faixa de quitação programada por conta (credores diferentes não se misturam).
 - O repositório é público: dados pessoais e link da pasta ficam só no banco.

@@ -59,7 +59,8 @@ export default function Mutuos({ user }) {
         <Kpi t="Vencem em até 7 dias" v={brl(soma(perto, "capital"))} s={`${perto.length} contrato(s)`} cor={perto.length ? C.accent : C.green} />
         <Kpi t="Aditivos sem assinatura" v={String(minutas.length)} s="o vencimento novo vale quando você anexa o assinado" cor={minutas.length ? C.yellow : C.green} />
       </div>
-      {aQuitar.length > 0 && <div className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.blueSoft, color: C.navy }}>Quitação programada: {brl(soma(aQuitar, "capital"))} em {dBR(aQuitar[0].quitacao.vencimento)} ({aQuitar.map((c) => `OP ${String(c.op).padStart(2, "0")}`).join(", ")}). Ao baixar a conta “{aQuitar[0].quitacao.titulo}”, os contratos ficam quitados sozinhos.</div>}
+      {[...new Map(aQuitar.map((c) => [c.quitacao.id, c.quitacao])).values()].map((q) => { const l = aQuitar.filter((c) => c.quitacao.id === q.id); return (
+        <div key={q.id} className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.blueSoft, color: C.navy }}>Quitação programada de {l[0].credor}: {brl(q.valor)} em {dBR(q.vencimento)} ({l.map((c) => `OP ${String(c.op).padStart(2, "0")}`).join(", ")}). Ao baixar a conta “{q.titulo}”, os contratos ficam quitados sozinhos.</div>); })}
       {aviso && <div className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {aviso}<button className="ml-auto" aria-label="Fechar" onClick={() => setAviso("")}><X size={13} /></button></div>}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="text-xs flex items-center gap-1.5" style={{ color: C.sub }}><CalendarClock size={14} /> Avisos na caixa de entrada e no celular: 30 dias, 7 dias, 1 dia, no dia e a cada semana depois de vencido.</div>
