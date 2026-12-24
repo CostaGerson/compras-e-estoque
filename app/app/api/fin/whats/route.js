@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 import { usuarioMaster, negado } from "@/lib/fin";
-import { estadoWhats, conectarWhats, desconectarWhats, filaWhats, enviarWhats, ignorarWhats, mensagem } from "@/lib/finWhats";
+import { estadoWhats, conectarWhats, desconectarWhats, filaWhats, enviarWhats, ignorarWhats, telefoneWhats, mensagem } from "@/lib/finWhats";
 
 // v1031 — comprovantes pelo WhatsApp da empresa
 // GET ?u=&estado=1          → conexão do WhatsApp da empresa
@@ -25,6 +25,7 @@ export async function POST(req) {
     if (b.acao === "conectar") return Response.json(await conectarWhats());
     if (b.acao === "desconectar") return Response.json(await desconectarWhats());
     if (b.acao === "enviar") return Response.json(await enviarWhats(b.id, { fone: b.fone, salvar: b.salvar !== false }));
+    if (b.acao === "telefone") return Response.json(await telefoneWhats(b.id, b.fone));   // v1763
     if (b.acao === "ignorar") return Response.json(await ignorarWhats(b.id, !!b.voltar));
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }

@@ -4870,6 +4870,7 @@ export function WhatsModal({ user, onClose, embutido }) {
   const [itens, setItens] = useState(null);
   const [todos, setTodos] = useState(false);
   const [fones, setFones] = useState({});
+  const srv = useRef({});   // v1763 — último telefone vindo do cadastro
   const [sel, setSel] = useState(() => new Set());
   const [env, setEnv] = useState(null);   // { feitos, total, atual }
   const [erro, setErro] = useState("");
@@ -4878,10 +4879,23 @@ export function WhatsModal({ user, onClose, embutido }) {
   useEffect(() => () => { parar.current = true; }, []);
   const carregar = () => api(`/api/fin/whats?u=${user.id}&dias=${todos ? 60 : 15}${todos ? "&todos=1" : ""}`).then((j) => {
     setEstado(j.estado); setItens(j.itens || []);
-    setFones((f) => { const n = { ...f }; (j.itens || []).forEach((i) => { if (n[i.id] == null) n[i.id] = i.fone ? foneTela(i.fone) : ""; }); return n; });
+    // v1763 — sempre o telefone do cadastro de agora; só não troca o que está sendo digitado
+    const antes = srv.current, novos = Object.fromEntries((j.itens || []).map((i) => [i.id, i.fone ? foneTela(i.fone) : ""]));
+    srv.current = { ...antes, ...novos };
+    setFones((f) => { const n = { ...f }; Object.keys(novos).forEach((k) => { if (n[k] == null || n[k] === antes[k]) n[k] = novos[k]; }); return n; });
     setSel((s) => s.size ? s : new Set((j.itens || []).filter((i) => i.status !== "ENVIADO" && i.status !== "IGNORADO" && i.fone).map((i) => i.id)));
   }).catch((e) => setErro(e.message));
   useEffect(() => { carregar(); }, [todos]);
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible" && !env) carregar(); }; document.addEventListener("visibilitychange", f); window.addEventListener("focus", f); return () => { document.removeEventListener("visibilitychange", f); window.removeEventListener("focus", f); }; }, [todos, env]);
+  // v1763 — saiu do campo: grava no cadastro na hora, sem precisar enviar
+  const salvarFone = async (i, v) => {
+    if (!foneOk(v) || foneTela(v) === srv.current[i.id]) return;
+    try {
+      const r = await api("/api/fin/whats", "POST", { usuarioId: user.id, acao: "telefone", id: i.id, fone: v });
+      srv.current = { ...srv.current, [i.id]: foneTela(r.fone) }; setFones((f) => ({ ...f, [i.id]: foneTela(r.fone) }));
+      setErro(""); setMsg(`Telefone de ${r.nome} salvo no cadastro: ${foneTela(r.fone)}.`); carregar();
+    } catch (e) { setErro(e.message); }
+  };
   const marcar = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const conectado = estado?.estado === "CONECTADO";
   const escolhidos = (itens || []).filter((i) => sel.has(i.id));
@@ -4893,7 +4907,7 @@ export function WhatsModal({ user, onClose, embutido }) {
     for (const [k, i] of escolhidos.entries()) {
       if (parar.current) break;
       setEnv({ feitos: k, total: escolhidos.length, atual: i.nome });
-      try { await api("/api/fin/whats", "POST", { usuarioId: user.id, acao: "enviar", id: i.id, fone: fones[i.id] }); ok++; }
+      try { await api("/api/fin/whats", "POST", { usuarioId: user.id, acao: "enviar", id: i.id, ...(fones[i.id] !== srv.current[i.id] ? { fone: fones[i.id] } : {}) }); ok++; }
       catch (e) { falhas.push(`${i.nome}: ${e.message}`); }
       // intervalo entre as mensagens (evita bloqueio do número)
       if (k < escolhidos.length - 1 && !parar.current) await espera(4000 + Math.random() * 3000);
@@ -4924,7 +4938,7 @@ export function WhatsModal({ user, onClose, embutido }) {
     <Moldura embutido={embutido} titulo="Comprovantes no WhatsApp da empresa" icone={Send} onClose={() => { parar.current = true; onClose?.(); }} largura={900} rodape={rodape}>
       <WhatsConexao user={user} estado={estado} onMudou={(e) => { setEstado(e); carregar(); }} />
       <div className="text-xs mb-2" style={{ color: C.sub }}>
-        Comprovantes do celular já baixados (contas e lançamentos da semana). Cada favorecido recebe o seu, com a mensagem abaixo do nome. O telefone vem do cadastro do prestador ou do fornecedor; se você digitar um novo, ele fica salvo no cadastro.
+        Comprovantes do celular já baixados (contas e lançamentos da semana). Cada favorecido recebe o seu, com a mensagem abaixo do nome. O telefone vem do cadastro do prestador ou do fornecedor; se você digitar um novo, ele fica salvo no cadastro na hora, mesmo sem enviar.
       </div>
       {msg && <div className="mb-2 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.greenSoft, color: C.green }}>{msg}</div>}
       {erro && <div className="mb-2 px-3 py-2 rounded-lg text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
@@ -4948,7 +4962,7 @@ export function WhatsModal({ user, onClose, embutido }) {
                   </div>
                   <div className="w-28 text-right font-semibold">{moeda(i.valor)}</div>
                   <input value={fones[i.id] ?? ""} disabled={!!env} placeholder="(81) 99999-9999" onChange={(e) => setFones((f) => ({ ...f, [i.id]: e.target.value }))}
-                    onBlur={(e) => foneOk(e.target.value) && setFones((f) => ({ ...f, [i.id]: foneTela(e.target.value) }))}
+                    onBlur={(e) => salvarFone(i, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                     className={inp} style={{ ...inpS, width: 176, fontSize: 12, borderColor: sel.has(i.id) && !foneOk(fones[i.id]) ? C.red : C.line }} />
                   <span className="w-24"><span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ color: stC, background: stB }}>{stT}</span></span>
                   <button disabled={!!env} onClick={() => ignorar(i)} className="w-16 text-[11px] underline text-right" style={{ color: C.sub }}>{i.status === "IGNORADO" ? "voltar" : "não enviar"}</button>

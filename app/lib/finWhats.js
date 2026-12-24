@@ -144,8 +144,11 @@ export async function filaWhats({ dias = 15, todos = false } = {}) {
   const ors = await origens(lista);
   return lista.map((e, i) => {
     const c = e.dados || {};
+    // v1763 — enquanto não foi enviado vale o telefone do cadastro de agora; o número da tentativa só conta no que já foi enviado
+    const enviado = e.whatsStatus === "ENVIADO", fone = enviado ? e.whatsFone || ors[i].fone : ors[i].fone || e.whatsFone;
+    const trocou = e.whatsStatus === "ERRO" && !!e.whatsFone && fone !== e.whatsFone;   // o erro era do número antigo
     return { id: e.id, valor: Number(c.valor) || 0, data: c.data || null, tipo: c.tipo || "", favorecido: c.favorecido || "", nome: ors[i].nome, referencia: ors[i].referencia,
-      fone: e.whatsFone || ors[i].fone, cadastro: ors[i].destino?.tipo || null, status: e.whatsStatus || "A_ENVIAR", erro: e.whatsErro, enviadoEm: e.whatsEm, em: e.createdAt };
+      fone, cadastro: ors[i].destino?.tipo || null, status: trocou ? "A_ENVIAR" : e.whatsStatus || "A_ENVIAR", erro: trocou ? null : e.whatsErro, enviadoEm: e.whatsEm, em: e.createdAt };
   });
 }
 
@@ -189,6 +192,18 @@ export async function enviarWhats(id, { fone, salvar = true } = {}) {
     await prisma.finComprovanteEnvio.update({ where: { id: e.id }, data: { whatsStatus: "ERRO", whatsFone: numero, whatsErro: String(x.message).slice(0, 300) } });
     throw x;
   }
+}
+
+// v1763 — grava o telefone digitado na tela (no cadastro) sem precisar enviar
+export async function telefoneWhats(id, fone) {
+  const n = foneWhats(fone);
+  if (!n) throw new Error("Telefone inválido: informe o DDD e o número.");
+  const e = await prisma.finComprovanteEnvio.findUnique({ where: { id: Number(id) }, select: SEL_E });
+  if (!e) throw new Error("Comprovante não encontrado.");
+  const [o] = await origens([e]);
+  if (!o.destino) throw new Error("Este comprovante não está ligado a uma conta: não há cadastro para gravar o telefone.");
+  if (n !== o.fone) await salvarFone(o.destino, n);
+  return { ok: true, fone: n, nome: o.nome };
 }
 
 export async function ignorarWhats(id, voltar = false) {
