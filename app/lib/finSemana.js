@@ -2,6 +2,8 @@
 // TERCEIRIZADOS DA SEMANA. Cada um é uma casca; o que vale são os itens lançados dentro,
 // e é a soma deles que vira o valor e o rateio do título (por isso a DRE já sai certa).
 import { prisma } from "@/lib/prisma";
+import { normPix, mesmoPix, pixValido, ERRO_PIX } from "@/lib/pixChave";
+import { pixDoPrestador } from "@/lib/pixSync";
 import {
   SETORES_FREELANCER, TIPOS_FACCAO, SERVICOS_TERCEIRIZADOS, GRUPOS_ITEM, GRUPOS_POR_TIPO,
   GRUPO_DESCREVE, ehServico, catalogoDe, contaDoSetor, nomeSetor, garantirContasPrestadores, r2,
@@ -273,18 +275,19 @@ export async function salvarItem(tituloId, item, { id, quem, usuarioId } = {}) {
     const id = Object.fromEntries(cs.map((c) => [c.codigo, c.id]));
     for (const l of linhas) l.contaId = id[contaDoSetor("FACCAO", l.tipo)] || null;
   }
-  // v208 — prestador sem PIX no cadastro: a chave digitada no lançamento passa a valer no cadastro
-  if (item.prestadorId && String(item.chavePix || "").trim()) {
-    const p = await prisma.prestador.findUnique({ where: { id: Number(item.prestadorId) }, select: { id: true, chavePix: true } }).catch(() => null);
-    if (p && !String(p.chavePix || "").trim()) await prisma.prestador.update({ where: { id: p.id }, data: { chavePix: String(item.chavePix).trim() } }).catch(() => null);
-  }
+  // v1762 — chave válida e a mesma do cadastro; outra chave só com a confirmação, e aí ela passa a valer no cadastro e nos demais lançamentos em aberto
+  item.chavePix = normPix(item.chavePix);
+  const cad = item.prestadorId ? await prisma.prestador.findUnique({ where: { id: Number(item.prestadorId) }, select: { id: true, nome: true, chavePix: true, observacao: true } }).catch(() => null) : null;
+  const cadPix = cad && cad.nome !== "PREVISÃO" ? cad : null, doCadastro = !!cadPix && pixValido(cadPix.chavePix) && mesmoPix(cadPix.chavePix, item.chavePix);
+  const era = id ? await prisma.finSemanaItem.findUnique({ where: { id: Number(id) }, select: { chavePix: true } }) : null;
+  if (!pixValido(item.chavePix) && !(era && mesmoPix(era.chavePix, item.chavePix))) return { ok: false, erro: ERRO_PIX };
   const free = item.grupo === "FREELANCER";
   const data = {
     tituloId: destino.titulo.id,
     grupo: item.grupo,
     prestadorId: item.prestadorId ? Number(item.prestadorId) : null,
     nome: String(item.nome).trim().toUpperCase(),
-    chavePix: String(item.chavePix).trim(),
+    chavePix: item.chavePix,
     setor: item.setor,
     contaId: conta.id,
     diaria: free ? r2(item.diaria) : null,
@@ -305,16 +308,24 @@ export async function salvarItem(tituloId, item, { id, quem, usuarioId } = {}) {
   const antes = id ? await prisma.finSemanaItem.findUnique({ where: { id: Number(id) } }) : null;
   // v1435 — a chave PIX de um lançamento só muda quando quem edita digita e confirma a troca (nunca como efeito de outra alteração)
   if (antes && String(antes.chavePix || "").trim() !== data.chavePix) {
-    if (String(item.confirmaPix || "").trim() !== data.chavePix) {
+    if (!doCadastro && !mesmoPix(antes.chavePix, data.chavePix) && !mesmoPix(item.confirmaPix, data.chavePix)) {
       return { ok: false, erro: `A chave PIX mudaria de ${antes.chavePix || "(vazia)"} para ${data.chavePix}. Marque a confirmação da troca do PIX para salvar.` };
     }
     const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
     data.observacao = [data.observacao, `PIX ALTERADO DE ${antes.chavePix || "(VAZIO)"} PARA ${data.chavePix} POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ").slice(0, 1000);
   }
+  if (!antes && cadPix && pixValido(cadPix.chavePix) && !doCadastro && !mesmoPix(item.confirmaPix, data.chavePix)) {
+    return { ok: false, erro: `No cadastro de ${cadPix.nome} a chave PIX é ${cadPix.chavePix}. Confirme a troca para usar ${data.chavePix}.` };
+  }
+  if (cadPix && !doCadastro && pixValido(data.chavePix) && (!antes || !mesmoPix(antes.chavePix, data.chavePix) || !pixValido(cadPix.chavePix))) {
+    const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    await prisma.prestador.update({ where: { id: cadPix.id }, data: { chavePix: data.chavePix, observacao: [cadPix.observacao, `PIX ALTERADO DE ${cadPix.chavePix || "(VAZIO)"} PARA ${data.chavePix} POR ${quem || "?"} EM ${quando} (PELO CONTAS A PAGAR)`].filter(Boolean).join(" · ") } });
+  }
   const salvo = id
     ? await prisma.finSemanaItem.update({ where: { id: Number(id) }, data })
     : await prisma.finSemanaItem.create({ data: { ...data, criadoPorNome: quem || null } });
 
+  if (cadPix) await pixDoPrestador(cadPix.id).catch((e) => console.log("semana/pix:", e.message));
   // o item pode ter mudado de semana: as duas contas precisam ser refeitas
   const refazer = new Set([destino.titulo.id, ...(antes ? [antes.tituloId] : []), ...(tituloId ? [Number(tituloId)] : [])]);
   let tot = null;

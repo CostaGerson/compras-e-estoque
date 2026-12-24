@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
 import { Plus, X, Pencil, Trash2, Search, Loader2, Phone, KeyRound, MapPin, Gauge, CheckCircle2 } from "lucide-react";
+import { pixValido, mesmoPix } from "@/lib/pixChave";   // v1762
 import { confirmar } from "./dialogo";   // v424 — popups do sistema
 
 const C = {
@@ -58,17 +59,29 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
   }));
 
   // v1435 — trocar o PIX de quem já tem PIX no cadastro exige confirmação explícita
-  const pixMudou = !!prestador && !!String(prestador.chavePix || "").trim() && String(prestador.chavePix).trim() !== String(f.chavePix || "").trim();
+  const pixMudou = !!prestador && pixValido(prestador.chavePix) && !mesmoPix(prestador.chavePix, f.chavePix);
+  const pixRuim = !!String(f.chavePix || "").trim() && !pixValido(f.chavePix);
+  const [outros, setOutros] = useState(null), [juntarCom, setJuntarCom] = useState("");
+  const juntar = async () => {
+    const o = (outros || []).find((x) => String(x.id) === juntarCom); if (!o) return;
+    if (!(await confirmar(`Juntar "${o.nome}" em "${prestador.nome}"?\n\nFica o cadastro de ${prestador.nome}, com o PIX ${prestador.chavePix || "(vazio)"}. Os lançamentos de ${o.nome} passam para ele e o outro cadastro é apagado.`))) return;
+    setSalvando(true); setErro("");
+    try { onSalvo({ ...(await api("/api/prestadores", "POST", { usuarioId: user.id, tipo, acao: "juntar", ficaId: prestador.id, saiId: o.id })), prestador }); } catch (e) { setErro(e.message); setSalvando(false); }
+  };
   const [pixOk, setPixOk] = useState(false);
   useEffect(() => { setPixOk(false); }, [f.chavePix]);
-  const salvar = async () => {
+  const salvar = async (extra) => {
     if (pixMudou && !pixOk) { setErro("Confirme a troca da chave PIX (caixa amarela) para salvar."); return; }
     setSalvando(true); setErro("");
     try {
       const j = await api("/api/prestadores", prestador ? "PUT" : "POST",
-        { usuarioId: user.id, tipo, id: prestador?.id, campos: { ...f, capacidade: f.capacidade === "" ? null : Number(f.capacidade), ...(pixMudou && pixOk ? { confirmaPix: String(f.chavePix || "").trim() } : {}) } });
+        { usuarioId: user.id, tipo, id: prestador?.id, campos: { ...f, capacidade: f.capacidade === "" ? null : Number(f.capacidade), ...(pixMudou && pixOk ? { confirmaPix: String(f.chavePix || "").trim() } : {}), ...(extra?.repetido ? { confirmaRepetido: true } : {}) } });
       onSalvo(j);
-    } catch (e) { setErro(e.message); setSalvando(false); }
+    } catch (e) {
+      setSalvando(false);
+      if (/^REPETIDO:/.test(e.message)) { const m = e.message.replace(/^REPETIDO:\s*/, ""); if (await confirmar(`Este p${m.slice(1)}\n\nCadastrar mesmo assim, como outra pessoa?`)) return salvar({ repetido: true }); return setErro(`Não cadastrei: ${m} Edite o cadastro que já existe.`); }
+      setErro(e.message);
+    }
   };
 
   return (
@@ -91,7 +104,7 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
             <Campo t="Nome"><input value={f.nome} onChange={(e) => s("nome")(e.target.value.toUpperCase())} className={inp} style={inpS} autoFocus /></Campo>
             <Campo t="Telefone"><input value={f.telefone} onChange={(e) => s("telefone")(e.target.value)} className={inp} style={inpS} placeholder="(31) 9…" /></Campo>
-            <Campo t="Chave PIX" dica="obrigatória"><input value={f.chavePix} onChange={(e) => s("chavePix")(e.target.value)} className={inp} style={{ ...inpS, borderColor: f.chavePix ? C.line : C.yellow }} /></Campo>
+            <Campo t="Chave PIX" dica={pixRuim ? "chave inválida: confira os números" : prestador ? "vale na hora nas contas em aberto" : "obrigatória"}><input value={f.chavePix} onChange={(e) => s("chavePix")(e.target.value)} className={inp} style={{ ...inpS, borderColor: pixRuim ? C.red : f.chavePix ? C.line : C.yellow }} /></Campo>
             {pixMudou && (
               <label className="p-2 rounded text-xs flex items-start gap-2 cursor-pointer" style={{ gridColumn: "1 / -1", background: C.yellowSoft || "#FEF3C7", color: C.text, border: `1px solid ${C.yellow}` }}>
                 <input type="checkbox" checked={pixOk} onChange={(e) => setPixOk(e.target.checked)} className="mt-0.5" />
@@ -161,12 +174,16 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
             </label>
           )}
 
+          {prestador && (outros === null
+            ? <button type="button" onClick={() => api(`/api/prestadores?u=${user.id}&tipo=${tipo}`).then((j) => setOutros(j.prestadores.filter((x) => x.id !== prestador.id))).catch((e) => setErro(e.message))} className="mt-3 text-xs underline" style={{ color: C.sub }}>Esta pessoa tem outro cadastro repetido? Juntar</button>
+            : <div className="mt-3 flex items-center gap-2 text-sm"><select value={juntarCom} onChange={(e) => setJuntarCom(e.target.value)} className={inp} style={inpS}><option value="">Escolha o cadastro repetido…</option>{outros.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.chavePix ? ` · PIX ${x.chavePix}` : ""}</option>)}</select>
+                <button type="button" onClick={juntar} disabled={!juntarCom || salvando} className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap" style={{ border: `1px solid ${C.line}`, color: C.navy, opacity: juntarCom ? 1 : 0.5 }}>Juntar neste</button></div>)}
           {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
         </div>
 
         <div className="flex justify-end gap-2 px-5 py-4" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={salvar} disabled={salvando} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+          <button onClick={() => salvar()} disabled={salvando} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
             style={{ background: C.accent, opacity: salvando ? 0.6 : 1 }}>
             {salvando && <Loader2 size={14} className="animate-spin" />} Salvar
           </button>
@@ -265,7 +282,7 @@ export default function Prestadores({ user, tipo = "FREELANCER" }) {
                 {free
                   ? <td className="px-2 py-1.5 tabular-nums" style={{ color: C.text }}>{Array.isArray(p.diarias) && p.diarias.length ? p.diarias.map((d) => `${d.turno.toLowerCase()} ${Number(d.diaria).toFixed(2).replace(".", ",")}${d.passagem ? ` + ${Number(d.passagem).toFixed(2).replace(".", ",")}` : ""}`).join(" · ") : <span style={{ color: C.sub }}>—</span>}{p.funcao && <div style={{ color: C.sub }}>{p.funcao}</div>}</td>
                   : <td className="px-2 py-1.5 text-right tabular-nums" style={{ color: p.capacidade ? C.text : C.sub }}>{p.capacidade ? `${p.capacidade} peças` : "—"}</td>}
-                <td className="px-2 py-1.5" style={{ color: p.chavePix ? C.sub : C.yellow }}>{p.chavePix || "sem PIX"}</td>
+                <td className="px-2 py-1.5" style={{ color: !p.chavePix ? C.yellow : pixValido(p.chavePix) ? C.sub : C.red }}>{p.chavePix || "sem PIX"}{p.chavePix && !pixValido(p.chavePix) && <div className="text-[10px] font-bold">CHAVE INVÁLIDA</div>}</td>
                 {!free && <td className="px-2 py-1.5 text-right tabular-nums" style={{ color: C.sub }}>{p.prazoDias ? `${p.prazoDias} dia(s)` : "0"}{p.pagamentoDiaMes ? <div className="text-[10px]">mensal · dia {p.pagamentoDiaMes}</div> : null}{p.nomeKm && <div className="text-[10px]">KM: {p.nomeKm}</div>}</td>}
                 {!free && <td className="px-2 py-1.5" style={{ color: p.endereco ? C.sub : C.yellow, maxWidth: 260 }}>{p.endereco || "sem endereço"}</td>}
                 <td className="px-2 whitespace-nowrap">

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { pixValido, ERRO_PIX } from "@/lib/pixChave";
 
 const soDigitos = (s) => (s || "").replace(/\D/g, "");
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
@@ -41,6 +42,7 @@ export async function POST(req) {
     ? b.cnpjs.map((c) => ({ cnpj: soDigitos(c.cnpj), razaoSocial: c.razaoSocial || null }))
              .filter((c) => c.cnpj)
     : [];
+  if (b.chavePix && !pixValido(b.chavePix)) return Response.json({ error: ERRO_PIX }, { status: 400 });   // v1762
   try {
     const forn = await prisma.fornecedor.create({
       data: {
@@ -54,6 +56,7 @@ export async function POST(req) {
       },
       include: { cnpjs: true },
     });
+    if (b.chavePix) await (await import("@/lib/pixSync")).pixDoFornecedor(forn.id).catch(() => null);
     return Response.json(forn, { status: 201 });
   } catch (e) {
     return Response.json({ error: "Nome comercial ou algum CNPJ já cadastrado." }, { status: 409 });

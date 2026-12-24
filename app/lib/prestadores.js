@@ -1,6 +1,8 @@
 // Freelancers e terceirizados: cadastro e os catálogos que ligam cada serviço à sua conta-caixa.
 // Tudo que entra aqui é CMV — varia com a produção.
 import { prisma } from "@/lib/prisma";
+import { normPix, mesmoPix, pixValido, ERRO_PIX } from "@/lib/pixChave";
+import { pixDoPrestador } from "@/lib/pixSync";
 
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 export const semAcento = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
@@ -85,19 +87,17 @@ export const normalizarServico = (s) => {
 
 // ---------------- cadastro ----------------
 const TIPOS = ["FREELANCER", "TERCEIRIZADO"];
-const limpaPix = (t) => String(t || "").trim();
+const limpaPix = (t) => normPix(t);   // v1762
 
 export function validar(tipo, c) {
   if (!TIPOS.includes(tipo)) return "Tipo inválido.";
   if (!String(c.nome || "").trim()) return "O nome é obrigatório.";
-  if (!limpaPix(c.chavePix)) return "A chave PIX é obrigatória.";
   if (!Array.isArray(c.servicos) || !c.servicos.length) {
     return tipo === "FREELANCER" ? "Escolha o setor em que ele trabalha." : "Escolha pelo menos um serviço prestado.";
   }
   const validos = tipo === "FREELANCER" ? SETORES_FREELANCER.map((s) => s.k) : SERVICOS_DE_TERCEIRIZADO.map((s) => `${s.grupo}:${s.k}`);
   const fora = c.servicos.map(normalizarServico).filter((s) => !validos.includes(s));
   if (fora.length) return `Serviço desconhecido: ${fora.join(", ")}.`;
-  if (tipo === "TERCEIRIZADO" && !String(c.endereco || "").trim()) return "O endereço do terceirizado é obrigatório.";
   return null;
 }
 
@@ -139,15 +139,26 @@ export async function salvar(tipo, campos, { id, quem } = {}) {
   if (igual) return { ok: false, erro: `Já existe um ${tipo === "FREELANCER" ? "freelancer" : "terceirizado"} chamado ${data.nome}.` };
 
   // v1435 — PIX do cadastro só muda com confirmação explícita (trocar telefone ou outro campo nunca mexe no PIX)
-  if (id) {
-    const ant = await prisma.prestador.findUnique({ where: { id: Number(id) }, select: { chavePix: true, observacao: true } });
-    if (ant && String(ant.chavePix || "").trim() && String(ant.chavePix).trim() !== data.chavePix) {
-      if (String(campos.confirmaPix || "").trim() !== data.chavePix) {
-        return { ok: false, erro: `A chave PIX mudaria de ${ant.chavePix} para ${data.chavePix}. Marque a confirmação da troca do PIX para salvar.` };
-      }
-      const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-      data.observacao = [data.observacao, `PIX ALTERADO DE ${ant.chavePix} PARA ${data.chavePix} POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ");
+  // v1762 — quem já estava sem PIX/endereço (ou com chave inválida) pode salvar os outros campos; chave nova precisa ser válida
+  const ant = id ? await prisma.prestador.findUnique({ where: { id: Number(id) } }) : null;
+  if (id && !ant) return { ok: false, erro: "Cadastro não encontrado." };
+  const igualPix = ant && mesmoPix(ant.chavePix, data.chavePix);
+  if (!data.chavePix && !ant) return { ok: false, erro: "A chave PIX é obrigatória." };
+  if (data.chavePix && !pixValido(data.chavePix) && !igualPix) return { ok: false, erro: ERRO_PIX };
+  if (tipo === "TERCEIRIZADO" && !data.endereco && !(ant && !ant.endereco)) return { ok: false, erro: "O endereço do terceirizado é obrigatório." };
+  if (ant && String(ant.chavePix || "").trim() && !igualPix) {
+    if (pixValido(ant.chavePix) && !mesmoPix(campos.confirmaPix, data.chavePix)) {
+      return { ok: false, erro: `A chave PIX mudaria de ${ant.chavePix} para ${data.chavePix || "(vazia)"}. Marque a confirmação da troca do PIX para salvar.` };
     }
+    const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    data.observacao = [data.observacao, `PIX ALTERADO DE ${ant.chavePix} PARA ${data.chavePix || "(VAZIO)"} POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ");
+  }
+  // v1762 — cadastro repetido (mesma chave, mesmo documento ou mesmo primeiro e último nome) é o que fazia o PIX "não atualizar"
+  if (!ant && !campos.confirmaRepetido) {
+    const pt = (n) => semAcento(n).split(/\s+/).filter(Boolean), eu = pt(data.nome);
+    const r = (await prisma.prestador.findMany({ where: { tipo, ativo: true }, select: { nome: true, chavePix: true, documento: true } })).find((x) => { const o = pt(x.nome);
+      return (pixValido(data.chavePix) && mesmoPix(x.chavePix, data.chavePix)) || (data.documento && x.documento === data.documento) || (eu.length > 1 && o.length > 1 && eu[0] === o[0] && eu[eu.length - 1] === o[o.length - 1]); });
+    if (r) return { ok: false, erro: `REPETIDO: parece ser o mesmo cadastro de ${r.nome}${r.chavePix ? ` (PIX ${r.chavePix})` : ""}.` };
   }
   const p = id
     ? await prisma.prestador.update({ where: { id: Number(id) }, data })
@@ -158,18 +169,29 @@ export async function salvar(tipo, campos, { id, quem } = {}) {
   return { ok: true, prestador: saida(p), novo: !id };
 }
 
-// v1597 — o PIX do cadastro vale para os pagamentos ainda não pagos (a linha guarda a chave do momento do lançamento)
-export async function pixNosAbertos(id) {
-  const ps = await prisma.prestador.findMany({ where: id ? { id: Number(id) } : {}, select: { id: true, chavePix: true } });
-  let n = 0;
-  for (const p of ps) {
-    const pix = String(p.chavePix || "").trim();
-    if (!pix || pix === "-") continue;
-    const its = await prisma.finSemanaItem.findMany({ where: { prestadorId: p.id, pago: false, NOT: { chavePix: pix } }, select: { id: true, pgtoBanco: true } });
-    const ids = its.filter((x) => !x.pgtoBanco).map((x) => x.id);   // já mandado ao banco (Multipag): não mexe
-    if (ids.length) n += (await prisma.finSemanaItem.updateMany({ where: { id: { in: ids } }, data: { chavePix: pix } })).count;
-  }
-  return n;
+// v1597 / v1762 — o PIX do cadastro vale para tudo o que está em aberto (lib/pixSync.js)
+export const pixNosAbertos = (id) => pixDoPrestador(id);
+
+// v1762 — junta dois cadastros da mesma pessoa: os lançamentos vão para o que fica, que completa o que estiver vazio
+export async function juntar(ficaId, saiId, quem) {
+  const [f, x] = await Promise.all([ficaId, saiId].map((i) => prisma.prestador.findUnique({ where: { id: Number(i) || 0 } })));
+  if (!f || !x || f.id === x.id) return { ok: false, erro: "Escolha dois cadastros diferentes." };
+  if (f.tipo !== x.tipo) return { ok: false, erro: "Um é freelancer e o outro é terceirizado: não dá para juntar." };
+  const quando = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }), data = {};
+  for (const k of ["telefone", "endereco", "documento", "capacidade", "funcao", "prazoDias", "pagamentoDiaMes", "nomeKm"]) if ((f[k] == null || f[k] === "") && x[k] != null && x[k] !== "") data[k] = x[k];
+  if (!(Array.isArray(f.diarias) && f.diarias.length) && Array.isArray(x.diarias) && x.diarias.length) data.diarias = x.diarias;
+  if (!pixValido(f.chavePix) && pixValido(x.chavePix)) data.chavePix = normPix(x.chavePix);
+  data.servicos = f.tipo === "FREELANCER" ? f.servicos : [...new Set([...(f.servicos || []), ...(x.servicos || [])])];
+  data.observacao = [f.observacao, `JUNTADO COM ${x.nome} (PIX ${x.chavePix || "VAZIO"}) POR ${quem || "?"} EM ${quando}`].filter(Boolean).join(" · ");
+  const n = await prisma.$transaction(async (tx) => {
+    const r = await tx.finSemanaItem.updateMany({ where: { prestadorId: x.id }, data: { prestadorId: f.id } });
+    await tx.faccaoOsPcp.updateMany({ where: { prestadorId: x.id }, data: { prestadorId: f.id } });
+    await tx.prestador.delete({ where: { id: x.id } });
+    await tx.prestador.update({ where: { id: f.id }, data });
+    return r.count;
+  });
+  await pixDoPrestador(f.id);
+  return { ok: true, lancamentos: n };
 }
 
 export async function excluir(id) {

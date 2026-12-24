@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { pixValido, mesmoPix, ERRO_PIX } from "@/lib/pixChave";
+import { pixDoRh } from "@/lib/pixSync";
 import { usuarioRHCompleto, negadoRH, nomeUsuario } from "@/lib/rh";
 
 const LIMITE = 15 * 1024 * 1024;
@@ -29,7 +31,9 @@ export async function PUT(req, { params }) {
   const b = await req.json().catch(() => ({}));
   const u = await usuarioRHCompleto(b.usuarioId);
   if (!u) return negadoRH();
-  await ficha(params.pessoaId);
+  const antes = await ficha(params.pessoaId);
+  const pixNovo = String(b.dados?.pix || "").trim();   // v1762
+  if (pixNovo && !pixValido(pixNovo) && !mesmoPix(antes.dados?.pix, pixNovo)) return Response.json({ error: ERRO_PIX }, { status: 400 });
   const data = { atualizadoPorNome: nomeUsuario(u) };
   if (b.nomeCompleto !== undefined) data.nomeCompleto = String(b.nomeCompleto || "").toUpperCase() || null;
   if (b.dados !== undefined) data.dados = b.dados || {};
@@ -38,6 +42,7 @@ export async function PUT(req, { params }) {
     data.foto = b.foto || null;
   }
   const f = await prisma.rhFuncionario.update({ where: { pessoaId: params.pessoaId }, data });
+  if (pixNovo) await pixDoRh(params.pessoaId).catch((e) => console.log("rh/pix:", e.message));   // folha, adiantamento e férias em aberto
   return Response.json({ ok: true, ficha: f });
 }
 

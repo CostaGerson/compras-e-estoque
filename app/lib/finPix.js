@@ -2,6 +2,8 @@
 // Fornecedor do Compras (pelo CNPJ ou pelo nome) recebe em Fornecedor.chavePix; os demais ficam lembrados em FinConfig "PIX|<NOME>".
 // PIX copia e cola (000201…) é de uma cobrança só: não vai para o cadastro.
 import { prisma } from "@/lib/prisma";
+import { normPix, pixValido } from "@/lib/pixChave";
+import { pixNasContas } from "@/lib/pixSync";
 
 const so = (s) => String(s || "").replace(/\D/g, "");
 const nome = (s) => String(s || "").trim().toUpperCase();
@@ -20,12 +22,13 @@ async function acharFornecedor(parceiro, documento) {
 }
 
 export async function lembrarPix(parceiro, documento, chave) {
-  const c = String(chave || "").trim();
-  if (!c || ehCopiaCola(c) || !nome(parceiro)) return null;
+  const c = normPix(chave);
+  if (!c || ehCopiaCola(c) || !nome(parceiro) || !pixValido(c)) return null;
   const fid = await acharFornecedor(parceiro, documento);
   if (fid) await prisma.fornecedor.update({ where: { id: fid }, data: { chavePix: c } }).catch(() => null);
   const k = `PIX|${nome(parceiro)}`;
   await prisma.finConfig.upsert({ where: { chave: k }, create: { chave: k, valor: c }, update: { valor: c } }).catch(() => null);
+  await pixNasContas({ nomes: [parceiro], documento, pix: c }).catch((e) => console.log("pix/contas:", e.message));   // v1762 — as outras contas em aberto dele também
   return { fornecedorId: fid };
 }
 

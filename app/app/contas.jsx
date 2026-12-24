@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 const TransmissaoC = dynamic(() => import("./transmissao"), { ssr: false });   // v1657 — transmissão também nas contas a pagar/receber
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { PrestadorModal } from "./prestadores";
+import { pixValido, mesmoPix } from "@/lib/pixChave";   // v1762
 import { podeImportar } from "@/lib/acesso";
 import AtrasoReceber from "./atraso";
 import Lixeira from "./lixeira";
@@ -2925,6 +2926,8 @@ function SemanaModal({ user, tituloId, onClose, onMudou, selItens = null, marcar
     try { setD(await api("/api/fin/semana", "POST", { usuarioId: user.id, acao: "desfazer", id: it.id, tituloId })); onMudou && onMudou(); } catch (e) { setErro(e.message); }
   };
   const carregar = () => api(`/api/fin/semana?u=${user.id}&titulo=${tituloId}`).then((j) => { setD(j); setErro(""); }).catch((e) => setErro(e.message));
+  // v1762 — voltou para esta aba (mudou um PIX no cadastro em outra): busca de novo
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible") carregar(); }; document.addEventListener("visibilitychange", f); window.addEventListener("focus", f); return () => { document.removeEventListener("visibilitychange", f); window.removeEventListener("focus", f); }; }, [tituloId]);
   useEffect(() => { carregar(); }, [tituloId]);
 
   // previsão do PCP: "desconsiderar" (adiantou por conta manual e a OS segue aberta) — sai e não volta na próxima atualização
@@ -3012,10 +3015,10 @@ function SemanaModal({ user, tituloId, onClose, onMudou, selItens = null, marcar
                   <td className="px-2 py-2" style={{ width: 210, minWidth: 210 }}>
                     <div className="font-semibold">{it.nome}</div>
                     {it.pago && <div className="mt-0.5"><span className="inline-block px-1.5 rounded text-[10px] font-bold whitespace-nowrap" style={{ background: C.greenSoft, color: C.green }}>PAGO {dBR(String(it.dataPagamento).slice(0, 10))}</span></div>}   {/* v1183 — PAGO e data numa linha só */}
-                    <div style={{ color: C.sub }}>{it.grupoNome || rotGrupo(d, it.grupo)} · PIX <b style={{ color: C.text }}>{it.chavePix}</b></div>
+                    <div style={{ color: C.sub }}>{it.grupoNome || rotGrupo(d, it.grupo)} · PIX {pixValido(it.chavePix) || it.pago ? <b style={{ color: C.text }}>{it.chavePix}</b> : <b style={{ color: C.red }}>{!it.chavePix || it.chavePix === "-" ? "falta no cadastro" : `${it.chavePix} (chave inválida)`}</b>}</div>
                     {/* v1179 — no celular o valor fica junto do botão de copiar o PIX (a coluna Valor fica fora da tela) */}
                     <div className="md:hidden mt-1 text-sm font-bold tabular-nums" style={{ color: C.text }}>Valor: {moeda(it.valor)}</div>
-                    {!it.pago && it.chavePix && <div className="mt-1"><BotaoPix chave={it.chavePix} grande /></div>}   {/* v930 */}
+                    {!it.pago && pixValido(it.chavePix) && <div className="mt-1"><BotaoPix chave={it.chavePix} grande /></div>}   {/* v930 */}
                   </td>
                   <td className="px-2 py-2">{it.setorNome}</td>
                   <td className="px-2 py-2" style={{ color: C.sub }}>
@@ -3169,7 +3172,7 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
   const aplicarTurno = (d) => d && setF((x) => ({ ...x, diaria: Number(d.diaria) || 0, transporte: Number(d.passagem) || 0 }));
   const escolher = (p) => {
     // v1435 — editando, a mesma pessoa mantém o PIX do lançamento; trocar de pessoa traz o PIX dela, mas só salva com a confirmação abaixo
-    setF((x) => ({ ...x, prestadorId: p.id, nome: p.nome, chavePix: item && p.id === item.prestadorId ? x.chavePix : (p.chavePix || x.chavePix), setor: x.setor || primeiroSetor(p, grupo, catalogo) }));
+    setF((x) => ({ ...x, prestadorId: p.id, nome: p.nome, chavePix: p.chavePix || x.chavePix, setor: x.setor || primeiroSetor(p, grupo, catalogo) }));
     const ds = free && Array.isArray(p.diarias) ? p.diarias : [];
     setTurnos(ds);
     if (ds.length && !item) aplicarTurno(ds[0]);
@@ -3191,7 +3194,9 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
   }, [f.dataRecebimento, f.prazoDias, free]);
 
   // v1435 — troca de PIX num lançamento existente precisa de confirmação explícita
-  const pixMudou = !!item && String(item.chavePix || "").trim() !== String(f.chavePix || "").trim();
+  // v1762 — a chave do cadastro da pessoa entra sem pedir confirmação; outra chave confirma e passa a valer também no cadastro
+  const pixCad = ((lista || []).find((p) => p.id === f.prestadorId) || {}).chavePix || "";
+  const pixMudou = !!String(f.chavePix || "").trim() && !(pixValido(pixCad) && mesmoPix(pixCad, f.chavePix)) && (item ? !mesmoPix(item.chavePix, f.chavePix) : pixValido(pixCad));
   const [pixOk, setPixOk] = useState(false);
   useEffect(() => { setPixOk(false); }, [f.chavePix]);
   const salvar = async () => {
@@ -3334,7 +3339,7 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
       {pixMudou && (
         <label className="mt-3 p-2 rounded text-sm flex items-start gap-2 cursor-pointer" style={{ background: C.yellowSoft || "#FEF3C7", color: C.text, border: `1px solid ${C.yellow}` }}>
           <input type="checkbox" checked={pixOk} onChange={(e) => setPixOk(e.target.checked)} className="mt-0.5" />
-          <span>A chave PIX deste lançamento vai mudar de <b className="font-mono">{item.chavePix || "(vazia)"}</b> para <b className="font-mono">{f.chavePix || "(vazia)"}</b>. Confirmo a troca do PIX.</span>
+          <span>A chave PIX vai mudar de <b className="font-mono">{(item ? item.chavePix : pixCad) || "(vazia)"}</b> para <b className="font-mono">{f.chavePix || "(vazia)"}</b>. Confirmo a troca: ela passa a valer no cadastro e nos outros lançamentos em aberto desta pessoa.</span>
         </label>
       )}
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}

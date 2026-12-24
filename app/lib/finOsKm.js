@@ -141,7 +141,7 @@ export async function aplicarOs({ itens, arquivos, dataRecebimento }, { quem, us
   for (const g of Object.values(grupos)) {
     const prazo = g.p.prazoDias ?? 0;
     const r = await salvarItem(null, {
-      grupo: "FACCAO", prestadorId: g.p.id, nome: g.p.nome, chavePix: g.pix, dataRecebimento, prazoDias: prazo, linhas: g.linhas,
+      grupo: "FACCAO", prestadorId: g.p.id, nome: g.p.nome, chavePix: g.pix, confirmaPix: g.pix, dataRecebimento, prazoDias: prazo, linhas: g.linhas,
       observacao: `OS KM ${g.nrs.join(", ")}`,
     }, { quem, usuarioId });
     if (!r.ok) { res.erros.push(`${g.p.nome}: ${r.erro}`); continue; }

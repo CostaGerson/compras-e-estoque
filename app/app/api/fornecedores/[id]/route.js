@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { pixValido, mesmoPix, ERRO_PIX } from "@/lib/pixChave";
+import { pixDoFornecedor } from "@/lib/pixSync";
 
 const soDigitos = (s) => (s || "").replace(/\D/g, "");
 const up = (v) => (v == null || String(v).trim() === "" ? null : String(v).trim().toUpperCase());
@@ -35,6 +37,8 @@ export async function PATCH(req, { params }) {
              .filter((c) => c.cnpj)
     : [];
 
+  // v1762 — chave nova precisa ser válida e vale na hora nas contas em aberto
+  if (b.chavePix && !pixValido(b.chavePix)) { const at = await prisma.fornecedor.findUnique({ where: { id }, select: { chavePix: true } }); if (!mesmoPix(at?.chavePix, b.chavePix)) return Response.json({ error: ERRO_PIX }, { status: 400 }); }
   const gid = b.grupoNome !== undefined ? await grupoIdDe(b.grupoNome) : undefined;   // v1157
   try {
     const forn = await prisma.$transaction(async (tx) => {
@@ -54,6 +58,7 @@ export async function PATCH(req, { params }) {
         await tx.fornecedorCnpj.createMany({ data: cnpjs.map((c) => ({ ...c, fornecedorId: id })) });
       return tx.fornecedor.findUnique({ where: { id }, include: { cnpjs: true } });
     });
+    if (b.chavePix) await pixDoFornecedor(id).catch((e) => console.log("fornecedor/pix:", e.message));
     return Response.json(forn);
   } catch (e) {
     return Response.json({ error: "Nome comercial ou algum CNPJ já pertence a outro fornecedor." }, { status: 409 });

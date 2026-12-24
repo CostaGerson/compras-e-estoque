@@ -8,6 +8,7 @@
 //   recebimento (SPOT: no dia em que o cliente pagou · MENSAL: recebidas no mês M → dia 10 de M+1). Conta a receber em
 //   aberto não gera comissão; a conta a pagar de comissão ainda não paga some até o cliente pagar.
 import { prisma } from "@/lib/prisma";
+import { pixValido, mesmoPix, ERRO_PIX } from "@/lib/pixChave";
 import { valorDesconto } from "@/lib/pedidoLanc";
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -46,7 +47,9 @@ export async function salvarVendedor(b, quem) {
     endereco: up(b.endereco), pixTipo: PIX_TIPOS.includes(b.pixTipo) ? b.pixTipo : null, pixChave: b.pixChave ? String(b.pixChave).trim() : null,
     banco: up(b.banco), agencia: b.agencia ? String(b.agencia).trim() : null, conta: b.conta ? String(b.conta).trim() : null,
     fechamento, obs: b.obs ? String(b.obs).trim() : null, ativo: b.ativo !== false };
+  if (data.pixChave && !pixValido(data.pixChave)) { const at = b.id ? await prisma.vendedor.findUnique({ where: { id: Number(b.id) }, select: { pixChave: true } }) : null; if (!at || !mesmoPix(at.pixChave, data.pixChave)) return { error: ERRO_PIX }; }
   const v = b.id ? await prisma.vendedor.update({ where: { id: Number(b.id) }, data }) : await prisma.vendedor.create({ data: { ...data, criadoPorNome: quem || null } });
+  if (data.pixChave) await (await import("@/lib/pixSync")).pixDoVendedor(v.id).catch((e) => console.log("vendedor/pix:", e.message));   // v1762
   // mudou o fechamento: refaz as contas das comissões ainda não pagas
   if (b.id) { const ps = await prisma.vendaComissao.findMany({ where: { vendedorId: v.id }, select: { pedidoNumero: true } }); for (const n of [...new Set(ps.map((p) => p.pedidoNumero))]) await sincronizarComissoes(n, quem).catch(() => null); }
   return { ok: true, vendedor: v };
