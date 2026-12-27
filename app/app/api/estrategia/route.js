@@ -4,7 +4,7 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { gerencial } from "@/lib/acesso";
-import { ANO_ESTRATEGIA, DONO_INICIAL, campoValido, chaveCampo, lerValor } from "@/lib/estrategia";
+import { ANO_ESTRATEGIA, DONO_INICIAL, campoValido, chaveCampo, NUMERICAS } from "@/lib/estrategia";
 
 async function pode(id) {
   const u = await prisma.usuario.findUnique({ where: { id: Number(id) || 0 }, select: { id: true, ativo: true, isMaster: true, diretoria: true, setor: true, permissoes: true } }).catch(() => null);
@@ -26,7 +26,8 @@ export async function PUT(req) {
   if (!(await pode(b.usuarioId))) return negado();
   if (!campoValido(b.seg, b.col)) return Response.json({ error: "Campo inválido." }, { status: 400 });
   const valor = String(b.valor ?? "").slice(0, 10000);
-  if (b.col === "orcamento" && valor.trim() && lerValor(valor) === null) return Response.json({ error: "Orçamento: digite só o valor em R$." }, { status: 400 });
+  const num = NUMERICAS[b.col];
+  if (num && valor.trim() && num.ler(valor) === null) return Response.json({ error: num.erro }, { status: 400 });
   const chave = chaveCampo(ANO_ESTRATEGIA, b.seg, b.col);
   await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor }, update: { valor } });
   return Response.json({ ok: true });

@@ -2,11 +2,11 @@
 // v1764 — página de desdobramento estratégico 2027 (v1765: tela cheia, não mais janela): uma linha por segmento, tudo editável, salva sozinho
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Check, AlertTriangle } from "lucide-react";
-import { ANO_ESTRATEGIA, SEGMENTOS, COLUNAS, lerValor } from "@/lib/estrategia";
+import { ANO_ESTRATEGIA, SEGMENTOS, COLUNAS, NUMERICAS } from "@/lib/estrategia";
 
 const C = { line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", red: "#D92D20", green: "#12A150", panel2: "#F1F3F5" };
-const LARG = { definicao: "auto", posicionamento: "auto", objetivo: "auto", modus: "auto", dono: 80, orcamento: 140 };
-const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const LARG = { definicao: "auto", posicionamento: "auto", objetivo: "auto", modus: "auto", dono: 80, meta: 160, orcamento: 140 };
+const numDe = (k) => NUMERICAS[k.split("|")[1]];   // coluna numérica (meta, orçamento) ou undefined
 
 function Texto({ valor, onChange, onBlur, rotulo, centro }) {
   const ref = useRef(null);
@@ -26,7 +26,7 @@ export default function QuadroEstrategia({ user }) {
     fetch(`/api/estrategia?u=${user.id}`, { cache: "no-store" })
       .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Não consegui abrir o quadro."); 
         const v = d.valores;
-        for (const k of Object.keys(v)) if (k.endsWith("|orcamento")) { const n = lerValor(v[k]); if (n !== null) v[k] = brl(n).replace(/\u00a0/g, " "); }
+        for (const k of Object.keys(v)) { const c = numDe(k), n = c ? c.ler(v[k]) : null; if (n !== null) v[k] = c.fmt(n); }
         setVals(v); })
       .catch((e) => setErro(e.message));
   }, [user.id]);
@@ -68,15 +68,15 @@ export default function QuadroEstrategia({ user }) {
   const mudar = (k, v) => {
     setVals((x) => ({ ...x, [k]: v })); pend.current[k] = v; setEstado("pendente");
     clearTimeout(timer.current);
-    // v1767 — tudo grava enquanto digita; orçamento ainda incompleto/inválido espera ficar válido (ou sair do campo)
-    if (!k.endsWith("|orcamento") || !v.trim() || lerValor(v) !== null) timer.current = setTimeout(() => gravarRef.current(), 700);
+    // v1767 — tudo grava enquanto digita; meta/orçamento ainda incompleto/inválido espera ficar válido (ou sair do campo)
+    if (!numDe(k) || !v.trim() || numDe(k).ler(v) !== null) timer.current = setTimeout(() => gravarRef.current(), 700);
   };
   const sairValor = (k) => {
-    const n = lerValor(vals[k]), t = n === null ? null : brl(n).replace(/\u00a0/g, " ");
+    const c = numDe(k), n = c.ler(vals[k]), t = n === null ? null : c.fmt(n);
     if (t !== null && t !== vals[k]) { setEstado("pendente"); setVals((x) => ({ ...x, [k]: t })); pend.current[k] = t; }
     if (k in pend.current) gravar();
   };
-  const total = vals ? SEGMENTOS.reduce((s, [k]) => s + (lerValor(vals[`${k}|orcamento`]) || 0), 0) : 0;
+  const total = (col) => SEGMENTOS.reduce((s, [k]) => s + (NUMERICAS[col].ler(vals[`${k}|${col}`]) || 0), 0);
   const borda = `1px solid ${C.line}`;
 
   return (
@@ -91,7 +91,7 @@ export default function QuadroEstrategia({ user }) {
         {erro && <div className="mb-3 p-2 rounded text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
         {!vals ? (!erro && <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>) : (
           <div className="overflow-x-auto rounded-lg bg-white" style={{ border: borda }}>
-            <table data-sem-ordenar className="w-full text-sm" style={{ borderCollapse: "collapse", minWidth: 1230, tableLayout: "fixed", height: "calc(100vh - 210px)" }}>
+            <table data-sem-ordenar className="w-full text-sm" style={{ borderCollapse: "collapse", minWidth: 1390, tableLayout: "fixed", height: "calc(100vh - 210px)" }}>
               <thead>
                 <tr style={{ background: C.navy, color: "#fff" }}>
                   <th className="text-center px-3 py-2 font-semibold" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>
@@ -106,9 +106,9 @@ export default function QuadroEstrategia({ user }) {
                       const k = `${s}|${c}`, v = vals[k] ?? "", rot = `${t} — ${nome}`;
                       return (
                         <td key={c} className="p-1 align-middle cursor-text" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.firstElementChild?.focus(); }} style={{ border: borda }}>
-                          {c === "orcamento"
-                            ? <input value={v} inputMode="decimal" placeholder="R$" aria-label={rot} onChange={(e) => mudar(k, e.target.value)} onBlur={() => sairValor(k)}
-                                className="w-full bg-transparent rounded px-2 py-1.5 text-sm text-center outline-none focus:bg-orange-50" style={{ color: v && lerValor(v) === null ? C.red : C.text }} />
+                          {NUMERICAS[c]
+                            ? <input value={v} inputMode="decimal" placeholder={NUMERICAS[c].dica} aria-label={rot} onChange={(e) => mudar(k, e.target.value)} onBlur={() => sairValor(k)}
+                                className="w-full bg-transparent rounded px-2 py-1.5 text-sm text-center outline-none focus:bg-orange-50" style={{ color: v && NUMERICAS[c].ler(v) === null ? C.red : C.text }} />
                             : <Texto valor={v} rotulo={rot} centro={c === "dono"} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current) gravar(); }} />}
                         </td>
                       );
@@ -118,8 +118,8 @@ export default function QuadroEstrategia({ user }) {
               </tbody>
               <tfoot>
                 <tr style={{ background: C.panel2, color: C.navy }}>
-                  <td colSpan={COLUNAS.length} className="px-3 py-2 font-semibold text-right" style={{ border: borda }}>Orçamento total</td>
-                  <td className="px-3 py-2 font-bold text-center" style={{ border: borda }}>{brl(total)}</td>
+                  <td colSpan={COLUNAS.length - 1} className="px-3 py-2 font-semibold text-right" style={{ border: borda }}>Total</td>
+                  {["meta", "orcamento"].map((c) => <td key={c} className="px-3 py-2 font-bold text-center" style={{ border: borda }}>{NUMERICAS[c].fmt(Math.round(total(c) * 1e6) / 1e6)}</td>)}
                 </tr>
               </tfoot>
             </table>
