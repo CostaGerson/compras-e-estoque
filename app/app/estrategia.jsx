@@ -20,11 +20,14 @@ export default function QuadroEstrategia({ user }) {
   const [vals, setVals] = useState(null);
   const [erro, setErro] = useState("");
   const [estado, setEstado] = useState("");   // "" | pendente | salvo | erro
-  const pend = useRef({}), timer = useRef(null), fila = useRef(null);
+  const pend = useRef({}), timer = useRef(null), fila = useRef(null), vivo = useRef(true);
 
   useEffect(() => {
     fetch(`/api/estrategia?u=${user.id}`, { cache: "no-store" })
-      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Não consegui abrir o quadro."); setVals(d.valores); })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Não consegui abrir o quadro."); 
+        const v = d.valores;
+        for (const k of Object.keys(v)) if (k.endsWith("|orcamento")) { const n = lerValor(v[k]); if (n !== null) v[k] = brl(n).replace(/\u00a0/g, " "); }
+        setVals(v); })
       .catch((e) => setErro(e.message));
   }, [user.id]);
 
@@ -33,7 +36,7 @@ export default function QuadroEstrategia({ user }) {
     clearTimeout(timer.current);
     if (fila.current) return fila.current;
     fila.current = (async () => {
-      let falha = "";
+      let falha = "", repetir = false;
       const recusado = {};   // valor recusado (ex.: orçamento com texto) não trava os outros campos
       try {
         for (;;) {
@@ -41,11 +44,12 @@ export default function QuadroEstrategia({ user }) {
           if (!item) break;
           const [k, valor] = item, [seg, col] = k.split("|");
           const r = await fetch("/api/estrategia", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, seg, col, valor }) });
-          if (!r.ok) { const d = await r.json().catch(() => ({})); falha = d.error || "Não consegui salvar."; recusado[k] = valor; continue; }
+          if (!r.ok) { const d = await r.json().catch(() => ({})); falha = d.error || "Não consegui salvar."; if (r.status >= 500) repetir = true; recusado[k] = valor; continue; }
           if (pend.current[k] === valor) delete pend.current[k];
         }
-      } catch { falha = "Sem conexão com o sistema — não consegui salvar."; }
+      } catch { repetir = true; falha = "Sem conexão com o sistema — não consegui salvar."; }
       fila.current = null;
+      if (repetir && vivo.current) { clearTimeout(timer.current); timer.current = setTimeout(() => gravarRef.current(), 5000); }   // v1767 — tenta de novo sozinho
       setErro(falha); setEstado((s) => (falha ? "erro" : s ? "salvo" : s));
       return !falha;
     })();
@@ -54,14 +58,18 @@ export default function QuadroEstrategia({ user }) {
   const gravarRef = useRef(gravar); gravarRef.current = gravar;
   useEffect(() => {
     const sair = (e) => { if (Object.keys(pend.current).length) { gravarRef.current(); e.preventDefault(); e.returnValue = ""; } };
+    const escondeu = () => { if (document.hidden && Object.keys(pend.current).length) gravarRef.current(); };   // trocou de aba ou minimizou
+    vivo.current = true;
     window.addEventListener("beforeunload", sair);
-    return () => { window.removeEventListener("beforeunload", sair); if (Object.keys(pend.current).length) gravarRef.current(); };
+    document.addEventListener("visibilitychange", escondeu);
+    return () => { vivo.current = false; clearTimeout(timer.current); document.removeEventListener("visibilitychange", escondeu); window.removeEventListener("beforeunload", sair); if (Object.keys(pend.current).length) gravarRef.current(); };
   }, []);
 
   const mudar = (k, v) => {
     setVals((x) => ({ ...x, [k]: v })); pend.current[k] = v; setEstado("pendente");
     clearTimeout(timer.current);
-    if (!k.endsWith("|orcamento")) timer.current = setTimeout(() => gravarRef.current(), 900);   // orçamento grava ao sair do campo
+    // v1767 — tudo grava enquanto digita; orçamento ainda incompleto/inválido espera ficar válido (ou sair do campo)
+    if (!k.endsWith("|orcamento") || !v.trim() || lerValor(v) !== null) timer.current = setTimeout(() => gravarRef.current(), 700);
   };
   const sairValor = (k) => {
     const n = lerValor(vals[k]), t = n === null ? null : brl(n).replace(/\u00a0/g, " ");
