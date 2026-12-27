@@ -11,9 +11,9 @@ const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL
 function Texto({ valor, onChange, onBlur, rotulo, centro }) {
   const ref = useRef(null);
   useLayoutEffect(() => { const e = ref.current; if (e) { e.style.height = "auto"; e.style.height = `${e.scrollHeight}px`; } }, [valor]);
-  return <textarea ref={ref} rows={centro ? 1 : 2} value={valor} aria-label={rotulo} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+  return <textarea ref={ref} rows={1} value={valor} aria-label={rotulo} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
     className="w-full block resize-none overflow-hidden bg-transparent rounded px-2 py-1.5 text-sm outline-none focus:bg-orange-50"
-    style={{ color: C.text, textAlign: centro ? "center" : "left", fontWeight: centro ? 600 : 400 }} />;
+    style={{ color: C.text, textAlign: "center", fontWeight: centro ? 600 : 400 }} />;
 }
 
 export default function QuadroEstrategia({ user }) {
@@ -86,21 +86,21 @@ export default function QuadroEstrategia({ user }) {
             <table data-sem-ordenar className="w-full text-sm" style={{ borderCollapse: "collapse", minWidth: 1230, tableLayout: "fixed", height: "calc(100vh - 210px)" }}>
               <thead>
                 <tr style={{ background: C.navy, color: "#fff" }}>
-                  <th className="text-left px-3 py-2 font-semibold" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>
-                  {COLUNAS.map(([c, t]) => <th key={c} className="px-3 py-2 font-semibold" style={{ width: LARG[c], textAlign: c === "dono" ? "center" : c === "orcamento" ? "right" : "left" }}>{t}</th>)}
+                  <th className="text-center px-3 py-2 font-semibold" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>
+                  {COLUNAS.map(([c, t]) => <th key={c} className="px-3 py-2 font-semibold" style={{ width: LARG[c], textAlign: "center" }}>{t}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {SEGMENTOS.map(([s, nome]) => (
                   <tr key={s}>
-                    <td className="px-3 py-2 font-semibold align-top" style={{ border: borda, borderLeft: `3px solid ${C.accent}`, color: C.navy, background: C.panel2, position: "sticky", left: 0, zIndex: 1 }}>{nome}</td>
+                    <td className="px-3 py-2 font-semibold text-center align-middle" style={{ border: borda, borderLeft: `3px solid ${C.accent}`, color: C.navy, background: C.panel2, position: "sticky", left: 0, zIndex: 1 }}>{nome}</td>
                     {COLUNAS.map(([c, t]) => {
                       const k = `${s}|${c}`, v = vals[k] ?? "", rot = `${t} — ${nome}`;
                       return (
-                        <td key={c} className="p-1 align-top cursor-text" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.firstElementChild?.focus(); }} style={{ border: borda }}>
+                        <td key={c} className="p-1 align-middle cursor-text" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.firstElementChild?.focus(); }} style={{ border: borda }}>
                           {c === "orcamento"
                             ? <input value={v} inputMode="decimal" placeholder="R$" aria-label={rot} onChange={(e) => mudar(k, e.target.value)} onBlur={() => sairValor(k)}
-                                className="w-full bg-transparent rounded px-2 py-1.5 text-sm text-right outline-none focus:bg-orange-50" style={{ color: v && lerValor(v) === null ? C.red : C.text }} />
+                                className="w-full bg-transparent rounded px-2 py-1.5 text-sm text-center outline-none focus:bg-orange-50" style={{ color: v && lerValor(v) === null ? C.red : C.text }} />
                             : <Texto valor={v} rotulo={rot} centro={c === "dono"} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current) gravar(); }} />}
                         </td>
                       );
@@ -111,7 +111,7 @@ export default function QuadroEstrategia({ user }) {
               <tfoot>
                 <tr style={{ background: C.panel2, color: C.navy }}>
                   <td colSpan={COLUNAS.length} className="px-3 py-2 font-semibold text-right" style={{ border: borda }}>Orçamento total</td>
-                  <td className="px-3 py-2 font-bold text-right" style={{ border: borda }}>{brl(total)}</td>
+                  <td className="px-3 py-2 font-bold text-center" style={{ border: borda }}>{brl(total)}</td>
                 </tr>
               </tfoot>
             </table>
