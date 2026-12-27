@@ -61,11 +61,12 @@ export default function Gestao({ user, master, money, irMatriz, telaInicial }) {
           </button>
           <button onClick={voltar} className="hover:underline" style={{ color: C.sub }}>Gestão</button>
           <ChevronRight size={14} style={{ color: C.sub }} />
-          <span>{tela.v === "metas" ? `Metas de ${tela.ano}` : tela.v === "capacidade" ? "Capacidade × freelancer" : tela.v === "reunioes" ? "Reuniões" : `Relatório de KPIs ${tela.ano}`}</span>
+          <span>{tela.v === "metas" ? `Metas de ${tela.ano}` : tela.v === "capacidade" ? "Capacidade × freelancer" : tela.v === "reunioes" ? "Reuniões" : tela.v === "estrategia" ? "Estratégia 2027" : `Relatório de KPIs ${tela.ano}`}</span>
         </div>
       )}
       {tela.v === "painel"
-        ? <Painel user={user} master={master} money={money} irMatriz={irMatriz} abrirReunioes={() => setTela({ v: "reunioes" })} abrirCapacidade={() => setTela({ v: "capacidade" })} abrirRelatorio={(ano) => setTela({ v: "relatorio", ano })} abrirMetas={(ano) => setTela({ v: "metas", ano })} />
+        ? <Painel user={user} master={master} money={money} irMatriz={irMatriz} abrirReunioes={() => setTela({ v: "reunioes" })} abrirEstrategia={() => setTela({ v: "estrategia" })} abrirCapacidade={() => setTela({ v: "capacidade" })} abrirRelatorio={(ano) => setTela({ v: "relatorio", ano })} abrirMetas={(ano) => setTela({ v: "metas", ano })} />
+        : tela.v === "estrategia" ? <QuadroEstrategia user={user} />   // v1765 — página inteira
         : tela.v === "reunioes" ? <ReuniaoGestao user={user} irMatriz={irMatriz} mesInicial={tela.mes || null} />   // v785
         : tela.v === "metas" ? <MetasPagina key={`metas-${tela.ano}-${tela.t || ""}`} user={user} anoInicial={tela.ano} freelaInicial={tela.freela} rascunho={tela.rascunho} irMatriz={irMatriz}
             irCapacidade={(mt) => setTela({ v: "capacidade", metas: mt || null })} />
@@ -88,14 +89,13 @@ function BotaoTopo({ Ico, onClick, title, children }) {
 }
 
 /* ---------------- PAINEL (tela inicial da Gestão) ---------------- */
-function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abrirCapacidade, abrirReunioes }) {
+function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abrirCapacidade, abrirReunioes, abrirEstrategia }) {
   const hoje = new Date();
   const [ano, setAno] = useState(hoje.getFullYear());
   const [mes, setMes] = useState(hoje.getMonth() + 1);
   const [vista, setVista] = useState("mes");   // v329 — "mes" ou "ano" (ano até aqui)
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
-  const [estrategia, setEstrategia] = useState(false);   // v1764
 
   const carregar = async () => {
     setErro("");
@@ -152,8 +152,8 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
         )}
         <div className="flex-1" />
         {/* v1764 — botão pequeno: quadro de desdobramento estratégico 2027 (master e diretoria) */}
-        {gerencial(user) && (
-          <button onClick={() => setEstrategia(true)} title="Desdobramento estratégico 2027 por segmento" className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100"
+        {gerencial(user) && abrirEstrategia && (
+          <button onClick={abrirEstrategia} title="Desdobramento estratégico 2027 por segmento" className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100"
             style={{ border: `1px solid ${C.line}`, color: C.navy }}><Compass size={13} style={{ color: C.accent }} /> Estratégia 2027</button>
         )}
         {/* v1716 — botões do topo num padrão só, sóbrio: fundo branco, borda cinza, ícone discreto */}
@@ -214,7 +214,6 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
         </>
       )}
 
-      {estrategia && <QuadroEstrategia user={user} onClose={() => setEstrategia(false)} />}
     </div>
   );
 }
