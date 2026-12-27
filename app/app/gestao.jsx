@@ -3,9 +3,11 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import ReuniaoGestao from "./reuniaoGestao";   // v785 — reunião mensal: apresentação + pautas + atas
 import MetasPagina from "./metas";
 import Capacidade from "./capacidade";
+import QuadroEstrategia from "./estrategia";   // v1764 — desdobramento estratégico por segmento
+import { gerencial } from "@/lib/acesso";
 import {
   Target, Factory, Receipt, Wallet, BarChart3, History, ArrowLeft, Pencil, Save, X,
-  Upload, Loader2, ChevronLeft, ChevronRight, ChevronDown, Grid3x3, Users,
+  Upload, Loader2, ChevronLeft, ChevronRight, ChevronDown, Grid3x3, Users, Compass,
 } from "lucide-react";
 
 /* Paleta Meridian */
@@ -93,6 +95,7 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
   const [vista, setVista] = useState("mes");   // v329 — "mes" ou "ano" (ano até aqui)
   const [d, setD] = useState(null);
   const [erro, setErro] = useState("");
+  const [estrategia, setEstrategia] = useState(false);   // v1764
 
   const carregar = async () => {
     setErro("");
@@ -148,6 +151,11 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
           </div>
         )}
         <div className="flex-1" />
+        {/* v1764 — botão pequeno: quadro de desdobramento estratégico 2027 (master e diretoria) */}
+        {gerencial(user) && (
+          <button onClick={() => setEstrategia(true)} title="Desdobramento estratégico 2027 por segmento" className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100"
+            style={{ border: `1px solid ${C.line}`, color: C.navy }}><Compass size={13} style={{ color: C.accent }} /> Estratégia 2027</button>
+        )}
         {/* v1716 — botões do topo num padrão só, sóbrio: fundo branco, borda cinza, ícone discreto */}
         {d?.podeEditar && <BotaoTopo Ico={Target} onClick={() => abrirMetas(ano)}>Metas de {ano}</BotaoTopo>}
         {abrirReunioes && <BotaoTopo Ico={Users} onClick={abrirReunioes} title="Reuniões realizadas: ata e material utilizado">Reuniões</BotaoTopo>}
@@ -206,6 +214,7 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
         </>
       )}
 
+      {estrategia && <QuadroEstrategia user={user} onClose={() => setEstrategia(false)} />}
     </div>
   );
 }
