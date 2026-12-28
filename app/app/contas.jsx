@@ -20,7 +20,7 @@ import Antecipacoes, { MarcaA as MarcaAnt, sitAntecipado, ehAntecipado, antPende
 import {
   Plus, X, Loader2, Upload, Repeat, Pencil, Trash2, CheckCircle2, Undo2, Search, ChevronLeft, ChevronRight,
   AlertTriangle, FileCode2, Hand, FileSpreadsheet, TrendingDown, TrendingUp, Ban, CalendarClock, Inbox, EyeOff, Grid3x3,
-  Link2, ChevronDown, Wand2, Paperclip, FileText, Download, CheckSquare, Gavel, Clock, BadgePercent,
+  Link2, ChevronDown, Wand2, Paperclip, FileText, Download, CheckSquare, Gavel, Stamp, Clock, BadgePercent,
   Info as InfoI, Handshake, Landmark, ExternalLink,
   Copy as CopyIco, Check as CheckIco, Smartphone, Send, QrCode, Building2, Mail,
 } from "lucide-react";
@@ -224,7 +224,7 @@ function BotaoProtesto({ t, user, onFeito }) {
   }
   return (
     <>
-      <button onClick={() => setAb(true)} title={pr ? `Protestado · ${nomeCartorio(pr.cartorio)} · pagar até ${pr.prazo.split("-").reverse().join("/")}` : "Protesto (conta vencida)"} className="mr-2 inline-flex items-center justify-center align-middle font-black uppercase" style={{ color: pr ? C.red : "#B0B7C3", width: 15, height: 15, fontSize: 14, lineHeight: 1, fontFamily: "Arial, Helvetica, sans-serif" }}>P</button>
+      <button onClick={() => setAb(true)} title={pr ? `Protestado · ${nomeCartorio(pr.cartorio)} · pagar até ${pr.prazo.split("-").reverse().join("/")}` : "Protesto (conta vencida)"} aria-label={pr ? "Protestado" : "Protesto"} className="mr-2 inline-flex align-middle" style={{ color: pr ? C.red : C.sub }}><Stamp size={15} /></button>
       {ab && <Modal titulo={`Protesto · ${t.titulo}`} onClose={() => setAb(false)} largura={480}
         rodape={<>{pr && <button onClick={() => salvar(true)} disabled={st} className="mr-auto text-sm font-semibold" style={{ color: C.red }}>Sustar / retirar protesto</button>}
           <BtnS onClick={() => setAb(false)}>Cancelar</BtnS>
@@ -531,6 +531,7 @@ function ContasMeridian({ user, inicial = null }) {
   const irHoje = () => { setMes(mesAtual()); setDIni(hojeISO()); setDFim(hojeISO()); };
   // vencidos do mês dos cards: do dia 1 até ontem (ou o mês inteiro, se já passou)
   const verVencidosMes = () => { const ontem = somaDias(hojeISO(), -1), fim = fimDoMes(mes); setDIni(`${mes}-01`); setDFim(fim < ontem ? fim : ontem < `${mes}-01` ? `${mes}-01` : ontem); setFSit("VENC"); };
+  useEffect(() => { if (tipo !== "PAGAR") setFSit((x) => (x === "PROTESTO" ? "TODOS" : x)); }, [tipo]);   // v1773 — protesto só existe no contas a pagar
   const verVencidos = () => { setDIni("2020-01-01"); setDFim(somaDias(hojeISO(), -1)); setFSit("VENC"); };
   const ok = (t) => { setAviso(t); setTimeout(() => setAviso(""), 3000); carregar(); };
 
@@ -546,14 +547,14 @@ function ContasMeridian({ user, inicial = null }) {
     if (!d) return [];
     const n = busca.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     // v1056 — a busca soma com a situação escolhida (antes, v952, a busca ignorava o filtro e "em aberto" trazia os pagos)
-    return (fSit === "SEMCONTA" ? d.semConta || [] : fSit === "CRITICA" ? d.comCritica || [] : d.periodo || d.titulos).filter((t) => {
+    return (fSit === "SEMCONTA" ? d.semConta || [] : fSit === "CRITICA" ? d.comCritica || [] : fSit === "PROTESTO" ? d.protestados || [] : d.periodo || d.titulos).filter((t) => {
       if (n && !buscaBate(t, n, contasPorId, nomesDoc)) return false;
       if (soCompra && P && !ehCompra(t)) return false;
       if (soRec && !t.recorrenciaId) return false;
       const s = situacao(t).k;
       // v188 — receber: "em aberto" traz os antecipados que o cliente ainda não pagou (virtual); "em aberto real" só o que vai entrar no caixa
       const aberta = ["ABER", "VENC", "PREV"].includes(s);
-      if (fSit !== "TODOS" && fSit !== "SEMCONTA" && fSit !== "CRITICA" && !(fSit === s
+      if (fSit !== "TODOS" && fSit !== "SEMCONTA" && fSit !== "CRITICA" && fSit !== "PROTESTO" && !(fSit === s
         || (fSit === "ABERTOS" && (aberta || (!P && antPendente(t)))) || (fSit === "VIRTUAL" && (aberta || antPendente(t)))
         || (fSit === "REAL" && aberta) || (fSit === "PAGO" && s === "LIQ"))) return false;
       return true;
@@ -576,7 +577,7 @@ function ContasMeridian({ user, inicial = null }) {
     };
   }, [d, lista]);
   // seleção: só contas em aberto; o resumo usa tudo que está na tela (período + vencidos anteriores)
-  const porId = useMemo(() => Object.fromEntries([...(d?.periodo || []), ...(d?.titulos || []), ...(d?.atrasados || [])].map((t) => [t.id, t])), [d]);
+  const porId = useMemo(() => Object.fromEntries([...(d?.periodo || []), ...(d?.titulos || []), ...(d?.atrasados || []), ...(d?.protestados || [])].map((t) => [t.id, t])), [d]);
   const marcados = [...sel].map((id) => porId[id]).filter((t) => t && t.status === "ABERTO");
   // v1571 — contas de dentro selecionadas (a conta inteira marcada já soma tudo: não conta de novo)
   const itensFora = [...selItens.entries()].filter(([, x]) => !sel.has(x.tituloId)).map(([id, x]) => ({ id, ...x }));
@@ -700,8 +701,8 @@ function ContasMeridian({ user, inicial = null }) {
         <div className="flex-1" />
         {d && <BotaoExcel onClick={() => {
           const ids = [...lista, ...(fSit === "VENC" ? antigos : [])].map((t) => t.id);
-          const sitTxt = { TODOS: "", ABERTOS: "EM ABERTO", VENC: "VENCIDOS", PREV: "PREVISÕES", PAGO: P ? "PAGOS" : "RECEBIDOS", CANC: "CANCELADOS", SEMCONTA: "SEM CONTA-CAIXA", CRITICA: "COM CRÍTICA", VIRTUAL: "EM ABERTO VIRTUAL", REAL: "EM ABERTO REAL", ANTEC: "ANTECIPADOS AGUARDANDO" }[fSit] ?? fSit;
-          const per = ["SEMCONTA", "CRITICA"].includes(fSit) ? "QUALQUER VENCIMENTO" : `VENCIMENTO ${dBR(dIni)} A ${dBR(dFim < dIni ? dIni : dFim)}`;
+          const sitTxt = { TODOS: "", ABERTOS: "EM ABERTO", VENC: "VENCIDOS", PREV: "PREVISÕES", PAGO: P ? "PAGOS" : "RECEBIDOS", CANC: "CANCELADOS", SEMCONTA: "SEM CONTA-CAIXA", CRITICA: "COM CRÍTICA", PROTESTO: "PROTESTADOS", VIRTUAL: "EM ABERTO VIRTUAL", REAL: "EM ABERTO REAL", ANTEC: "ANTECIPADOS AGUARDANDO" }[fSit] ?? fSit;
+          const per = ["SEMCONTA", "CRITICA", "PROTESTO"].includes(fSit) ? "QUALQUER VENCIMENTO" : `VENCIMENTO ${dBR(dIni)} A ${dBR(dFim < dIni ? dIni : dFim)}`;
           return exportarExcel(user, ids, [`CONTAS ${P ? "A PAGAR" : "A RECEBER"}`, per, sitTxt, busca && `BUSCA "${busca}"`, soCompra && P && "SÓ ENTRADA POR COMPRA"].filter(Boolean).join(" · "),
             `contas-a-${P ? "pagar" : "receber"}_${dIni}_a_${dFim < dIni ? dIni : dFim}.xlsx`);
         }} />}
@@ -738,10 +739,10 @@ function ContasMeridian({ user, inicial = null }) {
           </div>
 
           {/* filtro do período da lista */}
-          {fSit === "SEMCONTA" || fSit === "CRITICA" ? (
+          {["SEMCONTA", "CRITICA", "PROTESTO"].includes(fSit) ? (
             <div className="flex flex-wrap items-center gap-2 mb-3 text-sm">
               <span className="px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5" style={{ background: C.redSoft, color: C.red }}>
-                {fSit === "CRITICA" ? <><AlertTriangle size={14} /> Contas com crítica a conferir · qualquer vencimento</> : "Todas as contas em aberto sem conta-caixa · qualquer vencimento"}
+                {fSit === "CRITICA" ? <><AlertTriangle size={14} /> Contas com crítica a conferir · qualquer vencimento</> : fSit === "PROTESTO" ? <><Stamp size={14} /> Contas protestadas em aberto · qualquer vencimento</> : "Todas as contas em aberto sem conta-caixa · qualquer vencimento"}
               </span>
               {fSit === "CRITICA" && lista.length > 0 && (
                 <button onClick={async () => {
@@ -770,12 +771,12 @@ function ContasMeridian({ user, inicial = null }) {
                   style={dIni === a && dFim === b ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
               ))}
             </div>
-            <select value={fSit} onChange={(e) => setFSit(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
+            <select value={fSit} onChange={(e) => { if (["PROTESTO", "SEMCONTA"].includes(e.target.value)) setBusca(""); setFSit(e.target.value); }} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
               <option value="TODOS">Todas as situações</option><option value="ABERTOS">{P ? "Em aberto (inclui previsões)" : "Em aberto (inclui antecipados e previsões)"}</option>
               {!P && <option value="REAL">Em aberto real (sem antecipados)</option>}<option value="VENC">Vencidos</option>
               <option value="PREV">Previsões</option><option value="PAGO">{P ? "Pagos" : "Recebidos"}</option>
               {!P && <option value="ANTEC">Antecipados aguardando o cliente</option>}<option value="CANC">Cancelados</option>
-              <option value="SEMCONTA">Sem conta-caixa (todas)</option>
+              {P && <option value="PROTESTO">Protestados (todos)</option>}<option value="SEMCONTA">Sem conta-caixa (todas)</option>
             </select>
             {(d?.comCritica || []).length > 0 && <button onClick={() => setFSit("CRITICA")} title="Contas com crítica a conferir (qualquer data)"
               className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold"
@@ -827,7 +828,7 @@ function ContasMeridian({ user, inicial = null }) {
             </div>
           )}
 
-          <Tabela onAjustePedido={abrirAjuste} titulo={fSit === "SEMCONTA" ? `Em aberto sem conta-caixa · ${lista.length} conta(s)` : fSit === "CRITICA" ? `Com crítica a conferir · ${lista.length} conta(s)` : `${dIni === dFim ? (dIni === hojeISO() ? `Hoje · ${dBR(dIni)}` : dBR(dIni)) : `${dBR(dIni)} a ${dBR(dFim)}`} · ${lista.length} conta(s)`} itens={lista} contasPorId={contasPorId} P={P} user={user} onMudou={(m) => (typeof m === "string" ? ok(m) : carregar())}
+          <Tabela onAjustePedido={abrirAjuste} titulo={fSit === "SEMCONTA" ? `Em aberto sem conta-caixa · ${lista.length} conta(s)` : fSit === "CRITICA" ? `Com crítica a conferir · ${lista.length} conta(s)` : fSit === "PROTESTO" ? `Protestados em aberto · ${lista.length} conta(s)` : `${dIni === dFim ? (dIni === hojeISO() ? `Hoje · ${dBR(dIni)}` : dBR(dIni)) : `${dBR(dIni)} a ${dBR(dFim)}`} · ${lista.length} conta(s)`} itens={lista} contasPorId={contasPorId} P={P} user={user} onMudou={(m) => (typeof m === "string" ? ok(m) : carregar())}
             sel={sel} marcar={marcar}
             onEditar={(t) => setModal(ehSemana(t) ? { t: "semana", item: t } : { t: "titulo", item: t })} onBaixar={(t) => setModal({ t: "baixa", item: t })} onAcao={acao} onExcluir={excluir}
             vazio={busca || fSit !== "TODOS" ? "Nada encontrado com esses filtros." : `Nenhuma conta ${P ? "a pagar" : "a receber"} vencendo neste período.`} />

@@ -4468,7 +4468,7 @@ function GrupoClientesModal({ modo, grupo, grupos, selecionados, onClose, onSave
 
 function ClienteHistoricoModal({ cliente, master, money, onClose, onChanged }) {
   const [notas, setNotas] = useState(null);
-  const recarregar = () => fetch(`/api/clientes/${cliente.id}/notas`).then((r) => r.json()).then((d) => setNotas(Array.isArray(d) ? d : [])).catch(() => setNotas([]));
+  const recarregar = () => fetch(`/api/clientes/${cliente.id}/notas?u=${sessaoId() || ""}`).then((r) => r.json()).then((d) => setNotas(Array.isArray(d) ? d : [])).catch(() => setNotas([]));
   useEffect(() => { recarregar(); }, [cliente.id]);
   const excluir = async (n) => {
     if (!(await confirmar(`Excluir a nota NF ${n.numero || ""} deste cliente?`))) return;
@@ -4508,7 +4508,7 @@ function ClienteHistoricoModal({ cliente, master, money, onClose, onChanged }) {
                     <td className="px-3 py-2 tabular-nums" style={{ color: C.sub }}>NF {n.numero || "—"}</td>
                     <td className="px-3 py-2 tabular-nums" style={{ color: C.sub }}>{data(n.dataEmissao)}</td>
                     <td className="px-3 py-2 text-right tabular-nums" style={{ color: master ? C.text : C.sub }}>{master ? (n.valorTotal != null ? money(n.valorTotal) : "—") : "•••••"}</td>
-                    <td className="px-3 py-2 text-right">{podeImportar(lerSessao()) && <button onClick={() => excluir(n)} title="Excluir esta nota" style={{ color: "#C77" }}><Trash2 size={15} /></button>}</td>
+                    <td className="px-3 py-2 text-right">{!n.auto && podeImportar(lerSessao()) && <button onClick={() => excluir(n)} title="Excluir esta nota" style={{ color: "#C77" }}><Trash2 size={15} /></button>}</td>
                   </tr>
                 ))}</tbody>
               </table>

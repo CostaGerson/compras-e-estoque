@@ -81,6 +81,7 @@ export async function GET(req) {
   // contas com crítica a conferir (qualquer data) — filtro "Críticas"
   const comCritica = (await prisma.finTitulo.findMany({ where: { ...SEM_NORT, tipo, critica: { not: null }, status: { notIn: ["CANCELADO"] } }, orderBy: { vencimento: "asc" }, include: COM_ANEXOS }))
     .filter((t) => t.criticaVista !== t.critica);   // v196: vistadas saem do botão (a linha continua vermelha)
+  const protestados = tipo === "PAGAR" ? abertas.filter((t) => t.protesto && typeof t.protesto === "object") : [];   // v1773 — filtro "Protestados" (qualquer vencimento)
   if (tipo === "PAGAR") { try { await (await import("@/lib/finNfsCompras")).ligarNfsComprasAoFiscal(); } catch (e) { console.log("nfs compras/fiscal:", e.message); } }   // v1393
   const nfsPendentes = tipo === "PAGAR" ? await prisma.notaFiscal.count({ where: { finIgnorada: false, titulos: { none: {} } } }) : 0;
   // v178 — situação de cada recorrência no mês atual e no próximo (para achar a que "sumiu")
@@ -128,7 +129,7 @@ export async function GET(req) {
   return Response.json({
     tipo, de, ate, autoMatriz, dIni, dFim, dedupCompras,
     periodo: periodo ? periodo.map((t) => comItens(saida(t))) : null,
-    semConta: semConta.map(tituloOutM), comCritica: comCritica.map(tituloOutM),
+    semConta: semConta.map(tituloOutM), comCritica: comCritica.map(tituloOutM), protestados: protestados.map(tituloOutM),
     vencidoTotal: Number(vencTot._sum.valor || 0) - vencPago, vencidoTotalQtd: vencTot._count || 0,
     titulos: titulos.map((t) => comItens(saida(t))), atrasados: atrasados.map((t) => comItens(saida(t))), criticas: criticas.map(tituloOutM),
     contas, parceiros: tipo === "PAGAR" ? await (await import("@/lib/finPix")).pixDosParceiros(parceiros).catch(() => parceiros) : parceiros, nfsPendentes, recorrencias: recs.map((r) => ({ ...r, valor: Number(r.valor), situacao: situacaoRec(r) })),
