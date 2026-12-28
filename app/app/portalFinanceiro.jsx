@@ -189,7 +189,7 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, r
           </div>
         ) : (
           <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-            <table className="w-full text-sm">
+            <table className="ce-centro w-full text-sm">
               <thead><tr style={{ background: C.panel2, color: C.sub }} className="text-xs text-left">
                 <th className="pl-3 py-2" style={{ width: 28 }}><input type="checkbox" checked={todosMarcados} onChange={(e) => marcar(lista.map((t) => t.id), e.target.checked)} title="Selecionar todas da lista" style={{ accentColor: C.accent }} /></th>
                 <th className="px-3 py-2 font-semibold">Vencimento</th><th className="px-3 py-2 font-semibold">Descrição</th><th className="px-3 py-2 font-semibold">{pagar ? "Fornecedor" : "Cliente"}</th>

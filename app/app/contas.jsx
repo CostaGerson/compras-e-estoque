@@ -524,7 +524,7 @@ function ContasConsolidado({ user, onAbrir }) {
       <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="flex items-center justify-between px-4 py-2.5 text-sm font-bold" style={{ background: C.panel2, color: C.navy }}>
           <span>{dIni === dFim ? dBR(dIni) : `${dBR(dIni)} a ${dBR(dFim)}`} · {l ? `${lista.length} conta(s)` : "carregando…"}</span><span>{l ? moeda(soma(() => true)) : ""}</span></div>
-        <div className="overflow-x-auto"><table className="w-full text-xs">
+        <div className="overflow-x-auto"><table className="ce-centro w-full text-xs">
           <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{cab("vencimento", "Vencimento")}{cab("emp", "Lançamento")}{cab("parceiro", P ? "Fornecedor" : "Cliente")}{cab("valor", "Valor", true)}{cab("grupo", "Situação")}</tr></thead>
           <tbody>
             {lista.map((t) => { const [nm, cor, bg] = COR_EMP[t.emp]; return (
@@ -1072,7 +1072,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
       </div>
       {!itens.length ? <div className="px-4 py-8 text-sm text-center" style={{ color: C.sub }}>{vazio}</div> : (
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="ce-centro w-full text-xs">
             <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
               {sel && <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todos} disabled={!abertos.length} onChange={(e) => marcar(abertos, e.target.checked)} title="Selecionar todas em aberto" /></th>}
               {[["venc", "Vencimento"], ["titulo", "Título"], ["parceiro", P ? "Fornecedor" : "Cliente"], ["rateio", "Rateio (conta-caixa)"], ["valor", "Valor"], ["fpgto", "Forma pgto"], ["situacao", "Situação"], ["origem", "Origem"], [null, "Ações"]].map(([col, h], i) => (

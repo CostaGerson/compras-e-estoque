@@ -5236,9 +5236,9 @@ function Usuarios({ master }) {
             <div className="flex-1">Nome</div>
             <div className="w-32">Usuário</div>
             <div className="w-36">Setor</div>
-            <div className="w-40">Senha</div>
+            <div className="w-28">Senha</div>
             <div className="flex-1">Permissões</div>
-            <div className="w-24 text-center">Status</div>
+            <div className="text-center" style={{ width: 230 }}>Senha e status</div>
             <div className="w-20 text-right">Ações</div>
           </div>
           {usuarios.length === 0 && <div className="px-4 py-6 text-sm" style={{ color: C.sub }}>Nenhum usuário ainda. Clique em “Novo usuário”.</div>}
@@ -5255,7 +5255,7 @@ function Usuarios({ master }) {
                 </div>
                 <div className="w-32 text-sm" style={{ color: C.sub }}>{u.login}</div>
                 <div className="w-36"><span className="text-xs px-2 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{SETOR_NOME[u.setor] || u.setor}</span></div>
-                <div className="w-40 text-sm flex items-center gap-2" style={{ color: C.text }}>
+                <div className="w-28 text-sm flex items-center gap-2" style={{ color: C.text }}>
                   <span style={{ color: C.sub }}>{u.temSenha ? "Definida" : "Sem senha"}</span>
                 </div>
                 <div className="flex-1 flex flex-wrap gap-1">
@@ -5263,9 +5263,9 @@ function Usuarios({ master }) {
                     <span key={k} className="text-xs px-2 py-0.5 rounded-full" style={{ background: C.greenSoft, color: C.green }}>{l}</span>
                   ))}
                 </div>
-                <div className="w-24 flex justify-center">
-                  <button onClick={() => trocarSenha(u)} className="text-xs px-2 py-1 rounded font-medium" title="Trocar a senha deste usuário" style={{ border: `1px solid ${C.line}`, color: C.text }}>Trocar senha</button>
-                  <button onClick={() => toggleAtivo(u)} className="text-xs px-3 py-1 rounded font-medium" style={{ background: u.ativo ? C.greenSoft : C.accentSoft, color: u.ativo ? C.green : C.accent }}>{u.ativo ? "Ativo" : "Bloqueado"}</button>
+                <div className="flex justify-center gap-2" style={{ width: 230 }}>
+                  <button onClick={() => trocarSenha(u)} className="ce-bt ce-lin" title="Trocar a senha deste usuário">Trocar senha</button>
+                  <button onClick={() => toggleAtivo(u)} className="ce-bt ce-lin" style={{ width: 108 }} title={u.ativo ? "Clique para bloquear o acesso" : "Clique para liberar o acesso"}><span style={{ width: 7, height: 7, flexShrink: 0, borderRadius: 9, background: u.ativo ? C.green : "#B42318" }} />{u.ativo ? "Ativo" : "Bloqueado"}</button>
                 </div>
                 <div className="w-20 flex justify-end gap-2">
                   <button onClick={() => { setNovo(false); setEditando(u); }} title="Editar" style={{ color: C.sub }}><Pencil size={16} /></button>

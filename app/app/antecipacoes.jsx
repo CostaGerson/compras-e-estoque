@@ -234,7 +234,7 @@ export function ContratoAntModal({ user, tituloId, contratoId, onClose }) {
 function TabelaTitulos({ itens, sel, marcar, acoes }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-xs">
+      <table className="ce-centro w-full text-xs">
         <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
           {sel && <th className="pl-3 py-2 w-6" />}
           {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", acoes ? "Ações" : ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", "Ações", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}

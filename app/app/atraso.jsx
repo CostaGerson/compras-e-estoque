@@ -195,7 +195,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
       </div>
       <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         {/* v825 — mesma fonte e informações da lista do contas a receber */}
-        <table className="w-full text-xs">
+        <table className="ce-centro w-full text-xs">
           <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
             <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todas} onChange={(e) => lista.forEach((t) => marcar(t.id, e.target.checked))} /></th>
             <Th col="vencimento">Vencimento</Th><Th col="titulo">Título</Th><Th col="parceiro">Cliente</Th><th className="px-3 py-2 font-semibold">Rateio (conta-caixa)</th>
