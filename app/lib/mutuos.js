@@ -38,15 +38,15 @@ export async function lerTexto(buf, nome) {
 const mimeDe = (buf, nome) => { const h = buf.slice(0, 4).toString("latin1"); return h === "%PDF" ? "application/pdf" : /\.docx$/i.test(nome) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.xlsx$/i.test(nome) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : h.startsWith("\x89PNG") ? "image/png" : h.startsWith("\xff\xd8") ? "image/jpeg" : "application/octet-stream"; };
 export const tipoPeloNome = (n) => (/aditivo/i.test(n) ? "ADITIVO" : /^NP[\s_]|promiss/i.test(n) ? "PROMISSORIA" : /quita/i.test(n) ? "QUITACAO" : /comprov/i.test(n) ? "COMPROVANTE" : /contrato|mutuo|mútuo/i.test(n) ? "CONTRATO" : "OUTRO");
 
-export async function guardarDoc({ contratoId = null, tipo, situacao = "ASSINADO", nome, buf, pasta = null, origemId = null, dataDoc = null, novoVencimento = null, vencAnterior = null, observacao = null }, quem) {
+export async function guardarDoc({ contratoId = null, tipo, situacao = "ASSINADO", nome, buf, pasta = null, origemId = null, dataDoc = null, novoVencimento = null, vencAnterior = null, observacao = null, finalidade = null }, quem) {
   if (!buf?.length) return { error: "Arquivo vazio." };
   if (buf.length > 15 * 1024 * 1024) return { error: "Arquivo maior que 15 MB." };
   const hash = createHash("sha256").update(buf).digest("hex");
-  const ja = await prisma.finContratoDoc.findFirst({ where: { hash, contratoId, tipo }, select: { id: true } });
+  const ja = await prisma.finContratoDoc.findFirst({ where: { hash, contratoId, tipo, finalidade }, select: { id: true } });
   if (ja) return { id: ja.id, repetido: true };
   const limpo = String(nome || "documento").replace(/[\\/:*?"<>|\r\n]+/g, " ").trim().slice(0, 180);
   const d = await prisma.finContratoDoc.create({ data: { contratoId, tipo: TIPOS_DOC[tipo] ? tipo : "OUTRO", situacao, nome: limpo, mime: mimeDe(buf, limpo), tamanho: buf.length, conteudo: buf.toString("base64"), hash, texto: await lerTexto(buf, limpo),
-    pasta, origemId, dataDoc: dUTC(dataDoc), novoVencimento: dUTC(novoVencimento), vencAnterior: dUTC(vencAnterior), observacao, criadoPorNome: quem || null }, select: { id: true } });
+    pasta, origemId, dataDoc: dUTC(dataDoc), novoVencimento: dUTC(novoVencimento), vencAnterior: dUTC(vencAnterior), observacao, finalidade, criadoPorNome: quem || null }, select: { id: true } });
   return { id: d.id };
 }
 
@@ -91,7 +91,7 @@ export async function importarDrive(link, quem) {
 }
 
 /* ---------- painel ---------- */
-const SEL_DOC = { id: true, contratoId: true, tipo: true, situacao: true, nome: true, mime: true, tamanho: true, pasta: true, dataDoc: true, vencAnterior: true, novoVencimento: true, observacao: true, criadoPorNome: true, createdAt: true };
+const SEL_DOC = { id: true, contratoId: true, tipo: true, situacao: true, nome: true, mime: true, tamanho: true, pasta: true, dataDoc: true, vencAnterior: true, novoVencimento: true, finalidade: true, observacao: true, criadoPorNome: true, createdAt: true };
 export async function painelMutuos() {
   await conferirQuitacoes().catch((e) => console.log("mutuos/quitação:", e.message));
   const cons = await consolidacoes();
@@ -174,13 +174,17 @@ async function consolidarAssinado(m, { nome, buf, dataDoc }, quem) {
   return { ok: true, id: r.id, consolidado: k.nome };
 }
 // v1786 — quitação só é arquivada com o(s) comprovante(s) do pagamento: um ou mais, em qualquer formato
-export async function guardarComprovantes({ contratoId, comprovantes, dataDoc }, quem) {
+// v1788 — também avulsos, pelas ações do mútuo: finalidade JUROS ou PRINCIPAL
+export async function guardarComprovantes({ contratoId, comprovantes, dataDoc, finalidade = "PRINCIPAL", avulso = false }, quem) {
+  if (!["JUROS", "PRINCIPAL"].includes(finalidade)) return { error: "Escolha se o pagamento é de juros ou do principal." };
+  if (avulso && !(await prisma.finContrato.count({ where: { id: Number(contratoId) || 0, tipo: "MUTUO" } }))) return { error: "Mútuo não encontrado." };
   const l = (Array.isArray(comprovantes) ? comprovantes : []).map((x) => ({ nome: x?.nome, buf: Buffer.from(String(x?.conteudo || ""), "base64") }));
-  if (!l.length) return { error: "Anexe também o comprovante de pagamento: sem ele a quitação não é arquivada." };
+  if (!l.length) return { error: avulso ? "Escolha o comprovante." : "Anexe também o comprovante de pagamento: sem ele a quitação não é arquivada." };
   const ruim = l.find((x) => !x.buf.length || x.buf.length > 15 * 1024 * 1024);
   if (ruim) return { error: `Comprovante "${ruim.nome || "sem nome"}" vazio ou maior que 15 MB.` };
-  for (const x of l) { const r = await guardarDoc({ contratoId, tipo: "COMPROVANTE", nome: x.nome, buf: x.buf, dataDoc, observacao: "Comprovante de pagamento da quitação" }, quem); if (r.error) return r; }
-  return { ok: true, total: l.length };
+  let repetidos = 0;
+  for (const x of l) { const r = await guardarDoc({ contratoId, tipo: "COMPROVANTE", nome: x.nome, buf: x.buf, dataDoc, finalidade, observacao: avulso ? null : "Comprovante de pagamento da quitação" }, quem); if (r.error) return r; if (r.repetido) repetidos++; }
+  return { ok: true, total: l.length - repetidos, repetidos };
 }
 
 // aditivo assinado: o contrato passa a vencer na data nova

@@ -3765,6 +3765,7 @@ model FinContratoDoc {
   dataDoc        DateTime? @db.Date
   vencAnterior   DateTime? @db.Date
   novoVencimento DateTime? @db.Date   // aditivo: vale para o contrato quando assinado
+  finalidade     String?   // v1788 — comprovante de pagamento: JUROS | PRINCIPAL
   observacao     String?
   criadoPorNome  String?
   createdAt      DateTime  @default(now())

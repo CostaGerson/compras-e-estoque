@@ -46,7 +46,10 @@ export async function POST(req) {
     // v1786 — vários mútuos do mesmo credor em um só
     if (b.acao === "consolidar") return resp(await gerarConsolidacao({ contratoIds: b.contratoIds, novoVencimento: b.novoVencimento, data: b.data }, quem));
     if (b.acao === "desfazerConsolidacao") return resp(await desfazerConsolidacao(b.docId));
+    // v1788 — comprovante de pagamento de juros ou do principal, anexado ao mútuo
+    if (b.acao === "comprovante") return resp(await guardarComprovantes({ contratoId: Number(b.contratoId) || null, comprovantes: b.comprovantes, dataDoc: b.dataDoc, finalidade: b.finalidade || null, avulso: true }, quem));
     if (b.acao === "anexar") {
+      if (b.tipo === "COMPROVANTE") return resp({ error: "Use \"Anexar comprovante\" e informe se é de juros ou do principal." });
       if (!TIPOS_DOC[b.tipo]) return resp({ error: "Escolha o tipo do documento." });
       if (b.tipo === "CONSOLIDACAO") return resp({ error: "Gere o termo de consolidação e use \"Anexar assinado\"." });
       if (b.novoVencimento && !dUTC(b.novoVencimento)) return resp({ error: "Data inválida." });
