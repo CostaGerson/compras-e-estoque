@@ -3,7 +3,7 @@
 // v1786 — "+" com todas as operações do contrato
 // v1788 — colunas Status, Partes, Documentos (botão que abre os arquivos por grupo), Ações e Obs. (críticas); encerrados no fim
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Smartphone, Trash2, Upload, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, Eye, EyeOff, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Smartphone, Trash2, Upload, X } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { abrirPdf } from "./docLinks";
 import { BtnOp, OpsMenu } from "./opsMenu";
@@ -117,7 +117,7 @@ function Janela({ titulo, onClose, children, largura = 560 }) {
 
 export default function Mutuos({ user }) {
   const [d, setD] = useState(null), [erro, setErro] = useState(""), [aviso, setAviso] = useState(""), [st, setSt] = useState("");
-  const [modal, setModal] = useState(null), [verGerais, setVerGerais] = useState(false);
+  const [modal, setModal] = useState(null), [verEnc, setVerEnc] = useState(false), [verGerais, setVerGerais] = useState(false);
   const carregar = () => fetch(`/api/fin/mutuos?u=${user.id}`, { cache: "no-store" }).then((r) => r.json()).then((x) => (x.error ? setErro(x.error) : setD(x))).catch((e) => setErro(e.message));
   useEffect(() => { carregar(); }, []);
   const post = async (corpo, msg) => {
@@ -127,9 +127,9 @@ export default function Mutuos({ user }) {
     await carregar(); if (msg) setAviso(typeof msg === "function" ? msg(r) : msg); return r;
   };
   // vencidos, vigentes e, no fim, encerrados; em cada grupo, pela data de vencimento
-  const lista = useMemo(() => juntar(d?.contratos || []).sort((a, b) => statusDe(a) - statusDe(b) || String(a.vencimento || "9999").localeCompare(String(b.vencimento || "9999")) || a.op - b.op), [d]);
+  const lista = useMemo(() => juntar(d?.contratos || []).filter((c) => verEnc || !c.quitado).sort((a, b) => statusDe(a) - statusDe(b) || String(a.vencimento || "9999").localeCompare(String(b.vencimento || "9999")) || a.op - b.op), [d, verEnc]);
   if (!d) return <div className="p-6 text-center">{erro ? <span style={{ color: C.red }}>{erro}</span> : <Loader2 size={18} className="animate-spin inline" />}</div>;
-  const vivos = d.contratos.filter((c) => !c.quitado), soma = (l, k) => l.reduce((s, c) => s + (c[k] || 0), 0);
+  const vivos = d.contratos.filter((c) => !c.quitado), nEnc = d.contratos.length - vivos.length, soma = (l, k) => l.reduce((s, c) => s + (c[k] || 0), 0);
   const venc = vivos.filter((c) => !c.quitacao && !c.socio && c.faltam < 0), perto = vivos.filter((c) => !c.quitacao && !c.socio && c.faltam >= 0 && c.faltam <= 7), aQuitar = vivos.filter((c) => c.quitacao);
   const minutas = [...new Map(vivos.flatMap((c) => c.docs.filter(ehPrazo)).map((x) => [x.id, x])).values()];
   const drive = async () => { const link = await perguntar("Cole o link da pasta do Google Drive.\nEla precisa estar aberta para quem tem o link. O que já foi importado não duplica."); if (link) post({ acao: "drive", link }, (r) => `Drive: ${r.novos} arquivo(s) novo(s), ${r.repetidos} já estava(m)${r.erros.length ? ` · ${r.erros.length} com erro: ${r.erros.slice(0, 3).join("; ")}` : ""}.`); };
@@ -149,6 +149,7 @@ export default function Mutuos({ user }) {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="text-xs flex items-center gap-1.5" style={{ color: C.sub }}><CalendarClock size={14} /> Avisos na caixa de entrada e no celular: 30 dias, 7 dias, 1 dia, no dia e a cada semana depois de vencido.</div>
         <div className="flex-1" />
+        {nEnc > 0 && <Btn cor={C.sub} aria-pressed={verEnc} onClick={() => setVerEnc(!verEnc)}>{verEnc ? <EyeOff size={13} /> : <Eye size={13} />} {verEnc ? "Ocultar encerrados" : "Mostrar encerrados"} ({nEnc})</Btn>}
         <Btn cor={C.sub} onClick={() => setVerGerais(!verGerais)}>Modelos e controle ({d.gerais.length})</Btn>
         <Btn cor={C.sub} onClick={drive} disabled={!!st}>{st === "drive" ? <Loader2 size={13} className="animate-spin" /> : <FolderDown size={13} />} {st === "drive" ? "Importando…" : "Importar do Drive"}</Btn>
         {minutas.length > 0 && <a href={`/api/fin/mutuos?u=${user.id}&zip=aditivos`} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Download size={13} /> Baixar {minutas.length} para assinar</a>}
@@ -181,7 +182,7 @@ export default function Mutuos({ user }) {
                 </OpsMenu></td>
               <td className={cel}><Obs c={c} post={post} /></td>
             </tr>); })}
-            {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhum mútuo.</td></tr>}
+            {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhum mútuo em aberto.</td></tr>}
           </tbody>
         </table>
       </div>
