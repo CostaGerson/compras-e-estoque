@@ -3,7 +3,7 @@
 // v1786 — "+" com todas as operações do contrato
 // v1788 — colunas Status, Partes, Documentos (botão que abre os arquivos por grupo), Ações e Obs. (críticas); encerrados no fim
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Trash2, Upload, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Trash2, Upload, X } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { abrirPdf } from "./docLinks";
 import { BtnOp, OpsMenu } from "./opsMenu";
@@ -24,26 +24,38 @@ function juntar(l) {
     if (feitos.has(k.docId)) continue; feitos.add(k.docId);
     const g = l.filter((x) => x.consolidacao?.docId === k.docId), a = [...g].sort((x, y) => String(x.vencimento).localeCompare(String(y.vencimento)))[0], s = (q) => g.reduce((t, x) => t + (x[q] || 0), 0);
     out.push({ ...a, id: g[0].id, nome: k.nome, op: k.op, capital: s("capital"), jurosMes: s("jurosMes"), taxaMensal: g.every((x) => x.taxaMensal === a.taxaMensal) ? a.taxaMensal : null, dataContrato: null, partes: g[0].partes, semContrato: false,
-      docs: [...new Map(g.flatMap((x) => x.docs).map((x) => [x.id, x])).values()], observacao: g.filter((x) => x.observacao).map((x) => `${o2(x.op)}: ${x.observacao}`).join("\n\n") || null, origem: g });
+      docs: [...new Map(g.flatMap((x) => x.docs).map((x) => [x.id, x])).values()], observacao: null, origem: g });
   }
   return out;
 }
-// críticas do contrato (coluna Obs.)
+// v1789 — coluna Obs.: cada crítica é uma exclamação e some quando é resolvida; "i" é só informação
+//   automáticas (vencimento, assinatura, contrato, quitação) saem sozinhas; a observação escrita sai em "marcar como resolvida"
 function criticas(c) {
-  if (c.quitado) return [];
-  const l = [], min = c.docs.find(ehPrazo);
-  if (c.socio) l.push(["SÓCIO · SEM CONTRATO", C.sub, C.panel2]);
-  else if (c.quitacao) l.push([`QUITAR EM ${dBR(c.quitacao.vencimento)}`, C.blue, C.blueSoft]);
-  else if (c.faltam != null && c.faltam < 0) l.push([`VENCIDO HÁ ${-c.faltam} DIA(S)`, C.red, C.redSoft]);
-  else if (c.faltam != null && c.faltam <= 7) l.push([c.faltam === 0 ? "VENCE HOJE" : `VENCE EM ${c.faltam} DIA(S)`, C.accent, C.accentSoft]);
-  else if (c.faltam != null && c.faltam <= 30) l.push([`VENCE EM ${c.faltam} DIAS`, C.yellow, C.yellowSoft]);
-  if (min) l.push([`FALTA ASSINAR ${min.tipo === "CONSOLIDACAO" ? "O TERMO" : "O ADITIVO"}`, C.yellow, C.yellowSoft, `Novo vencimento: ${dBR(min.novoVencimento)}`]);
-  if (c.semContrato) l.push(["FALTA O CONTRATO", C.red, C.redSoft, "Nenhum contrato assinado arquivado nesta operação"]);
+  const l = [], add = (cor, t, x = {}) => l.push({ cor, t, ...x }), min = c.docs.find(ehPrazo);
+  if (!c.quitado) {
+    if (c.quitacao) add(C.blue, `Quitação programada para ${dBR(c.quitacao.vencimento)}: ${brl(c.quitacao.valor)}.\nSome quando a conta a pagar for baixada.`);
+    else if (!c.socio && c.faltam < 0) add(C.red, `Vencido há ${-c.faltam} dia(s), em ${dBR(c.vencimento)}.\nSome quando o aditivo ou termo assinado for anexado, ou o mútuo for quitado.`);
+    else if (!c.socio && c.faltam != null && c.faltam <= 30) add(c.faltam <= 7 ? C.accent : C.yellow, `${c.faltam === 0 ? "Vence hoje" : `Vence em ${c.faltam} dia(s)`}, em ${dBR(c.vencimento)}.\nSome quando o vencimento for prorrogado ou o mútuo for quitado.`);
+    if (min) add(C.yellow, `Falta assinar ${min.tipo === "CONSOLIDACAO" ? "o termo de consolidação" : "o aditivo"} até ${dBR(min.novoVencimento)}.\nSome quando você anexar o documento assinado.`);
+    if (c.semContrato) add(C.red, "Falta o contrato assinado.\nSome quando você anexar o contrato assinado.");
+  }
+  for (const x of c.consolidacao ? c.origem : [c]) if (x.observacao && !/^CONSOLIDA /.test(x.observacao)) add(C.yellow, `${c.consolidacao ? `${o2(x.op)}: ` : ""}${x.observacao}`, c.quitado ? { info: true } : { contratoId: x.id });
+  if (c.socio && !c.quitado) add(C.sub, "Mútuo de sócio, sem contrato.", { info: true });
+  if (c.origem?.length) add(C.blue, `Reúne ${c.origem.length} operações:\n${c.origem.map((x) => `${o2(x.op)} · ${brl(x.capital)} · depósito ${dBR(x.dataContrato)} · vencimento ${dBR(x.vencimento)}`).join("\n")}`, { info: true });
   return l;
 }
-const curta = (s) => dBR(s).replace(/\/20(\d\d)$/, "/$1");
+function Obs({ c, post }) {
+  const l = criticas(c);
+  if (!l.length) return <span style={{ color: C.sub }}>—</span>;
+  const abrir = async (x) => {
+    if (!x.contratoId) return alerta(`${c.nome}\n\n${x.t}`);
+    if (await confirmar(`${c.nome}\n\n${x.t}\n\nMarcar esta observação como resolvida?`)) post({ acao: "resolverObs", contratoId: x.contratoId }, "Observação resolvida.");
+  };
+  return <span className="inline-flex items-center justify-center gap-1">{l.map((x, i) => <button key={i} onClick={() => abrir(x)} title={x.t} aria-label={x.t} className="inline-flex items-center justify-center rounded-full font-bold" style={{ width: 20, height: 20, fontSize: 12, lineHeight: 1, background: C.panel2, color: x.info ? C.sub : x.cor }}>{x.info ? "i" : "!"}</button>)}</span>;
+}
 const primeiroNome = (n) => { const x = String(n || "").trim().split(/\s+/)[0]; return x ? x[0].toUpperCase() + x.slice(1).toLowerCase() : "—"; };
-const Selo = ({ cor, bg, children, title }) => <span title={title} className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ color: cor, background: bg }}>{children}</span>;
+// chips sempre cinza: só o texto tem cor
+const Selo = ({ cor, children, title }) => <span title={title} className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ color: cor, background: C.panel2 }}>{children}</span>;
 const Btn = ({ cor = C.navy, cheio, children, ...p }) => <button {...p} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50" style={cheio ? { background: cor, color: "#fff", border: `1px solid ${cor}` } : { border: `1px solid ${C.line}`, color: cor, background: "#fff" }}>{children}</button>;
 const Campo = ({ l, children }) => <label className="block text-xs mb-3"><span className="block mb-1 font-semibold" style={{ color: C.sub }}>{l}</span>{children}</label>;
 const podeJuntar = (x, c) => !x.quitado && !x.socio && !x.quitacao && x.credor === c.credor && !!x.partes?.mutuario?.doc && x.partes.mutuario.doc === c.partes?.mutuario?.doc;
@@ -62,7 +74,7 @@ const linkDoc = (x, user) => `/api/fin/mutuos?u=${user.id}&doc=${x.id}${temPdf(x
 function LinhaDoc({ x, c, d, user }) {
   const falta = x.situacao === "MINUTA", pdf = temPdf(x) || x.mime === "application/pdf", href = linkDoc(x, user), op = c.origem?.find((o) => o.id === x.contratoId && x.tipo !== "CONSOLIDACAO");
   const nome = `${CURTO[x.tipo] || d.tipos[x.tipo] || "Documento"}${x.finalidade ? ` · ${x.finalidade === "JUROS" ? "juros" : "principal"}` : ""}${op ? ` · ${o2(op.op)}` : ""}`;
-  return <a href={href} download onClick={pdf ? (e) => abrirPdf(e, href) : undefined} title={`${x.nome}\nClique para baixar`} className="flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap hover:underline" style={{ background: falta ? C.yellowSoft : C.panel2, color: falta ? C.yellow : C.green }}>
+  return <a href={href} download onClick={pdf ? (e) => abrirPdf(e, href) : undefined} title={`${x.nome}\nClique para baixar`} className="flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap hover:underline" style={{ background: C.panel2, color: falta ? C.yellow : C.green }}>
     <FileText size={12} style={{ color: pdf ? C.red : C.blue }} />{nome}<span className="ml-auto pl-3 font-normal" style={{ color: falta ? C.yellow : C.sub }}>{falta ? "falta assinar" : ""}{x.novoVencimento ? `${falta ? " · " : ""}até ${dBR(x.novoVencimento)}` : !falta && x.dataDoc ? dBR(x.dataDoc) : ""}</span></a>;
 }
 // botão da coluna Documentos: abre os arquivos por grupo. Grupo com um arquivo baixa direto; com vários, o chip mostra quantos são e abre a listinha
@@ -78,11 +90,11 @@ function DocsBotao({ c, d, user }) {
   const LARG = Math.min(330, window.innerWidth - 16);
   const abrir = () => { if (pos) return setPos(null); const r = bt.current.getBoundingClientRect(), left = Math.max(8, Math.min(r.left + r.width / 2 - LARG / 2, window.innerWidth - LARG - 8)); setGrupo(null); setPos(window.innerHeight - r.bottom < 280 && r.top > 280 ? { left, bottom: window.innerHeight - r.top + 4 } : { left, top: r.bottom + 4 }); };
   return <>
-    <button ref={bt} onClick={abrir} aria-expanded={!!pos} title={`${l.length} arquivo(s)${falta ? " · há documento sem assinatura" : ""}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: falta ? C.yellowSoft : C.panel2, color: falta ? C.yellow : "#344054" }}><FileText size={12} /> Docs <Conta n={l.length} /></button>
+    <button ref={bt} onClick={abrir} aria-expanded={!!pos} title={`${l.length} arquivo(s)${falta ? " · há documento sem assinatura" : ""}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: falta ? C.yellow : "#344054" }}><FileText size={12} /> Docs <Conta n={l.length} /></button>
     {pos && <div ref={ref} className="fixed p-2 rounded-lg shadow-xl text-left" style={{ ...pos, width: LARG, zIndex: 1000, background: C.panel, border: `1px solid ${C.line}`, maxHeight: "50vh", overflowY: "auto" }}>
       <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold flex-1" style={{ color: C.sub }}>{c.nome}</span><button aria-label="Fechar" onClick={() => setPos(null)}><X size={13} style={{ color: C.sub }} /></button></div>
       <div className="flex flex-col gap-1">{GRUPOS.map(([um, varios], i) => { const g = l.filter((x) => grupoDe(x) === i), on = grupo === i, amarelo = g.some((x) => x.situacao === "MINUTA"); if (!g.length) return null; if (g.length === 1) return <LinhaDoc key={um} x={g[0]} {...{ c, d, user }} />; return (
-        <div key={um}><button onClick={() => setGrupo(on ? null : i)} aria-expanded={on} className="w-full flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold" style={{ background: amarelo ? C.yellowSoft : C.panel2, color: amarelo ? C.yellow : "#344054" }}>{on ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {varios} <Conta n={g.length} />{amarelo && <span className="ml-auto font-normal">falta assinar</span>}</button>
+        <div key={um}><button onClick={() => setGrupo(on ? null : i)} aria-expanded={on} className="w-full flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold" style={{ background: C.panel2, color: amarelo ? C.yellow : "#344054" }}>{on ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {varios} <Conta n={g.length} />{amarelo && <span className="ml-auto font-normal">falta assinar</span>}</button>
           {on && <div className="flex flex-col gap-1 mt-1 ml-4">{g.map((x) => <LinhaDoc key={x.id} {...{ x, c, d, user }} />)}</div>}</div>); })}</div>
     </div>}
   </>;
@@ -140,12 +152,11 @@ export default function Mutuos({ user }) {
       {verGerais && <div className="rounded-xl p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}><Docs l={d.gerais} {...{ d, user, post, setModal }} /></div>}
       <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-xs">
-          <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{["Operação", "Status", "Partes", "Capital", "Taxa", "Juros/mês", "Depósito", "Vencimento", "Documentos", "Ações", "Obs."].map((h) => <th key={h} className="px-2 py-2 font-semibold text-center whitespace-nowrap">{h}</th>)}</tr></thead>
-          <tbody>{lista.map((c) => { const obs = criticas(c), min = c.docs.find(ehPrazo), semAss = docsVivos(c).filter((x) => x.situacao === "MINUTA"), cel = "px-2 py-2 text-center whitespace-nowrap"; return (
-            <tr key={c.id} style={{ borderTop: `1px solid ${C.line}`, color: c.quitado ? C.sub : undefined }}>
-              <td className={cel}><div className="font-semibold" style={{ color: c.quitado ? C.sub : C.navy }}>{c.nome}</div>
-                {c.origem?.length > 0 && <div className="mt-1 text-[11px]" style={{ color: C.sub }}>{c.origem.map((x) => <div key={x.id}><b>{o2(x.op)}</b> · {brl(x.capital)} · dep. {curta(x.dataContrato)} · venc. {curta(x.vencimento)}</div>)}</div>}</td>
-              <td className={cel}>{c.quitado ? <Selo cor={C.sub} bg={C.panel2} title={c.quitadoEm ? `Encerrado em ${dBR(c.quitadoEm)}` : undefined}>Encerrado</Selo> : <Selo cor={C.green} bg={C.greenSoft}>Vigente</Selo>}</td>
+          <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{["Operação", "Status", "Partes", "Capital", "Taxa", "Juros/mês", "Depósito", "Vencimento", "Documentos", "Ações", "Obs."].map((h, i) => <th key={h} className={`py-2 font-semibold whitespace-nowrap ${i ? "px-2 text-center" : "px-3 text-left"}`}>{h}</th>)}</tr></thead>
+          <tbody>{lista.map((c) => { const min = c.docs.find(ehPrazo), semAss = docsVivos(c).filter((x) => x.situacao === "MINUTA"), cel = "px-2 text-center whitespace-nowrap"; return (
+            <tr key={c.id} style={{ height: 40, borderTop: `1px solid ${C.line}`, color: c.quitado ? C.sub : undefined }}>
+              <td className="px-3 text-left whitespace-nowrap font-semibold" style={{ color: c.quitado ? C.sub : C.navy }}>{c.nome}</td>
+              <td className={cel}>{c.quitado ? <Selo cor={C.sub} title={c.quitadoEm ? `Encerrado em ${dBR(c.quitadoEm)}` : undefined}>Encerrado</Selo> : <Selo cor={C.green}>Vigente</Selo>}</td>
               <td className={cel} title={`Mutuante: ${c.partes?.mutuante?.nome || c.credor || "—"}\nMutuário: ${c.partes?.mutuario?.nome || "—"}`}>{primeiroNome(c.partes?.mutuante?.nome || c.credor)} → {primeiroNome(c.partes?.mutuario?.nome)}</td>
               <td className={`${cel} font-bold`}>{brl(c.capital)}</td><td className={cel}>{c.taxaMensal == null ? "—" : `${String(c.taxaMensal).replace(".", ",")}%`}</td><td className={cel}>{brl(c.jurosMes)}</td>
               <td className={cel}>{dBR(c.dataContrato)}</td><td className={`${cel} font-semibold`}>{dBR(c.vencimento)}</td>
@@ -162,7 +173,7 @@ export default function Mutuos({ user }) {
                   <BtnOp cor={C.navy} onClick={() => setModal({ t: "partes", c })}><Pencil size={13} /> Dados das partes</BtnOp>
                   {todosDocs(c).length > 0 && <BtnOp cor={C.navy} title="Inclui os substituídos, o Word e a exclusão" onClick={() => setModal({ t: "docs", c })}><FolderOpen size={13} /> Todos os documentos ({todosDocs(c).length})</BtnOp>}
                 </OpsMenu></td>
-              <td className={cel}><div className="flex flex-col items-center gap-1">{obs.map(([t, cor, bg, dica]) => <Selo key={t} cor={cor} bg={bg} title={dica}>{t}</Selo>)}{c.observacao && <button onClick={() => alerta(`${c.nome}\n\n${c.observacao}`)} title={c.observacao} className="inline-flex items-center gap-1 text-[11px] font-semibold hover:underline" style={{ color: c.quitado ? C.sub : C.yellow }}><AlertTriangle size={12} /> Ver observação</button>}{!obs.length && !c.observacao && <span style={{ color: C.sub }}>—</span>}</div></td>
+              <td className={cel}><Obs c={c} post={post} /></td>
             </tr>); })}
             {!lista.length && <tr><td colSpan={11} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhum mútuo.</td></tr>}
           </tbody>

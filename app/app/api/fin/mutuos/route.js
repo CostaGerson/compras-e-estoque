@@ -76,6 +76,13 @@ export async function POST(req) {
       return resp({ ok: true });
     }
     if (b.acao === "excluirDoc") { await prisma.finContratoDoc.delete({ where: { id: Number(b.id) || 0 } }); return resp({ ok: true }); }
+    // v1789 — observação resolvida: sai da tela e fica no histórico (partes.obsResolvidas)
+    if (b.acao === "resolverObs") {
+      const c = await prisma.finContrato.findUnique({ where: { id: Number(b.contratoId) || 0 }, select: { id: true, tipo: true, observacao: true, partes: true } });
+      if (c?.tipo !== "MUTUO" || !c.observacao) return resp({ error: "Observação não encontrada." });
+      await prisma.finContrato.update({ where: { id: c.id }, data: { observacao: null, partes: { ...(c.partes || {}), obsResolvidas: [...(c.partes?.obsResolvidas || []), { texto: c.observacao, por: quem, em: new Date().toISOString() }] } } });
+      return resp({ ok: true });
+    }
     if (b.acao === "partes") { await prisma.finContrato.update({ where: { id: Number(b.contratoId) || 0 }, data: { partes: b.partes || {} } }); return resp({ ok: true }); }
     if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data, ressalva: b.ressalva }, quem));
     if (b.acao === "quitacao") return resp(await programarQuitacao({ contratoIds: b.contratoIds, tituloId: b.tituloId }, quem));
