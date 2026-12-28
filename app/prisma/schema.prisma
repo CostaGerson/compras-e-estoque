@@ -140,6 +140,7 @@ model Usuario {
   resetExpira      DateTime?
   mcpTokenHash     String?  @unique          // v1466 — conector do Claude: sha-256 do link secreto
   mcpCriadoEm      DateTime?
+  mcpGeral         Boolean  @default(false)  // v1783 — conector do Claude com acesso geral (só master)
   portalClienteId  Int?                      // v699 — usuário do portal do cliente: Cliente.id que ele representa
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -1067,6 +1068,22 @@ model PagarApiToken {
 
   @@index([usuarioId])
 }
+// v1783 — tudo que o conector do Claude alterou no sistema
+model McpLog {
+  id         Int      @id @default(autoincrement())
+  usuarioId  Int
+  metodo     String
+  caminho    String
+  sensivel   Boolean  @default(false)
+  confirmado String?
+  corpo      String?
+  status     Int?
+  erro       String?
+  em         DateTime @default(now())
+
+  @@index([usuarioId, em])
+}
+
 model PagarApiLog {
   id            Int      @id @default(autoincrement())
   usuarioId     Int

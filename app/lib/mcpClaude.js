@@ -4,6 +4,7 @@
 //   concluir) e caixa de entrada (ler, enviar, marcar como lida). As regras de permissão são as do ERP.
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { FERRAMENTAS_GERAL, ehGeral, executarGeral, geralLigado } from "@/lib/mcpGeral";   // v1783
 
 const VERSOES = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
@@ -194,12 +195,16 @@ export async function tratar(msg, u) {
   if (method === "initialize") {
     const v = VERSOES.includes(params.protocolVersion) ? params.protocolVersion : VERSOES[0];
     return res(id, { protocolVersion: v, capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "erp-meridian", title: "ERP Meridian", version: "1466" },
-      instructions: `Conector do ERP da Meridian, conectado como ${nomeU(u)}. Tarefas (demandas), caixa de entrada e consulta de FPPs (buscar_fpp / listar_fpps, só leitura). Datas em AAAA-MM-DD, fuso de São Paulo. Antes de enviar mensagem, criar, alterar ou concluir tarefa, confirme com o usuário.` });
+      serverInfo: { name: "erp-meridian", title: "ERP Meridian", version: "1783" },
+      instructions: `Conector do ERP da Meridian, conectado como ${nomeU(u)}. Tarefas (demandas), caixa de entrada e consulta de FPPs (buscar_fpp / listar_fpps, só leitura). Datas em AAAA-MM-DD, fuso de São Paulo. Antes de enviar mensagem, criar, alterar ou concluir tarefa, confirme com o usuário.${(await geralLigado(u)) ? " Acesso geral ligado: consultar_sistema lê qualquer área, alterar_sistema grava, acao_sensivel exclui, cancela ou envia (só depois do sim do usuário)." : ""}` });
   }
   if (method === "ping") return res(id, {});
-  if (method === "tools/list") return res(id, { tools: FERRAMENTAS });
+  if (method === "tools/list") return res(id, { tools: (await geralLigado(u)) ? [...FERRAMENTAS, ...FERRAMENTAS_GERAL] : FERRAMENTAS });
   if (method === "tools/call") {
+    if (ehGeral(params.name)) {   // v1783 — só texto: não repete a resposta em structuredContent
+      try { const r = await executarGeral(params.name, params.arguments || {}, u); return res(id, { content: [{ type: "text", text: JSON.stringify(r ?? null) }], isError: !!r?.error }); }
+      catch (e) { console.log("mcp/", params.name, e); return res(id, { content: [{ type: "text", text: `Erro: ${String(e.message || e).split("\n").filter(Boolean).slice(-1)[0]}` }], isError: true }); }
+    }
     if (!FERRAMENTAS.some((f) => f.name === params.name)) return err(id, -32602, `Ferramenta desconhecida: ${params.name}`);
     try {
       const r = await executar(params.name, params.arguments || {}, u);

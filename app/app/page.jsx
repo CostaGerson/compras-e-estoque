@@ -5285,7 +5285,11 @@ function Usuarios({ master }) {
 }
 
 // v1466 — conector do Claude: link secreto para usar as tarefas e a caixa de entrada pelo app do Claude (voz, celular)
-function ConectorClaude() {
+function ConectorClaude({ master = false }) {
+  const [senhaG, setSenhaG] = useState(""), [reg, setReg] = useState(null);   // v1783 — acesso geral
+  const patch = (b) => fetch("/api/mcp/link", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((x) => x.json()).catch(() => ({ error: "Falha de conexão." }));
+  const geral = async (liga) => { const r = await patch({ geral: liga, senha: senhaG }); setSenhaG(""); setMsg(r.error || (liga ? "Acesso geral ligado." : "Acesso geral desligado.")); carregar(); };
+  const verReg = async () => { if (reg) return setReg(null); const r = await patch({ registro: true }); if (r.error) setMsg(r.error); else setReg(r.registro); };
   const [st, setSt] = useState(null);
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState("");
@@ -5329,6 +5333,21 @@ function ConectorClaude() {
         <button onClick={gerar} className="px-2 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}>{st?.ativo ? "Gerar novo link" : "Gerar link do conector"}</button>
         {st?.ativo && <button onClick={desativar} className="px-2 py-1 rounded text-xs" style={{ color: "#C33" }}>Desativar</button>}
       </div>
+      {master && st?.ativo && (
+        <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold" style={{ color: C.text }}>Acesso geral ao sistema</div>
+            <span className="text-[10px] font-semibold" style={{ color: st.geral ? "#1E7A45" : C.sub }}>{st.geral ? "LIGADO" : "DESLIGADO"}</span>
+          </div>
+          <div className="text-[11px] mb-2" style={{ color: C.sub }}>O Claude consulta e altera qualquer área em seu nome, com registro de tudo. Senhas, usuários e permissões ficam de fora.</div>
+          <div className="flex flex-wrap gap-2 items-center">
+            {!st.geral && <input type="password" value={senhaG} onChange={(e) => setSenhaG(e.target.value)} autoComplete="current-password" placeholder="Sua senha do ERP" aria-label="Sua senha do ERP" className="px-2 py-1 rounded text-xs outline-none" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}` }} />}
+            <button onClick={() => geral(!st.geral)} disabled={!st.geral && !senhaG} className="px-2 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text, opacity: !st.geral && !senhaG ? 0.5 : 1 }}>{st.geral ? "Desligar acesso geral" : "Ligar acesso geral"}</button>
+            <button onClick={verReg} className="px-2 py-1 rounded text-xs" style={{ color: C.sub }}>{reg ? "Esconder alterações" : "Ver alterações feitas"}</button>
+          </div>
+          {reg && <div className="mt-2 max-h-40 overflow-y-auto text-[11px]" style={{ color: C.sub }}>{reg.length ? reg.map((x) => <div key={x.id} className="py-1" style={{ borderTop: `1px solid ${C.line}` }}>{new Date(x.em).toLocaleString("pt-BR")} · {x.metodo} {x.caminho} · {x.erro || (x.status ? "ok" : "sem resposta")}{x.confirmado ? ` · ${x.confirmado}` : ""}</div>) : "Nenhuma alteração ainda."}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -5455,7 +5474,7 @@ function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
             </div>
           </div>
 
-          {self && <ConectorClaude />}
+          {self && <ConectorClaude master={!!usuario?.isMaster} />}
           {!self && (
             <div className="mb-4">
               <Sel label="Funcionário da folha (Matriz) — liga o usuário ao motorista, ao ponto e ao RH" value={f.pessoaId} onChange={(e) => set("pessoaId", e.target.value)}>
