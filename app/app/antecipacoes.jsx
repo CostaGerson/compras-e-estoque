@@ -2,6 +2,7 @@
 // v186 — Contas a receber › Antecipações: títulos antecipados (por título ou por contrato), % antecipado,
 // liquidação (cliente pagou quem antecipou) e contrato de origem (o "A" amarelo).
 import BotaoDia from "./botaoDia";   // v1567
+import InfoOcorrencias from "./ocorrencias";   // v1770
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Loader2, Search, CheckCircle2, Undo2, AlertTriangle, FileText, Plus, ChevronDown, ChevronRight, Download, Percent, FileSpreadsheet, ArrowLeftCircle, Plus as Mais, Trash2 } from "lucide-react";
 import { alerta, confirmar } from "./dialogo";   // v424 — popups do sistema
@@ -236,7 +237,7 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
       <table className="w-full text-xs">
         <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
           {sel && <th className="pl-3 py-2 w-6" />}
-          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}
+          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", acoes ? "Ações" : "", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", "Ações", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}
         </tr></thead>
         <tbody>{itens.map((t) => {
           const s = sitAntecipado(t);
@@ -260,6 +261,7 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
               </td>
               <td className="px-3 py-2 text-center"><Etq s={s} /></td>
               <td className="px-3 py-2 whitespace-nowrap">{acoes && acoes(t)}</td>
+              <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
             </tr>
           );
         })}</tbody>

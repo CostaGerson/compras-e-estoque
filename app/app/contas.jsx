@@ -1,5 +1,6 @@
 "use client";
 import { useAtualizaSozinho } from "./atualizacao";   // v1376
+import InfoOcorrencias from "./ocorrencias";   // v1770
 import NortContabilidade from "./nortContab";   // v1383
 import BotaoDia from "./botaoDia";   // v1567
 import dynamic from "next/dynamic";
@@ -959,7 +960,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
           <table className="w-full text-xs">
             <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
               {sel && <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todos} disabled={!abertos.length} onChange={(e) => marcar(abertos, e.target.checked)} title="Selecionar todas em aberto" /></th>}
-              {[["venc", "Vencimento"], ["titulo", "Título"], ["parceiro", P ? "Fornecedor" : "Cliente"], ["rateio", "Rateio (conta-caixa)"], ["valor", "Valor"], ["fpgto", "Forma pgto"], ["situacao", "Situação"], ["origem", "Origem"], [null, ""]].map(([col, h], i) => (
+              {[["venc", "Vencimento"], ["titulo", "Título"], ["parceiro", P ? "Fornecedor" : "Cliente"], ["rateio", "Rateio (conta-caixa)"], ["valor", "Valor"], ["fpgto", "Forma pgto"], ["situacao", "Situação"], ["origem", "Origem"], [null, "Ações"], [null, ""]].map(([col, h], i) => (
                 <th key={i} className={`px-3 py-2 font-semibold ${col === "valor" ? "text-right" : "text-left"} ${OCULTA_COL[col] || ""}`}>
                   {col ? (
                     <button onClick={() => clicarCol(col)} title="Ordenar" className={`inline-flex items-center gap-0.5 ${col === "valor" ? "flex-row-reverse" : ""}`} style={{ color: ordem?.col === col ? C.accent : C.sub }}>
@@ -1051,6 +1052,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                       : <button onClick={() => onEditar(t)} title="Editar" className="mr-2" style={{ color: C.sub }}><Pencil size={14} /></button>}
                     {t.status !== "PAGO" && t.status !== "CANCELADO" && <button onClick={() => onExcluir(t)} title={t.recorrenciaId ? "Cancelar este mês" : "Excluir"} style={{ color: C.sub }}>{t.recorrenciaId ? <Ban size={14} /> : <Trash2 size={14} />}</button>}
                   </div></td>
+                  <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
                 </tr>
               );
             })}</tbody>

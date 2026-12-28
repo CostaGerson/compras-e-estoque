@@ -44,7 +44,7 @@ export async function POST(req) {
         for (const id of b.ids || []) { const r = await liquidar(id, b.data, nomeU(um)); if (r.ok) n++; }
         return Response.json({ liquidados: n });
       }
-      if (b.acao === "desliquidar") return Response.json(await desfazerLiquidacao(b.id));
+      if (b.acao === "desliquidar") return Response.json(await desfazerLiquidacao(b.id, nomeU(um)));
       if (b.acao === "desfazer") return Response.json(await desfazerAntecipacao(b.id, nomeU(um)));
       if (b.acao === "recomprar") return Response.json(await recomprar(b.id, b.motivo, nomeU(um)));
       if (b.acao === "manual") return Response.json(await registrarManual(b, nomeU(um)));

@@ -78,13 +78,17 @@ async function cobrarVencidos(quem) {
   return n;
 }
 
+// v1770 — registra na conta o que foi desfeito (aparece no "i" ao lado das ações)
+const marcaSit = (t, texto, quem) => [...(Array.isArray(t.alteracoes) ? t.alteracoes : []), { campo: "situacao", texto, em: new Date().toISOString(), por: quem || null }].slice(-20);
+const hojeBR = () => new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+
 // v832 — cliente pagou direto à Meridian (baixa manual) com a recompra já lançada: o banco ainda vai cobrar a recompra,
 //   então ela continua no contas a pagar até aparecer no relatório de Títulos Baixados (pagarRecompra)
 export const AGUARDA_BAIXADOS = "AGUARDANDO O RELATÓRIO DE TÍTULOS BAIXADOS";
 
 // conta a pagar da cobrança paga → título original liquidado; estornada → volta; cliente pagou → cancela a cobrança
 async function amarrarCobrancas(quem) {
-  const ligados = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", recompraId: { not: null } }, select: { id: true, recompraId: true, liquidadoEm: true, liquidacao: true, titulo: true, status: true, cobranca: true, valor: true, antecipadoEm: true, antecipadoForma: true, dataPagamento: true, observacao: true, critica: true } });
+  const ligados = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", recompraId: { not: null } }, select: { id: true, recompraId: true, liquidadoEm: true, liquidacao: true, titulo: true, status: true, cobranca: true, valor: true, antecipadoEm: true, antecipadoForma: true, dataPagamento: true, observacao: true, critica: true, alteracoes: true } });
   if (!ligados.length) return;
   const cobs = await prisma.finTitulo.findMany({ where: { id: { in: ligados.map((t) => t.recompraId) } }, select: { id: true, status: true, dataPagamento: true, observacao: true } });
   const porId = new Map(cobs.map((c) => [c.id, c]));
@@ -106,6 +110,7 @@ async function amarrarCobrancas(quem) {
     } else if (c.status !== "PAGO" && t.liquidacao === "RECOMPRA") {
       // recompra estornada: volta a ser antecipado aguardando o cliente (se o cliente ainda não pagou)
       await prisma.finTitulo.update({ where: { id: t.id }, data: { liquidadoEm: null, liquidacao: null, liquidadoPorNome: null,
+        alteracoes: marcaSit(t, `Pagamento da recompra (conta a pagar #${c.id}) desfeito em ${hojeBR()}${quem ? ` por ${quem}` : ""}.`, quem),
         ...(t.status === "ABERTO" && t.cobranca === "RECOMPRADO" ? { status: "PAGO", dataPagamento: t.antecipadoEm || hojeUTC(), valorPago: t.valor, cobranca: "DESCONTADO", formaPagamento: "DESCONTO" } : {}) } });
     } else if (c.status === "ABERTO" && t.liquidadoEm && t.liquidacao === "CLIENTE" && !String(c.observacao || "").includes(AGUARDA_BAIXADOS)) {
       // v1134 — só o RETORNO exclui a recompra (cliente pagou atrasado). Liquidado por outro caminho (baixa manual,
@@ -270,11 +275,12 @@ export async function liquidar(id, data, quem, { relatorio = false } = {}) {
   await amarrarCobrancas(quem);
   return { ok: true };
 }
-export async function desfazerLiquidacao(id) {
+export async function desfazerLiquidacao(id, quem) {
   const t = await prisma.finTitulo.findUnique({ where: { id: Number(id) } });
   if (!t?.liquidadoEm) return { ja: true };
   if (t.liquidacao === "RECOMPRA") throw new Error("Liquidado pela conta a pagar da cobrança — estorne a conta a pagar.");
-  await prisma.finTitulo.update({ where: { id: t.id }, data: { liquidadoEm: null, liquidacao: null, liquidadoPorNome: null } });
+  await prisma.finTitulo.update({ where: { id: t.id }, data: { liquidadoEm: null, liquidacao: null, liquidadoPorNome: null,
+    alteracoes: marcaSit(t, `Baixa do cliente (${dBR(t.liquidadoEm)}) desfeita em ${hojeBR()}${quem ? ` por ${quem}` : ""}.`, quem) } });
   if (t.recompraId) {   // a cobrança tinha sido cancelada porque o cliente pagou: volta a valer
     const c = await prisma.finTitulo.findUnique({ where: { id: t.recompraId }, select: { status: true } });
     if (c?.status === "CANCELADO") await prisma.finTitulo.update({ where: { id: t.recompraId }, data: { status: "ABERTO" } });

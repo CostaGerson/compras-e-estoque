@@ -36,7 +36,7 @@ export async function PATCH(req, { params }) {
     const A = await import("@/lib/finAntecipados");
     try {
       if (b.acao === "baixar" || b.acao === "liquidar") await A.liquidar(id, b.dataPagamento || b.data, nomeU(u));
-      else if (t.liquidadoEm) await A.desfazerLiquidacao(id);
+      else if (t.liquidadoEm) await A.desfazerLiquidacao(id, nomeU(u));
       else await A.desfazerAntecipacao(id, nomeU(u));
     } catch (e) { return Response.json({ error: e.message }, { status: 400 }); }
     return Response.json(tituloOut(await prisma.finTitulo.findUnique({ where: { id } })));
@@ -133,7 +133,7 @@ export async function PATCH(req, { params }) {
   } else if (b.acao === "cancelar") {
     data = { status: "CANCELADO" };
   } else if (b.acao === "reabrir") {
-    data = { status: "ABERTO" };
+    data = { status: "ABERTO", alteracoes: [...(Array.isArray(t.alteracoes) ? t.alteracoes : []), { campo: "situacao", texto: `Conta cancelada e reaberta em ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} por ${nomeU(u) || "—"}.`, em: new Date().toISOString(), por: nomeU(u) }].slice(-20) };
   } else if (b.acao === "confirmar") {
     const v = r2(b.valor ?? t.valor);
     if (!(v >= 0)) return Response.json({ error: "Valor inválido." }, { status: 400 });

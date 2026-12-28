@@ -1,6 +1,7 @@
 "use client";
 // v135 — Contas a receber atrasadas: em cobrança → execução judicial ou perda reconhecida
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import InfoOcorrencias from "./ocorrencias";   // v1770
 import { MarcaA, BotaoExcel, exportarExcel } from "./antecipacoes";
 import { CardCobrancaModal, EmailCobrancaModal, DispararCardModal, BotaoNfs } from "./cobranca";   // v205
 import { Mail, Image as ImageIcon } from "lucide-react";
@@ -198,7 +199,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
           <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
             <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todas} onChange={(e) => lista.forEach((t) => marcar(t.id, e.target.checked))} /></th>
             <Th col="vencimento">Vencimento</Th><Th col="titulo">Título</Th><Th col="parceiro">Cliente</Th><th className="px-3 py-2 font-semibold">Rateio (conta-caixa)</th>
-            <Th col="diasAtraso" direita>Atraso</Th><Th col="valor" direita>Valor</Th><th className="px-3 py-2 font-semibold">Situação</th><th className="px-3 py-2"></th>
+            <Th col="diasAtraso" direita>Atraso</Th><Th col="valor" direita>Valor</Th><th className="px-3 py-2 font-semibold">Situação</th><th className="px-3 py-2 font-semibold">Ações</th><th></th>
           </tr></thead>
           <tbody>
             {lista.map((t) => (
@@ -217,10 +218,11 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
                   ? <div title={tAnt}><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.redSoft, color: C.red }}>ANTECIPADO · CLIENTE NÃO PAGOU</span>
                       <div className="text-[10px] mt-0.5 whitespace-nowrap" style={{ color: C.sub }}>{t.antecipado.recompra ? `recompra ${moeda(t.antecipado.recompra.valor)} · ${t.antecipado.recompra.status === "PAGO" ? "paga" : `vence ${dBR(t.antecipado.recompra.vencimento)}`}` : "sem recompra ainda"}</div></div>
                   : <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.yellowSoft, color: C.yellow }}>EM COBRANÇA</span>}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap"><button onClick={() => abrirBaixa([t])} title="Baixar esta conta como recebida" className="p-1 rounded" style={{ color: C.green }}><CheckCircle2 size={14} /></button>{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}</td>
+                <td className="px-3 py-2 whitespace-nowrap"><button onClick={() => abrirBaixa([t])} title="Baixar esta conta como recebida" className="p-1 rounded" style={{ color: C.green }}><CheckCircle2 size={14} /></button>{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}</td>
+                <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
               </tr>
             ))}
-            {!lista.length && <tr><td colSpan={9} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhuma conta a receber atrasada.</td></tr>}
+            {!lista.length && <tr><td colSpan={10} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhuma conta a receber atrasada.</td></tr>}
           </tbody>
         </table>
       </div>
