@@ -68,12 +68,12 @@ export default function PortalFinanceiro({ api, mobile, interno }) {
 
 // ---------- contas a pagar / a receber ----------
 // v1241 — também usado no financeiro da Meridian (seletor NORT / LOJA): simples = só PIX, cartão e dinheiro, sem pedido do portal
-export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, rotulo = "" }) {
+export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, rotulo = "", mesInicial, buscaInicial = "" }) {
   const pagar = tipo === "PAGAR";
-  const [mes, setMes] = useState(hojeISO().slice(0, 7));
+  const [mes, setMes] = useState(mesInicial || hojeISO().slice(0, 7));
   const [d, setD] = useState(null);
   const [filtro, setFiltro] = useState("TODAS");
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useState(buscaInicial || "");
   const [form, setForm] = useState(null);
   const [baixa, setBaixa] = useState(null);
   const carregar = () => { onMudou?.(); return api(`/api/portal/fin?tipo=${tipo}&de=${mes}-01&ate=${fimMes(mes)}`).then(setD).catch((e) => { setD({ titulos: [], resumo: {} }); alerta(e.message); }); };

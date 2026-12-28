@@ -412,30 +412,143 @@ let _abrirPend = null;
 let _buscaAtual = "";   // v952 — busca da lista (mostra o item da conta da semana que bateu)
 // v1241 — seletor MERIDIAN / NORT / LOJA. A Meridian continua exatamente como era; NORT e LOJA usam o financeiro da NORT
 //   (as mesmas contas do Portal NORT, separadas por empresa) com formas simples: PIX, cartão e dinheiro.
-const EMPRESAS_FIN = [["MERIDIAN", "Meridian"], ["NORT", "NORT"], ["LOJA", "Loja física"]];
+// v1781 — visualização: consolidado (todas as empresas), Meridian, NORT ou loja física
+const EMPRESAS_FIN = [["CONSOLIDADO", "Consolidado"], ["MERIDIAN", "Meridian"], ["NORT", "NORT"], ["LOJA", "Loja física"]];
 export default function ContasPagarReceber({ user, inicial = null }) {
   const [empresa, setEmpresa0] = useState("MERIDIAN");
+  const [ir, setIr] = useState(null);   // conta aberta pelo consolidado: { empresa, n, inicial | tipo, mes, busca }
   useEffect(() => { if (inicial) return; try { const e = localStorage.getItem("fin.empresa"); if (EMPRESAS_FIN.some(([k]) => k === e)) setEmpresa0(e); } catch {} }, []);
-  const setEmpresa = (e) => { setEmpresa0(e); try { localStorage.setItem("fin.empresa", e); } catch {} };
+  const setEmpresa = (e) => { setIr(null); setEmpresa0(e); try { localStorage.setItem("fin.empresa", e); } catch {} };
+  const abrir = (t) => {
+    const mes = t.vencimento.slice(0, 7);
+    setIr({ n: Date.now(), ...(t.fonte === "MERIDIAN" ? { inicial: { tipo: t.tipo, tituloId: t.id, mes, de: t.vencimento, ate: t.vencimento } } : { tipo: t.tipo, mes, busca: t.titulo }) });
+    setEmpresa0(t.fonte);
+  };
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-[11px]" style={{ color: C.sub }}>Empresa</span>
-        <div className="inline-flex rounded-md p-0.5" style={{ background: "#F1F3F6", border: `1px solid ${C.line}` }}>
-          {EMPRESAS_FIN.map(([k, t]) => (
-            <button key={k} onClick={() => setEmpresa(k)} className="px-2.5 py-0.5 text-xs rounded"
-              style={empresa === k ? { background: "#fff", color: "#001E41", fontWeight: 600, boxShadow: "0 1px 2px rgba(0,30,65,.12)" } : { background: "transparent", color: C.sub }}>{t}</button>
+        <label className="flex items-center gap-2 text-xs" style={{ color: C.sub }}>Visualização
+          <select value={empresa} onChange={(e) => setEmpresa(e.target.value)} className="rounded-md px-2 py-1 text-xs font-medium outline-none" style={{ ...inpS, color: C.navy }}>
+            {EMPRESAS_FIN.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+          </select>
+        </label>
+        {ir && <button onClick={() => setEmpresa("CONSOLIDADO")} className="flex items-center gap-1 text-xs font-medium" style={{ color: C.navy }}><ChevronLeft size={13} /> voltar ao consolidado</button>}
+      </div>
+      {empresa === "CONSOLIDADO" ? <ContasConsolidado user={user} onAbrir={abrir} />
+        : empresa === "MERIDIAN" ? <ContasMeridian key={ir?.n || "m"} user={user} inicial={ir?.inicial || inicial} />
+        : <ContasEmpresa key={`${empresa}${ir?.n || ""}`} empresa={empresa} user={user} inicial={ir} />}
+    </div>
+  );
+}
+
+// v1781 — todos os lançamentos das três empresas numa lista só, com o nome da empresa na frente. Clicar abre a conta na empresa dela.
+const COR_EMP = { MERIDIAN: ["MERIDIAN", "#001E41", "#E9EDF3"], NORT: ["NORT", "#7A4B00", "#FFF1D6"], LOJA: ["LOJA FÍSICA", "#0B6B62", "#E0F4F1"] };
+export function juntarEmpresas(tipo, dIni, dFim, meridian, nort, loja) {
+  const l = [];
+  for (const t of meridian || []) {
+    if (t.status === "CANCELADO") continue;
+    // conta "NORT - …" é da NORT, paga pela Meridian: continua no contas a pagar da Meridian, mas aqui leva o nome NORT
+    const s = situacao(t), doNort = /^NORT - /.test(t.titulo || "");
+    const grupo = ["ABER", "PREV"].includes(s.k) ? "ABERTO" : s.k === "VENC" ? "VENC" : s.k === "ANTEC" ? "ANTEC" : "PAGO";
+    l.push({ chave: `F${t.id}`, id: t.id, fonte: "MERIDIAN", emp: doNort ? "NORT" : "MERIDIAN", pelaMeridian: doNort, tipo, titulo: t.titulo, parceiro: t.parceiro, doc: t.numeroDoc, valor: t.valor, vencimento: t.vencimento, sit: s, grupo });
+  }
+  for (const [emp, ts] of [["NORT", nort], ["LOJA", loja]]) for (const t of ts || []) {
+    if (t.vencimento < dIni || t.vencimento > dFim) continue;   // a API traz também as atrasadas de antes do período
+    const h = hojeISO(), pago = t.status === "PAGO", venc = !pago && t.vencimento < h;
+    l.push({ chave: `${emp}${t.id}`, id: t.id, fonte: emp, emp, interno: !!t.meridian, tipo, titulo: t.descricao, parceiro: t.parceiro, doc: t.numeroDoc, valor: t.valor, vencimento: t.vencimento, grupo: pago ? "PAGO" : venc ? "VENC" : "ABERTO",
+      sit: pago ? { t: `${tipo === "PAGAR" ? "Pago" : "Recebido"} ${dBR(t.dataPagamento).slice(0, 5)}`, c: C.green, bg: C.greenSoft } : venc ? { t: "Vencido", c: C.red, bg: C.redSoft } : { t: "Em aberto", c: C.blue, bg: C.blueSoft } });
+  }
+  return l.sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.emp.localeCompare(b.emp) || String(a.titulo).localeCompare(String(b.titulo)));
+}
+function ContasConsolidado({ user, onAbrir }) {
+  const [tipo, setTipo] = useState("PAGAR");
+  const [dIni, setDIni] = useState(hojeISO()), [dFim, setDFim] = useState(hojeISO());
+  const [l, setL] = useState(null), [falhas, setFalhas] = useState([]);
+  const [busca, setBusca] = useState(""), [fSit, setFSit] = useState("TODOS"), [ord, setOrd] = useState({ k: "vencimento", d: 1 });
+  const vez = useRef(0);
+  const carregar = async () => {
+    const n = ++vez.current, fim = dFim < dIni ? dIni : dFim;
+    const emp = (e) => api(`/api/fin/empresa?u=${user.id}&empresa=${e}&tipo=${tipo}&de=${dIni}&ate=${fim}`).then((j) => j.titulos || []);
+    const r = await Promise.allSettled([api(`/api/fin/titulos?u=${user.id}&tipo=${tipo}&de=${dIni.slice(0, 7)}&ate=${dIni.slice(0, 7)}&dIni=${dIni}&dFim=${fim}`).then((j) => j.periodo || []), emp("NORT"), emp("LOJA")]);
+    if (n !== vez.current) return;   // resposta de um filtro antigo
+    setFalhas(r.map((x, i) => (x.status === "rejected" ? `${["Meridian", "NORT", "Loja física"][i]}: ${x.reason?.message || "erro"}` : null)).filter(Boolean));
+    setL(juntarEmpresas(tipo, dIni, fim, ...r.map((x) => x.value || [])));
+  };
+  useEffect(() => { setL(null); carregar(); }, [tipo, dIni, dFim]);
+  useAtualizaSozinho(() => carregar());
+  useEffect(() => { try { document.title = `ERP Meridian - ${tipo === "PAGAR" ? "Contas a pagar" : "Contas a receber"} · Consolidado`; } catch {} }, [tipo]);
+  const P = tipo === "PAGAR";
+  const sem = (x) => String(x || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const n = sem(busca.trim());
+  const lista = (l || []).filter((t) => (fSit === "TODOS" || (fSit === "ABERTOS" ? t.grupo !== "PAGO" : t.grupo === fSit)) && (!n || sem(`${COR_EMP[t.emp][0]} ${t.titulo} ${t.parceiro} ${t.doc}`).includes(n) || brl(t.valor).includes(n)))
+    .sort((a, b) => { const x = a[ord.k], y = b[ord.k]; return ord.d * (typeof x === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""), "pt-BR")); });
+  const soma = (f) => lista.filter(f).reduce((a, t) => a + t.valor, 0);
+  const interno = soma((t) => t.interno);
+  const cab = (k, t, dir) => <th className={`px-3 py-2 font-semibold ${dir ? "text-right" : ""}`}><button onClick={() => setOrd((o) => ({ k, d: o.k === k ? -o.d : 1 }))} title="Ordenar">{t}{ord.k === k ? (ord.d > 0 ? " ↑" : " ↓") : ""}</button></th>;
+  const m = mesAtual(), h = hojeISO();
+  return (
+    <div>
+      <div className="flex gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+        {[["PAGAR", "Contas a pagar", TrendingDown], ["RECEBER", "Contas a receber", TrendingUp]].map(([k, t, I]) => (
+          <button key={k} onClick={() => { setTipo(k); setFSit("TODOS"); }} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
+            style={{ color: tipo === k ? C.accent : C.sub, borderBottom: tipo === k ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><I size={15} /> {t}</button>
+        ))}
+      </div>
+      <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+        {[["Total no período", soma(() => true), C.navy, interno ? `inclui ${moeda(interno)} de acertos com a Meridian` : null], ...["MERIDIAN", "NORT", "LOJA"].map((e) => [{ MERIDIAN: "Meridian", NORT: "NORT", LOJA: "Loja física" }[e], soma((t) => t.emp === e), C.navy, `${lista.filter((t) => t.emp === e).length} conta(s)`]), ["Em aberto", soma((t) => t.grupo !== "PAGO"), C.blue], ["Vencido", soma((t) => t.grupo === "VENC"), C.red]].map(([t, v, cor, extra]) => (
+          <div key={t} className="rounded-xl px-4 py-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+            <div className="text-xs" style={{ color: C.sub }}>{t}</div>
+            <div className="font-bold" style={{ color: l ? cor : C.sub, fontSize: 17 }}>{l ? moeda(v) : "…"}</div>
+            {extra && l && <div className="text-[10px]" style={{ color: C.sub }}>{extra}</div>}
+          </div>
+        ))}
+      </div>
+      <div className="ce-filtros flex flex-wrap items-end gap-2 mb-3">
+        <div className="relative"><Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar empresa, título, nome, nº ou valor…" className="rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none" style={{ ...inpS, width: 260 }} /></div>
+        <label className="text-xs" style={{ color: C.sub }}>De<input type="date" value={dIni} onChange={(e) => e.target.value && setDIni(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
+        <label className="text-xs" style={{ color: C.sub }}>Até<input type="date" value={dFim} min={dIni} onChange={(e) => e.target.value && setDFim(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
+        <div className="flex flex-wrap items-end gap-1">
+          <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />
+          {[["Semana atual", segundaDaSemana(h), somaDias(segundaDaSemana(h), 4)], ["Mês até hoje", `${m}-01`, h], ["Mês atual", `${m}-01`, fimDoMes(m)], ["Próximo mês", `${somaMes(m, 1)}-01`, fimDoMes(somaMes(m, 1))], ["Mês anterior", `${somaMes(m, -1)}-01`, fimDoMes(somaMes(m, -1))]].map(([t, a, b]) => (
+            <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2 py-1.5 rounded-md text-xs font-medium"
+              style={dIni === a && dFim === b ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
           ))}
         </div>
+        <select value={fSit} onChange={(e) => setFSit(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
+          <option value="TODOS">Todas as situações</option><option value="ABERTOS">Em aberto (com vencidos)</option><option value="VENC">Vencidos</option>
+          {!P && <option value="ANTEC">Antecipados aguardando o cliente</option>}<option value="PAGO">{P ? "Pagos" : "Recebidos"}</option>
+        </select>
       </div>
-      {empresa === "MERIDIAN" ? <ContasMeridian user={user} inicial={inicial} /> : <ContasEmpresa key={empresa} empresa={empresa} user={user} />}
+      {falhas.length > 0 && <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: C.redSoft, color: C.red }}>Lista incompleta. {falhas.join(" · ")}</div>}
+      <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+        <div className="flex items-center justify-between px-4 py-2.5 text-sm font-bold" style={{ background: C.panel2, color: C.navy }}>
+          <span>{dIni === dFim ? dBR(dIni) : `${dBR(dIni)} a ${dBR(dFim)}`} · {l ? `${lista.length} conta(s)` : "carregando…"}</span><span>{l ? moeda(soma(() => true)) : ""}</span></div>
+        <div className="overflow-x-auto"><table className="w-full text-xs">
+          <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>{cab("vencimento", "Vencimento")}{cab("emp", "Lançamento")}{cab("parceiro", P ? "Fornecedor" : "Cliente")}{cab("valor", "Valor", true)}{cab("grupo", "Situação")}</tr></thead>
+          <tbody>
+            {lista.map((t) => { const [nm, cor, bg] = COR_EMP[t.emp]; return (
+              <tr key={t.chave} onClick={() => onAbrir(t)} title={`Abrir em ${t.fonte === "MERIDIAN" ? "Meridian" : COR_EMP[t.fonte][0]}`} className="hover:bg-gray-50 cursor-pointer" style={{ borderBottom: `1px solid ${C.line}` }}>
+                <td className="px-3 py-2 whitespace-nowrap font-semibold" style={{ color: t.grupo === "VENC" ? C.red : C.text }}>{dBR(t.vencimento)}</td>
+                <td className="px-3 py-2"><div className="flex items-center gap-2" style={{ maxWidth: 480 }}>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 text-center" style={{ background: bg, color: cor, minWidth: 74 }}>{nm}</span>
+                  <span className="min-w-0"><span className="font-semibold block truncate" style={{ color: C.navy }}>{t.titulo}</span>
+                    <span className="block truncate" style={{ color: C.sub }}>{[t.doc, t.pelaMeridian && "no contas a pagar da Meridian", t.interno && "acerto com a Meridian"].filter(Boolean).join(" · ")}</span></span></div></td>
+                <td className="px-3 py-2"><div className="truncate" style={{ maxWidth: 240 }}>{t.parceiro || "—"}</div></td>
+                <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">{brl(t.valor)}</td>
+                <td className="px-3 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: t.sit.bg, color: t.sit.c }}>{t.sit.t}</span></td>
+              </tr>); })}
+            {l && !lista.length && <tr><td colSpan={5} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum lançamento neste período.</td></tr>}
+          </tbody>
+        </table></div>
+      </div>
     </div>
   );
 }
 
 // v1241 — contas a pagar e a receber da NORT ou da loja física
-function ContasEmpresa({ empresa, user }) {
-  const [tipo, setTipo] = useState("RECEBER");
+function ContasEmpresa({ empresa, user, inicial = null }) {
+  const [tipo, setTipo] = useState(inicial?.tipo || "RECEBER");
   const [contas, setContas] = useState(null);
   const [aguard, setAguard] = useState([]);
   const nome = empresa === "LOJA" ? "loja física" : "NORT";
@@ -468,7 +581,7 @@ function ContasEmpresa({ empresa, user }) {
         {aguard.map((p) => <div key={p.id} className="text-xs py-0.5" style={{ color: C.text }}><b>{p.numero}</b> · {p.clienteNome}</div>)}
       </div>}
       {tipo === "CONTAB" ? <NortContabilidade user={user} /> : contas == null ? <div className="flex items-center gap-2 py-6" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Carregando…</div>
-        : <TitulosEmpresa key={tipo} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} rotulo={empresa === "LOJA" ? "Loja física" : "NORT"} />}
+        : <TitulosEmpresa key={tipo} mesInicial={inicial?.mes} buscaInicial={inicial?.tipo === tipo ? inicial?.busca : ""} tipo={tipo} api={apiE} contas={contas} simples onMudou={lerAguard} rotulo={empresa === "LOJA" ? "Loja física" : "NORT"} />}
     </div>
   );
 }
