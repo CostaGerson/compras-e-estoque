@@ -21,8 +21,9 @@ export async function lerTexto(buf, nome) {
       const mod = await import("pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js"); const PDFJS = mod.default || mod; PDFJS.disableWorker = true;
       const doc = await PDFJS.getDocument({ data: new Uint8Array(buf) }); let t = "";
       for (let i = 1; i <= Math.min(12, doc.numPages); i++) {
-        const c = await (await doc.getPage(i)).getTextContent(); let y = null;
-        for (const x of c.items) { if (y !== null && Math.abs(x.transform[5] - y) > 2) t += "\n"; t += x.str; y = x.transform[5]; }
+        const c = await (await doc.getPage(i)).getTextContent(); let y = null, fim = 0;
+        // v1792 — texto justificado vem palavra por palavra, sem o espaço: o vão entre elas vira espaço
+        for (const x of c.items) { const [, , , alt, x0, y0] = x.transform; if (y !== null && Math.abs(y0 - y) > 2) t += "\n"; else if (y !== null && x0 - fim > Math.abs(alt || 10) * 0.15) t += " "; t += x.str; y = y0; fim = x0 + (x.width || 0); }
         t += "\n";
       }
       doc.destroy(); return t.replace(/[ \t]+/g, " ").trim().slice(0, 60000) || null;
@@ -112,6 +113,8 @@ export function contratosDaConta(t, contratos) {
     const fim = (c) => isoD(c.quitadoEm), enc = doCredor.filter((c) => c.quitado && c.quitadoEm && !c.partes?.consolidadoEm && fim(c) < dia && dias(dia, fim(c)) <= 90), ult = enc.map(fim).sort().pop();
     return enc.filter((c) => fim(c) === ult);
   }
+  // v1792 — principal pago em mais de uma vez: a parte "(PARCIAL)" acompanha a quitação programada do credor
+  if (/\(PARCIAL\)/.test(limpo(t.titulo))) { const q = v.filter((c) => c.quitacaoTituloId); return q.length ? q : v.length === 1 ? v : []; }
   const um = (doCredor.length ? v : contratos.filter(vivo)).filter(igual);   // principal: o contrato daquele valor, ou todos os do credor quando o valor é a soma
   if (um.length === 1) return um;
   return v.length && Math.abs(v.reduce((s, c) => s + Number(c.capital), 0) - Number(t.valor)) < 0.01 ? v : [];
@@ -129,7 +132,7 @@ async function contasDosMutuos(contratos) {
     comprovantes: (id, hashes) => pagas.filter((x) => x.ids.includes(id)).flatMap(({ t }) => anx.filter((a) => a.tituloId === t.id && serve(a) && !hashes.has(a.hash)).map((a) => ({ id: `T${a.id}`, anexoId: a.id, tituloId: t.id, contaTitulo: t.titulo, contaValor: Number(t.valor), contratoId: id, tipo: "COMPROVANTE", situacao: "ASSINADO", nome: a.nome, mime: a.mime, tamanho: a.tamanho, dataDoc: isoD(t.dataPagamento || t.vencimento), vencAnterior: null, novoVencimento: null, finalidade: finalidadeDaConta(t), observacao: null, criadoPorNome: a.criadoPorNome, createdAt: a.createdAt }))),
   };
 }
-const contratosMutuo = () => prisma.finContrato.findMany({ where: { tipo: "MUTUO", OR: [{ ativo: true }, { quitado: true }] }, orderBy: { id: "asc" } });
+export const contratosMutuo = () => prisma.finContrato.findMany({ where: { tipo: "MUTUO", OR: [{ ativo: true }, { quitado: true }] }, orderBy: { id: "asc" } });
 // já há comprovante do principal, no mútuo ou na conta paga?
 export async function temComprovantePrincipal(contratoId) {
   const id = Number(contratoId) || 0;
@@ -159,11 +162,12 @@ export async function painelMutuos() {
   const pend = docs.filter((x) => x.tipo === "CONSOLIDACAO" && x.situacao === "MINUTA" && cons.has(x.id)), pendDe = (id) => pend.find((x) => cons.get(x.id).ids.includes(id));
   const tq = [...new Set(cs.map((c) => c.quitacaoTituloId).filter(Boolean))];
   const tits = tq.length ? await prisma.finTitulo.findMany({ where: { id: { in: tq } }, select: { id: true, titulo: true, valor: true, vencimento: true, status: true } }) : [];
+  const celular = await import("@/lib/mutuosCel").then((m) => m.listarDocsCel()).catch(() => []);   // v1792
   const fin = await contasDosMutuos(todos).catch((e) => { console.log("mutuos/contas:", e.message); return { contas: () => [], comprovantes: () => [] }; });
   const daConta = (id) => fin.comprovantes(id, new Set(docs.filter((d) => d.contratoId === id).map((d) => d.hash)));
   const doc = ({ hash, ...d }) => ({ ...d, dataDoc: isoD(d.dataDoc), vencAnterior: isoD(d.vencAnterior), novoVencimento: isoD(d.novoVencimento) });
   return {
-    hoje: hojeSP(), tipos: TIPOS_DOC,
+    hoje: hojeSP(), tipos: TIPOS_DOC, celular,
     contratos: cs.map((c) => {
       const t = tits.find((x) => x.id === c.quitacaoTituloId), v = isoD(c.vencimentoUnico);
       return { id: c.id, nome: c.nome, op: numOp(c.nome), credor: c.credor, capital: Number(c.capital), taxaMensal: c.taxaMensal == null ? null : Number(c.taxaMensal), jurosMes: Math.round(Number(c.capital) * Number(c.taxaMensal || 0)) / 100,
@@ -178,7 +182,7 @@ export async function painelMutuos() {
 
 /* ---------- v1786 — consolidação: vários mútuos do mesmo credor viram um só quando o termo assinado é anexado ---------- */
 const CH_CONS = "MUTUO|CONSOLIDACAO|";
-async function consolidacoes() {
+export async function consolidacoes() {
   const l = await prisma.finConfig.findMany({ where: { chave: { startsWith: CH_CONS } } });
   return new Map(l.map((x) => { try { return [Number(x.chave.slice(CH_CONS.length)), JSON.parse(x.valor)]; } catch { return [0, null]; } }).filter(([k, v]) => k && v));
 }

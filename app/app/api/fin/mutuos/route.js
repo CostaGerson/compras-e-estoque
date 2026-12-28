@@ -10,6 +10,11 @@ export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioGerencial(sp.get("u")))) return negadoGerencial();
   if (sp.get("texto")) return Response.json(await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("texto")) || 0 }, select: { id: true, nome: true, texto: true } }) || {});
+  if (sp.get("celular")) {   // v1792 — documento recebido do celular, esperando confirmação
+    const d = await prisma.finComprovanteEnvio.findFirst({ where: { id: Number(sp.get("celular")) || 0, status: "MUTUO" }, select: { mime: true, conteudo: true } });
+    if (!d) return Response.json({ error: "Documento não encontrado." }, { status: 404 });
+    return new Response(Buffer.from(d.conteudo, "base64"), { headers: { "Content-Type": d.mime, "X-Content-Type-Options": "nosniff", "Content-Disposition": `inline; filename="documento.${d.mime === "application/pdf" ? "pdf" : "jpg"}"` } });
+  }
   if (sp.get("revisar") === "juros") return Response.json(await revisarJuros());   // v1787
   // v1760 — ?zip=aditivos: todos os aditivos que faltam assinar, em PDF e Word
   if (sp.get("zip")) {
@@ -41,6 +46,8 @@ export async function POST(req) {
   const quem = nomeU(u), resp = (r) => Response.json(r, { status: r?.error ? 400 : 200 });
   const bufDe = () => Buffer.from(String(b.conteudo || ""), "base64");
   try {
+    if (b.acao === "confirmarCel") return resp(await (await import("@/lib/mutuosCel")).confirmarDocCel(b, quem));   // v1792
+    if (b.acao === "rejeitarCel") return resp(await (await import("@/lib/mutuosCel")).rejeitarDocCel(b.id));
     if (b.acao === "drive") return resp(await importarDrive(b.link, quem));
     if (b.acao === "assinado") return resp(await anexarAssinado({ minutaId: b.minutaId, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc, comprovantes: b.comprovantes }, quem));
     // v1786 — vários mútuos do mesmo credor em um só

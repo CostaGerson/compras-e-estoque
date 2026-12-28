@@ -3,7 +3,7 @@
 // v1786 — "+" com todas as operações do contrato
 // v1788 — colunas Status, Partes, Documentos (botão que abre os arquivos por grupo), Ações e Obs. (críticas); encerrados no fim
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Trash2, Upload, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileSignature, FileText, FolderDown, FolderOpen, Loader2, Merge, Pencil, Receipt, Smartphone, Trash2, Upload, X } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";
 import { abrirPdf } from "./docLinks";
 import { BtnOp, OpsMenu } from "./opsMenu";
@@ -151,6 +151,7 @@ export default function Mutuos({ user }) {
         {minutas.length > 0 && <a href={`/api/fin/mutuos?u=${user.id}&zip=aditivos`} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Download size={13} /> Baixar {minutas.length} para assinar</a>}
         <Btn cor={C.navy} onClick={() => setModal({ t: "quitacao" })}>Programar quitação</Btn>
       </div>
+      {(d.celular || []).map((x) => <DocCel key={x.id} {...{ x, d, user, post, st }} />)}
       {verGerais && <div className="rounded-xl p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}><Docs l={d.gerais} {...{ d, user, post, setModal }} /></div>}
       <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-xs">
@@ -185,6 +186,19 @@ export default function Mutuos({ user }) {
     </div>);
 }
 
+// v1792 — documento de mútuo enviado pelo celular que precisa de confirmação
+function DocCel({ x, d, user, post, st }) {
+  const [f, setF] = useState({ tipo: x.tipo, contratoId: x.contratoId || "", novo: x.novo || "" }), est = { ...inp, padding: "4px 6px", borderRadius: 6 };
+  return <div className="mb-3 px-3 py-2 rounded-lg text-xs flex flex-wrap items-center gap-2" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+    <Smartphone size={14} style={{ color: C.yellow }} /><a href={`/api/fin/mutuos?u=${user.id}&celular=${x.id}`} target="_blank" rel="noopener" className="font-semibold hover:underline" style={{ color: C.blue }}>{x.nome}</a>
+    <span className="flex-1" style={{ color: C.sub, minWidth: 200 }}>{x.motivo}</span>
+    <select aria-label="Tipo" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })} style={est}>{["CONTRATO", "ADITIVO", "CONSOLIDACAO", "QUITACAO", "PROMISSORIA", "OUTRO"].map((k) => <option key={k} value={k}>{d.tipos[k]}</option>)}</select>
+    <select aria-label="Mútuo" value={f.contratoId} onChange={(e) => setF({ ...f, contratoId: e.target.value })} style={est}><option value="">Escolha o mútuo…</option>{d.contratos.map((c) => <option key={c.id} value={c.id}>{c.nome} · {brl(c.capital)}</option>)}</select>
+    {f.tipo === "ADITIVO" && <label className="inline-flex items-center gap-1" style={{ color: C.sub }}>até <input aria-label="Novo vencimento" type="date" value={f.novo} onChange={(e) => setF({ ...f, novo: e.target.value })} style={est} /></label>}
+    <Btn disabled={!!st || !f.contratoId || (f.tipo === "ADITIVO" && !f.novo)} onClick={async () => { if (await confirmar(`Arquivar "${x.nome}" como assinado?\n\nConfira antes se o documento tem a assinatura das duas partes.`)) post({ acao: "confirmarCel", id: x.id, tipo: f.tipo, contratoId: Number(f.contratoId), novoVencimento: f.tipo === "ADITIVO" ? f.novo : null }, (r) => `Documento arquivado${r.consolidado ? ` e operações reunidas na ${r.consolidado}` : r.aplicado ? " e vencimento atualizado" : ""}.`); }}><CheckCircle2 size={13} /> Confirmar</Btn>
+    <Btn disabled={!!st} onClick={async () => { if (await confirmar(`Excluir "${x.nome}"?\n\nO arquivo recebido do celular é apagado.`)) post({ acao: "rejeitarCel", id: x.id }, "Documento excluído."); }}><Trash2 size={13} /> Rejeitar</Btn>
+  </div>;
+}
 function Docs({ l, d, user, post, setModal }) {
   if (!l.length) return <div className="text-xs" style={{ color: C.sub }}>Nenhum documento arquivado.</div>;
   const S = { ASSINADO: [C.green, "assinado"], MINUTA: [C.yellow, "falta assinar"], SUBSTITUIDA: [C.sub, "substituída"] };

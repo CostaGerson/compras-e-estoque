@@ -4891,7 +4891,8 @@ export function AtalhoModal({ user, onClose, embutido }) {
         Envie a foto ou o PDF do comprovante pelo menu Compartilhar do iPhone. O sistema lê o comprovante e:
         <ul className="list-disc ml-5 mt-1 text-xs" style={{ color: C.sub }}>
           <li><b style={{ color: C.green }}>baixa sozinho</b> quando o valor é igual, a data do pagamento é o vencimento e o nome do destinatário aparece no fornecedor (uma conta só);</li>
-          <li>senão, guarda o comprovante como <b style={{ color: C.yellow }}>PENDENTE DE CONFIRMAÇÃO</b> (linha amarela): confirmar baixa e anexa; rejeitar exclui o comprovante.</li>
+          <li>senão, guarda o comprovante como <b style={{ color: C.yellow }}>PENDENTE DE CONFIRMAÇÃO</b> (linha amarela): confirmar baixa e anexa; rejeitar exclui o comprovante;</li>
+          <li><b style={{ color: C.navy }}>mútuos:</b> contrato, aditivo, termo de consolidação ou de quitação vai para o mútuo certo. Com as assinaturas digitais das duas partes, entra sozinho; senão, espera confirmação em Mútuos. Contrato em papel: mande todas as páginas no mesmo envio.</li>
         </ul>
       </div>
       <div className="text-xs font-semibold mb-1" style={{ color: C.sub }}>Seu endereço (pessoal — não compartilhe)</div>

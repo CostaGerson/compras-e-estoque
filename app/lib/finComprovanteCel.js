@@ -12,6 +12,8 @@ import { normRegra, usuarioMaster } from "@/lib/fin";
 import { r2, nomeU } from "@/lib/finTitulos";
 import { baixarItemManual, baixarItemPorValor } from "@/lib/finSemana";
 
+import { textoDoArquivo, juntarFotos, receberDocMutuo, contasDoFavorecido, contaSugerida, pagaSemComprovante, depositoDoMutuo } from "@/lib/mutuosCel";   // v1792
+
 const PREF = "COMPROVANTE_CEL|";
 const so = (s) => String(s || "").replace(/\D/g, "");
 const iso = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
@@ -78,12 +80,12 @@ function normalizar(x) {
     chave: x.idTransacao ? ["CEL", x.tipo || "OUTRO", x.idTransacao].join("|") : null,
   };
 }
-async function lerPeloTexto(buf, mime) {
+async function lerPeloTexto(buf, mime, texto) {
   if (mime === "application/pdf") {
     const pags = await linhasPdf(buf);
     return pags.map((p) => lerTextoComprovante(p.map((l) => l.its.map((x) => x.s).join(" ")).join("\n"))).filter(Boolean).map(normalizar).filter((c) => c.valor > 0);
   }
-  const c = lerTextoComprovante(await ocrImagem(buf));
+  const c = lerTextoComprovante(texto || await ocrImagem(buf));
   return c && c.valor > 0 ? [normalizar(c)] : [];
 }
 
@@ -158,8 +160,9 @@ async function candidatosGrupo(c) {
   const t0 = new Date(`${c.data}T00:00:00Z`).getTime(), de = new Date(t0 - 45 * DIA), ate = new Date(t0 + 15 * DIA);
   const its = (await prisma.finSemanaItem.findMany({ where: { pago: false, titulo: { tipo: "PAGAR", status: "ABERTO", vencimento: { gte: de, lte: ate } } }, select: SEL_I }))
     .map(saidaI).filter((o) => o.valor > 0 && (nomeItem(c, o) || docBate(c, o.docs)));
+  const mut = new Set((await contasDoFavorecido(c).catch(() => [])).map((o) => o.id));   // v1792
   const ts = (await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: "ABERTO", vencimento: { gte: de, lte: ate } }, select: { ...SEL_T, chaveImport: true } }))
-    .filter((t) => !String(t.chaveImport || "").startsWith("SEMANA|") && (nomeBate(c.favorecido, t.parceiro) || (so(c.documento).length >= 11 && so(t.documento) === so(c.documento))))
+    .filter((t) => !String(t.chaveImport || "").startsWith("SEMANA|") && (mut.has(t.id) || nomeBate(c.favorecido, t.parceiro) || (so(c.documento).length >= 11 && so(t.documento) === so(c.documento))))
     .map((t) => ({ ...saida(t), k: `T:${t.id}` })).filter((o) => o.valor > 0);
   return [...its, ...ts].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || a.valor - b.valor);
 }
@@ -240,22 +243,29 @@ async function sugestao(c, arqNome, itens) {
 // arquivos: [{ nome, mime, buf }] → { linhas: [texto para o celular] }
 export async function receberComprovantes(u, arquivos) {
   const quem = nomeU(u), linhas = [];
+  // v1792 — várias fotos de um contrato no mesmo envio viram um documento só
+  for (const a of arquivos) a.tipo = a.buf?.length ? tipoArquivo(a.buf, a.mime, a.nome) : "";
+  arquivos = await juntarFotos(arquivos, prepararImagem).catch(() => arquivos);
   for (const a0 of arquivos) {
     const nomeArq = String(a0.nome || "comprovante").slice(0, 120);
     try {
       if (!a0.buf?.length) { linhas.push(`⚠️ ${nomeArq}: arquivo vazio.`); continue; }
       if (a0.buf.length > 25 * 1048576) { linhas.push(`⚠️ ${nomeArq}: maior que 25 MB.`); continue; }
-      const hashArquivo = sha(a0.buf);
+      const hashArquivo = a0.hash || sha(a0.buf);
       if (await prisma.finComprovanteEnvio.findFirst({ where: { hashArquivo, status: "PENDENTE" }, select: { id: true } })) { linhas.push("ℹ️ Este comprovante já está pendente de confirmação no Contas a pagar."); continue; }
       let mime = tipoArquivo(a0.buf, a0.mime, nomeArq);
       if (!/^(application\/pdf|image\/(jpeg|png|heic|webp))$/.test(mime)) { linhas.push(`⚠️ ${nomeArq}: envie foto ou PDF.`); continue; }
       let buf = a0.buf;
       if (mime !== "application/pdf") { buf = await prepararImagem(buf, mime); mime = "image/jpeg"; }
+      // v1792 — contrato, aditivo ou termo de mútuo: vai para o mútuo, não para o contas a pagar
+      const texto = a0.texto || await textoDoArquivo(buf, mime, nomeArq).catch(() => "");
+      const doc = await receberDocMutuo({ buf, mime, nome: nomeArq, texto, hash: hashArquivo }, u, quem);
+      if (doc) { linhas.push(doc); continue; }
       // 1) relatório do Bradesco (texto do PDF, uma página por comprovante); 2) foto (OCR) ou PDF de outro banco, sem IA
       let comps = [];
       if (mime === "application/pdf") { try { comps = await lerComprovantes(nomeArq, buf); } catch { comps = []; } }
       const peloTexto = comps.length > 0;
-      if (!peloTexto) { try { comps = await lerPeloTexto(buf, mime); } catch (e) { comps = []; linhas.push(`⚠️ Não consegui ler o comprovante (${e.message}).`); } }
+      if (!peloTexto) { try { comps = await lerPeloTexto(buf, mime, mime === "application/pdf" ? null : texto); } catch (e) { comps = []; linhas.push(`⚠️ Não consegui ler o comprovante (${e.message}).`); } }
       const b64 = buf.toString("base64");
       if (!comps.length) comps = [{ tipo: "OUTRO", data: null, valor: 0, favorecido: "", documento: "", naoLido: true }];
       for (const [i, c0] of comps.entries()) {
@@ -271,7 +281,23 @@ export async function receberComprovantes(u, arquivos) {
         if (peloTexto && comps.length > 1) { try { conteudo = await paginaPdf(b64, c.pagina || i + 1); } catch { /* vai inteiro */ } }
         const arqNome = `${nomeArq}${comps.length > 1 ? ` (${i + 1})` : ""}`;
         const itens = c.data ? await itensDaSemana([c.data]) : [];
+        const mut = await contasDoFavorecido(c).catch(() => []);   // v1792 — contas de mútuo de quem recebeu (nome completo ou CPF)
         const exatas = [...contasExatas(c, await abertasNoDia(c.data)).map((t) => ({ ...saida(t), k: `T:${t.id}` })), ...itensExatos(c, itens)];
+        if (!c.agendado) for (const o of mut) if (o.status === "ABERTO" && o.vencimento === c.data && Math.abs(o.valor - c.valor) < 0.005 && !exatas.some((x) => x.k === o.k)) exatas.push(o);
+        // conta de mútuo já paga e sem comprovante: só anexa · depósito do mutuante: comprovante do depósito no mútuo
+        if (!exatas.length && !c.agendado) {
+          const pg = await pagaSemComprovante(c, mut), ext = mime === "application/pdf" ? "pdf" : "jpg";
+          if (pg) {
+            await prisma.finTituloAnexo.create({ data: { tituloId: pg.id, nome: `COMPROVANTE ${c.tipo || ""} ${c.data.split("-").reverse().join("-")} ${String(pg.parceiro || c.favorecido || "").slice(0, 40)}.${ext}`.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " "), mime, tamanho: Math.floor(conteudo.length * 3 / 4), conteudo, hash: hashChave, tipo: "comprovante", criadoPorNome: `${quem} (CELULAR)` } });
+            linhas.push(`✅ Comprovante anexado em ${pg.titulo} (já estava paga) e no mútuo · ${brl(c.valor)} · ${dBR(c.data)}.`); continue;
+          }
+          const dep = await depositoDoMutuo(c, texto).catch(() => null);
+          if (dep) {
+            const { guardarDoc } = await import("@/lib/mutuos");
+            const r = await guardarDoc({ contratoId: dep.id, tipo: "COMPROVANTE", nome: `COMPROVANTE DEPOSITO ${c.data.split("-").reverse().join("-")}.${ext}`, buf: Buffer.from(conteudo, "base64"), dataDoc: c.data, finalidade: "DEPOSITO" }, `${quem} (CELULAR)`);
+            if (!r.error) { linhas.push(r.repetido ? `ℹ️ Depósito do ${dep.nome}: já está no mútuo.` : `✅ Comprovante do depósito anexado: ${dep.nome} · ${brl(c.valor)}.`); continue; }
+          }
+        }
         if (exatas.length === 1) {
           const o = exatas[0];
           try {
@@ -283,7 +309,7 @@ export async function receberComprovantes(u, arquivos) {
           } catch { /* segue como pendente */ }
         }
         // pendente de confirmação: guarda o comprovante com a melhor sugestão (conta ou lançamento da semana)
-        const alvo = await sugestao(c, arqNome, itens);
+        const alvo = contaSugerida(c, mut) || await sugestao(c, arqNome, itens);   // v1792 — mútuo primeiro
         const grupo = exatas.length || (alvo && Math.abs(alvo.valor - c.valor) < 0.005) ? null : await grupoDe(c).catch(() => null);   // v1722
         await prisma.finComprovanteEnvio.create({ data: { status: "PENDENTE", usuarioId: u.id, enviadoPor: quem, nome: arqNome, mime, tamanho: Math.floor(conteudo.length * 3 / 4), conteudo, hashArquivo: hA, hashChave, dados: c, tituloId: grupo ? null : alvo?.id || null, semanaItemId: grupo ? null : alvo?.itemId || null, motivo: grupo ? motivoGrupo(c, grupo) : motivoPendente(c, alvo, exatas) } });
         linhas.push(`🟡 Pendente de confirmação: ${c.favorecido || "comprovante"}${c.valor ? ` · ${brl(c.valor)}` : ""}${c.data ? ` · ${dBR(c.data)}` : ""}.${c.agendado ? " Pix ainda aguardando aprovação." : ""}${grupo ? ` Pagamento unificado: ${grupo.itens.length} contas somam ${brl(grupo.soma)}.` : alvo ? ` Sugestão: ${alvo.titulo}.` : " Sem conta sugerida."} Confirme no Contas a pagar.`);
@@ -307,18 +333,19 @@ export async function listarPendentes() {
   const sugT = await prisma.finTitulo.findMany({ where: { id: { in: ps.filter((p) => !p.semanaItemId).map((p) => p.tituloId).filter(Boolean) } }, select: SEL_T });
   const sugI = await prisma.finSemanaItem.findMany({ where: { id: { in: ps.map((p) => p.semanaItemId).filter(Boolean) } }, select: SEL_I });
   const porT = Object.fromEntries(sugT.map((t) => [t.id, saida(t)])), porI = Object.fromEntries(sugI.map((it) => [it.id, saidaI(it)]));
+  const muts = {}; for (const p of ps) muts[p.id] = p.dados?.valor ? await contasDoFavorecido(p.dados).catch(() => []) : [];   // v1792
   const out = ps.map((p) => {
-    const c = p.dados || {};
+    const c = p.dados || {}, mt = c.valor && c.data ? contaSugerida(c, muts[p.id]) : null;
     const a = porK[String(p.id)];
     // v1181 — recalcula a melhor sugestão ao abrir (a guardada pode ter sido pior ou já estar paga)
-    const nova = c.valor && c.data ? melhor(c, a?.alvo, itens) : null;
+    const nova = mt || (c.valor && c.data ? melhor(c, a?.alvo, itens) : null);
     const guardada = (p.semanaItemId ? porI[p.semanaItemId] : p.tituloId ? porT[p.tituloId] : null) || null;
     const sugerida = nova ? (nova.itemId ? nova : { k: `T:${nova.id}`, id: nova.id, titulo: nova.titulo, parceiro: nova.parceiro, valor: nova.valor, vencimento: nova.vencimento, status: "ABERTO" }) : guardada;
     const motivo = nova && guardada && nova.k !== guardada.k ? motivoPendente(c, nova, []) : p.motivo;
     const doT = ((a?.opcoes) || []).map((o) => ({ k: `T:${o.id}`, id: o.id, titulo: o.titulo, parceiro: o.parceiro, valor: o.valor, vencimento: o.vencimento, status: "ABERTO" }));
     const doI = itens.map((o) => ({ ...o, nota: notaItem(c, o) })).filter((o) => o.nota > 0).sort((x, y) => y.nota - x.nota).slice(0, 6);
     const vistos = new Set(), opcoes = [];
-    for (const o of [...(sugerida ? [sugerida] : []), ...doT, ...doI]) if (!vistos.has(o.k)) { vistos.add(o.k); opcoes.push(o); }
+    for (const o of [...(sugerida ? [sugerida] : []), ...muts[p.id].filter((o) => o.status === "ABERTO" && o.vencimento <= iso(Date.now() + 40 * DIA)).slice(0, 5), ...doT, ...doI]) if (!vistos.has(o.k)) { vistos.add(o.k); opcoes.push(o); }
     return { id: p.id, nome: p.nome, mime: p.mime, tamanho: p.tamanho, dados: c, motivo, enviadoPor: p.enviadoPor, em: p.createdAt, tituloId: p.tituloId, sugerida, opcoes: opcoes.slice(0, 12) };
   });
   // v1722 — sem conta de valor igual: analisa se o comprovante pagou várias contas do favorecido de uma vez
