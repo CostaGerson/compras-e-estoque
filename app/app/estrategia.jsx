@@ -1,10 +1,11 @@
 "use client";
 // v1764 — página de desdobramento estratégico 2027 (v1765: tela cheia, não mais janela): uma linha por segmento, tudo editável, salva sozinho
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2, Check, AlertTriangle, Plus, X } from "lucide-react";
+import { Loader2, Check, AlertTriangle, Plus, X, Compass, Wallet, Store, Calculator, Factory, Target, ListChecks, ShieldAlert } from "lucide-react";
 import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe, blocosDe, REGISTROS, NIVEIS, NIVEL_COLS, lerNivel, lerRegistros, registrosOk, nprDe, viabilidade, capacidadeDe, pressaoDe, trimestresDe, CANAL_KPI } from "@/lib/estrategia";
 
 const C = { line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", red: "#D92D20", green: "#12A150", panel2: "#F1F3F5" };
+const ICONES = { estrategia: Compass, estrutura: Wallet, mercado: Store, viabilidade: Calculator, operacao: Factory, metas: Target, acoes: ListChecks, riscos: ShieldAlert };   // v1802
 const LARG = { dono: 90, meta: 125, margem: 100, resultado: 135, orcamento: 135, pressao: 110, giro: 130, cresc: 95, tma: 85, pepct: 80, payback: 100, tir: 85, mc: 115, fixo: 115, invest: 110, pe: 115, vpl: 115, ticket: 120, pecas: 110, terceiros: 95, fabrica: 120, fecha: 120, real26: 140, real27: 140 };
 const LARG_REG = { persp: 115, hoje: 95, meta: 95, prazo: 125, dono: 95, sit: 120, quanto: 100, s: 80, o: 90, d: 85, npr: 65, onde: 110 };
 // perguntas que ajudam a preencher
@@ -181,7 +182,7 @@ export default function QuadroEstrategia({ user }) {
     if (tipo === "lista") return reais(soma((k) => somaLista(vals[`${k}|${c}`]).ano));
     return "";
   };
-  const DICA = { mc: "Meta × margem prevista", fixo: "Custos por mês da página 2 × 12", invest: "Itens de uma vez só da página 2", giro: "Dinheiro preso até o cliente pagar: estoque e prazo de recebimento", pe: "Ponto de equilíbrio: custo fixo ÷ margem", pepct: "Quanto da meta é preciso vender só para empatar. Acima de 80% é apertado", payback: "Meses para recuperar investimento e capital de giro", tma: "Taxa mínima de atratividade: o retorno mínimo que vale a pena. Não use menos do que custa o seu dinheiro emprestado", vpl: "Valor de hoje dos próximos 5 anos, descontado pela TMA. Positivo = cria valor", tir: "Retorno ao ano do projeto. Compare com a TMA", parecer: "Viável: VPL positivo e ponto de equilíbrio até 80% da meta", pressao: "Média das 5 forças", pecas: "Meta ÷ ticket médio ÷ 12", fabrica: "Peças por mês, menos o que é feito fora", terceiros: "Parte produzida por facções e terceiros", resultado: "Meta × margem prevista − orçamento", orcamento: "Soma da página Estrutura e custos: valores por mês × 12 + valores de uma vez", margem: "Margem de contribuição: o que sobra da venda depois de material, produção, impostos e comissão" };
+  const DICA = { mc: "Meta × margem prevista", fixo: "Custos por mês da guia Estrutura e custos × 12", invest: "Itens de uma vez só da guia Estrutura e custos", giro: "Dinheiro preso até o cliente pagar: estoque e prazo de recebimento", pe: "Ponto de equilíbrio: custo fixo ÷ margem", pepct: "Quanto da meta é preciso vender só para empatar. Acima de 80% é apertado", payback: "Meses para recuperar investimento e capital de giro", tma: "Taxa mínima de atratividade: o retorno mínimo que vale a pena. Não use menos do que custa o seu dinheiro emprestado", vpl: "Valor de hoje dos próximos 5 anos, descontado pela TMA. Positivo = cria valor", tir: "Retorno ao ano do projeto. Compare com a TMA", parecer: "Viável: VPL positivo e ponto de equilíbrio até 80% da meta", pressao: "Média das 5 forças", pecas: "Meta ÷ ticket médio ÷ 12", fabrica: "Peças por mês, menos o que é feito fora", terceiros: "Parte produzida por facções e terceiros", resultado: "Meta × margem prevista − orçamento", orcamento: "Soma da página Estrutura e custos: valores por mês × 12 + valores de uma vez", margem: "Margem de contribuição: o que sobra da venda depois de material, produção, impostos e comissão" };
   const borda = `1px solid ${C.line}`;
 
   return (
@@ -193,7 +194,12 @@ export default function QuadroEstrategia({ user }) {
           {estado === "salvo" && <span className="flex items-center gap-1 text-xs" style={{ color: C.green }}><Check size={13} /> Salvo</span>}
           {estado === "erro" && <button onClick={() => { setEstado("pendente"); gravar(); }} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.red }}><AlertTriangle size={13} /> Não salvou — tentar de novo</button>}
         </div>
-        <div role="tablist" className="flex flex-wrap items-center gap-2 mb-3">{PAGINAS.map((p, i) => <button key={p.id} role="tab" aria-selected={p.id === pag} onClick={() => setPag(p.id)} className="ce-bt-p rounded-lg px-3 py-1.5 text-xs" style={{ border: `1px solid ${C.line}`, background: p.id === pag ? "#E9EDF3" : "#fff", color: C.navy, fontWeight: p.id === pag ? 700 : 500 }}>{i + 1}. {p.nome}</button>)}</div>
+        {/* v1802 — mesmas guias do Financeiro */}
+        <div role="tablist" className="flex flex-wrap gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+          {PAGINAS.map((p) => { const ativo = p.id === pag, I = ICONES[p.id]; return (
+            <button key={p.id} role="tab" aria-selected={ativo} onClick={() => setPag(p.id)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium whitespace-nowrap"
+              style={{ color: ativo ? C.accent : C.sub, borderBottom: ativo ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><I size={15} /> {p.nome}</button>); })}
+        </div>
         {pagina.pergunta && <div className="mb-3 text-sm" style={{ color: C.text }}><b style={{ color: C.navy }}>{pagina.pergunta}</b> <span style={{ color: C.sub }}>· {pagina.base}</span></div>}
         {erro && <div className="mb-3 p-2 rounded text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
         {!vals ? (!erro && <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>) : (

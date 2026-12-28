@@ -19,7 +19,7 @@ export const PAGINAS = [
     { titulo: "SWOT", nota: "Forças e fraquezas são de dentro da empresa; oportunidades e ameaças vêm do mercado.", colunas: [
       ["forcas", "Forças", "texto"], ["fraquezas", "Fraquezas", "texto"], ["oportunidades", "Oportunidades", "texto"], ["ameacas", "Ameaças", "texto"], ["porque", "Por que nós?", "texto"]] }] },
   { id: "viabilidade", nome: "Viabilidade", pergunta: "Quanto precisa vender para se pagar?", base: "Ponto de equilíbrio, payback, VPL e TIR", blocos: [
-    { titulo: "Ponto de equilíbrio e retorno", nota: "Usa a meta e a margem da página 1 e os custos da página 2. VPL e TIR em 5 anos, com o capital de giro devolvido no fim. Não inclui o administrativo geral da empresa nem imposto sobre o lucro.", colunas: [
+    { titulo: "Ponto de equilíbrio e retorno", nota: "Usa a meta e a margem da guia Estratégia e os custos da guia Estrutura e custos. VPL e TIR em 5 anos, com o capital de giro devolvido no fim. Não inclui o administrativo geral da empresa nem imposto sobre o lucro.", colunas: [
       ["mc", "Contribuição no ano", "calc"], ["fixo", "Custo fixo no ano", "calc"], ["invest", "Investimento", "calc"], ["giro", "Capital de giro", "num"], ["pe", "Precisa vender por mês", "calc"], ["pepct", "% da meta", "calc"], ["payback", "Payback", "calc"], ["cresc", "Crescimento ao ano", "num"], ["tma", "TMA ao ano", "num"], ["vpl", "VPL", "calc"], ["tir", "TIR ao ano", "calc"], ["parecer", "Parecer", "calc"]] }] },
   { id: "operacao", nome: "Operação", pergunta: "A fábrica dá conta? Onde está o gargalo?", base: "SIPOC e planejamento de capacidade", blocos: [
     { titulo: "Capacidade", nota: "Peças = meta ÷ ticket médio. Deixe o ticket em branco em segmento que não produz peça.", resumo: "capacidade", colunas: [
@@ -27,11 +27,11 @@ export const PAGINAS = [
     { titulo: "SIPOC", nota: "O caminho do pedido, do fornecedor ao cliente.", colunas: [
       ["s_forn", "Fornecedores", "texto"], ["s_ent", "Entradas", "texto"], ["s_proc", "Processo", "texto"], ["s_sai", "Saídas", "texto"], ["s_cli", "Clientes", "texto"]] }] },
   { id: "metas", nome: "Metas e indicadores", pergunta: "Como sei no meio do ano se vai dar certo?", base: "Desdobramento de metas (GPD) e Balanced Scorecard", blocos: [
-    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da página 1. O realizado do ano passado vem dos KPIs, só nos canais que eles separam. O vendido deste ano soma os pedidos pelo segmento e pela data de emissão, sem os internos.", colunas: [
+    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da guia Estratégia. O realizado do ano passado vem dos KPIs, só nos canais que eles separam. O vendido deste ano soma os pedidos pelo segmento e pela data de emissão, sem os internos.", colunas: [
       ["real26", "Realizado 2026", "calc"], ["t1", "1º trimestre", "num"], ["t2", "2º trimestre", "num"], ["t3", "3º trimestre", "num"], ["t4", "4º trimestre", "num"], ["fecha", "Soma × meta", "calc"], ["real27", "Vendido 2027", "calc"]] },
     { titulo: "Indicadores", nota: "Toda meta tem valor, prazo e dono. Tente ter ao menos um indicador em cada perspectiva.", registro: "indicadores" }] },
   { id: "acoes", nome: "Plano de ação", pergunta: "Quem faz o quê, até quando e por quanto?", base: "5W2H", blocos: [
-    { titulo: "5W2H", nota: "O valor em Quanto não soma no orçamento: se for custo do segmento, lance também na página 2.", registro: "acoes" }] },
+    { titulo: "5W2H", nota: "O valor em Quanto não soma no orçamento: se for custo do segmento, lance também na guia Estrutura e custos.", registro: "acoes" }] },
   { id: "riscos", nome: "Riscos", pergunta: "O que pode dar errado e qual o plano B?", base: "FMEA simplificado", blocos: [
     { titulo: "FMEA", nota: "Notas de 1 a 10. Detecção: 1 = percebo na hora, 10 = só descubro tarde. NPR = gravidade × ocorrência × detecção; comece pelos maiores.", registro: "riscos" }] },
 ];
@@ -145,7 +145,7 @@ export function viabilidade(vals, seg) {
   const mc = meta === null || mg === null ? null : meta * 1e6 * mg / 100, sobra = mc === null ? null : mc - fixo, pe = mg ? fixo / (mg / 100) : null, pepct = pe !== null && meta ? pe / (meta * 1e6) : null;
   const total = invest + giro, fluxo = mc === null ? null : fluxoDe({ mc, fixo, invest, giro, cresc });
   const payback = sobra === null || !total ? null : sobra <= 0 ? Infinity : total / (sobra / 12);
-  const falta = [meta === null && "meta", mg === null && "margem", !fixo && !total && "custos (página 2)", tma === null && "TMA"].filter(Boolean);
+  const falta = [meta === null && "meta", mg === null && "margem", !fixo && !total && "custos", tma === null && "TMA"].filter(Boolean);
   const vpl = fluxo && tma !== null ? vplDe(fluxo, tma / 100) : null;
   const parecer = sobra !== null && (fixo || total) && sobra <= 0 ? ["Não se paga", "ruim"] : falta.length ? [`Falta ${falta.join(", ")}`, "neutro"] : vpl < 0 ? ["Não cobre a TMA", "ruim"] : pepct > 0.8 ? ["Apertado", "medio"] : ["Viável", "bom"];
   return { meta, mc, fixo, invest, giro, sobra, pe, pepct, payback, vpl, tir: fluxo && total ? tirDe(fluxo) : null, tma, parecer };
