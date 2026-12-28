@@ -343,7 +343,7 @@ function HomeApp() {
       if (!u.ativo) { localStorage.removeItem("ce_user"); setUser(null); return; }
       if (lerSessao()?.login && u.login !== lerSessao().login) { localStorage.removeItem("ce_user"); setUser(null); return; }   // v1774 — login trocado (cadastro passou para outra pessoa): sai deste aparelho
       const mudou = ["setor", "isMaster", "diretoria", "nome", "sobrenome", "email", "login"].some((k) => u[k] !== user[k]) || JSON.stringify(u.permissoes ?? null) !== JSON.stringify(user.permissoes ?? null);
-      if (mudou) { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); }
+      if (mudou || lerSessao()?.senha) { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); }
     }).catch(() => {});
     conferir();
     const t = setInterval(conferir, 60000);
@@ -353,7 +353,7 @@ function HomeApp() {
   }, [user?.id]);
 
   const entrar = (u) => { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); setView(soEstoque(u) ? "estoqueGrp" : soTarefas(u) ? "tarefas" : u.setor === "RH" && !u.isMaster ? "rh" : "gestao"); try { sessionStorage.setItem("ce_tar_ini", "1"); } catch {} };
-  const sair = () => { localStorage.removeItem("ce_user"); setUser(null); };
+  const sair = () => { fetch("/api/login", { method: "DELETE" }).catch(() => {}); localStorage.removeItem("ce_user"); setUser(null); };
   const atualizarUser = (u) => { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); };
 
   if (!carregouSessao) return null;
@@ -5184,13 +5184,13 @@ function Usuarios({ master }) {
   const [loading, setLoading] = useState(true);
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState(null);
-  const [verSenha, setVerSenha] = useState({});
 
   const carregar = async () => {
     setLoading(true);
     try {
       const u = await fetch(`/api/usuarios?u=${sessaoId()}`).then((r) => r.json());
       setUsuarios(Array.isArray(u) ? u : []);
+      if (u?.error) alerta(u.error);   // v1782 — sem sessão: pede para entrar de novo
     } catch {}
     setLoading(false);
   };
@@ -5214,7 +5214,8 @@ function Usuarios({ master }) {
   };
   const excluir = async (u) => {
     if (!(await confirmar(`Excluir o usuário ${u.nome}? Esta ação não pode ser desfeita.`))) return;
-    await fetch(`/api/usuarios/${u.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ atorId: sessaoId() }) });
+    const r = await fetch(`/api/usuarios/${u.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ atorId: sessaoId() }) });
+    if (!r.ok) alerta((await r.json().catch(() => ({}))).error || "Não consegui excluir.");
     carregar();
   };
 
@@ -5224,7 +5225,7 @@ function Usuarios({ master }) {
   return (
     <div>
       <div className="flex justify-between items-center mb-3">
-        <div className="text-xs" style={{ color: C.sub }}>{usuarios.length} usuário(s) · você vê senhas e permissões porque é o master</div>
+        <div className="text-xs" style={{ color: C.sub }}>{usuarios.length} usuário(s) · as senhas ficam criptografadas e ninguém consegue vê-las; para mudar, use Trocar senha</div>
         <button onClick={() => { setEditando(null); setNovo(true); }} className="ce-bt ce-bt-p px-3 py-1.5 rounded-md font-medium text-sm flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo usuário</button>
       </div>
 
@@ -5255,8 +5256,7 @@ function Usuarios({ master }) {
                 <div className="w-32 text-sm" style={{ color: C.sub }}>{u.login}</div>
                 <div className="w-36"><span className="text-xs px-2 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>{SETOR_NOME[u.setor] || u.setor}</span></div>
                 <div className="w-40 text-sm flex items-center gap-2" style={{ color: C.text }}>
-                  <span style={{ fontFamily: "monospace" }}>{verSenha[u.id] ? (u.senha || "—") : "••••••"}</span>
-                  <button onClick={() => setVerSenha((s) => ({ ...s, [u.id]: !s[u.id] }))} style={{ color: C.sub }}>{verSenha[u.id] ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+                  <span style={{ color: C.sub }}>{u.temSenha ? "Definida" : "Sem senha"}</span>
                 </div>
                 <div className="flex-1 flex flex-wrap gap-1">
                   {perms.length === 0 ? <span className="text-xs" style={{ color: C.sub }}>—</span> : perms.map(([k, l]) => (
@@ -5298,7 +5298,8 @@ function ConectorClaude() {
   };
   const desativar = async () => {
     if (!(await confirmar("Desativar o conector do Claude?"))) return;
-    await fetch("/api/mcp/link", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ usuarioId: sessaoId() }) }).catch(() => {});
+    const r = await fetch("/api/mcp/link", { method: "DELETE" }).then((x) => x.json()).catch(() => ({ error: "Falha de conexão." }));
+    if (r.error) return setMsg(r.error);
     setUrl(""); carregar();
   };
   const copiar = async () => { try { await navigator.clipboard.writeText(url); setMsg("Link copiado."); } catch { setMsg("Copie o link manualmente."); } };
@@ -5336,7 +5337,7 @@ function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
   const ed = !!usuario;
   const [f, setF] = useState({
     nome: usuario?.nome || "", sobrenome: usuario?.sobrenome || "", email: usuario?.email || "", telefone: usuario?.telefone || "",
-    login: usuario?.login || "", senha: usuario?.senha || "", setor: usuario?.setor || "PCP",
+    login: usuario?.login || "", senha: "", setor: usuario?.setor || "PCP",
     fotoBase64: usuario?.fotoBase64 || null, ativo: usuario?.ativo ?? true, isMaster: usuario?.isMaster ?? false,
     permLancaPedidos: usuario?.permLancaPedidos ?? false, permLancaContas: usuario?.permLancaContas ?? false,
     permAlteraStatus: usuario?.permAlteraStatus ?? false, permVeValores: usuario?.permVeValores ?? false,
@@ -5448,7 +5449,7 @@ function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
             <div>
               <div className="text-xs mb-1" style={{ color: C.sub }}>Senha</div>
               <div className="flex items-center gap-2 px-2 py-1.5 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
-                <input type={verSenha ? "text" : "password"} value={f.senha} onChange={(e) => set("senha", e.target.value)} className="flex-1 outline-none" style={{ background: "transparent", color: C.text }} />
+                <input type={verSenha ? "text" : "password"} value={f.senha} autoComplete="new-password" placeholder={ed ? "Em branco: mantém a atual" : "Mínimo 6 caracteres"} onChange={(e) => set("senha", e.target.value)} className="flex-1 outline-none" style={{ background: "transparent", color: C.text }} />
                 <button onClick={() => setVerSenha((v) => !v)} style={{ color: C.sub }}>{verSenha ? <EyeOff size={15} /> : <Eye size={15} />}</button>
               </div>
             </div>

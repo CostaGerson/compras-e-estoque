@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
-import { ator, soMasterUsuarios, limparPermissoes } from "@/lib/usuariosAcesso";
+import { hashSenha, semSegredos } from "@/lib/senhaHash";
+import { usuarioSessao, semSessao } from "@/lib/sessao";   // v1782 — quem mexe em usuários é o da sessão
+import { soMasterUsuarios, limparPermissoes } from "@/lib/usuariosAcesso";
 
 const up = (v) => (v ? String(v).trim().toUpperCase() : "");
 const txt = (v) => (v == null ? "" : String(v).trim());
@@ -8,11 +10,11 @@ const bool = (v) => v === true || v === "true" || v === 1;
 const PERMS = ["permLancaPedidos", "permLancaContas", "permAlteraStatus", "permVeValores"];
 // v167 — chave Diretoria liga lançar/editar contas e pedidos e ver valores
 const aplicaDiretoria = (data) => { if (data.diretoria) { data.isMaster = false; data.permLancaPedidos = true; data.permLancaContas = true; data.permVeValores = true; data.permAlteraStatus = true; } };
-const semSegredos = (u) => { if (!u) return u; const { resetHash, resetExpira, ...r } = u; return r; };
 
 export async function GET(req) {
-  const a = await ator(new URL(req.url).searchParams.get("u"));
-  if (!a?.isMaster) return soMasterUsuarios();
+  const a = await usuarioSessao(req);
+  if (!a) return semSessao();
+  if (!a.isMaster) return soMasterUsuarios();
   // v451 — pessoas da folha (Matriz oficial) para ligar ao usuário (motorista vê "Minha rota", RH, ponto…)
   if (new URL(req.url).searchParams.get("pessoas")) {
     const m = await prisma.finMatriz.findFirst({ where: { oficial: true }, select: { dados: true } });
@@ -27,7 +29,10 @@ export async function GET(req) {
 
 export async function POST(req) {
   const b = await req.json();
-  if (!(await ator(b.atorId))?.isMaster) return soMasterUsuarios();
+  const a = await usuarioSessao(req);
+  if (!a) return semSessao();
+  if (!a.isMaster) return soMasterUsuarios();
+  if (txt(b.senha) && txt(b.senha).length < 6) return Response.json({ error: "A senha precisa ter pelo menos 6 caracteres." }, { status: 400 });
   if (!txt(b.nome)) return Response.json({ error: "Nome é obrigatório" }, { status: 400 });
   if (!txt(b.login)) return Response.json({ error: "Usuário (login) é obrigatório" }, { status: 400 });
   const data = {
@@ -35,7 +40,7 @@ export async function POST(req) {
     sobrenome: up(b.sobrenome),
     email: txt(b.email).toLowerCase(), telefone: txt(b.telefone).slice(0, 40) || null,   // v931
     login: txt(b.login).toLowerCase(),
-    senha: txt(b.senha),
+    senha: "", senhaHash: txt(b.senha) ? await hashSenha(txt(b.senha)) : null,   // v1782
     fotoBase64: b.fotoBase64 || null,
     setor: b.setor || "PCP",
     isMaster: bool(b.isMaster),

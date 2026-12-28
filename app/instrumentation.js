@@ -1,6 +1,7 @@
 // Ao subir o servidor: agenda o backup diário (lib/backup.js)
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    try { const { converterSenhas } = await import("./lib/senhaHash"); const n = await converterSenhas(); if (n) console.log(`[v1782] ${n} senha(s) convertida(s) para hash`); } catch (e) { console.error("[v1782]", e.message); }
     const { agendarBackup } = await import("./lib/backup");
     agendarBackup();
     const { agendarLembretes } = await import("./lib/lembretesTarefas");   // v551 — aviso no celular 30 min antes da tarefa

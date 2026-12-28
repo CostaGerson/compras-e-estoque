@@ -1,6 +1,7 @@
 // v167 — redefinição de senha pelo próprio usuário, com link por e-mail (Resend)
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { hashSenha } from "@/lib/senhaHash";
 import { enviarEmail, emailDisponivel } from "@/lib/email";
 
 export const VALIDADE_MIN = 60;                 // o link vale 1 hora
@@ -67,7 +68,7 @@ export async function redefinir(token, senha, confirma) {
   if (confirma !== undefined && s !== String(confirma)) return { ok: false, erro: "As duas senhas não conferem." };
   const u = await conferirToken(token);
   if (!u) return { ok: false, erro: "Link inválido ou vencido. Peça um novo em \"Esqueci minha senha\"." };
-  await prisma.usuario.update({ where: { id: u.id }, data: { senha: s, resetHash: null, resetExpira: null } });
+  await prisma.usuario.update({ where: { id: u.id }, data: { senha: "", senhaHash: await hashSenha(s), resetHash: null, resetExpira: null } });
   // e-mail de confirmação da troca
   if (u.email && (await emailDisponivel())) {
     const quando = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });

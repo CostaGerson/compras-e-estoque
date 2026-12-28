@@ -20,7 +20,7 @@ try {
         permLancaPedidos: true, permLancaContas: true, permAlteraStatus: true, permVeValores: true,
       },
     });
-    console.log("Seed: master 'igor' criado (senha: meridian).");
+    console.log("Seed: master 'igor' criado.");
   } else {
     console.log("Seed: master já existe, nada a fazer.");
   }

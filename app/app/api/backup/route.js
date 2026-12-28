@@ -4,6 +4,7 @@ export const maxDuration = 900;
 import fs from "fs";
 import { Readable } from "stream";
 import { prisma } from "@/lib/prisma";
+import { usuarioSessao, semSessao } from "@/lib/sessao";
 import { infoBackup, gerarBackup, arquivoDoDia } from "@/lib/backup";
 
 // v190 — a rota não estava no repositório (o .gitignore "backup/" ignorava também esta pasta)
@@ -17,8 +18,11 @@ const nego = () => Response.json({ error: "Backup: só o master e a diretoria." 
 // GET ?u=&baixar=1[&data=AAAA-MM-DD] → baixa o ZIP (o mais recente ou a cópia do dia)
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
-  if (!(await master(sp.get("u")))) return nego();
-  if (!sp.get("baixar")) return Response.json(infoBackup());
+  if (!sp.get("baixar")) return (await master(sp.get("u"))) ? Response.json(infoBackup()) : nego();
+  // v1782 — o ZIP tem o banco inteiro: baixar exige a sessão, não só o id
+  const s = await usuarioSessao(req);
+  if (!s) return semSessao();
+  if (!(await master(s.id))) return nego();
   const arq = arquivoDoDia(sp.get("data"));
   let st;
   try { st = fs.statSync(arq); } catch { return Response.json({ error: "Backup não encontrado." }, { status: 404 }); }
