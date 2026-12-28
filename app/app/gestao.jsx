@@ -294,10 +294,10 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false, canais =
           {semNota && <button ref={btSemNota} onClick={() => setVerSemNota(!verSemNota)} title="Inclui faturamento sem nota — clique para ver os pedidos"
             className="ml-1 inline-flex items-center justify-center rounded-full font-bold align-middle" style={{ width: 15, height: 15, fontSize: 10, background: C.yellowSoft, color: C.yellow, border: `1px solid ${C.yellow}` }}>!</button>}
         </div>
-        <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0"
-          style={{ background: selo === "automático" ? C.greenSoft : k.derivado ? C.blueSoft : C.panel2, color: selo === "automático" ? C.green : k.derivado ? C.blue : C.sub }} title={k.fonte}>
-          {selo}   {/* v674 */}
-        </span>
+        {selo !== "automático" && <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0"
+          style={{ background: k.derivado ? C.blueSoft : C.panel2, color: k.derivado ? C.blue : C.sub }} title={k.fonte}>
+          {selo}
+        </span>}   {/* v1778 — automático é o normal: só aparece o que foge disso */}
       </div>
 
       {/* medidor circular + número do mês */}
