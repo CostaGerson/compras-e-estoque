@@ -91,7 +91,7 @@ export async function POST(req) {
       return resp({ ok: true });
     }
     if (b.acao === "partes") { await prisma.finContrato.update({ where: { id: Number(b.contratoId) || 0 }, data: { partes: b.partes || {} } }); return resp({ ok: true }); }
-    if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data, ressalva: b.ressalva }, quem));
+    if (b.acao === "minuta") return resp(await gerarMinuta({ contratoId: b.contratoId, tipo: b.tipo === "QUITACAO" ? "QUITACAO" : "ADITIVO", novoVencimento: b.novoVencimento, data: b.data }, quem));
     if (b.acao === "quitacao") return resp(await programarQuitacao({ contratoIds: b.contratoIds, tituloId: b.tituloId }, quem));
     return resp({ error: "Ação inválida." });
   } catch (e) { console.log("fin/mutuos:", e.message); return Response.json({ error: e.message.slice(0, 300) }, { status: 500 }); }

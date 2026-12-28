@@ -124,15 +124,13 @@ export function docxConsolidacao(l, { nome, op, novo, assinatura }) {
   return { nome: `Termo de consolidacao - ${nome.replace(/\s*-\s*(GIRO|ARREMATE W3)\s*$/i, "")} - ate ${novo.split("-").reverse().join("-")}.docx`, buf: montar(corpo, tit), blocos: corpo, titulo: tit };
 }
 
-// ressalva = data em que ainda vencem os juros: a quitação fica só do principal até lá
-export function docxQuitacao(c, { data, ressalva = null }) {
+// v1793 — quitação do valor principal, sem citar juros (decisão do Igor, 28/12/2026)
+export function docxQuitacao(c, { data }) {
   const x = conferir(c), mr = fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO", o = fem(x.mutuante) ? "A" : "O", ao = fem(x.mutuario) ? "à" : "ao", pelo = fem(x.mutuario) ? "pela" : "pelo";
   const tit = `TERMO DE QUITAÇÃO - ${primeiro(x.mutuante.nome)} X ${primeiro(x.mutuario.nome)}${c.op ? ` - OP ${String(c.op).padStart(2, "0")}` : ""}`;
   const cl = [
     ["DO PAGAMENTO", [`${o} MUTUANTE declara ter recebido ${fem(x.mutuario) ? "da" : "do"} ${mr}, em **${dataExt(data)}**, a quantia de **${moeda(c.capital)} (${valorExt(c.capital)})**, correspondente à restituição integral do valor mutuado.`]],
-    ["DA QUITAÇÃO", [ressalva
-      ? `Com o recebimento, ${o.toLowerCase()} MUTUANTE dá ${ao} ${mr} plena, geral e irrevogável quitação do valor principal do contrato e de seus aditivos, ressalvados apenas os juros já ajustados entre as partes, com pagamento em **${dataExt(ressalva)}**. Pagos esses juros, nada mais será devido, a qualquer título.`
-      : `Com o recebimento, ${o.toLowerCase()} MUTUANTE dá ${ao} ${mr} plena, geral e irrevogável quitação do contrato e de seus aditivos, nada mais tendo a reclamar, a qualquer título, inclusive principal, juros, multa e correção monetária.`]],
+    ["DA QUITAÇÃO", [`Com o recebimento, ${o.toLowerCase()} MUTUANTE dá ${ao} ${mr} plena, geral e irrevogável quitação do valor principal do contrato e de seus aditivos, nada mais tendo a reclamar quanto à restituição do valor mutuado.`]],
     ...(x.promissoria ? [["DA NOTA PROMISSÓRIA", [`${o} MUTUANTE devolve neste ato, devidamente inutilizada, a Nota Promissória emitida ${pelo} ${mr} em garantia do contrato, que perde qualquer efeito.`]]] : []),
   ];
   const corpo = [...p(`**${tit}**`, { jc: "center", depois: 200 }), ...p("**TERMO DE QUITAÇÃO DE CONTRATO DE MÚTUO**"),

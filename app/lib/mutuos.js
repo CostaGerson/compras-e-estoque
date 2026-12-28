@@ -376,7 +376,7 @@ export async function revisarJuros() {
 }
 
 /* ---------- minutas ---------- */
-export async function gerarMinuta({ contratoId, tipo, novoVencimento, data, ressalva }, quem) {
+export async function gerarMinuta({ contratoId, tipo, novoVencimento, data }, quem) {
   const c = await prisma.finContrato.findUnique({ where: { id: Number(contratoId) || 0 } });
   if (!c || c.tipo !== "MUTUO") return { error: "Contrato não encontrado." };
   if (c.quitado && tipo === "ADITIVO") return { error: "Contrato já quitado." };
@@ -387,7 +387,7 @@ export async function gerarMinuta({ contratoId, tipo, novoVencimento, data, ress
   let d;
   try {
     const numero = 1 + await prisma.finContratoDoc.count({ where: { contratoId: c.id, tipo: "ADITIVO", situacao: "ASSINADO" } });
-    d = tipo === "ADITIVO" ? docxAditivo(ficha, { numero, novo, assinatura: dia }) : docxQuitacao(ficha, { data: dia, ressalva: dUTC(ressalva) ? String(ressalva).slice(0, 10) : null });
+    d = tipo === "ADITIVO" ? docxAditivo(ficha, { numero, novo, assinatura: dia }) : docxQuitacao(ficha, { data: dia });
   } catch (e) { return { error: e.message }; }
   if (tipo === "ADITIVO") await substituirPendentes([c.id]);
   else await prisma.finContratoDoc.updateMany({ where: { contratoId: c.id, tipo, situacao: "MINUTA" }, data: { situacao: "SUBSTITUIDA" } });
