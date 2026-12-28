@@ -533,7 +533,7 @@ export async function analisarBaixados(b64) {
     const d = casar(it);
     return {
       ...it, sacado: it.sacado || d?.parceiro || "", seuNumero: nfRel(it.seuNumero) || d?.numeroDoc || it.seuNumero,   // v1132 — relatório sem sacado/NF: mostra os do sistema
-      titulo: d ? { id: d.id, titulo: d.titulo, parceiro: d.parceiro, valor: Number(d.valor), vencimento: d.vencimento, numeroDoc: d.numeroDoc, nossoNumero: d.nossoNumero, jaLiquidado: !!d.liquidadoEm, temRecompra: !!d.recompraId } : null,
+      titulo: d ? { id: d.id, titulo: d.titulo, parceiro: d.parceiro, valor: Number(d.valor), vencimento: d.vencimento, numeroDoc: d.numeroDoc, nossoNumero: d.nossoNumero, jaLiquidado: !!d.liquidadoEm, clientePagou: d.status === "PAGO" && !!d.liquidadoEm && /^CLIENTE/.test(d.liquidacao || ""), temRecompra: !!d.recompraId } : null,
       // v540 — Títulos PAGOS: cliente pagou o boleto → liquida o título.
       //        Títulos BAIXADOS: o banco cobrou da Meridian → baixa a conta a pagar da recompra; a conta a receber não muda (v1744).
       status: !d ? "SEM_CONTA"

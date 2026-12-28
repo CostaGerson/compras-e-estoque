@@ -84,7 +84,7 @@ export const AGUARDA_BAIXADOS = "AGUARDANDO O RELATÓRIO DE TÍTULOS BAIXADOS";
 
 // conta a pagar da cobrança paga → título original liquidado; estornada → volta; cliente pagou → cancela a cobrança
 async function amarrarCobrancas(quem) {
-  const ligados = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", recompraId: { not: null } }, select: { id: true, recompraId: true, liquidadoEm: true, liquidacao: true, titulo: true, status: true, cobranca: true, valor: true, antecipadoEm: true, dataPagamento: true, observacao: true, critica: true } });
+  const ligados = await prisma.finTitulo.findMany({ where: { tipo: "RECEBER", recompraId: { not: null } }, select: { id: true, recompraId: true, liquidadoEm: true, liquidacao: true, titulo: true, status: true, cobranca: true, valor: true, antecipadoEm: true, antecipadoForma: true, dataPagamento: true, observacao: true, critica: true } });
   if (!ligados.length) return;
   const cobs = await prisma.finTitulo.findMany({ where: { id: { in: ligados.map((t) => t.recompraId) } }, select: { id: true, status: true, dataPagamento: true, observacao: true } });
   const porId = new Map(cobs.map((c) => [c.id, c]));
@@ -93,7 +93,11 @@ async function amarrarCobrancas(quem) {
     if (!c) continue;
     // v539 — recompra paga: a antecipação acabou (Meridian devolveu ao banco), mas o CLIENTE ainda deve:
     // o título volta a ser conta a receber EM ABERTO (cobranca RECOMPRADO) até o cliente pagar
-    if (c.status === "PAGO" && t.status === "PAGO" && (t.cobranca === "DESCONTADO" || !t.cobranca) && (!t.liquidadoEm || t.liquidacao === "RECOMPRA")) {
+    // v1769 — vale também para antecipado com outra etiqueta de cobrança (REGISTRADO, BAIXA SOLICITADA…), que ficava como pago.
+    // Nesses, só se nunca foi liquidado: depois de reaberto, liquidadoEm está preenchido e o pagamento do cliente não é desfeito.
+    const descontado = t.cobranca === "DESCONTADO" || !t.cobranca;
+    const outraEtiqueta = !descontado && !!t.antecipadoForma && !t.liquidadoEm && !["LIQUIDADO", "RECOMPRADO"].includes(t.cobranca);
+    if (c.status === "PAGO" && t.status === "PAGO" && ((descontado && (!t.liquidadoEm || t.liquidacao === "RECOMPRA")) || outraEtiqueta)) {
       const dr = c.dataPagamento || hojeUTC();
       await prisma.finTitulo.update({ where: { id: t.id }, data: {
         status: "ABERTO", dataPagamento: null, valorPago: null, cobranca: "RECOMPRADO", formaPagamento: "BOLETO", critica: limparCriticaAnt(t.critica),

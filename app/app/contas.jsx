@@ -1698,7 +1698,7 @@ export function BaixadosModal({ user, onClose, onSalvo, iniciais }) {
   return (
     <Modal titulo="Títulos pagos (cliente pagou) / Títulos baixados (banco cobrou a recompra) — Bradesco" icone={FileCode2} onClose={onClose} largura={1080}
       rodape={a ? <>
-        <span className="text-xs mr-auto" style={{ color: C.sub }}>{ids.length} para liquidar</span>
+        <span className="text-xs mr-auto" style={{ color: C.sub }}>{a.tipo === "BAIXADOS" ? <>{ids.length} recompra(s) para baixar · <b>só a conta a pagar é baixada</b>; a conta a receber segue em aberto até o cliente pagar</> : `${ids.length} para liquidar`}</span>
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
         <BtnP onClick={aplicar} disabled={!!st || !ids.length}>{st && <Loader2 size={14} className="animate-spin" />} {a?.tipo === "BAIXADOS" ? "Baixar recompras selecionadas" : "Liquidar selecionados"}</BtnP>
       </> : null}>
@@ -1715,7 +1715,7 @@ export function BaixadosModal({ user, onClose, onSalvo, iniciais }) {
       )}
       {a && (
         <>
-          <div className="text-xs mb-2" style={{ color: C.sub }}><b style={{ color: C.navy }}>{arq?.nome}</b> · total baixado {moeda(a.total)} · {a.casados} para liquidar · {a.jaLiquidados} já liquidado(s) · {a.semConta} sem conta</div>
+          <div className="text-xs mb-2" style={{ color: C.sub }}><b style={{ color: C.navy }}>{arq?.nome}</b> · total baixado {moeda(a.total)} · {a.casados} {a.tipo === "BAIXADOS" ? "recompra(s) para baixar" : "para liquidar"} · {a.jaLiquidados} já liquidado(s) · {a.semConta} sem conta</div>
           <div className="overflow-auto rounded-lg" style={{ maxHeight: "58vh", border: `1px solid ${C.line}` }}>
             <table className="w-full text-xs">
               <thead className="sticky top-0" style={{ background: C.panel2 }}><tr style={{ color: C.sub }}>
@@ -1734,7 +1734,7 @@ export function BaixadosModal({ user, onClose, onSalvo, iniciais }) {
                       <td className="px-2 py-1.5 text-right tabular-nums" style={{ color: C.sub }}>{moeda(l.valorBaixado)}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{dBR(l.dataBaixa)}</td>
                       <td className="px-2 py-1.5">{l.titulo ? <>{l.titulo.titulo}<span style={{ color: C.sub }}> · {moeda(l.titulo.valor)}</span></> : <span style={{ color: C.red }}>não encontrada</span>}</td>
-                      <td className="px-2 py-1.5"><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: cor, background: bg }}>{rot}</span></td>
+                      <td className="px-2 py-1.5"><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ color: cor, background: bg }}>{rot}</span>{l.status === "RECOMPRA" && <div className="text-[10px] mt-0.5" style={{ color: C.sub }}>{l.titulo?.clientePagou ? "a receber: cliente já pagou" : "a receber: segue em aberto"}</div>}</td>
                     </tr>
                   );
                 })}
