@@ -67,7 +67,7 @@ export default function Rh({ user }) {
     <div>
       {tela !== "inicio" && (
         <div className="flex items-center gap-1 text-sm mb-4">
-          <button onClick={() => setTela("inicio")} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => setTela("inicio")} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
           <button onClick={() => setTela("inicio")} style={{ color: C.sub }}>RH</button>
           <span style={{ color: C.sub }}>›</span>
           <span className="font-semibold">{TITULOS[tela]}</span>
@@ -562,7 +562,7 @@ function FichaModal({ user, pessoa, onClose }) {
               <div className="flex items-center gap-2 mb-2">
                 <div className="text-xs font-bold flex-1" style={{ color: C.navy }}>Documentos ({f.documentos.length}) <span className="font-normal" style={{ color: C.sub }}>· arraste arquivos para cá</span></div>
                 <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="rounded px-2 py-1 text-xs outline-none" style={inpS}>{TIPOS_DOC.map((t) => <option key={t}>{t}</option>)}</select>
-                <button onClick={() => refDoc.current?.click()} disabled={!!st} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.accent }}>
+                <button onClick={() => refDoc.current?.click()} disabled={!!st} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: "#001E41" }}>
                   {st === "Enviando…" ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Anexar
                 </button>
                 <input ref={refDoc} type="file" multiple className="hidden" onChange={(e) => { subir(e.target.files); e.target.value = ""; }} />
@@ -638,7 +638,7 @@ function Arquivo({ rotulo, valor, onPick, accept = ".pdf" }) {
   return (
     <Soltar onArquivos={async (fs) => onPick(await arquivo(fs[0]))} className="text-xs" style={{ color: C.sub }} dica="Solte">{rotulo}
       <div className="flex items-center gap-2 mt-0.5">
-        <button onClick={() => ref.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.accent }}><Upload size={13} /> {valor ? "trocar" : "escolher"}</button>
+        <button onClick={() => ref.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: "#001E41" }}><Upload size={13} /> {valor ? "trocar" : "escolher"}</button>
         <span className="truncate" style={{ color: valor ? C.text : C.sub }}>{valor?.nome || "nenhum arquivo"}</span>
       </div>
       <input ref={ref} type="file" accept={accept} className="hidden" onChange={async (e) => { onPick(await arquivo(e.target.files[0])); e.target.value = ""; }} />
@@ -718,7 +718,7 @@ function ContaRHModal({ user, onClose, onSalvo }) {
         </div>
         <label className="text-xs" style={{ color: C.sub, gridColumn: "span 2" }}>Observação (PIX, código de barras…)<input value={f.observacao} onChange={(e) => s("observacao", e.target.value)} className={inp} style={inpS} /></label>
         <Soltar onArquivos={async (fs) => { const l = []; for (const x of [...fs]) l.push(await arquivo(x)); setArqs((a) => [...a, ...l]); }} style={{ gridColumn: "span 2" }} dica="Solte para anexar">
-          <button onClick={() => ref.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.accent }}><Upload size={13} /> Anexar boleto / NF / comprovante</button>
+          <button onClick={() => ref.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: "#001E41" }}><Upload size={13} /> Anexar boleto / NF / comprovante</button>
           <input ref={ref} type="file" multiple className="hidden" onChange={async (e) => { const l = []; for (const x of [...e.target.files]) l.push(await arquivo(x)); setArqs((a) => [...a, ...l]); e.target.value = ""; }} />
           {arqs.map((a, i) => (
             <div key={i} className="flex items-center gap-2 text-xs mt-1"><FileText size={13} style={{ color: C.sub }} /><span className="flex-1 truncate">{a.nome}</span>
@@ -788,7 +788,7 @@ function HorarioTrabalho({ user, h, onChange }) {
           <button onClick={() => set("pausas", pausas.filter((_, j) => j !== i))} style={{ color: C.sub }}><Trash2 size={12} /></button>
         </div>
       ))}
-      <button onClick={() => set("pausas", [...pausas, { nome: "CAFÉ", ini: "", fim: "" }])} className="text-[11px] font-semibold flex items-center gap-1" style={{ color: C.accent }}><Plus size={12} /> pausa</button>
+      <button onClick={() => set("pausas", [...pausas, { nome: "CAFÉ", ini: "", fim: "" }])} className="text-[11px] font-semibold flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={12} /> pausa</button>
       <div className="text-[10px] mt-2" style={{ color: C.sub }}>A pontualidade compara a entrada do ponto com este horário (tolerância de 5 min) a partir de "vigente desde"; antes disso vale a jornada geral. Clique em <b>Salvar dados</b> para gravar.</div>
     </div>
   );

@@ -55,7 +55,7 @@ function PreviaLista({ campos, linhas: linhas0, erros, ordem, onConfirmar, onFec
     <Janela titulo={titulo} onFechar={onFechar} largura={820}
       rodape={<>
         <button type="button" onClick={onFechar} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Voltar</button>
-        <button type="button" disabled={!linhas.length || !caixa} onClick={() => onConfirmar(linhas, modo)} title={!caixa ? "Escolha antes se os dados vão em letras maiúsculas" : ""} className="px-4 py-2 rounded-lg text-sm font-semibold"
+        <button type="button" disabled={!linhas.length || !caixa} onClick={() => onConfirmar(linhas, modo)} title={!caixa ? "Escolha antes se os dados vão em letras maiúsculas" : ""} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: linhas.length && caixa ? C.green : C.line, color: "#fff" }}>Confirmar e lançar {linhas.length} peça(s)</button>
       </>}>
       <div className="mb-3 p-3 rounded-lg text-sm" style={{ background: C.greenSoft, color: C.text }}>
@@ -390,7 +390,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
           rodape={<>
             {link.aberto || !link.fechado ? <button type="button" onClick={() => fecharLink(false)} className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.red, color: "#fff" }}><Lock size={14} /> Fechar preenchimento</button>
               : <button type="button" onClick={() => fecharLink(true)} className="px-4 py-2 rounded-lg text-sm flex items-center gap-1" style={{ color: C.sub, border: `1px solid ${C.line}` }}><Unlock size={14} /> Reabrir</button>}
-            <button type="button" disabled={!selResp?.size} onClick={trazerDoLink} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: selResp?.size ? C.green : C.line, color: "#fff" }}>Trazer {selResp?.size || 0} selecionada(s) para a lista</button>
+            <button type="button" disabled={!selResp?.size} onClick={trazerDoLink} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: selResp?.size ? C.green : C.line, color: "#fff" }}>Trazer {selResp?.size || 0} selecionada(s) para a lista</button>
           </>}>
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs" style={{ color: C.sub }}>
             Aceita preenchimento até <b style={{ color: C.text }}>{limiteTxt(link.limite) || "sem limite"}</b> · mudar para

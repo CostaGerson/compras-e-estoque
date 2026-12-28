@@ -115,7 +115,7 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
     return (
       <div>
         <div className="flex items-center gap-1 text-sm mb-4 flex-wrap">
-          <button onClick={() => setView(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => setView(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
           <button onClick={() => setView(null)} style={{ color: C.sub }}>Comercial</button>
           <ChevronRight size={13} style={{ color: C.sub }} />
           <span className="font-semibold" style={{ color: C.text }}>Acompanhamento</span>
@@ -129,7 +129,7 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
     return (
       <div>
         <div className="flex items-center gap-1 text-sm mb-4 flex-wrap">
-          <button onClick={() => setView(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => setView(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
           <button onClick={() => setView(null)} style={{ color: C.sub }}>Comercial</button>
           <ChevronRight size={13} style={{ color: C.sub }} />
           <span className="font-semibold" style={{ color: C.text }}>Frente de caixa · loja física</span>
@@ -143,7 +143,7 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
     return (
       <div>
         <div className="flex items-center gap-1 text-sm mb-4 flex-wrap">
-          <button onClick={() => { if (!voltarFpp.current?.()) setView(null); }} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => { if (!voltarFpp.current?.()) setView(null); }} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
           <button onClick={() => setView(null)} style={{ color: C.sub }}>Comercial</button>
           <ChevronRight size={13} style={{ color: C.sub }} />
           <span className="font-semibold" style={{ color: C.text }}>Orçamentação (FPP)</span>
@@ -169,8 +169,8 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
           ["crm", Briefcase, "CRM", "Abre o CRM Meridian em uma nova aba", () => window.open(CRM_URL, "_blank", "noopener")],
           ["catalogo", BookOpen, "Catálogo Meridian", "Artigos de todos os fornecedores (Drive), em nova aba", () => window.open("/api/catalogo-meridian", "_blank", "noopener")],   // v1167
         ].map(([k, Ico, t, sub, go]) => (
-          <button key={k} onClick={go} title={sub} className="text-left rounded-2xl p-4 transition-shadow hover:shadow-lg min-w-0 flex items-center" style={k === "solic" ? { background: C.accent, border: `1px solid ${C.accent}`, color: "#fff" } : k === "nort" ? { background: C.navy, border: `1px solid ${C.navy}`, color: "#fff" } : { background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
-            <div className="flex items-center gap-2 w-full"><Ico size={22} className="shrink-0" style={{ color: k === "solic" ? "#fff" : C.accent }} /><span className="text-base font-bold leading-tight flex-1">{t}</span>{(k === "crm" || k === "catalogo") && <ExternalLink size={14} className="shrink-0" style={{ color: C.sub }} />}</div>
+          <button key={k} onClick={go} title={sub} className="text-left rounded-2xl p-4 transition-shadow hover:shadow-lg min-w-0 flex items-center" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
+            <div className="flex items-center gap-2 w-full"><Ico size={22} className="shrink-0" style={{ color: C.sub }} /><span className="text-base font-bold leading-tight flex-1">{t}</span>{(k === "crm" || k === "catalogo") && <ExternalLink size={14} className="shrink-0" style={{ color: C.sub }} />}</div>
           </button>
         ))}
       </div>
@@ -1072,7 +1072,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                 <CampoFin t={`Sugestão (${Math.round(MARGEM_SUGERIDA * 100)}% de margem)`}>
                   {r?.sugestao != null ? <>
                     <b className="text-sm" style={{ color: C.navy }}>{brl(r.sugestao)}</b>
-                    <button type="button" onClick={() => set("valorProposto", r.sugestao.toFixed(2).replace(".", ","))} className="ml-2 text-xs font-semibold underline" style={{ color: C.accent }}>usar</button>
+                    <button type="button" onClick={() => set("valorProposto", r.sugestao.toFixed(2).replace(".", ","))} className="ml-2 text-xs font-semibold underline" style={{ color: "#001E41" }}>usar</button>
                   </> : <span className="text-sm" style={{ color: C.sub }}>—</span>}
                 </CampoFin>
                 <CampoFin t="Repassar taxas">
@@ -1780,7 +1780,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
       <div className="flex items-center mb-5 flex-wrap gap-3">   {/* v920 — busca no canto esquerdo · v516 — mais espaço entre voltar, proposta e as guias */}
         <div className="text-sm flex items-center gap-4 flex-wrap" style={{ color: C.sub }}>
           {filtro ? (
-            <button onClick={voltar} className="flex items-center gap-1" style={{ color: C.accent }}>
+            <button onClick={voltar} className="flex items-center gap-1" style={{ color: "#001E41" }}>
               <ChevronRight size={14} style={{ transform: "rotate(180deg)" }} /> Voltar · {guiaFpp(filtro.guia).label}: <b>{filtro.valor}</b>{sub ? <> › Negociação: <b>{sub}</b></> : null} · {cards ? `${cards.length} negociação(ões) · ` : ""}{dados.length} ficha(s){q ? " (busca)" : ""}
             </button>
           ) : null}
@@ -1940,7 +1940,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                     <input type="checkbox" checked={sel.has(f.id)} onChange={() => toggle(f.id)} />
                     <span style={{ width: 34, display: "inline-flex", alignItems: "center" }}>
                       {grupo ? (
-                        <button onClick={() => abrirGrupo(grupo)} title={`${n} outra(s) cor(es) desta FPP`} className="inline-flex items-center text-[10px] font-semibold rounded px-0.5" style={{ color: C.accent }}>
+                        <button onClick={() => abrirGrupo(grupo)} title={`${n} outra(s) cor(es) desta FPP`} className="inline-flex items-center text-[10px] font-semibold rounded px-0.5" style={{ color: "#001E41" }}>
                           {gruposAbertos.has(grupo) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}+{n}
                         </button>
                       ) : filho ? <span style={{ color: C.sub, paddingLeft: 4 }}>↳</span> : null}
@@ -1955,15 +1955,15 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                   else if (c.k === "valorProposto") v = v != null ? brl(v) : "—";
                   else if (c.k === "margem") v = v != null ? pct(v) : "—";
                   else v = v ?? "—";
-                  if (c.cliente) return <td key={c.k} className="px-3 py-2 text-center whitespace-nowrap"><button onClick={() => { setGuia("cliente"); setFiltro({ guia: "cliente", valor: guiaFpp("cliente").chave(f) }); }} className="font-medium" style={{ color: C.accent }}>{typeof v === "string" ? sc(v) : v}</button></td>;
+                  if (c.cliente) return <td key={c.k} className="px-3 py-2 text-center whitespace-nowrap"><button onClick={() => { setGuia("cliente"); setFiltro({ guia: "cliente", valor: guiaFpp("cliente").chave(f) }); }} className="font-medium" style={{ color: "#001E41" }}>{typeof v === "string" ? sc(v) : v}</button></td>;
                   if (typeof v === "string" && /[A-ZÀ-Ý]{3}/.test(v) && !/^R\$/.test(v)) v = sc(v);   // v414
                   return <td key={c.k} className="px-3 py-2 text-center whitespace-nowrap" style={{ color: c.k === "item" ? C.text : C.sub, cursor: "pointer" }} onClick={() => editar(f)}>{v}</td>;   // v976 — uma linha só
                 })}
                 <td className="px-3 py-2 text-right whitespace-nowrap">
                   <button onClick={() => imprimirFicha(f, master)} title="Imprimir FPP (PDF)" className="p-1 rounded mr-1" style={{ color: C.text }}><Printer size={15} /></button>
-                  <button onClick={() => setProposta([f])} title="Gerar proposta" className="p-1 rounded mr-1" style={{ color: C.accent }}><FileText size={15} /></button>
+                  <button onClick={() => setProposta([f])} title="Gerar proposta" className="p-1 rounded mr-1" style={{ color: "#001E41" }}><FileText size={15} /></button>
                   <button onClick={() => clonar(f)} disabled={clonando === f.id} title="Clonar FPP (abre a cópia para edição)" className="p-1 rounded mr-1" style={{ color: C.blue, opacity: clonando === f.id ? 0.5 : 1 }}><Copy size={15} /></button>
-                  {onItemPadrao && <button onClick={() => onItemPadrao(f)} title={padroes[f.id] ? `Item padrão do cliente: ${padroes[f.id].join(", ")} (abrir)` : "Tornar item padrão do cliente"} className="p-1 rounded mr-1" style={{ color: C.accent }}><Star size={15} fill={padroes[f.id] ? C.accent : "none"} /></button>}
+                  {onItemPadrao && <button onClick={() => onItemPadrao(f)} title={padroes[f.id] ? `Item padrão do cliente: ${padroes[f.id].join(", ")} (abrir)` : "Tornar item padrão do cliente"} className="p-1 rounded mr-1" style={{ color: "#001E41" }}><Star size={15} fill={padroes[f.id] ? C.accent : "none"} /></button>}
                   <button onClick={() => excluir(f.id)} title="Excluir" className="p-1 rounded" style={{ color: "#E5484D" }}><Trash2 size={15} /></button>
                 </td>
               </tr>
@@ -2466,7 +2466,7 @@ function EstampaFpp({ a, mud, fppId, user }) {
       <span className="text-xs font-semibold" style={{ color: "#001E41" }}>Estampa</span>
       <span className="flex items-center gap-1 text-xs" style={{ color: C.sub }}>Largura {med("largura")} × Altura {med("altura")} cm</span>
       <input value={a.obsArte || ""} onChange={(e) => mud("obsArte", e.target.value.toUpperCase())} placeholder="detalhes (Pantone, posição…)" className="flex-1 min-w-[180px] px-2 py-1 rounded text-sm" style={sel} />
-      <label className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer" style={{ border: `1.5px dashed ${sobre ? "#001E41" : C.accent}`, color: C.accent, background: sobre ? "#fff" : C.accentSoft }}
+      <label className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer" style={{ border: `1.5px dashed ${sobre ? "#001E41" : C.accent}`, color: "#001E41", background: sobre ? "#fff" : C.accentSoft }}
         onDragOver={(e) => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); setSobre(true); } }} onDragLeave={() => setSobre(false)}
         onDrop={(e) => { e.preventDefault(); setSobre(false); adicionar(e.dataTransfer?.files); }}>
         <Paperclip size={12} /> Arquivos da estampa{l.length + pend.length ? ` (${l.length + pend.length})` : ""}
@@ -2691,7 +2691,7 @@ function CorRibana({ artigoDet, det, onDet, rotulo = "Cor da ribana" }) {
         {atual === "NOVA" && <option value="NOVA">{d.cor} (outra cor)</option>}
         <option value="OUTRA">+ Outra cor…</option>
       </select>
-      {atual === "NOVA" && <button type="button" onClick={() => setNovo({ ...d })} className="text-[11px] underline decoration-dotted" style={{ color: C.accent }}>cadastro da cor {d.cor}{d.fornecedorId ? "" : " · falta fornecedor"}</button>}
+      {atual === "NOVA" && <button type="button" onClick={() => setNovo({ ...d })} className="text-[11px] underline decoration-dotted" style={{ color: "#001E41" }}>cadastro da cor {d.cor}{d.fornecedorId ? "" : " · falta fornecedor"}</button>}
       {novo && <ArtigoDetModal nome={`${rotulo.replace(/^Cor d[ao] /i, "").toUpperCase()} ${novo.cor || ""}`.trim()} det={novo} categoria="AVIAMENTO" onClose={() => setNovo(null)} onSalvar={(x) => { onDet({ ...x, corNova: true }); setNovo(null); }} />}
     </div>
   );
@@ -2773,13 +2773,13 @@ function ArtigoNomeDet({ label, nome, det, categoria, onNome, onDet, onPick, pod
                 </div>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {mostra.map((m) => chip(m, fm))}
-                  {!todos && fm.membros.length > 10 && <button type="button" onMouseDown={(e) => { e.preventDefault(); setAbertos((o) => ({ ...o, [fm.k]: true })); }} className="text-[11px] px-2" style={{ color: C.accent }}>+{fm.membros.length - 10} cores</button>}
+                  {!todos && fm.membros.length > 10 && <button type="button" onMouseDown={(e) => { e.preventDefault(); setAbertos((o) => ({ ...o, [fm.k]: true })); }} className="text-[11px] px-2" style={{ color: "#001E41" }}>+{fm.membros.length - 10} cores</button>}
                 </div>
               </div>
             );
           })}
           {!lista.length && <div className="px-3 py-2 text-xs" style={{ color: C.sub }}>Nenhum artigo do estoque parecido.</div>}
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); novo(); }} className="w-full text-left px-3 py-2 text-sm font-semibold flex items-center gap-1" style={{ color: C.accent }}>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); novo(); }} className="w-full text-left px-3 py-2 text-sm font-semibold flex items-center gap-1" style={{ color: "#001E41" }}>
             <Plus size={14} /> Artigo novo: {nome}
           </button>
         </div>
@@ -2788,7 +2788,7 @@ function ArtigoNomeDet({ label, nome, det, categoria, onNome, onDet, onPick, pod
       {det?.novo && !det?.artigoId && (!det?.fornecedorId || !String(det?.cor || "").trim()) && <div className="text-[11px] mt-0.5 font-semibold" style={{ color: C.red }}>Artigo novo: preencha no + {[!det?.fornecedorId && "o fornecedor", !String(det?.cor || "").trim() && "a cor"].filter(Boolean).join(" e ")} (obrigatório).</div>}
       <ResumoDet det={det} categoria={categoria} />
       {podeVariar && det?.artigoId && !vc.length && (famDoDet(arts, det)?.length || 0) > 1 && (
-        <button type="button" onClick={() => setVariar(famDoDet(arts, det))} className="text-[11px] font-semibold mt-0.5" style={{ color: C.accent }}>+ Variar cores ({famDoDet(arts, det).length})</button>
+        <button type="button" onClick={() => setVariar(famDoDet(arts, det))} className="text-[11px] font-semibold mt-0.5" style={{ color: "#001E41" }}>+ Variar cores ({famDoDet(arts, det).length})</button>
       )}
       {vc.length > 0 && (
         <div className="text-[11px] mt-0.5" style={{ color: C.blue }}>
@@ -2893,7 +2893,7 @@ function FornecedorCombo({ forns, id, nome, onPick, onCriado }) {
             </div>
           )}
           {nq && !exato && !parecidos.length && (
-            <button type="button" disabled={criando} onMouseDown={(e) => { e.preventDefault(); criar(); }} className="flex items-center gap-1 w-full text-left px-3 py-2 text-sm font-semibold" style={{ color: C.accent, borderTop: `1px solid ${C.line}` }}>
+            <button type="button" disabled={criando} onMouseDown={(e) => { e.preventDefault(); criar(); }} className="flex items-center gap-1 w-full text-left px-3 py-2 text-sm font-semibold" style={{ color: "#001E41", borderTop: `1px solid ${C.line}` }}>
               <Plus size={14} /> {criando ? "Cadastrando…" : `Cadastrar “${q.trim().toUpperCase()}” (só o nome)`}
             </button>
           )}
@@ -2961,7 +2961,7 @@ function ArtigoDetModal({ nome, det, categoria, botao, semQtd, onClose, onSalvar
               <div className="flex gap-1 items-end"><label className="block flex-1"><div className="text-xs mb-1" style={{ color: C.sub }}>Código {k + 2}</div><input value={v.codigo || ""} onChange={(e) => setVars((l) => l.map((y, j) => (j === k ? { ...y, codigo: e.target.value.toUpperCase() } : y)))} className="w-full px-2 py-1.5 rounded text-sm" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text }} /></label>
                 <button type="button" onClick={() => setVars((l) => l.filter((_, j) => j !== k))} className="p-1.5" style={{ color: C.sub }}><X size={14} /></button></div>
             </div>)}
-            <button type="button" onClick={() => setVars((l) => [...l, { cor: "", codigo: "" }])} className="text-xs font-semibold" style={{ color: C.accent }}>+ outra cor / código do mesmo tecido</button>
+            <button type="button" onClick={() => setVars((l) => [...l, { cor: "", codigo: "" }])} className="text-xs font-semibold" style={{ color: "#001E41" }}>+ outra cor / código do mesmo tecido</button>
             {vars.length > 0 && <div className="text-[11px] mt-1" style={{ color: C.sub }}>Mesma FPP para todas as cores; no lançamento do pedido escolhe-se a cor de cada item (vai para compras).</div>}
           </div>}
           {!av && campo("Largura (m)", "largura", "ex.: 1,60")}
@@ -3029,7 +3029,7 @@ function AnexosFpp({ fppId, user }) {
         onDrop={(e) => { e.preventDefault(); setSobre(false); adicionar(e.dataTransfer.files); }}
         className="rounded-lg px-4 py-3 text-xs text-center mt-2" style={{ border: `2px dashed ${sobre ? C.accent : C.line}`, background: sobre ? C.accentSoft : C.panel2, color: C.sub }}>
         <Paperclip size={13} className="inline mr-1" />Arraste aqui layout, referência, ficha técnica do cliente… ou{" "}
-        <label className="cursor-pointer font-semibold" style={{ color: C.accent }}>selecione<input type="file" multiple className="hidden" onChange={(e) => { adicionar(e.target.files); e.target.value = ""; }} /></label>
+        <label className="cursor-pointer font-semibold" style={{ color: "#001E41" }}>selecione<input type="file" multiple className="hidden" onChange={(e) => { adicionar(e.target.files); e.target.value = ""; }} /></label>
         {ocup && <span className="ml-2" style={{ color: C.accent }}>enviando…</span>}
       </div>
 
@@ -3067,7 +3067,7 @@ function BarraFppCel({ r, f, salvar, salvando, editId }) {
 function ObsProducao({ valor, onChange }) {
   const [ab, setAb] = useState(!!String(valor || "").trim());
   if (!ab) return (
-    <button type="button" onClick={() => setAb(true)} className="flex items-center gap-1 text-xs font-semibold mt-3" style={{ color: C.accent }}>
+    <button type="button" onClick={() => setAb(true)} className="flex items-center gap-1 text-xs font-semibold mt-3" style={{ color: "#001E41" }}>
       <Plus size={14} /> Observação de produção
     </button>
   );
@@ -3148,7 +3148,7 @@ function CustoPeca({ valor, onRemover }) {
   );
 }
 function UnidadeSeg({ rend, onChange }) {
-  const b = (on) => ({ background: on ? C.accent : "#fff", color: on ? "#fff" : C.sub, border: `1px solid ${on ? C.accent : C.line}` });
+  const b = (on) => ({ background: on ? "#E9EDF3" : "#fff", color: on ? "#001E41" : C.sub, border: `1px solid ${on ? "#C5CDD8" : C.line}` });
   return (
     <div className="flex items-center justify-between gap-1 mb-1" style={{ height: 16 }}>   {/* v1146 — rótulo encurta em vez de encavalar no seletor */}
       <span className="text-xs truncate min-w-0" style={{ color: C.sub }} title={rend ? "Rendimento (peças por kg)" : "Consumo (metros por peça)"}>{rend ? "Rend." : "Consumo"}</span>
@@ -3183,7 +3183,7 @@ function MpExtras({ lista, onChange, cols }) {
           </div>
         );
       })}
-      <button onClick={() => onChange([...l, { nome: "", custo: "", modo: "RENDIMENTO", qtd: "" }])} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+      <button onClick={() => onChange([...l, { nome: "", custo: "", modo: "RENDIMENTO", qtd: "" }])} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}>
         <Plus size={14} /> Adicionar matéria-prima
       </button>
     </div>
@@ -3241,7 +3241,7 @@ function AvExtras({ lista, onChange }) {
           <div className="text-xs" style={{ color: C.sub }}>Adicionais: <b style={{ color: C.navy }}>{brl(somaAvExtras(l))}</b> por peça</div>
         </div>
       )}
-      <button onClick={() => onChange([...l, { desc: "", unidade: "UN", consumo: "", preco: "" }])} className="flex items-center gap-1 text-xs font-semibold mt-2" style={{ color: C.accent }}>
+      <button onClick={() => onChange([...l, { desc: "", unidade: "UN", consumo: "", preco: "" }])} className="flex items-center gap-1 text-xs font-semibold mt-2" style={{ color: "#001E41" }}>
         <Plus size={14} /> Adicionar aviamento
       </button>
     </div>
@@ -3274,7 +3274,7 @@ function ExtrasCustos({ lista, onChange, comDet }) {
           <div className="text-xs" style={{ color: C.sub }}>Extras: <b style={{ color: C.navy }}>{brl(somaExtras(l))}</b> por peça</div>
         </div>
       )}
-      <button onClick={() => onChange([...l, { desc: "", valor: "" }])} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+      <button onClick={() => onChange([...l, { desc: "", valor: "" }])} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}>
         <Plus size={14} /> Adicionar custo extra (R$ por peça)
       </button>
     </div>
@@ -3303,7 +3303,7 @@ function ValorPag({ valor, onChange, placeholder }) {
     return x;
   };
   const gravar = (n, p) => onChange(p ? `${n}%` : n);
-  const b = (on) => ({ background: on ? C.accent : "#fff", color: on ? "#fff" : C.sub });
+  const b = (on) => ({ background: on ? "#E9EDF3" : "#fff", color: on ? "#001E41" : C.sub });
   return (
     <div className="flex w-full h-full rounded overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
       <div className="flex text-xs font-semibold select-none" onMouseDown={(e) => e.preventDefault()}>
@@ -3597,7 +3597,7 @@ function ClienteCombo({ clientes, grupos = [], grupoSel, value, onType, onPick, 
               {c._grupo && <span className="mr-1.5 px-1.5 rounded text-[10px] font-bold" style={{ background: C.navy, color: "#fff" }}>GRUPO</span>}{sc(nome(c))}{c._grupo && <span className="text-[11px] ml-1" style={{ color: C.sub }}>· {(c.clientes || []).length} empresa(s)</span>}</button>
           ))}
           {!exato && (
-            <button tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); criar(); }} disabled={criando} className="block w-full text-left px-3 py-1.5 text-sm" style={{ color: C.accent, borderTop: lista.length ? `1px solid ${C.line}` : 0 }}>
+            <button tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); criar(); }} disabled={criando} className="block w-full text-left px-3 py-1.5 text-sm" style={{ color: "#001E41", borderTop: lista.length ? `1px solid ${C.line}` : 0 }}>
               {criando ? "Registrando…" : `+ Registrar "${q.trim().toUpperCase()}"`}
             </button>
           )}

@@ -74,7 +74,7 @@ export function SugestaoBotao({ user, tela }) {
   return (
     <>
       <button onClick={() => setAberto(true)} title="Sugerir uma melhoria no sistema" className="flex items-center justify-center rounded-full"
-        style={{ width: 30, height: 30, background: C.accentSoft, color: C.accent }}>
+        style={{ width: 30, height: 30, background: C.accentSoft, color: "#001E41" }}>
         <Lightbulb size={16} />
       </button>
       {aberto && <SugestaoModal user={user} tela={tela} onClose={() => setAberto(false)} />}
@@ -120,7 +120,7 @@ function SugestaoModal({ user, tela, onClose }) {
           <Eye size={14} /> {verMinhas ? "Escrever sugestão" : `Minhas sugestões${minhas ? ` (${minhas.length})` : ""}`}
         </button>
         <button onClick={onClose} className="px-4 py-2 rounded text-sm" style={btn(C.panel, C.sub, { border: `1px solid ${C.line}` })}>Fechar</button>
-        {!verMinhas && <button onClick={enviar} disabled={st === "enviando" || texto.trim().length < 10} className="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5"
+        {!verMinhas && <button onClick={enviar} disabled={st === "enviando" || texto.trim().length < 10} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5"
           style={btn(C.accent, "#fff", { opacity: st === "enviando" || texto.trim().length < 10 ? 0.5 : 1 })}>
           {st === "enviando" ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar sugestão
         </button>}
@@ -208,7 +208,7 @@ export function ConversaSugestao({ s, user, podeResponder, onFeito }) {
       {podeResponder && aberta && conv.some((x) => x.de === "MASTER") && <div>
         <textarea value={t} onChange={(e) => setT(e.target.value)} rows={2} placeholder="Sua resposta…" className="w-full rounded-lg px-2 py-1.5 text-sm outline-none" style={{ border: `1px solid ${C.line}` }} />
         {erro && <div className="text-xs" style={{ color: C.red }}>{erro}</div>}
-        <div className="flex justify-end mt-1"><button onClick={enviar} disabled={oc || t.trim().length < 2} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.blue, "#fff", { opacity: oc || t.trim().length < 2 ? 0.5 : 1 })}>{oc ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Responder</button></div>
+        <div className="flex justify-end mt-1"><button onClick={enviar} disabled={oc || t.trim().length < 2} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.blue, "#fff", { opacity: oc || t.trim().length < 2 ? 0.5 : 1 })}>{oc ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Responder</button></div>
       </div>}
     </div>
   );
@@ -272,13 +272,13 @@ export default function Desenvolvimento({ user }) {
               {s.status === "RECUSADA" ? "Motivo da recusa" : "Observação"}: {s.resposta}</div>}
             {s.respondidoEm && <div className="text-[11px] mt-1" style={{ color: C.sub }}>{s.status === "ACATADA" ? "Acatada" : "Recusada"} por {s.respondidoPor} em {dataHora(s.respondidoEm)}</div>}
             <div className="flex flex-wrap gap-2 mt-3">
-              {s.status === "NOVA" && <button onClick={() => simples(s, "ANALISE")} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.yellowSoft, C.yellow)}><Clock size={13} /> Em análise</button>}
-              {ABERTAS.includes(s.status) && <button onClick={() => setAcao({ s, tipo: "APROFUNDAR" })} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn("#F3E8FF", "#7E3AF2")}><MessageCircleQuestion size={13} /> Aprofundar</button>}   {/* v1006 */}
+              {s.status === "NOVA" && <button onClick={() => simples(s, "ANALISE")} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.yellowSoft, C.yellow)}><Clock size={13} /> Em análise</button>}
+              {ABERTAS.includes(s.status) && <button onClick={() => setAcao({ s, tipo: "APROFUNDAR" })} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn("#F3E8FF", "#7E3AF2")}><MessageCircleQuestion size={13} /> Aprofundar</button>}   {/* v1006 */}
               {ABERTAS.includes(s.status) && <>
-                <button onClick={() => setAcao({ s, tipo: "ACATAR" })} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.green, "#fff")}><CheckCircle2 size={13} /> Acatado</button>
-                <button onClick={() => setAcao({ s, tipo: "RECUSAR" })} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.redSoft, C.red)}><XCircle size={13} /> Recusar</button>
+                <button onClick={() => setAcao({ s, tipo: "ACATAR" })} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.green, "#fff")}><CheckCircle2 size={13} /> Acatado</button>
+                <button onClick={() => setAcao({ s, tipo: "RECUSAR" })} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.redSoft, C.red)}><XCircle size={13} /> Recusar</button>
               </>}
-              {["ACATADA", "RECUSADA"].includes(s.status) && <button onClick={() => simples(s, "REABRIR")} className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.panel2, C.sub)}><RotateCcw size={13} /> Reabrir</button>}
+              {["ACATADA", "RECUSADA"].includes(s.status) && <button onClick={() => simples(s, "REABRIR")} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1" style={btn(C.panel2, C.sub)}><RotateCcw size={13} /> Reabrir</button>}
             </div>
           </div>
         ))}
@@ -305,7 +305,7 @@ function Aprofundar({ user, s, onClose, onFeito }) {
     <Janela titulo={`Aprofundar a sugestão #${s.id}`} onClose={onClose}
       rodape={<>
         <button onClick={onClose} className="px-4 py-2 rounded text-sm" style={btn(C.panel, C.sub, { border: `1px solid ${C.line}` })}>Cancelar</button>
-        <button onClick={enviar} disabled={t.trim().length < 3 || st === "enviando"} className="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5" style={btn("#7E3AF2", "#fff", { opacity: t.trim().length < 3 || st === "enviando" ? 0.5 : 1 })}>
+        <button onClick={enviar} disabled={t.trim().length < 3 || st === "enviando"} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5" style={btn("#7E3AF2", "#fff", { opacity: t.trim().length < 3 || st === "enviando" ? 0.5 : 1 })}>
           {st === "enviando" ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar perguntas</button>
       </>}>
       <div className="text-xs mb-1" style={{ color: C.sub }}>{s.usuarioNome} · {dataHora(s.createdAt)}</div>
@@ -336,7 +336,7 @@ function Decidir({ user, s, tipo, onClose, onFeito }) {
     <Janela titulo={acatar ? `Acatar a sugestão #${s.id}` : `Recusar a sugestão #${s.id}`} onClose={onClose}
       rodape={<>
         <button onClick={onClose} className="px-4 py-2 rounded text-sm" style={btn(C.panel, C.sub, { border: `1px solid ${C.line}` })}>Cancelar</button>
-        <button onClick={enviar} disabled={!pode || st === "enviando"} className="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5"
+        <button onClick={enviar} disabled={!pode || st === "enviando"} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5"
           style={btn(acatar ? C.green : C.red, "#fff", { opacity: !pode || st === "enviando" ? 0.5 : 1 })}>
           {st === "enviando" ? <Loader2 size={14} className="animate-spin" /> : acatar ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
           {acatar ? "Confirmar acatamento" : "Recusar e avisar"}

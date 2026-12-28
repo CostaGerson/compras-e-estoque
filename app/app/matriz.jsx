@@ -710,7 +710,7 @@ function Lista({ titulo, sub, itens = [], set, cdb, variavelRh = null }) {
         </table>
       </div>
       <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-        <button onClick={add} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}><Plus size={14} /> Adicionar item</button>
+        <button onClick={add} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}><Plus size={14} /> Adicionar item</button>
       </div>
     </div>
   );
@@ -1033,7 +1033,7 @@ function TabelaFreelancer({ titulo, tab = [], set }) {
           </tr></tfoot>
         </table>
       </div>
-      <button onClick={add} className="flex items-center gap-1 text-xs font-semibold mt-2" style={{ color: C.accent }}><Plus size={14} /> Adicionar mês</button>
+      <button onClick={add} className="flex items-center gap-1 text-xs font-semibold mt-2" style={{ color: "#001E41" }}><Plus size={14} /> Adicionar mês</button>
     </Cartao>
   );
 }

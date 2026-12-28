@@ -327,7 +327,7 @@ function LinhaPedido({ p, aberto, onToggle, user, salvar, lancarEntrada, excluir
               <div className="rounded-lg p-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
                 <div className="flex items-center justify-between mb-2">
                   <b className="text-xs" style={{ color: C.navy }}>Previsão de recebimento</b>
-                  {!ed ? <button onClick={() => setEd({ condicao: p.condicao || "", entradaValor: p.entradaValor ?? "", despacho: p.despacho || "" })} className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: C.accent }}><Pencil size={11} /> editar</button>
+                  {!ed ? <button onClick={() => setEd({ condicao: p.condicao || "", entradaValor: p.entradaValor ?? "", despacho: p.despacho || "" })} className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: "#001E41" }}><Pencil size={11} /> editar</button>
                     : <span className="flex gap-2">
                         <button onClick={() => { salvar(p.id, { condicao: ed.condicao, entradaValor: ed.entradaValor === "" ? null : Number(String(ed.entradaValor).replace(/\./g, "").replace(",", ".")), despacho: ed.despacho || null }); setEd(null); }} className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: C.green }}><Save size={11} /> salvar</button>
                         <button onClick={() => setEd(null)} className="text-[11px]" style={{ color: C.sub }}>cancelar</button></span>}

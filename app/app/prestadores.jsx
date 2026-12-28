@@ -130,7 +130,7 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
                     {f.diarias.length > 1 && <button type="button" onClick={() => setF((x) => ({ ...x, diarias: x.diarias.filter((_, j) => j !== i) }))} style={{ color: C.sub }}><X size={14} /></button>}
                   </div>
                 ))}
-                <button type="button" onClick={() => setF((x) => ({ ...x, diarias: [...x.diarias, { turno: "NOITE", diaria: "", passagem: "" }] }))} className="text-[11px] font-semibold" style={{ color: C.accent }}>+ outro turno</button>
+                <button type="button" onClick={() => setF((x) => ({ ...x, diarias: [...x.diarias, { turno: "NOITE", diaria: "", passagem: "" }] }))} className="text-[11px] font-semibold" style={{ color: "#001E41" }}>+ outro turno</button>
               </div>
             </div>
           )}

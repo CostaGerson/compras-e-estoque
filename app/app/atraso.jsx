@@ -426,7 +426,7 @@ function Execucao({ user, id, atrasadas, voltar, ok }) {
   const doCliente = atrasadas.filter((t) => !e.cliente || t.parceiro === e.cliente);
   return (
     <div>
-      <button onClick={voltar} className="flex items-center gap-1 text-sm mb-3" style={{ color: C.accent }}><ArrowLeft size={15} /> Execuções judiciais</button>
+      <button onClick={voltar} className="flex items-center gap-1 text-sm mb-3" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Execuções judiciais</button>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <Gavel size={22} style={{ color: C.accent }} />
         <div className="flex-1"><div className="text-lg font-bold" style={{ color: C.navy }}>{e.titulo}</div>
@@ -518,7 +518,7 @@ function Execucao({ user, id, atrasadas, voltar, ok }) {
           onDrop={(x) => { x.preventDefault(); setArrasto(false); enviar(x.dataTransfer.files); }}>
           <div className="flex items-center mb-3">
             <div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Arquivos do processo</div>
-            <button onClick={() => ref.current?.click()} disabled={!!st} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+            <button onClick={() => ref.current?.click()} disabled={!!st} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}>
               {st === "anexo" ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Anexar
             </button>
             <input ref={ref} type="file" multiple className="hidden" onChange={(x) => { enviar(x.target.files); x.target.value = ""; }} />

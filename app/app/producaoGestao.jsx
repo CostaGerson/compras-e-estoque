@@ -443,7 +443,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
               <button onClick={() => setOrd({ k, dir: 1 })} className="flex items-center gap-0.5" style={{ color: C.sub }}><ChevronUp size={12} /> Ordenar</button>
               <button onClick={() => setOrd({ k, dir: -1 })} className="flex items-center gap-0.5" style={{ color: C.sub }}><ChevronDown size={12} /> Inverter</button>
               <span className="flex-1" />
-              {sel.length > 0 && <button onClick={() => setSel([])} className="font-semibold" style={{ color: C.accent }}>Limpar</button>}
+              {sel.length > 0 && <button onClick={() => setSel([])} className="font-semibold" style={{ color: "#001E41" }}>Limpar</button>}
             </div>
           </div>
         )}
@@ -849,7 +849,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
             {/* v1395 — entrega já realizada anteriormente: marca como entregue na data informada e encerra a tarefa de providenciar entrega */}
             {modo === "JA" && <div className="text-xs" style={{ color: C.sub }}>O pedido passa para Entregue (entrega feita anteriormente) e a tarefa de providenciar entrega é encerrada.</div>}
             {modo !== "ROTA" && <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={f.obs || ""} onChange={(x) => setF({ ...f, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>}
-            <button disabled={busy} onClick={modo === "JA" ? jaEntregue : definir} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: modo === "JA" ? C.green : C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Programar coleta" : modo === "JA" ? "Marcar como já entregue" : "Marcar retirada"}</button>
+            <button disabled={busy} onClick={modo === "JA" ? jaEntregue : definir} className="ce-bt ce-bt-p px-3 py-1.5 rounded font-semibold text-white" style={{ background: modo === "JA" ? C.green : C.accent }}>{busy ? "salvando…" : modo === "ROTA" ? "Lançar rota de entrega" : modo === "COLETA" ? "Programar coleta" : modo === "JA" ? "Marcar como já entregue" : "Marcar retirada"}</button>
           </div>}
         </div>}
       </div>
@@ -1278,7 +1278,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                 <div className="flex items-center mb-2"><div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Itens</div>
                   <button onClick={() => setItensLanc((v) => !v)} className="text-xs underline" style={{ color: C.sub }}>{itensLanc ? "ver status no PCP" : "ver grade e FPP"}</button></div>
                 {/* v1301 — itens como no Acompanhamento do comercial: status PCP de cada item; clique abre a linha do tempo (etapas) */}
-                {!itensLanc && <DetalhePcp user={user} numero={numero} op vazio={<div className="text-xs py-2" style={{ color: C.sub }}>Este pedido ainda não está no PCP. <button onClick={() => setItensLanc(true)} className="underline" style={{ color: C.accent }}>ver itens do lançamento</button></div>} />}
+                {!itensLanc && <DetalhePcp user={user} numero={numero} op vazio={<div className="text-xs py-2" style={{ color: C.sub }}>Este pedido ainda não está no PCP. <button onClick={() => setItensLanc(true)} className="underline" style={{ color: "#001E41" }}>ver itens do lançamento</button></div>} />}
                 {itensLanc && p.itens.map((i) => (
                   <div key={i.chave} className="flex items-center gap-3 py-2" style={{ borderTop: `1px solid ${C.line}` }}>
                     <div className="flex-1 min-w-0">
@@ -1289,7 +1289,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                     {i.fppId ? (
                       <div className="flex gap-1">
                         <button onClick={() => setVerFpp(i)} className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.text }}><FileText size={12} /> FPP {fmtFpp(i.fppNumero)}</button>
-                        <button onClick={() => editarFpp(i.fppId)} className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.accent }}><Pencil size={12} /> Editar</button>
+                        <button onClick={() => editarFpp(i.fppId)} className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}><Pencil size={12} /> Editar</button>
                       </div>
                     ) : <span className="text-xs" style={{ color: C.sub }}>sem FPP</span>}
                   </div>

@@ -110,7 +110,7 @@ export default function Financeiro({ user, telaInicial, irMetas }) {
       {tela.v !== "dash" && <NotasFlutuante user={user} aberto={notasAbertas} setAberto={setNotasAbertas} />}   {/* v1136 */}
       {migalhas.length > 1 && (
         <div className="flex items-center gap-1 text-[13px] mb-2 flex-wrap">
-          <button onClick={migalhas[migalhas.length - 2].go} className="flex items-center gap-1 mr-2 px-2 py-0.5 rounded" style={{ color: C.accent }}><ArrowLeft size={14} /> Voltar</button>
+          <button onClick={migalhas[migalhas.length - 2].go} className="flex items-center gap-1 mr-2 px-2 py-0.5 rounded" style={{ color: "#001E41" }}><ArrowLeft size={14} /> Voltar</button>
           {migalhas.map((m, i) => (
             <React.Fragment key={i}>
               {i > 0 && <ChevR size={13} style={{ color: C.sub }} />}
@@ -390,7 +390,7 @@ export function DadosFinanceiros({ user, ir }) {
     return (
       <div>
         <div className="flex items-center gap-1 text-sm mb-4">
-          <button onClick={() => setSub(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => setSub(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
           <button onClick={() => setSub(null)} style={{ color: C.sub }}>Dados financeiros</button>
           <ChevR size={13} style={{ color: C.sub }} />
           <span className="font-semibold">{nome}</span>
@@ -1582,7 +1582,7 @@ function PainelPrevisao({ user, comp, setComp }) {
             {/* v311 — bancos: só os resultados aqui; clicar abre a edição */}
             <div className="text-[11px] font-bold uppercase mt-3 mb-1 flex items-center justify-between" style={{ color: C.navy }}>
               <span>Caixa</span>
-              <button onClick={() => setModal({ tipo: "bancos" })} className="flex items-center gap-1 text-xs font-semibold normal-case" style={{ color: C.accent }}><Pencil size={12} /> editar saldos e limites</button>
+              <button onClick={() => setModal({ tipo: "bancos" })} className="flex items-center gap-1 text-xs font-semibold normal-case" style={{ color: "#001E41" }}><Pencil size={12} /> editar saldos e limites</button>
             </div>
             <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
               {[["Saldo geral", calc.caixa.saldoGeral, calc.caixa.saldoGeral >= 0 ? C.green : C.red], ["Limite total", calc.caixa.limiteTotal, C.sub],
@@ -1667,7 +1667,7 @@ function PainelPrevisao({ user, comp, setComp }) {
         <Modal titulo="Caixa — saldos e limites dos bancos" icone={Building2} onClose={() => setModal(null)} largura={960}>
             <div className="flex items-center justify-between mb-3">
               <div className="text-xs" style={{ color: C.sub }}>Saldo de cada banco. Saldo negativo = limite em uso (em vermelho quando passa do limite).</div>
-              <button onClick={addBanco} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}><Plus size={13} /> Banco</button>
+              <button onClick={addBanco} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> Banco</button>
             </div>
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase mb-1" style={{ color: C.sub }}>
               <span className="flex-1">Banco</span><span style={{ width: 150, textAlign: "right" }}>Saldo</span><span style={{ width: 150, textAlign: "right" }}>Limite</span>
@@ -1748,7 +1748,7 @@ function PainelPrevisao({ user, comp, setComp }) {
           <div style={{ borderTop: `1px solid ${C.line}` }}>
             <label className="flex items-center justify-between py-1.5 text-sm">
               <span style={{ color: C.sub }}>− Custo para entrega <span className="text-[11px]">· {digitado ? "digitado" : "pré-preenchido pela Matriz"}</span>
-                {digitado && calc.custoEntregaAuto > 0 && <button onClick={() => set("lbMesOperacao")(null)} className="ml-2 text-[11px] underline" style={{ color: C.accent }}>voltar ao calculado</button>}</span>
+                {digitado && calc.custoEntregaAuto > 0 && <button onClick={() => set("lbMesOperacao")(null)} className="ml-2 text-[11px] underline" style={{ color: "#001E41" }}>voltar ao calculado</button>}</span>
               <ValorIn value={digitado ? val("lbMesOperacao") : calc.custoEntregaAuto || null} onChange={set("lbMesOperacao")} width={150} /></label>
             <div className="ml-3 mb-1 text-[11px]" style={{ color: C.sub }}>
               {pr.custoMesOperacao != null ? <>custo da operação na Matriz oficial (sem dívidas) <b style={{ color: C.text }}>{moeda(pr.custoMesOperacao)}</b>/mês × <b style={{ color: C.text }}>{pr.mesesOperacao != null ? String(pr.mesesOperacao).replace(".", ",") : "—"}</b> mês(es) para entregar = <b style={{ color: C.text }}>{moeda(calc.custoEntregaAuto)}</b></>
@@ -2225,7 +2225,7 @@ function CardDoc({ c, user, comp, onArquivos, onExcluir, onMudou, onOfx, onExclu
               onChange={(e) => { onArquivos(e.target.files); e.target.value = ""; }} />
             <button onClick={() => inp.current?.click()}
               className="w-full flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium"
-              style={{ border: `1px dashed ${C.accent}`, color: C.accent, background: drag ? C.accentSoft : "transparent" }}>
+              style={{ border: `1px dashed ${C.accent}`, color: "#001E41", background: drag ? C.accentSoft : "transparent" }}>
               <Upload size={15} /> {arqs.length ? "Enviar mais" : mensalLanc ? `Enviar ${/FATURA/.test(tipo.codigo) ? "fatura" : "extrato"} mensal` : "Enviar PDF"}
             </button>
           </>
@@ -2246,7 +2246,7 @@ function CardDoc({ c, user, comp, onArquivos, onExcluir, onMudou, onOfx, onExclu
             ) : aceitaOfx ? (
               <>
                 <input ref={inpOfx} type="file" accept=".ofx" className="hidden" onChange={(e) => { onOfx(e.target.files); e.target.value = ""; }} />
-                <button onClick={() => inpOfx.current?.click()} className="flex-1 text-left text-xs" style={{ color: C.accent }}>OFX não enviado · <b>enviar ou arrastar o OFX aqui</b></button>
+                <button onClick={() => inpOfx.current?.click()} className="flex-1 text-left text-xs" style={{ color: "#001E41" }}>OFX não enviado · <b>enviar ou arrastar o OFX aqui</b></button>
               </>
             ) : <span className="flex-1 text-xs" style={{ color: C.sub }}>OFX não enviado</span>}
           </div>
@@ -2756,7 +2756,7 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
           <input type="date" value={periodo.ate} onChange={(e) => setPeriodo((x) => ({ ...x, ate: e.target.value }))}
             className="text-sm" style={{ outline: "none", border: "none", background: "transparent" }} />
           {(() => { const pd = periodoPadrao(comp, ano); return (periodo.de !== pd.de || periodo.ate !== pd.ate) ? (
-            <button onClick={() => setPeriodo(pd)} title="Voltar ao período inteiro" style={{ color: C.accent }}><Undo2 size={13} /></button>
+            <button onClick={() => setPeriodo(pd)} title="Voltar ao período inteiro" style={{ color: "#001E41" }}><Undo2 size={13} /></button>
           ) : null; })()}
         </div>
         <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={sel2}>
@@ -3591,7 +3591,7 @@ function DesmembrarModal({ user, lanc, contas, onClose, onSalvo }) {
         </div>
       ))}
       <div className="flex items-center justify-between mt-2">
-        <button onClick={() => setPartes((ps) => [...ps, { valor: resto ? fmt(resto) : "", contaId: null, historico: "" }])} className="flex items-center gap-1 text-sm font-medium" style={{ color: C.accent }}>
+        <button onClick={() => setPartes((ps) => [...ps, { valor: resto ? fmt(resto) : "", contaId: null, historico: "" }])} className="flex items-center gap-1 text-sm font-medium" style={{ color: "#001E41" }}>
           <Plus size={14} /> Adicionar parte
         </button>
         <div className="text-sm" style={{ color: Math.abs(resto) < 0.005 ? C.green : C.red }}>
@@ -4243,7 +4243,7 @@ function CardContabCategoria({ cat, user, docs, onSubir, onExcluir, acao }) {
           onChange={(e) => { onSubir(e.target.files); e.target.value = ""; }} />
         <button onClick={() => inp.current?.click()}
           className="w-full flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium"
-          style={{ border: `1px dashed ${C.accent}`, color: C.accent, background: drag ? C.accentSoft : "transparent" }}>
+          style={{ border: `1px dashed ${C.accent}`, color: "#001E41", background: drag ? C.accentSoft : "transparent" }}>
           <Upload size={15} /> {docs.length ? "Enviar mais" : `Enviar ${cat.formatos.join(" / ")}`}
         </button>
         {cat.multiplo && <div className="text-[11px] text-center" style={{ color: C.sub }}>aceita vários arquivos ou um ZIP</div>}
@@ -4667,7 +4667,7 @@ function Recebimentos({ user, comp, setComp }) {
               <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ color: cor, background: bg }}>{b.label}</span>
               <span className="text-xs" style={{ color: C.sub }}>{ls.length} linha(s) · R$ {brl(soma)}</span>
               <div className="flex-1 h-px" style={{ background: C.line }} />
-              <button onClick={() => novaLinha(b.bloco, b.titulo)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+              <button onClick={() => novaLinha(b.bloco, b.titulo)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}>
                 <Plus size={13} /> Nova linha
               </button>
             </div>

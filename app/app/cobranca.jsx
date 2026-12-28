@@ -327,7 +327,7 @@ export function EmailCobrancaModal({ user, contas, onClose }) {
                   </button>
                   <button onClick={() => abrir(g)} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}><Mail size={13} /> Abrir no e-mail</button>
                   {(() => { const s = envio[g.chave]; const ok = s && s.ok; return (
-                    <button onClick={() => enviar(g)} disabled={s === "enviando" || ok || !e.para} title={e.para ? "Enviar pelo sistema com as NFs em PDF" : "Informe o e-mail"} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: ok ? C.green : C.accent, opacity: s === "enviando" || !e.para ? 0.55 : 1 }}>
+                    <button onClick={() => enviar(g)} disabled={s === "enviando" || ok || !e.para} title={e.para ? "Enviar pelo sistema com as NFs em PDF" : "Informe o e-mail"} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: ok ? C.green : C.accent, opacity: s === "enviando" || !e.para ? 0.55 : 1 }}>
                       {s === "enviando" ? <Loader2 size={13} className="animate-spin" /> : ok ? <CheckCircle2 size={13} /> : <Send size={13} />} {s === "enviando" ? "Enviando…" : ok ? "Enviado" : "Enviar"}</button>); })()}
                 </div>
                 <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 2fr" }}>
@@ -455,7 +455,7 @@ export function DispararCardModal({ user, contas, onClose }) {
                     <input value={e.assunto} onChange={(x) => set(g.chave, "assunto", x.target.value)} className="w-full rounded-lg px-2 py-1 text-sm mt-0.5" style={{ border: `1px solid ${C.line}` }} /></label>
                   <textarea value={e.corpo} onChange={(x) => set(g.chave, "corpo", x.target.value)} rows={9} className="w-full rounded-lg px-2 py-1.5 text-sm" style={{ border: `1px solid ${C.line}` }} />
                   <div className="flex items-center gap-2 mt-2">
-                    <button onClick={() => enviar(g)} disabled={!imgs[g.chave] || !e.para || st === "enviando" || st?.ok} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
+                    <button onClick={() => enviar(g)} disabled={!imgs[g.chave] || !e.para || st === "enviando" || st?.ok} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white"
                       style={{ background: st?.ok ? C.green : (!imgs[g.chave] || !e.para) ? C.line : C.navy }}>
                       {st === "enviando" ? <Loader2 size={13} className="animate-spin" /> : st?.ok ? <CheckCircle2 size={13} /> : <Send size={13} />} {st?.ok ? "Enviado" : "Enviar"}</button>
                     {st?.ok && <span className="text-xs" style={{ color: C.green }}>para {st.para?.join(", ")}{st.anexos?.length ? ` · ${st.anexos.length} NF(s) anexada(s)` : ""}{st.semNf ? ` · ${st.semNf} título(s) sem NF` : ""}</span>}

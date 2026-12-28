@@ -31,7 +31,7 @@ function Tomador({ t, set, user }) {
   return (
     <div className="grid grid-cols-6 gap-2">
       <Campo t="CNPJ / CPF" cls="col-span-2"><div className="flex gap-1"><input value={fmtDoc(t.doc)} onChange={(e) => up("doc", dig(e.target.value))} className={inp} style={iS} placeholder="00.000.000/0000-00" />
-        <button type="button" onClick={buscar} disabled={busc} title="Buscar na Receita" className="px-2 rounded-md" style={{ border: `1px solid ${C.line}`, color: C.accent }}>{busc ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}</button></div></Campo>
+        <button type="button" onClick={buscar} disabled={busc} title="Buscar na Receita" className="px-2 rounded-md" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}>{busc ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}</button></div></Campo>
       <Campo t="Razão social" cls="col-span-3"><input value={t.nome || ""} onChange={(e) => up("nome", e.target.value.toUpperCase())} className={inp} style={iS} /></Campo>
       <Campo t="Inscrição municipal (opcional)"><input value={t.im || ""} onChange={(e) => up("im", dig(e.target.value).slice(0, 15))} className={inp} style={iS} placeholder="—" /></Campo>
       <Campo t="CEP"><input value={t.cep || ""} onChange={(e) => up("cep", dig(e.target.value).slice(0, 8))} className={inp} style={iS} /></Campo>

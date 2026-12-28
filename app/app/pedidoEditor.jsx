@@ -75,7 +75,7 @@ const descItem = (d) => ({ desconto: d, valorUnitario: fmtV(precoComDesconto(d))
 function DescontoPeca({ it, onChange }) {
   const d = it.desconto;
   const TipoBtn = ({ k, t }) => <button type="button" onClick={() => onChange({ ...d, tipo: k })} className="px-2 py-0.5 text-[11px] font-semibold rounded" style={{ background: d?.tipo === k ? "#fff" : "transparent", color: d?.tipo === k ? C.text : C.sub, boxShadow: d?.tipo === k ? "0 1px 2px rgba(0,0,0,.12)" : "none" }}>{t}</button>;
-  if (!d) return <button type="button" onClick={() => onChange({ tipo: "PCT", valor: "", base: it.valorUnitario })} className="text-[11px] mt-1" style={{ color: C.accent }}>+ desconto na peça</button>;
+  if (!d) return <button type="button" onClick={() => onChange({ tipo: "PCT", valor: "", base: it.valorUnitario })} className="text-[11px] mt-1" style={{ color: "#001E41" }}>+ desconto na peça</button>;
   return (
     <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[11px]">
       <span style={{ color: C.sub }}>Desconto</span>
@@ -299,7 +299,7 @@ export function GradeEditor({ grade, tamanhos, onChange, personalizada = null, o
         );
       })}
       {(faltam.length > 0 || (onPersonalizada && !personalizada)) && <div className="relative inline-block">
-        <button type="button" onClick={() => setMenu(!menu)} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.accent, border: `1px dashed ${C.accent}` }}><Plus size={12} /> {numerica ? "Inserir variação de grade" : "Inserir grade especial"}</button>
+        <button type="button" onClick={() => setMenu(!menu)} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: "#001E41", border: `1px dashed ${C.accent}` }}><Plus size={12} /> {numerica ? "Inserir variação de grade" : "Inserir grade especial"}</button>
         {menu && <div className="absolute z-20 mt-1 rounded-md shadow-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
           {faltam.map((k) => <button key={k} type="button" onClick={() => inserir(k)} className="block w-full text-left px-3 py-1.5 text-sm whitespace-nowrap hover:bg-gray-50" style={{ color: C.text }}>{G[k].menu}</button>)}
           {onPersonalizada && !personalizada && <button type="button" onClick={() => { setMenu(false); onPersonalizada(); }} className="block w-full text-left px-3 py-1.5 text-sm whitespace-nowrap hover:bg-gray-50" style={{ color: "#3D6799", borderTop: faltam.length ? `1px solid ${C.line}` : "none" }}>Personalizada <span className="text-xs" style={{ color: C.sub }}>(lista por peça: nome, número…)</span></button>}
@@ -1036,7 +1036,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           className="rounded-lg px-4 py-3 text-xs text-center mb-3" style={{ border: `2px dashed ${arrastando ? C.accent : C.line}`, background: arrastando ? C.accentSoft : C.panel2, color: C.sub }}>
           {envArq && <div className="font-semibold mb-1" style={{ color: C.accent }}>{envArq}</div>}
           <Paperclip size={14} className="inline mr-1" />Arraste aqui a OC do cliente, a solicitação, o layout, RAR/ZIP até 2 GB… (vários de uma vez) ou{" "}
-          <label className="cursor-pointer font-semibold" style={{ color: C.accent }}>selecione<input type="file" multiple className="hidden" onChange={(e) => { adicionarArquivos(e.target.files); e.target.value = ""; }} /></label>
+          <label className="cursor-pointer font-semibold" style={{ color: "#001E41" }}>selecione<input type="file" multiple className="hidden" onChange={(e) => { adicionarArquivos(e.target.files); e.target.value = ""; }} /></label>
           <div className="mt-1" style={{ fontSize: 11 }}><Wand2 size={11} className="inline mr-1" style={{ color: C.accent }} />O PDF da <b>solicitação de lançamento</b> (gerado pela skill do vendedor) preenche o pedido sozinho: cliente, faturamento, vendedor, OC, prazo, pagamento, itens, grade, valores, parâmetros, FPP e layout.</div>
         </div>
         {importando && <div className="rounded-lg px-3 py-2 mb-3 text-sm" style={{ background: C.accentSoft, color: C.accent }}><Wand2 size={14} className="inline mr-1" />Lendo a solicitação de lançamento…</div>}
@@ -1071,7 +1071,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                     <select value={a.categoria || "OUTRO"} onChange={(e) => setAnexos((l) => l.map((x, j) => (j === k ? { ...x, categoria: e.target.value } : x)))} className="flex-1 text-xs px-1 py-0.5 rounded outline-none" style={inp}>
                       {Object.entries(CATS).filter(([v]) => v !== "LAYOUT" || a.categoria === "LAYOUT").map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                     </select>
-                    {/pdf/i.test(a.tipo || a.nome) && !f.servico && !efetivado && <button type="button" onClick={() => lerAnexoSalvo(a)} style={{ color: C.accent }} title="Preencher o pedido com esta solicitação de lançamento"><Wand2 size={14} /></button>}
+                    {/pdf/i.test(a.tipo || a.nome) && !f.servico && !efetivado && <button type="button" onClick={() => lerAnexoSalvo(a)} style={{ color: "#001E41" }} title="Preencher o pedido com esta solicitação de lançamento"><Wand2 size={14} /></button>}
                     <button type="button" onClick={() => setAnexos((l) => l.filter((_, j) => j !== k))} style={{ color: "#C77" }} title="Remover"><Trash2 size={14} /></button>
                   </div>
                   {!a.id && <div className="text-[10px] mt-0.5" style={{ color: C.accent }}>novo · grava ao salvar</div>}
@@ -1195,7 +1195,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             </div>}
             {/* v792 — todo serviço tem anexos (layout, arte, referência…): saem com o item, como nos produtos */}
             <div className="flex items-center gap-2 flex-wrap" style={{ gridColumn: "1 / -1" }}>
-              <label className="text-[11px] px-2 py-1 rounded cursor-pointer" style={{ border: `1px dashed ${C.accent}`, color: C.accent, background: C.accentSoft }}
+              <label className="text-[11px] px-2 py-1 rounded cursor-pointer" style={{ border: `1px dashed ${C.accent}`, color: "#001E41", background: C.accentSoft }}
                 onDragOver={(e) => { if (e.dataTransfer?.types?.includes("Files")) e.preventDefault(); }}
                 onDrop={async (e) => { e.preventDefault(); const fs = Array.from(e.dataTransfer?.files || []); if (!fs.length) return; const add = []; for (const x of fs) { try { add.push({ nome: x.name, mime: x.type || null, base64: await subirArquivo(x, uid), categoria: "PERSONALIZACAO" }); } catch (er) { alerta(er.message); } } upItem(i, { anexos: [...(it.anexos || []), ...add] }); }}>
                 <Paperclip size={11} className="inline mr-0.5" />Anexos do serviço <span style={{ color: C.sub }}>· arraste ou clique</span>
@@ -1311,7 +1311,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                   <option value="">cor do tecido…</option>{it.fpp.cores.map((c) => <option key={c.cor} value={c.cor}>{c.cor}{c.codigo ? ` · ${c.codigo}` : ""}</option>)}
                 </select>}
                 {podeLancar && <span className="ml-auto flex gap-2">
-                  <button type="button" onClick={() => setFppModal(i)} className="text-xs underline" style={{ color: C.accent }}>trocar</button>
+                  <button type="button" onClick={() => setFppModal(i)} className="text-xs underline" style={{ color: "#001E41" }}>trocar</button>
                   <button type="button" onClick={() => tirarFpp(i)} className="text-xs underline" style={{ color: C.sub }}>tirar</button>
                 </span>}
               </> : <>
@@ -1411,8 +1411,8 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
               <div className="flex items-center justify-between mb-2">
                 <div className="font-semibold text-sm">Local de entrega {k + 1}</div>
                 <div className="flex gap-3 text-xs">
-                  <button type="button" onClick={() => upEnt(k, { endereco: f.clienteEndereco, local: e.local || f.clienteNome, contato: e.contato || f.clienteContato })} style={{ color: C.accent }}>usar dados do cliente</button>
-                  <button type="button" onClick={() => restanteNoLocal(k)} style={{ color: C.accent }}>pôr o restante aqui</button>
+                  <button type="button" onClick={() => upEnt(k, { endereco: f.clienteEndereco, local: e.local || f.clienteNome, contato: e.contato || f.clienteContato })} style={{ color: "#001E41" }}>usar dados do cliente</button>
+                  <button type="button" onClick={() => restanteNoLocal(k)} style={{ color: "#001E41" }}>pôr o restante aqui</button>
                   <button type="button" onClick={() => set("entregas", f.entregas.filter((_, j) => j !== k))} style={{ color: "#C77" }}><Trash2 size={14} /></button>
                 </div>
               </div>
@@ -1556,7 +1556,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         <textarea value={f.nfObs} onChange={(e) => set("nfObs", e.target.value)} rows={2} placeholder="texto adicional para a NF (o nº do pedido e a OC do cliente entram sozinhos)" className="w-full px-3 py-2 rounded outline-none text-sm mb-2" style={inp} />
         <div className="flex items-start gap-2 rounded px-3 py-2 text-sm" style={{ background: C.panel2 }}>
           <div className="flex-1"><span className="text-xs" style={{ color: C.sub }}>Sai na NF: </span><b>{obsNf}</b></div>
-          <button type="button" onClick={() => navigator.clipboard?.writeText(textoObsNf({ numero: f.numero || proximo, oc: f.oc, nfObs: f.nfObs }))} title="Copiar" style={{ color: C.accent }}><Copy size={15} /></button>
+          <button type="button" onClick={() => navigator.clipboard?.writeText(textoObsNf({ numero: f.numero || proximo, oc: f.oc, nfObs: f.nfObs }))} title="Copiar" style={{ color: "#001E41" }}><Copy size={15} /></button>
         </div>
       </Card>
       </fieldset>
@@ -1706,7 +1706,7 @@ function VendaFinalNort({ canal, vendaF, setVendaF, clienteFinal, setClienteFina
         </div>
       ))}
       <div className="flex items-center gap-3 mt-1">
-        <button type="button" onClick={() => set({ parcelas: [...vendaF.parcelas, { vencimento: mais30(emissao, vendaF.parcelas.length), valor: "", forma: vendaF.parcelas[0]?.forma || "" }] })} className="text-xs font-semibold flex items-center gap-1" style={{ color: C.accent }}><Plus size={13} /> Parcela</button>
+        <button type="button" onClick={() => set({ parcelas: [...vendaF.parcelas, { vencimento: mais30(emissao, vendaF.parcelas.length), valor: "", forma: vendaF.parcelas[0]?.forma || "" }] })} className="text-xs font-semibold flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={13} /> Parcela</button>
         {vendaF.parcelas.length > 0 && <span className="text-xs" style={{ color: Math.abs(soma - tot) < 0.01 ? C.green : C.red }}>Parcelas somam R$ {br(soma)}{Math.abs(soma - tot) < 0.01 ? "" : ` · diferença R$ ${br(tot - soma)}`}</span>}
       </div>
       <input value={vendaF.obs || ""} onChange={(e) => set({ obs: e.target.value })} placeholder="Observação da venda (opcional)" className="w-full px-2 py-1.5 rounded outline-none text-sm mt-3" style={inp} />
@@ -1737,7 +1737,7 @@ function DestinatarioTerceiro({ d, onChange }) {
         <div style={{ color: C.sub }}>{d.doc ? `CNPJ/CPF ${fmtDoc(d.doc)}` : "sem CNPJ/CPF"}{d.ie ? ` · IE ${d.ie}` : ""} · {[d.logradouro, d.numero, d.bairro, d.municipio && `${d.municipio}/${d.uf}`, d.cep].filter(Boolean).join(", ") || "sem endereço no cadastro"}</div>
         {(!d.doc || !d.municipio) && <div style={{ color: "#D92D20" }}>Falta {[!d.doc && "CNPJ/CPF", !d.municipio && "endereço completo"].filter(Boolean).join(" e ")} para emitir o documento fiscal.</div>}
       </div>
-      <button type="button" onClick={() => onChange(null)} className="underline" style={{ color: C.accent }}>trocar</button>
+      <button type="button" onClick={() => onChange(null)} className="underline" style={{ color: "#001E41" }}>trocar</button>
     </div>
   );
   return (

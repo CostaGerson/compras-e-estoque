@@ -366,7 +366,7 @@ function ManualModal({ user, onClose, onOk }) {
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar título, cliente, NF ou valor — ou cole a tabela de títulos do banco (vencimento e valor)…" className="w-full rounded-lg pl-8 pr-3 py-2 text-sm outline-none" style={inpS} />
       </div>
       {busca.trim() && vis.length > 0 && (
-        <button onClick={() => setSel((x) => new Set([...x, ...vis.map((t) => t.id)]))} className="mb-2 text-xs font-semibold underline" style={{ color: C.accent }}>Marcar os {vis.length} encontrados</button>
+        <button onClick={() => setSel((x) => new Set([...x, ...vis.map((t) => t.id)]))} className="mb-2 text-xs font-semibold underline" style={{ color: "#001E41" }}>Marcar os {vis.length} encontrados</button>
       )}
       {erro && <div className="mb-2 px-3 py-2 rounded-lg text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       {!abertos ? <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Carregando títulos em aberto…</div> : (

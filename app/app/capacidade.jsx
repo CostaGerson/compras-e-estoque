@@ -128,7 +128,7 @@ export default function Capacidade({ user, usarNaMeta, irMatriz, metasTela, volt
         <label className="text-xs" style={{ color: C.sub }}>Meta de peças · período em aberto{d ? ` (${abertosDe(d).map((i) => MES_LONGO[i].slice(0, 3).toUpperCase()).join(", ")})` : ""}
           <input value={total} onChange={(e) => setTotal(e.target.value.replace(/\D/g, ""))} onBlur={() => { setSim(null); carregar(); }} onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
             className="block mt-1 rounded-lg px-2 py-1.5 text-sm text-right font-bold" style={{ border: `1px solid ${C.line}`, width: 160 }} />
-          {d && metaPeriodo(d) > 0 && Number(total) !== metaPeriodo(d) && <button type="button" onClick={() => { setSim(null); carregar(String(metaPeriodo(d))); }} className="block mt-0.5 text-[10px] underline" style={{ color: C.accent }}>voltar às Metas ({int(metaPeriodo(d))})</button>}
+          {d && metaPeriodo(d) > 0 && Number(total) !== metaPeriodo(d) && <button type="button" onClick={() => { setSim(null); carregar(String(metaPeriodo(d))); }} className="block mt-0.5 text-[10px] underline" style={{ color: "#001E41" }}>voltar às Metas ({int(metaPeriodo(d))})</button>}
         </label>
       </div>
       {metasTela && <div className="p-2.5 rounded-lg mb-3 text-xs flex flex-wrap items-center gap-2" style={{ background: C.blueSoft, color: C.navy }}>
@@ -154,14 +154,14 @@ export default function Capacidade({ user, usarNaMeta, irMatriz, metasTela, volt
               <div className="text-2xl font-bold mt-1" style={{ color: C.navy }}>até {int(per.A.picoFreeDia)} <span className="text-sm font-semibold">freelancers/dia</span></div>
               <div className="text-xs mt-1" style={{ color: C.sub }}>{int(per.A.diarias)} diárias no período · freelancer {curto(per.A.freelancer)} · custo de MO {curto(per.A.custo)} no período</div>
               <div className="flex items-center gap-2 mt-2"><b className="text-lg" style={{ color: C.yellow }}>{pc(per.A.pct)}</b><span className="text-xs" style={{ color: C.sub }}>de freelancer</span>
-                <button onClick={() => criarSimulacao("A")} disabled={!!criando} className="ml-auto text-xs font-semibold flex items-center gap-1" style={{ color: C.accent }}>{criando === "A" ? <Loader2 size={12} className="animate-spin" /> : null} levar para Metas · cria Simulação A <ArrowRight size={12} /></button></div>
+                <button onClick={() => criarSimulacao("A")} disabled={!!criando} className="ml-auto text-xs font-semibold flex items-center gap-1" style={{ color: "#001E41" }}>{criando === "A" ? <Loader2 size={12} className="animate-spin" /> : null} levar para Metas · cria Simulação A <ArrowRight size={12} /></button></div>
             </div>}
             {per && <div className="rounded-xl p-4" style={{ background: C.panel, border: `2px solid ${C.green}` }}>
               <div className="text-[11px] font-bold tracking-wider" style={{ color: C.green }}>B · RECOMENDADO · {per.abertos[0]}–{per.abertos[per.abertos.length - 1]}</div>
               <div className="text-2xl font-bold mt-1" style={{ color: C.navy }}>+{per.B.contratar} <span className="text-sm font-semibold">contratações</span>{per.B.demitir ? <span className="text-sm font-semibold" style={{ color: C.red }}> −{per.B.demitir} desligamentos</span> : null} <span className="text-sm font-semibold" style={{ color: C.sub }}>+ até {int(per.B.picoFreeDia)} free/dia</span></div>
               <div className="text-xs mt-1" style={{ color: C.sub }}>Folha {curto(per.B.folha)} · freelancer {curto(per.B.freelancer)} · custo de MO {curto(per.B.custo)} no período ({per.B.custo <= per.A.custo ? "" : "+"}{curto(per.B.custo - per.A.custo)} vs A)</div>
               <div className="flex items-center gap-2 mt-2"><b className="text-lg" style={{ color: C.green }}>{pc(per.B.pct)}</b><span className="text-xs" style={{ color: C.sub }}>de freelancer</span>
-                <button onClick={() => criarSimulacao("B")} disabled={!!criando} className="ml-auto text-xs font-semibold flex items-center gap-1" style={{ color: C.accent }}>{criando === "B" ? <Loader2 size={12} className="animate-spin" /> : null} levar para Metas · cria Simulação B <ArrowRight size={12} /></button></div>
+                <button onClick={() => criarSimulacao("B")} disabled={!!criando} className="ml-auto text-xs font-semibold flex items-center gap-1" style={{ color: "#001E41" }}>{criando === "B" ? <Loader2 size={12} className="animate-spin" /> : null} levar para Metas · cria Simulação B <ArrowRight size={12} /></button></div>
             </div>}
           </div>
 

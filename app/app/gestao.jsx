@@ -57,7 +57,7 @@ export default function Gestao({ user, master, money, irMatriz, telaInicial }) {
     <div>
       {tela.v !== "painel" && (
         <div className="flex items-center gap-1 text-sm mb-4">
-          <button onClick={voltar} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: C.accent }}>
+          <button onClick={voltar} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}>
             <ArrowLeft size={15} /> Voltar
           </button>
           <button onClick={voltar} className="hover:underline" style={{ color: C.sub }}>Gestão</button>
@@ -1008,7 +1008,7 @@ function LancamentoModal({ user, d, mes, onClose, onSalvo }) {
         <input value={novoSeg} onChange={(e) => setNovoSeg(e.target.value)} placeholder="NOVO CANAL"
           className="rounded-lg px-2 py-1 text-xs uppercase" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.text }} />
         <button onClick={() => { const s = novoSeg.toUpperCase().trim(); if (s && !(s in rec)) setRec((x) => ({ ...x, [s]: "" })); setNovoSeg(""); }}
-          className="text-xs font-semibold" style={{ color: C.accent }}>+ acrescentar canal</button>
+          className="text-xs font-semibold" style={{ color: "#001E41" }}>+ acrescentar canal</button>
         <div className="flex-1" />
         <div className="text-xs" style={{ color: C.sub }}>soma: <b style={{ color: C.text }}>R$ {brl(total)}</b></div>
       </div>

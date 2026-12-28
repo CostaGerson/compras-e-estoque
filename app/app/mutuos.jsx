@@ -116,7 +116,7 @@ function Docs({ l, d, user, post, setModal }) {
           <td className="px-3 whitespace-nowrap">{dBR(x.dataDoc)}</td><td className="px-3 whitespace-nowrap">{x.novoVencimento ? dBR(x.novoVencimento) : "—"}</td>
           <td className="px-3 font-semibold whitespace-nowrap" style={{ color: cor }}>{t}</td>
           <td className="px-3 text-right whitespace-nowrap">
-            {x.situacao === "MINUTA" && !geral && <button onClick={() => setModal({ t: "assinado", x })} className="font-semibold underline mr-2" style={{ color: C.accent }}>anexar assinado</button>}
+            {x.situacao === "MINUTA" && !geral && <button onClick={() => setModal({ t: "assinado", x })} className="font-semibold underline mr-2" style={{ color: "#001E41" }}>anexar assinado</button>}
             {x.situacao !== "ASSINADO" && ["ADITIVO", "QUITACAO"].includes(x.tipo) && <a href={`/api/fin/mutuos?u=${user.id}&doc=${x.id}&pdf=1`} target="_blank" rel="noopener" className="font-semibold underline mr-2" style={{ color: C.red }}>PDF</a>}
             <a href={`/api/fin/mutuos?u=${user.id}&doc=${x.id}&baixar=1`} title="Baixar" className="inline-block align-middle mr-2" style={{ color: C.navy }}><Download size={14} /></a>
             <button title="Excluir do arquivo" onClick={async () => { if (await confirmar(`Excluir "${x.nome}" do arquivo?\n\nNão dá para desfazer.`)) post({ acao: "excluirDoc", id: x.id }, "Documento excluído."); }} className="align-middle" style={{ color: C.sub }}><Trash2 size={14} /></button></td>

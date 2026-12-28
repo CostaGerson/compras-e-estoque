@@ -295,7 +295,7 @@ export default function AnaliseCorte({ user, setor = "CORTE" }) {
 
       {d && !d.analise && (
         <div className="rounded-xl p-6 text-center text-sm" style={{ background: C.panel, border: `1px dashed ${C.line}`, color: C.sub }}>
-          Sem análise de {nomeMes(comp)}. {T.manual ? <button onClick={criarVazia} className="underline font-semibold" style={{ color: C.accent }}>Começar o preenchimento</button> : <>Importe a planilha {T.de} ou <button onClick={criarVazia} className="underline font-semibold" style={{ color: C.accent }}>preencha à mão</button>.</>}
+          Sem análise de {nomeMes(comp)}. {T.manual ? <button onClick={criarVazia} className="underline font-semibold" style={{ color: "#001E41" }}>Começar o preenchimento</button> : <>Importe a planilha {T.de} ou <button onClick={criarVazia} className="underline font-semibold" style={{ color: "#001E41" }}>preencha à mão</button>.</>}
         </div>
       )}
 
@@ -339,7 +339,7 @@ export default function AnaliseCorte({ user, setor = "CORTE" }) {
                   return (
                     <tr key={k}><td className="py-1">{rot}
                         <div className="text-[10px]" style={{ color: ed ? C.yellow : C.sub }}>
-                          {ed ? <>alterado · sistema {brl(auto)} ({fonte}) <button onClick={() => sAuto(k, r2(auto), false)} className="underline font-semibold" style={{ color: C.accent }}>voltar ao do sistema</button></> : <>do sistema ({fonte}){atualizado ? ` · atualizado ${atualizado.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}</>}
+                          {ed ? <>alterado · sistema {brl(auto)} ({fonte}) <button onClick={() => sAuto(k, r2(auto), false)} className="underline font-semibold" style={{ color: "#001E41" }}>voltar ao do sistema</button></> : <>do sistema ({fonte}){atualizado ? ` · atualizado ${atualizado.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}</>}
                         </div></td>
                       <td />
                       <td className="text-right pl-2"><input value={f[k]} onChange={(e) => sAuto(k, e.target.value)} className={inp} style={{ ...inpS, width: 110, borderColor: ed ? C.yellow : C.line }} /></td></tr>);

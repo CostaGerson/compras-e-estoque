@@ -131,7 +131,7 @@ export default function NfDevolucaoModal({ id, user, onClose }) {
                   <button onClick={() => set("volumes", arr.filter((_, j) => j !== i))}><Trash2 size={13} style={{ color: C.sub }} /></button>
                 </div>;
               })}
-              <button onClick={() => set("volumes", [...(n.volumes || []), { qVol: 1, esp: "CAIXA", pesoB: "" }])} className="flex items-center gap-1 mt-1 font-semibold" style={{ color: C.accent }}><Plus size={13} /> volume</button>
+              <button onClick={() => set("volumes", [...(n.volumes || []), { qVol: 1, esp: "CAIXA", pesoB: "" }])} className="flex items-center gap-1 mt-1 font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> volume</button>
             </div>
             <div className="col-span-3"><Campo rot="Informações complementares (escreva o motivo)"><textarea value={n.infCpl || ""} onChange={(e) => set("infCpl", e.target.value)} rows={3} className={inp} style={iS} /></Campo></div>
           </div>

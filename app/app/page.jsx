@@ -499,7 +499,7 @@ function HomeApp() {
           {(() => {
             const pai = paiVoltar();
             if (view === "agenda") return null;   // v1229 — a Agenda ocupa a tela toda (cobria o botão): o Voltar fica no cabeçalho dela
-            return pai && <button onClick={() => irInicio(pai)} className="flex items-center gap-1 mb-2 px-2 py-0.5 rounded text-[13px]" style={{ color: C.accent }}><IcoVoltar size={14} /> Voltar</button>;
+            return pai && <button onClick={() => irInicio(pai)} className="flex items-center gap-1 mb-2 px-2 py-0.5 rounded text-[13px]" style={{ color: "#001E41" }}><IcoVoltar size={14} /> Voltar</button>;
           })()}
           {noAtual?.filhos && !noAtual.pagina && <CardsGrupo grupo={noAtual} ir={ir} user={user} />}
           {view === "compras" && (pode("pic") || pode("comprasPedidos")) && <PainelCompras ir={ir} />}   {/* v486 */}
@@ -1111,7 +1111,7 @@ function Notificacoes({ user, perfil, onIrEstoque, onMudou }) {
                     <span className={mob ? "" : "group-hover:hidden"}>{a.nfNumero ? `NF ${a.nfNumero}` : ""}</span>
                     {!mob && (aba === "pendentes"
                       ? <button onClick={(e) => { e.stopPropagation(); acao({ acao: "resolvido", id: a.id }); }} className="hidden group-hover:inline text-xs font-semibold" style={{ color: C.green }}>Resolver</button>
-                      : <button onClick={(e) => { e.stopPropagation(); acao({ acao: "reabrir", id: a.id }); }} className="hidden group-hover:inline text-xs font-semibold" style={{ color: C.accent }}>Reabrir</button>)}
+                      : <button onClick={(e) => { e.stopPropagation(); acao({ acao: "reabrir", id: a.id }); }} className="hidden group-hover:inline text-xs font-semibold" style={{ color: "#001E41" }}>Reabrir</button>)}
                   </div>
                 </div>
                 {on && (
@@ -1128,7 +1128,7 @@ function Notificacoes({ user, perfil, onIrEstoque, onMudou }) {
               </div>
             );
           })}
-          {lista.length > vis.length && <button onClick={() => setLim((n) => n + 200)} className="w-full py-3 text-xs font-semibold" style={{ color: C.accent }}>Mostrar mais ({lista.length - vis.length})</button>}
+          {lista.length > vis.length && <button onClick={() => setLim((n) => n + 200)} className="w-full py-3 text-xs font-semibold" style={{ color: "#001E41" }}>Mostrar mais ({lista.length - vis.length})</button>}
         </div>
       </div>
     </div>
@@ -1295,7 +1295,7 @@ function Mensagens({ user, onMudou }) {
             <button onClick={() => responderConvite(m, "DEPOIS")} className="text-xs px-3 py-1.5 rounded" style={{ background: C.panel2, color: C.sub, border: `1px solid ${C.line}` }}>Decidir depois</button>
           </> : <span className="text-xs font-semibold px-2 py-1 rounded" style={m.convite === "CONFIRMADO" ? { background: C.greenSoft, color: C.green } : { background: C.panel2, color: C.sub }}>
             {m.convite === "CONFIRMADO" ? "✓ Confirmado — está na sua agenda" : m.convite === "RECUSADO" ? "Convite recusado" : m.convite === "CANCELADO" ? "Evento cancelado" : "Convite retirado"}</span>}
-          {m.convite === "RECUSADO" && <button onClick={() => responderConvite(m, "CONFIRMAR")} className="text-xs" style={{ color: C.accent }}>Mudar para confirmar</button>}
+          {m.convite === "RECUSADO" && <button onClick={() => responderConvite(m, "CONFIRMAR")} className="text-xs" style={{ color: "#001E41" }}>Mudar para confirmar</button>}
           {m.convite === "CONFIRMADO" && <button onClick={() => responderConvite(m, "RECUSAR")} className="text-xs" style={{ color: C.sub }}>Não vou mais</button>}
         </div>}
         <div className="flex gap-2 mt-3 flex-wrap items-center">
@@ -1803,14 +1803,14 @@ function LancarPP({ user }) {
                 PORTAL{p.portalNumero ? ` Nº ${String(p.portalNumero).padStart(4, "0")}` : ""}{!p.efetivadoEm ? ` · ${{ EM_ABERTO: "EM ABERTO (cliente montando)", RECEBENDO_DETALHES: "RECEBENDO DETALHES", LIBERADO: "LIBERADO P/ PRODUÇÃO" }[p.portalStatus] || "CONFERIR"}` : ""}</div>}</div>
             <div className="flex-1 min-w-0">{p.clienteNome || "—"}{p.identificador ? <b style={{ color: C.accent }}> - {p.identificador}</b> : null}
               {(p.anexos || []).length > 0 && <div className="flex flex-wrap gap-1 mt-0.5">
-                {p.anexos.map((a) => <button key={a.id} onClick={() => window.open(`/api/pp/${p.id}?anexo=${a.id}&_u=${user?.id}`, "_blank")} className="text-[11px] px-1.5 rounded truncate" style={{ maxWidth: 180, color: C.accent, border: `1px solid ${C.line}` }} title={a.nome}>📎 {a.nome}</button>)}
+                {p.anexos.map((a) => <button key={a.id} onClick={() => window.open(`/api/pp/${p.id}?anexo=${a.id}&_u=${user?.id}`, "_blank")} className="text-[11px] px-1.5 rounded truncate" style={{ maxWidth: 180, color: "#001E41", border: `1px solid ${C.line}` }} title={a.nome}>📎 {a.nome}</button>)}
               </div>}</div>
             <div className="w-24" style={{ color: C.sub }}>{p.oc || "—"}</div>
             <div className="w-20 text-right" style={{ color: C.sub }}>{p._count?.itens ?? 0}</div>
             {veVal && <div className="w-32 text-right" style={{ color: C.accent, fontWeight: 600 }}>{p.valorTotal != null ? ppMoney(p.valorTotal) : "—"}</div>}
             <div className="w-40 flex justify-center gap-2 text-xs font-semibold">
               {[["temPv", "arquivoPedidoPdf", "PV"], ["temOp", "arquivoOpPdf", "OP"], ["temPc", "arquivoPcPdf", "PC"], ["temLanc", "arquivoLancPdf", "SOL"]].filter(([k]) => p[k]).map(([k, campo, t]) => (
-                <button key={k} onClick={() => abrirPdf(p, campo)} className="px-1.5 rounded" style={{ color: C.accent, border: `1px solid ${C.line}` }} title="Abrir PDF">{t}</button>
+                <button key={k} onClick={() => abrirPdf(p, campo)} className="px-1.5 rounded" style={{ color: "#001E41", border: `1px solid ${C.line}` }} title="Abrir PDF">{t}</button>
               ))}
               {p.origem === "PEDIDOS" && <span className="px-1.5 rounded" style={{ color: C.sub, background: C.panel2 }} title="Veio do upload de PV/OP">KM</span>}
             </div>
@@ -2446,7 +2446,7 @@ function AutocompleteArtigo({ artigos, onPick, onNovo, prioritarios = [], fornec
           ))}
           {onNovo && (
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onNovo(); setAberto(false); }}
-              className="w-full text-left px-3 py-2 flex items-center gap-1 text-sm font-medium" style={{ color: C.accent, background: C.accentSoft, position: "sticky", bottom: 0 }}>
+              className="w-full text-left px-3 py-2 flex items-center gap-1 text-sm font-medium" style={{ color: "#001E41", background: C.accentSoft, position: "sticky", bottom: 0 }}>
               <Plus size={14} /> Cadastrar novo artigo
             </button>
           )}
@@ -2554,7 +2554,7 @@ function FME({ user, perfil }) {
           {vis.length === 0 && <div className="px-4 py-6 text-sm" style={{ color: C.sub }}>{linhas.length ? "Nada com essa busca." : "Nenhuma FME ainda. Clique em “Nova FME”."}</div>}
           {vis.map((l) => (
             <div key={l.it.id} className="px-4 py-2.5 text-sm text-center" style={{ ...G, borderBottom: `1px solid ${C.line}` }}>
-              <button onClick={() => setHist(l.f.id)} className="font-semibold hover:underline" style={{ color: C.accent }} title="Histórico da FME">{l.f.numero}</button>
+              <button onClick={() => setHist(l.f.id)} className="font-semibold hover:underline" style={{ color: "#001E41" }} title="Histórico da FME">{l.f.numero}</button>
               <div style={{ color: C.sub }}>{quando(l.f.data || l.f.createdAt)}</div>
               <div className="truncate" style={{ color: C.text }} title={l.f.responsavelSetor || ""}>{l.f.responsavelSetor || "—"}</div>
               <div className="font-semibold" style={{ color: l.pedido ? C.navy || C.text : C.sub }}>{l.pedido || "—"}</div>
@@ -3098,7 +3098,7 @@ function FornecedoresPane({ fornecedores, onSaved }) {
             <In label={i === 0 ? "Razão social (opcional)" : ""} value={c.razaoSocial} onChange={(e) => setC(i, "razaoSocial", e.target.value)} />
           </div>
         ))}
-        <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs mb-4" style={{ color: C.accent }}>+ adicionar outro CNPJ</button>
+        <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs mb-4" style={{ color: "#001E41" }}>+ adicionar outro CNPJ</button>
         {erro && <div className="text-xs mb-3" style={{ color: "#D64545" }}>{erro}</div>}
         <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p px-4 py-2 rounded font-semibold w-full" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>{salvando ? "Salvando…" : "Salvar fornecedor"}</button>
       </div>
@@ -3255,7 +3255,7 @@ function FornecedorEditModal({ fornecedor, onClose, onSaved }) {
               <button onClick={() => removeC(i)} className="px-2 py-1.5 rounded" style={{ color: "#B42318", border: `1px solid ${C.line}` }} title="Remover">×</button>
             </div>
           ))}
-          <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: C.accent }}>+ adicionar outro CNPJ</button>
+          <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: "#001E41" }}>+ adicionar outro CNPJ</button>
 
           {erro && <div className="text-xs mt-3" style={{ color: "#D64545" }}>{erro}</div>}
         </div>
@@ -3651,7 +3651,7 @@ function ArtigosPaneBase({ artigos, fornecedores, master, money, onSaved, modoEs
         <div className="flex flex-wrap items-center gap-1.5 mb-2 text-xs" style={{ color: C.sub }}>
           <Eye size={13} /> Colunas ocultas:
           {ocultas.map((k) => <button key={k} onClick={() => mudarOcultas((o) => o.filter((x) => x !== k))} className="px-2 py-0.5 rounded-full" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.text }} title="Mostrar de novo">{COLS_NOME[k] || k} ✕</button>)}
-          <button onClick={() => mudarOcultas(() => [])} className="px-2 py-0.5 font-semibold" style={{ color: C.accent }}>mostrar todas</button>
+          <button onClick={() => mudarOcultas(() => [])} className="px-2 py-0.5 font-semibold" style={{ color: "#001E41" }}>mostrar todas</button>
         </div>
       )}
       <div style={{ background: C.panel, border: `1px solid ${C.line}` }} className="rounded-lg overflow-x-auto">
@@ -4042,8 +4042,8 @@ function MovimentoModal({ artigo, onClose }) {
                       {!m.nf && !m.fme ? <span style={{ color: C.line }}>—</span> : null}
                     </div>
                     <div className="w-20 flex items-center justify-end gap-2">
-                      {m.fiscalNotaId && VolNfComp && <button onClick={() => setVolNf(m.fiscalNotaId)} title="Volumes e etiquetas desta NF (ex.: dividir em 2 volumes e reimprimir)" style={{ color: C.accent }}><TagIco size={14} /></button>}
-                      {m.podeSubstituir && <button onClick={() => substituir(m)} title="Substituir a etiqueta (corrigir os dados deste volume)" style={{ color: C.accent }}><IcoSubst size={15} /></button>}
+                      {m.fiscalNotaId && VolNfComp && <button onClick={() => setVolNf(m.fiscalNotaId)} title="Volumes e etiquetas desta NF (ex.: dividir em 2 volumes e reimprimir)" style={{ color: "#001E41" }}><TagIco size={14} /></button>}
+                      {m.podeSubstituir && <button onClick={() => substituir(m)} title="Substituir a etiqueta (corrigir os dados deste volume)" style={{ color: "#001E41" }}><IcoSubst size={15} /></button>}
                       {m.podeExcluir && <button onClick={() => excluir(m)} title="Excluir este lançamento (vai para a lixeira)" style={{ color: C.sub }}><Trash2 size={14} /></button>}
                     </div>
                   </div>
@@ -4380,7 +4380,7 @@ function ClientesPane({ master, money }) {
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs" style={{ color: C.sub }}>{c.telefones || "—"}</td>
                 <td className="px-3 py-2 text-xs" style={{ color: C.sub, maxWidth: 200 }}><div className="truncate" title={c.emailNf || ""}>{c.emailNf || "—"}</div></td>
                 <td className="px-3 py-2 text-right"><button onClick={(e) => { e.stopPropagation(); setVerHist(c); }} title="Ver histórico de compras"
-                  className="tabular-nums" style={{ color: C.accent, fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}>{c._count?.notas ?? 0}</button></td>
+                  className="tabular-nums" style={{ color: "#001E41", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}>{c._count?.notas ?? 0}</button></td>
               </tr>
             ))}
           </tbody>
@@ -4540,7 +4540,7 @@ function SituacaoIcms({ cliente, cnpj, uf, onIe }) {
       {r?.error ? <span style={{ color: C.red }}>{r.error}</span>
         : r ? <span><b style={{ color: r.contribuinte ? C.green : C.accent }}>{r.contribuinte ? "contribuinte" : "NÃO contribuinte"}</b>{r.situacao ? ` · ${r.situacao}` : ""}{r.fonte ? ` · ${r.fonte}` : ""}{r.em ? ` · ${new Date(r.em).toLocaleDateString("pt-BR")}` : ""}{!r.contribuinte ? " · venda para fora de MG sai com DIFAL" : ""}</span>
         : <span style={{ color: C.sub }}>não consultado</span>}
-      <button type="button" onClick={consultar} disabled={busy || String(cnpj || "").replace(/\D/g, "").length < 14 || !uf} className="ml-auto px-2 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.accent, opacity: busy ? 0.6 : 1 }}>{busy ? "consultando…" : "Consultar SEFAZ"}</button>
+      <button type="button" onClick={consultar} disabled={busy || String(cnpj || "").replace(/\D/g, "").length < 14 || !uf} className="ml-auto px-2 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: "#001E41", opacity: busy ? 0.6 : 1 }}>{busy ? "consultando…" : "Consultar SEFAZ"}</button>
     </div>
   );
 }
@@ -4932,7 +4932,7 @@ function FornecedoresBancoPane({ master, money, perfil }) {
                 <td className="px-3 py-2 whitespace-nowrap text-xs" style={{ color: C.sub }}>{f.municipio ? `${f.municipio}${f.uf ? "/" + f.uf : ""}` : "—"}</td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs" style={{ color: C.sub }}>{f.telefones || f.telefone || "—"}</td>
                 <td className="px-3 py-2 text-right"><button onClick={(e) => { e.stopPropagation(); setVerMov(f); }} title="Ver histórico de compras"
-                  className="tabular-nums" style={{ color: C.accent, fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}>{f._count?.nfs ?? 0}</button></td>
+                  className="tabular-nums" style={{ color: "#001E41", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}>{f._count?.nfs ?? 0}</button></td>
               </tr>
             ))}
           </tbody>
@@ -5000,7 +5000,7 @@ function FornecedorFullModal({ fornecedor, onClose, onSaved }) {
               <In label={i === 0 ? "Razão social do CNPJ" : ""} value={c.razaoSocial} onChange={(e) => setC(i, "razaoSocial", e.target.value)} />
             </div>
           ))}
-          <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: C.accent }}>+ adicionar outro CNPJ</button>
+          <button onClick={() => setCnpjs((cs) => [...cs, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: "#001E41" }}>+ adicionar outro CNPJ</button>
 
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>ENDEREÇO COMPLETO</div>
           <div className="grid grid-cols-6 gap-3">
@@ -5396,7 +5396,7 @@ function UsuarioModal({ usuario, onClose, onSaved, onSavedUser, self }) {
           <div className="flex items-center gap-4 mb-4">
             <Avatar foto={f.fotoBase64} nome={`${f.nome} ${f.sobrenome}`} size={72} />
             <div className="flex flex-col gap-2">
-              <label className="px-3 py-1.5 rounded-md text-sm font-medium cursor-pointer flex items-center gap-1 w-fit" style={{ background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}` }}>
+              <label className="px-3 py-1.5 rounded-md text-sm font-medium cursor-pointer flex items-center gap-1 w-fit" style={{ background: C.accentSoft, color: "#001E41", border: `1px solid ${C.accent}` }}>
                 <Camera size={15} /> {f.fotoBase64 ? "Trocar foto" : "Enviar foto"}
                 <input type="file" accept="image/*" onChange={onFoto} style={{ display: "none" }} />
               </label>

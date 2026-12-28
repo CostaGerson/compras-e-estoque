@@ -148,7 +148,7 @@ function Anexos({ user, doc, pode, rotulo, onMudou }) {
             <a href={`/api/acervo?u=${user.id}&anexo=${a.id}&baixar=1`} download={a.nome} style={{ color: C.text }} title={`${a.nome} · ${kb(a.tamanho)}`}>{a.nome.length > 40 ? `${a.nome.slice(0, 38)}…` : a.nome}</a>
             {pode && <button onClick={async () => { if (await confirmar(`Tirar ${a.nome}?`)) { await api({ usuarioId: user.id, acao: "tirarAnexo", id: a.id }).catch((e) => alerta(e.message)); onMudou(); } }} style={{ color: C.sub }}><X size={11} /></button>}
           </span>))}
-        {pode && <label className="cursor-pointer font-semibold px-2 py-1 rounded" style={{ color: C.accent, border: `1px dashed ${C.accent}` }}>{sub > 0 ? `anexando ${sub}…` : "+ anexar (ou arraste aqui)"}
+        {pode && <label className="cursor-pointer font-semibold px-2 py-1 rounded" style={{ color: "#001E41", border: `1px dashed ${C.accent}` }}>{sub > 0 ? `anexando ${sub}…` : "+ anexar (ou arraste aqui)"}
           <input type="file" multiple className="hidden" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; anexar(fs); }} /></label>}
       </div>
     </div>

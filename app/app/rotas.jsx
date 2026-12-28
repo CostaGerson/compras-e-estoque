@@ -277,7 +277,7 @@ export default function Rotas({ user, nova }) {
           };
           return (
             <>
-              {passado && <div className="text-xs px-3 py-1.5 rounded-lg flex items-center gap-2" style={{ background: C.panel2, color: C.sub }}>Vendo dias passados · <button onClick={() => { setRef(FOCO); setDia(FOCO); }} className="font-semibold" style={{ color: C.accent }}>voltar para hoje</button></div>}
+              {passado && <div className="text-xs px-3 py-1.5 rounded-lg flex items-center gap-2" style={{ background: C.panel2, color: C.sub }}>Vendo dias passados · <button onClick={() => { setRef(FOCO); setDia(FOCO); }} className="font-semibold" style={{ color: "#001E41" }}>voltar para hoje</button></div>}
               <div ref={gradeRef} className="grid gap-2" style={{ gridTemplateColumns: tpl, ...(colMapa && altGrade ? { height: altGrade, gridTemplateRows: "minmax(190px, 25%) minmax(0, 1fr)" } : {}) }}>
                 {dias.map((x, pos) => card(x, pos))}
                 {colMapa && (
@@ -763,7 +763,7 @@ export function DemandaForm({ user, inicial, motoristas, onClose, onOk }) {
           <DocsDemanda user={user} d={inicial} /></div>}
         {!user?.token && <AnexosDemanda user={user} id={inicial.id} iniciais={inicial.anexos || []} novos={novosArq} setNovos={setNovosArq} />}   {/* v788 — #70 */}
         <div className="flex items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-          {inicial.status === "CONCLUIDA" && <button onClick={reativar} className="text-xs flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Undo2 size={13} /> Reativar demanda</button>}
+          {inicial.status === "CONCLUIDA" && <button onClick={reativar} className="text-xs flex items-center gap-1 font-semibold" style={{ color: "#001E41" }}><Undo2 size={13} /> Reativar demanda</button>}
           {!novo && inicial.status !== "CONCLUIDA" && <button onClick={cancelar} className="text-xs flex items-center gap-1" style={{ color: C.red }}><X size={13} /> Cancelar demanda</button>}
           {!novo && inicial.pendente && !trava && <button onClick={confirmarDem} className="ce-bt ce-bt-p text-xs flex items-center gap-1 font-semibold px-2.5 py-1.5 rounded-md" style={{ background: C.green, color: "#fff" }} title="A demanda estimada passa a poder entrar numa rota"><CheckCircle2 size={13} /> Confirmar demanda</button>}
           <div className="flex-1" />
@@ -801,7 +801,7 @@ function AnexosDemanda({ user, id, iniciais, novos, setNovos }) {
     <div className="mx-5 mb-3 rounded-lg p-2.5" onDragOver={(e) => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={(e) => { e.preventDefault(); setSobre(false); subir(e.dataTransfer.files); }}
       style={{ border: `1px ${sobre ? "dashed" : "solid"} ${sobre ? C.accent : C.line}`, background: sobre ? C.accentSoft || "#FFF1E8" : C.panel2 }}>
       <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: C.sub }}><Paperclip size={13} /> Anexos ({todos.length}) <span className="font-normal">· arraste aqui</span>
-        <label className="ml-auto cursor-pointer" style={{ color: C.accent }}>{ocup ? <Loader2 size={13} className="animate-spin inline" /> : "+ anexar"}<input type="file" multiple className="hidden" onChange={(e) => { subir(e.target.files); e.target.value = ""; }} /></label></div>
+        <label className="ml-auto cursor-pointer" style={{ color: "#001E41" }}>{ocup ? <Loader2 size={13} className="animate-spin inline" /> : "+ anexar"}<input type="file" multiple className="hidden" onChange={(e) => { subir(e.target.files); e.target.value = ""; }} /></label></div>
       {todos.map((a, i) => <div key={a.id || `n${i}`} className="flex items-center gap-2 text-xs mt-1">
         {a.id ? <a href={`/api/rotas?u=${user.id}&anexo=${a.id}`} target="_blank" rel="noreferrer" className="flex-1 truncate" style={{ color: C.blue }}>{a.nome}</a> : <span className="flex-1 truncate" style={{ color: C.text }}>{a.nome} <span style={{ color: C.sub }}>(sobe ao salvar)</span></span>}
         {a.criadoPorNome && <span style={{ color: C.sub }}>{sc(a.criadoPorNome)}</span>}
@@ -983,7 +983,7 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
                   <option value="">Escolha…</option>
                   {motoristas.map((x) => <option key={x.id} value={x.id}>{sc(x.nome)}{x.emRota && x.emRota !== bloco?.id && !liberados.has(x.id) ? " · em rota" : " · disponível"}</option>)}
                 </select>
-                {podeLiberar && m?.emRota && m.emRota !== bloco?.id && <button type="button" onClick={liberar} className="text-[11px] mt-1 font-semibold" style={{ color: C.accent }}>Já está na fábrica? Liberar motorista</button>}
+                {podeLiberar && m?.emRota && m.emRota !== bloco?.id && <button type="button" onClick={liberar} className="text-[11px] mt-1 font-semibold" style={{ color: "#001E41" }}>Já está na fábrica? Liberar motorista</button>}
                 </label>
               <label className="block"><div className="text-xs mb-1" style={{ color: C.sub }}>Veículo</div>
                 <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
@@ -993,7 +993,7 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
             </div>}
             {!alt && <div className="flex items-center gap-2 text-xs" style={{ color: C.sub }}>
               <span className="flex-1">{ocup ? <Loader2 size={13} className="animate-spin inline" /> : av ? <>Percurso estimado <b style={{ color: C.text }}>{String(av.km).replace(".", ",")} km</b> · retorno à fábrica por volta das <b style={{ color: C.text }}>{av.retorno}</b></> : ""}</span>
-              <button onClick={() => calc("otimizar")} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.accent }}>Sugerir melhor ordem</button>
+              <button onClick={() => calc("otimizar")} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}>Sugerir melhor ordem</button>
             </div>}
             <div className="rounded-lg" style={{ border: `1px solid ${C.line}` }}>
               <div className="flex items-center gap-2 px-3 py-2 text-xs" style={{ color: C.sub, background: C.panel2 }}><Home size={13} /> {alt ? "Posição atual do motorista" : `Saída da fábrica · ${saida}`}</div>
@@ -1019,7 +1019,7 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
                 );
               })}
               {!alt && ordem.length > 0 && <div className="px-3 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>
-                <button onClick={addRetorno} disabled={ocup} className="text-xs font-semibold flex items-center gap-1" style={{ color: C.accent }}><Plus size={13} /> Retorno à fábrica no meio da rota</button></div>}
+                <button onClick={addRetorno} disabled={ocup} className="text-xs font-semibold flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={13} /> Retorno à fábrica no meio da rota</button></div>}
               <div className="flex items-center gap-2 px-3 py-2 text-xs" style={{ color: C.sub, background: C.panel2, borderTop: `1px solid ${C.line}` }}><Home size={13} /> Retorno à fábrica{av && !alt ? ` · ${av.retorno}` : ""}{av?.volta ? ` (${av.volta.min} min de viagem · ${String(av.volta.km).replace(".", ",")} km)` : ""}</div>
             </div>
             {!alt && <div className="text-[11px]" style={{ color: C.sub }}>A ordem sugerida busca a menor distância respeitando o horário de cada demanda ({av?.porRuas ? "distância e tempo por ruas com o trânsito previsto para o dia e a hora de saída, Google Maps" : "distância estimada em linha reta"} + o tempo previsto em cada local). Use as setas para ajustar.{av?.avisoRuas ? <span style={{ color: C.yellow }}> Google indisponível: {av.avisoRuas}</span> : null}</div>}
@@ -1517,7 +1517,7 @@ function VeiculoModal({ user, pode, onClose }) {
           <div className="rounded-lg p-3 mb-3 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>Km atual (último registrado pelo motorista): <b>{nk(d.kmAtual)}</b></div>
           <div className="rounded-lg mb-3 overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
             <div className="px-3 py-2 text-sm font-bold flex items-center" style={{ color: C.navy, background: C.panel2 }}>Checklist de manutenção
-              {pode && <button onClick={() => setEd({ item: "", intervaloKm: "", intervaloDias: "", ultimaKm: "", ultimaData: "" })} className="ml-auto text-xs font-semibold" style={{ color: C.accent }}>+ item</button>}</div>
+              {pode && <button onClick={() => setEd({ item: "", intervaloKm: "", intervaloDias: "", ultimaKm: "", ultimaData: "" })} className="ml-auto text-xs font-semibold" style={{ color: "#001E41" }}>+ item</button>}</div>
             <table className="w-full text-xs">
               <thead><tr style={{ color: C.sub }}>{["Item", "A cada", "Última", "Próxima", "Situação", ""].map((h) => <th key={h} className="text-left px-3 py-1.5 font-semibold">{h}</th>)}</tr></thead>
               <tbody>{d.itens.map((m) => { const [t, c] = ST[m.status]; return (
@@ -1527,7 +1527,7 @@ function VeiculoModal({ user, pode, onClose }) {
                   <td className="px-3 py-1.5">{[m.ultimaKm != null ? nk(m.ultimaKm) : null, m.ultimaData ? m.ultimaData.split("-").reverse().join("/") : null].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="px-3 py-1.5">{[m.proxKm != null ? `${nk(m.proxKm)}${m.faltaKm != null ? ` (faltam ${m.faltaKm.toLocaleString("pt-BR")})` : ""}` : null, m.proxData ? m.proxData.split("-").reverse().join("/") : null].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="px-3 py-1.5 font-semibold" style={{ color: c }}>{t}</td>
-                  <td className="px-3 py-1.5">{pode && <button onClick={() => setEd({ ...m, ultimaKm: m.ultimaKm ?? "", ultimaData: m.ultimaData || "", intervaloKm: m.intervaloKm ?? "", intervaloDias: m.intervaloDias ?? "" })} className="underline" style={{ color: C.accent }}>{m.status === "SEM_DADOS" ? "preencher" : "registrar feita"}</button>}</td>
+                  <td className="px-3 py-1.5">{pode && <button onClick={() => setEd({ ...m, ultimaKm: m.ultimaKm ?? "", ultimaData: m.ultimaData || "", intervaloKm: m.intervaloKm ?? "", intervaloDias: m.intervaloDias ?? "" })} className="underline" style={{ color: "#001E41" }}>{m.status === "SEM_DADOS" ? "preencher" : "registrar feita"}</button>}</td>
                 </tr>); })}</tbody>
             </table>
           </div>

@@ -132,7 +132,7 @@ export default function NfRegistro({ user }) {
           <option value="">Todas as origens</option><option value="FISCAL">Movimento fiscal</option><option value="CONTAB">Importação contabilidade</option>
           {ent && <option value="COMPRAS">Antigas do Compras</option>}<option value="CRITICA">Com crítica (sem conta)</option>
         </select>
-        {filtrado && <button onClick={() => setF({ busca: "", parceiro: "", natureza: "", empresa: "", situacao: "", origem: "" })} className="flex items-center gap-1 text-xs" style={{ color: C.accent }}><X size={12} /> limpar filtros</button>}
+        {filtrado && <button onClick={() => setF({ busca: "", parceiro: "", natureza: "", empresa: "", situacao: "", origem: "" })} className="flex items-center gap-1 text-xs" style={{ color: "#001E41" }}><X size={12} /> limpar filtros</button>}
       </div>
 
       <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>

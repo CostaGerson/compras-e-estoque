@@ -60,7 +60,7 @@ export default function ConteudoImportacao({ numero, veVal }) {
               {veVal && <span>Material <b style={{ color: C.text }}>{brl(d.material)}</b></span>}
               {veVal && <span>Importado <b style={{ color: C.text }}>{brl(d.importado)}</b></span>}
               {semOrigem.length > 0 && <span style={{ color: C.yellow }}>{semOrigem.length} material(is) sem origem identificada{veVal ? ` (${brl(d.semOrigem)})` : ""}</span>}
-              <button onClick={() => setAberto((x) => !x)} className="ml-auto flex items-center gap-0.5 font-semibold" style={{ color: C.accent }}>
+              <button onClick={() => setAberto((x) => !x)} className="ml-auto flex items-center gap-0.5 font-semibold" style={{ color: "#001E41" }}>
                 {aberto ? <ChevronUp size={13} /> : <ChevronDown size={13} />} {aberto ? "ocultar materiais" : "ver materiais"}</button>
             </div>
             {aberto && (

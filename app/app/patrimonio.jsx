@@ -202,7 +202,7 @@ function EditarBem({ user, item, onClose, onSalvo }) {
           <div className="col-span-2">{campo("nfChave", "Chave de acesso (opcional)")}</div>
           <div className="col-span-2 flex items-center gap-2 text-xs">
             <input ref={inp} type="file" accept=".pdf,.xml,image/*" className="hidden" onChange={async (e) => { const fl = e.target.files?.[0]; if (fl) setArq({ nome: fl.name, base64: await lerB64(fl) }); e.target.value = ""; }} />
-            <button onClick={() => inp.current?.click()} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px dashed ${C.accent}`, color: C.accent }}>
+            <button onClick={() => inp.current?.click()} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px dashed ${C.accent}`, color: "#001E41" }}>
               <Paperclip size={13} /> {arq || (f.nfArquivoNome && !f.removerArquivo) ? "Trocar arquivo da NF" : "Anexar PDF/XML da NF"}
             </button>
             {arq ? <span style={{ color: C.text }}>{arq.nome}</span>

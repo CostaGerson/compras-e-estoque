@@ -577,7 +577,7 @@ function MatrizCustos({ api, mobile }) {
         <Btn onClick={salvar} disabled={!mudou || salv}>{salv ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar</Btn>
       </div>
       <div className="rounded-xl mb-4 overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="px-4 py-2 text-xs font-bold uppercase tracking-wide flex items-center" style={{ background: C.panel2, color: C.navy }}>Pessoal<button onClick={() => add("pessoal", { nome: "", cargo: "", regime: "CLT", salario: "", bonus: 0, vt: 0, vr: 0, ps: 0, descontaVt: true, ativo: true })} className="ml-auto text-xs normal-case flex items-center gap-1" style={{ color: C.accent }}><Plus size={12} /> pessoa</button></div>
+        <div className="px-4 py-2 text-xs font-bold uppercase tracking-wide flex items-center" style={{ background: C.panel2, color: C.navy }}>Pessoal<button onClick={() => add("pessoal", { nome: "", cargo: "", regime: "CLT", salario: "", bonus: 0, vt: 0, vr: 0, ps: 0, descontaVt: true, ativo: true })} className="ml-auto text-xs normal-case flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={12} /> pessoa</button></div>
         <table className="w-full text-xs" style={{ minWidth: 900 }}>
           <thead><tr style={{ color: C.sub }} className="text-left"><th className="px-2 py-1.5">Nome</th><th className="px-2">Cargo</th><th className="px-2">Regime</th><th className="px-2">Salário</th><th className="px-2">Bônus</th><th className="px-2">VT</th><th className="px-2">VR</th><th className="px-2">Plano</th><th className="px-2">Desc. VT</th><th className="px-2 text-right">Líquido</th><th className="px-2 text-right">Encargos + benef.</th><th className="px-2 text-right">Provisões</th><th className="px-2 text-right">Custo total</th><th /></tr></thead>
           <tbody>{(d.pessoal || []).map((p, i) => { const c = cp(p.id); return (
@@ -598,7 +598,7 @@ function MatrizCustos({ api, mobile }) {
         {(m?.secoes || []).map((s) => (
           <div key={s.k} className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
             <div className="px-4 py-2 text-xs font-bold uppercase tracking-wide flex items-center" style={{ background: C.panel2, color: C.navy }}>{s.nome} <span className="ml-2 normal-case font-semibold" style={{ color: C.sub }}>{money(calc.secoes[s.k] || 0)}</span>
-              <button onClick={() => add(s.k, { natureza: "", valor: "", dia: 10 })} className="ml-auto text-xs normal-case flex items-center gap-1" style={{ color: C.accent }}><Plus size={12} /> item</button></div>
+              <button onClick={() => add(s.k, { natureza: "", valor: "", dia: 10 })} className="ml-auto text-xs normal-case flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={12} /> item</button></div>
             {(d[s.k] || []).map((x, i) => (
               <div key={x.id || i} className="flex items-center gap-2 px-3 py-1.5" style={{ borderTop: `1px solid ${C.line}` }}>
                 <input value={x.natureza} onChange={(e) => up(s.k, i, { natureza: e.target.value })} placeholder="Natureza (ex.: aluguel)" className={celM} style={inS} />

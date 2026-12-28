@@ -85,7 +85,7 @@ function Linha({ k, v, acao }) {
       <span className="truncate" style={{ color: C.sub }} title={k}>{k}</span>
       <span className="whitespace-nowrap">
         <b className="tabular-nums" style={{ color: C.text }}>{v}</b>
-        {acao && <button onClick={acao[1]} className="ml-2 font-semibold underline" style={{ color: C.accent }}>{acao[0]}</button>}
+        {acao && <button onClick={acao[1]} className="ml-2 font-semibold underline" style={{ color: "#001E41" }}>{acao[0]}</button>}
       </span>
     </div>
   );

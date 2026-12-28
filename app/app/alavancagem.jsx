@@ -224,7 +224,7 @@ function Dividas({ user, master, d, fatias, onMudou, abrirNovo, abrirEditar, abr
         <span className="text-xs" style={{ color: C.sub }}>{val(t.tributos)} · {val(t.mensalTributos)}/mês em parcelamentos</span>
         <div className="flex-1 h-px" style={{ background: C.line }} />
         {master && (
-          <button onClick={() => novoTributo()} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}>
+          <button onClick={() => novoTributo()} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}>
             <Plus size={13} /> Novo tributo
           </button>
         )}
@@ -298,7 +298,7 @@ function LinhaContrato({ c, master, user, onMudou, onEditar, onPagar }) {
         <td className="px-2 whitespace-nowrap sticky right-0" style={{ background: C.panel, boxShadow: `-6px 0 6px -6px rgba(0,0,0,.15)` }}>
           {master && (
             <>
-              <button onClick={() => onPagar(c)} title="Lançar pagamento extra (amortizar)" className="mr-1" style={{ color: C.accent }}><Banknote size={14} /></button>
+              <button onClick={() => onPagar(c)} title="Lançar pagamento extra (amortizar)" className="mr-1" style={{ color: "#001E41" }}><Banknote size={14} /></button>
               <button onClick={() => onEditar(c)} title="Editar contrato" className="mr-1" style={{ color: C.sub }}><Pencil size={13} /></button>
               <button onClick={excluir} title="Excluir contrato" className="mr-1" style={{ color: C.sub }}><Trash2 size={13} /></button>
             </>

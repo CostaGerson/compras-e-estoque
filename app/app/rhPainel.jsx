@@ -417,7 +417,7 @@ export function MedalhasModal({ user, lista, onClose, onSalvo }) {
           ))}
         </tbody>
       </table>
-      <button onClick={() => setL((x) => [...x, { anos: (x[x.length - 1]?.anos || 0) + 5, nome: "", cor: "#FF6B1A", premio: "" }])} className="mt-2 text-xs font-semibold flex items-center gap-1" style={{ color: C.accent }}><Plus size={13} /> Adicionar marco</button>
+      <button onClick={() => setL((x) => [...x, { anos: (x[x.length - 1]?.anos || 0) + 5, nome: "", cor: "#FF6B1A", premio: "" }])} className="mt-2 text-xs font-semibold flex items-center gap-1" style={{ color: "#001E41" }}><Plus size={13} /> Adicionar marco</button>
     </Modal>
   );
 }
@@ -541,7 +541,7 @@ export function PontoTela({ user, p, comp, setComp, recarregar }) {
                 <td className="px-3 py-1.5" style={{ color: C.sub }}>{x.detalhe}</td>
                 <td className="px-3 py-1.5">{x.justificativa
                   ? <span style={{ color: C.green }}><b>{x.justificativa.motivo}</b>{x.justificativa.texto ? ` · ${x.justificativa.texto}` : ""}<span style={{ color: C.sub }}> · {x.justificativa.por}</span></span>
-                  : <button onClick={() => setJust({ chaves: [x.chave] })} className="font-semibold" style={{ color: C.accent }}>justificar</button>}</td>
+                  : <button onClick={() => setJust({ chaves: [x.chave] })} className="font-semibold" style={{ color: "#001E41" }}>justificar</button>}</td>
                 <td className="px-3 py-1.5">{x.justificativa && <button onClick={() => desfazer(x)} title="Desfazer a justificativa" className="text-[11px]" style={{ color: C.sub }}>desfazer</button>}</td>
               </tr>
             ))}</tbody>
@@ -796,10 +796,10 @@ function JornadasModal({ user, onClose, onFim }) {
         <div className="text-xs mb-3" style={{ color: C.sub }}>O cartão de ponto traz um horário só. Aqui fica o horário de cada período (segunda a sexta) — é dele que sai a entrada prevista da pontualidade. Datas em branco = sem limite.</div>
         <div className="text-sm font-bold mb-1" style={{ color: C.navy }}>Jornada geral (todos)</div>
         {linhas("geral")}
-        <button onClick={() => setJ((x) => ({ ...x, geral: [...x.geral, { de: null, ate: null, entrada: "08:00", saida: "18:00" }] }))} className="text-xs font-semibold flex items-center gap-1 mt-1 mb-4" style={{ color: C.accent }}><Plus size={13} /> período</button>
+        <button onClick={() => setJ((x) => ({ ...x, geral: [...x.geral, { de: null, ate: null, entrada: "08:00", saida: "18:00" }] }))} className="text-xs font-semibold flex items-center gap-1 mt-1 mb-4" style={{ color: "#001E41" }}><Plus size={13} /> período</button>
         <div className="text-sm font-bold mb-1" style={{ color: C.navy }}>Exceções por funcionário <span className="text-xs font-normal" style={{ color: C.sub }}>(têm prioridade sobre a geral)</span></div>
         {linhas("excecoes", true)}
-        <button onClick={() => setJ((x) => ({ ...x, excecoes: [...x.excecoes, { pessoaId: "", nome: "", de: null, ate: null, entrada: "08:00", saida: "18:00" }] }))} className="text-xs font-semibold flex items-center gap-1 mt-1" style={{ color: C.accent }}><Plus size={13} /> exceção</button>
+        <button onClick={() => setJ((x) => ({ ...x, excecoes: [...x.excecoes, { pessoaId: "", nome: "", de: null, ate: null, entrada: "08:00", saida: "18:00" }] }))} className="text-xs font-semibold flex items-center gap-1 mt-1" style={{ color: "#001E41" }}><Plus size={13} /> exceção</button>
       </>}
     </Modal>
   );

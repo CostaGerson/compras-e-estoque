@@ -232,7 +232,7 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
           <div className="flex items-center gap-2 text-xs" style={{ color: C.sub }}>
             {lendo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} style={{ color: C.accent }} />}
             <span className="flex-1">Recibo de férias e relatório de médias (PDF) — arraste aqui ou</span>
-            <label className="font-semibold cursor-pointer" style={{ color: C.accent }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { anexar(e.target.files); e.target.value = ""; }} /></label>
+            <label className="font-semibold cursor-pointer" style={{ color: "#001E41" }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { anexar(e.target.files); e.target.value = ""; }} /></label>
           </div>
           {docs.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{docs.map((a) => (
             <span key={a.nome} className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px]" style={{ background: "#fff", border: `1px solid ${C.line}`, color: C.text }}>
@@ -301,7 +301,7 @@ function ImportarFerias({ user, d, onClose, onOk }) {
       </>}>
       <div className="rounded-lg p-4 mb-3 text-center text-xs" style={{ border: `1px dashed ${C.line}`, background: C.panel2, color: C.sub }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); analisar(e.dataTransfer.files); }}>
         {st ? <Loader2 size={16} className="animate-spin inline" /> : <Upload size={16} className="inline" style={{ color: C.accent }} />} Arraste os <b>recibos de férias</b> e os <b>relatórios de médias</b> (PDF) ou{" "}
-        <label className="font-semibold cursor-pointer" style={{ color: C.accent }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { analisar(e.target.files); e.target.value = ""; }} /></label>
+        <label className="font-semibold cursor-pointer" style={{ color: "#001E41" }}>selecione<input type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => { analisar(e.target.files); e.target.value = ""; }} /></label>
         <div className="mt-1">Cada pessoa: férias no plano, PDFs nos documentos e um lançamento na conta <b>Pagamento de férias</b> (líquido do recibo, 2 dias antes do início do gozo).</div>
       </div>
       {res?.erros?.length > 0 && <div className="text-xs mb-2" style={{ color: C.red }}>{res.erros.map((e) => `${e.nome}: ${e.erro}`).join(" · ")}</div>}

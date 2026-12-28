@@ -947,7 +947,7 @@ function NotaConferencia({ n, i, contas, altN, altP, altValor, altVista, onGrava
                       {p.situacao === "NOVA" && <span style={{ color: p.semVencimento ? C.yellow : C.green }}>{p.semVencimento ? "nota sem vencimento — confira a data" : n.pagoVista ? "conta nova · já baixada" : "conta nova"}</span>}
                       {p.situacao === "JA_LANCADA" && <span style={{ color: C.blue }}><Link2 size={11} className="inline" /> já lançada: {p.tituloDesc} — só anexa os arquivos</span>}
                       {p.situacao === "LIGAR" && <span style={{ color: C.blue }}><Link2 size={11} className="inline" /> parece com {p.tituloDesc} — liga e anexa
-                        <button onClick={() => altP(i, pi, { situacao: "NOVA", tituloId: null })} className="ml-2 underline" style={{ color: C.accent }}>criar conta nova</button></span>}
+                        <button onClick={() => altP(i, pi, { situacao: "NOVA", tituloId: null })} className="ml-2 underline" style={{ color: "#001E41" }}>criar conta nova</button></span>}
                     </td>
                   </tr>
                 ))}</tbody>

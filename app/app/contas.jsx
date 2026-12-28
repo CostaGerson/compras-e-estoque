@@ -293,10 +293,10 @@ function Rateio({ contas, valor, value, onChange }) {
         <button type="button" onClick={() => {
           const resto = Math.max(0, Math.round((100 - tot) * 100) / 100);
           onChange([...lista, { contaId: null, pct: resto || 0 }]);
-        }} className="flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Plus size={13} /> Ratear em mais contas</button>
+        }} className="flex items-center gap-1 font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> Ratear em mais contas</button>
         {lista.length > 1 && (
           <>
-            <button type="button" onClick={dividirIgual} className="font-semibold" style={{ color: C.accent }}>dividir igualmente</button>
+            <button type="button" onClick={dividirIgual} className="font-semibold" style={{ color: "#001E41" }}>dividir igualmente</button>
             <span style={{ color: Math.abs(tot - 100) > 0.01 ? C.red : C.green }}>Total {brl(tot)}%</span>
           </>
         )}
@@ -1023,7 +1023,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                         {t.pagoPor === "NORT" ? "NORT · pago pela NORT" : `NORT · pago pela Meridian (empréstimo)${t.pagoPor ? "" : " ?"}`}</button>}
                       {t.status === "PAGO" && t.valorPago != null && Math.abs(t.valorPago - t.valor) > 0.009 && <div className="font-normal" style={{ color: C.sub }}>{P ? "pago" : "recebido"} {brl(t.valorPago)}
                         {!P && onAjustePedido && t.ajustavel && <button onClick={() => onAjustePedido(t)}
-                          className="ml-1 underline" style={{ color: C.accent }} title="Redistribuir a diferença nas próximas parcelas do pedido">ajustar parcelas</button>}</div>}
+                          className="ml-1 underline" style={{ color: "#001E41" }} title="Redistribuir a diferença nas próximas parcelas do pedido">ajustar parcelas</button>}</div>}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap ce-tab-md" style={{ color: t.formaPagamento ? C.text : C.sub }}>{FORMAS_PGTO[t.formaPagamento] || t.formaPagamento || "—"}</td>
                   <td className="px-3 py-2 ce-tab-pc"><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ color: s.c, background: s.bg }}>{s.t}</span>
@@ -2288,7 +2288,7 @@ function Anexos({ user, tituloId, pendentes, setPendentes }) {
     <Soltar onArquivos={escolher} className="mt-4 p-3 rounded-lg" style={{ background: C.panel2 }} dica="Solte para anexar">
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold flex items-center gap-1" style={{ color: C.navy }}><Paperclip size={13} /> Anexos <span className="font-normal" style={{ color: C.sub }}>· arraste arquivos para cá</span></div>
-        <button onClick={() => ref.current?.click()} disabled={enviando} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.accent }}>
+        <button onClick={() => ref.current?.click()} disabled={enviando} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, border: `1px solid ${C.line}`, color: "#001E41" }}>
           {enviando ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Anexar arquivo
         </button>
         <input ref={ref} type="file" multiple className="hidden" onChange={(e) => { escolher(e.target.files); e.target.value = ""; }} />
@@ -2352,13 +2352,13 @@ function PedidosDespesa({ user, total, resp, lista, onResp, onLista }) {
   const auto = (i) => onLista(redistribuirPedidos(l.map((x, j) => (j === i ? { ...x, manual: false } : x)), total));
   const soma = r2c(l.reduce((s, x) => s + (Number(x.valor) || 0), 0));
   const dif = r2c(total - soma);
-  const btn = (on) => (on ? { background: C.accent, color: "#fff", border: `1px solid ${C.accent}` } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel });
+  const btn = (on) => (on ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel });
   return (
     <div className="mt-4 p-3 rounded-lg" style={{ background: C.panel2, border: resp ? "none" : `1px solid ${C.accent}` }}>
       <div className="text-[11px] font-semibold mb-1.5" style={{ color: resp ? C.sub : C.accent }}>Esta despesa é de algum pedido?{!resp && " · obrigatório"}</div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => onResp("SIM")} className="px-3 py-1.5 rounded-lg text-sm font-semibold" style={btn(resp === "SIM")}>Sim, de pedido(s)</button>
-        <button type="button" onClick={() => onResp("NAO")} className="px-3 py-1.5 rounded-lg text-sm font-semibold" style={btn(resp === "NAO")}>Não, despesa geral</button>
+        <button type="button" onClick={() => onResp("SIM")} className="px-2.5 py-1 rounded-md text-xs font-medium" style={btn(resp === "SIM")}>Sim, de pedido(s)</button>
+        <button type="button" onClick={() => onResp("NAO")} className="px-2.5 py-1 rounded-md text-xs font-medium" style={btn(resp === "NAO")}>Não, despesa geral</button>
       </div>
       {resp === "SIM" && (
         <div className="mt-3">
@@ -2660,7 +2660,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
             <div className="flex flex-wrap gap-2">
               {[["", "Conta comum"], ["FREELANCER", "Freelancer"], ["TERCEIRIZADO", "Terceirizado"]].map(([k, n]) => (
                 <button key={k || "COMUM"} onClick={() => escolherNat(k)} disabled={abrindo}
-                  className="px-3 py-1.5 rounded-lg text-sm font-semibold"
+                  className="px-2.5 py-1 rounded-md text-xs font-medium"
                   style={nat === k ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel }}>
                   {n}
                 </button>
@@ -3300,7 +3300,7 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
             </div>
           ))}
           <button type="button" onClick={() => setF((x) => ({ ...x, linhas: [...x.linhas, { pedido: "", item: "", qtd: 0, unitario: 0, tipo: x.linhas[x.linhas.length - 1]?.tipo || "" }] }))}
-            className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}><Plus size={13} /> Outro pedido</button>
+            className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> Outro pedido</button>
         </div>
       )}
 
@@ -3317,12 +3317,12 @@ function ItemSemanaModal({ user, tituloId, grupo, rotulo, descreve, item, tipoPr
               <div className="flex flex-wrap gap-2 mt-2">
                 <button type="button" onClick={() => { setCiente(true); setF((x) => ({ ...x, excepcional: false, dataPagamento: "" })); }}
                   className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-                  style={{ background: ciente && !f.excepcional ? C.green : C.panel, color: ciente && !f.excepcional ? "#fff" : C.green, border: `1px solid ${C.green}` }}>
+                  style={{ background: ciente && !f.excepcional ? "#E9EDF3" : C.panel, color: C.navy, border: `1px solid ${ciente && !f.excepcional ? "#C5CDD8" : C.line}` }}>
                   Sim, pagar em {dBR(prog.sexta)}
                 </button>
                 <button type="button" onClick={() => { setCiente(true); setF((x) => ({ ...x, excepcional: true, dataPagamento: x.dataPagamento || prog.vencimento })); }}
                   className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-                  style={{ background: f.excepcional ? C.red : C.panel, color: f.excepcional ? "#fff" : C.red, border: `1px solid ${C.red}` }}>
+                  style={{ background: f.excepcional ? "#E9EDF3" : C.panel, color: C.red, border: `1px solid ${f.excepcional ? "#C5CDD8" : C.line}` }}>
                   Pagamento excepcional
                 </button>
               </div>
@@ -3405,7 +3405,7 @@ function PrestadorPicker({ lista, valor, onEscolher, onNovo }) {
           <button type="button" onMouseDown={(e) => e.preventDefault()}
             onClick={() => { onNovo(busca.trim()); setAberto(false); setBusca(""); }}
             className="w-full text-left px-3 py-2 text-sm font-semibold flex items-center gap-1.5"
-            style={{ color: C.accent, borderTop: `1px solid ${C.line}` }}>
+            style={{ color: "#001E41", borderTop: `1px solid ${C.line}` }}>
             <Plus size={13} /> Cadastrar {busca.trim() ? `"${busca.trim()}"` : "um novo"}
           </button>
         </div>
@@ -3826,7 +3826,7 @@ function SituacaoRec({ r, onRecriar }) {
   if (t && t.status !== "CANCELADO") return <span><b style={{ color: t.status === "PAGO" ? C.green : C.navy }}>{t.status === "PAGO" ? "paga" : "lançada"}</b> · vence {dBR(t.vencimento)}{prox ? <span style={{ color: C.sub }}> · próx. {dBR(prox.vencimento)}</span> : null}</span>;
   return (
     <span style={{ color: C.red }}>{t ? "cancelada/excluída" : motivo}
-      {!((r.periodicidade || 1) > 1 && !t && r.ativo) && <button onClick={onRecriar} className="ml-1 underline font-semibold" style={{ color: C.accent }}>recriar</button>}
+      {!((r.periodicidade || 1) > 1 && !t && r.ativo) && <button onClick={onRecriar} className="ml-1 underline font-semibold" style={{ color: "#001E41" }}>recriar</button>}
     </span>
   );
 }
@@ -4785,7 +4785,7 @@ export function AtalhoModal({ user, onClose, embutido }) {
       {erro ? <div className="text-xs" style={{ color: C.red }}>{erro}</div> : !chave ? <Loader2 size={16} className="animate-spin" /> : (
         <div className="flex gap-2 items-center mb-1">
           <input readOnly value={url} onFocus={(e) => e.target.select()} className={inp} style={{ ...inpS, fontSize: 12 }} />
-          <button onClick={async () => { if (await copiarTexto(url)) { setCopiado(true); setTimeout(() => setCopiado(false), 1800); } }} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0" style={{ background: copiado ? C.green : C.navy }}>
+          <button onClick={async () => { if (await copiarTexto(url)) { setCopiado(true); setTimeout(() => setCopiado(false), 1800); } }} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white shrink-0" style={{ background: copiado ? C.green : C.navy }}>
             {copiado ? <CheckIco size={14} /> : <CopyIco size={14} />} {copiado ? "Copiado" : "Copiar"}</button>
         </div>
       )}

@@ -558,7 +558,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
                 <div className="text-sm font-semibold" style={{ color: C.navy }}>Pedido {x.numero} · item {x.codigo || ch(x.chave)} · {x.descricao}</div>
                 <div className="text-xs" style={{ color: C.sub }}>{x.cliente} · {x.qtd} pç · entrega {dBR(x.entrega)}{x.motivo ? ` · ${x.motivo}` : ""} · dispensado {new Date(x.em).toLocaleDateString("pt-BR")}{x.porNome ? ` por ${x.porNome}` : ""}</div>
               </div>
-              <button onClick={() => reativarItem(x)} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md font-semibold" style={{ border: `1px solid ${C.line}`, color: C.accent }}><Undo2 size={13} /> Voltar para compras</button>
+              <button onClick={() => reativarItem(x)} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md font-semibold" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}><Undo2 size={13} /> Voltar para compras</button>
             </div>
           ))}
           {(d.dispensados || []).map((p) => (
@@ -567,7 +567,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
                 <div className="text-sm font-semibold" style={{ color: C.navy }}>Pedido {p.numero} · {p.cliente}</div>
                 <div className="text-xs" style={{ color: C.sub }}>Entrega {dBR(p.entrega)}{p.motivo ? ` · ${p.motivo}` : ""} · dispensado {new Date(p.em).toLocaleDateString("pt-BR")}{p.porNome ? ` por ${p.porNome}` : ""}</div>
               </div>
-              <button onClick={() => reativar(p)} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md font-semibold" style={{ border: `1px solid ${C.line}`, color: C.accent }}><Undo2 size={13} /> Voltar para compras</button>
+              <button onClick={() => reativar(p)} className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md font-semibold" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}><Undo2 size={13} /> Voltar para compras</button>
             </div>
           ))}
         </div>
@@ -600,7 +600,7 @@ export function ComprasPedidos({ user, veValores, fases, ir }) {
                         <td className="px-3 py-2 text-center"><Chip cor={sit === "Fora do PCP" ? C.sub : sit === "Compras" ? C.accent : C.blue} fundo={sit === "Fora do PCP" ? C.panel2 : sit === "Compras" ? C.accentSoft : C.blueSoft}>{sit}</Chip></td>
                         <td className="px-3 py-2 text-center">{p.total}</td>
                         <td className="px-3 py-2 text-center font-semibold" style={{ color: ok ? C.green : C.accent }}>{p.comFpp}/{p.total}</td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap">{p.comFpp > 0 && <button onClick={async (e) => { e.stopPropagation(); if (await regerarDemandas(p.numero, user)) carregar(); }} title="Apaga e gera de novo as demandas de compra do pedido" className="text-xs px-2 py-1 rounded-md mr-1" style={{ border: `1px solid ${C.line}`, color: C.accent, background: C.panel }}><RefreshCw size={11} className="inline -mt-0.5" /> Gerar demandas</button>}<button onClick={(e) => { e.stopPropagation(); dispensar(p); }} title="Pedido só para faturamento: tira de compras o pedido inteiro (para um item só, abra o pedido)" className="text-xs px-2 py-1 rounded-md whitespace-nowrap" style={{ border: `1px solid ${C.line}`, color: C.sub, background: C.panel }}>Dispensar pedido inteiro</button></td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">{p.comFpp > 0 && <button onClick={async (e) => { e.stopPropagation(); if (await regerarDemandas(p.numero, user)) carregar(); }} title="Apaga e gera de novo as demandas de compra do pedido" className="text-xs px-2 py-1 rounded-md mr-1" style={{ border: `1px solid ${C.line}`, color: "#001E41", background: C.panel }}><RefreshCw size={11} className="inline -mt-0.5" /> Gerar demandas</button>}<button onClick={(e) => { e.stopPropagation(); dispensar(p); }} title="Pedido só para faturamento: tira de compras o pedido inteiro (para um item só, abra o pedido)" className="text-xs px-2 py-1 rounded-md whitespace-nowrap" style={{ border: `1px solid ${C.line}`, color: C.sub, background: C.panel }}>Dispensar pedido inteiro</button></td>
                       </tr>
                       {ab && (
                         <tr><td colSpan={8} className="px-4 pb-3 pt-1" style={{ background: "#FCFCFD" }}>
@@ -856,7 +856,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
                   </div>
                 ))}
                 {i.pedidoRef && <button type="button" onClick={() => setEd((ee) => ({ ...ee, itens: ee.itens.map((x, j) => (j === k ? { ...x, pedidosExtra: [...(x.pedidosExtra || []), { pedidoRef: "", pedidoCliente: "" }] } : x)) }))}
-                  className="text-[11px] font-semibold mt-0.5" style={{ color: C.accent }}>+ outro pedido</button>}
+                  className="text-[11px] font-semibold mt-0.5" style={{ color: "#001E41" }}>+ outro pedido</button>}
                 </div>
                 <input type="date" value={i.bomPara || ""} onChange={(e) => setIt(k, "bomPara", e.target.value)} className="px-2 py-1.5 rounded text-sm"
                   style={{ ...sel, ...(c ? { color: c[0], background: c[1], border: `1px solid ${c[0]}`, fontWeight: 600 } : {}) }} />
@@ -865,7 +865,7 @@ export function Avulsas({ user, soBotao }) {   // v502 — soBotao: só o botão
               </div>
             );
           })}
-          <button onClick={() => setEd((e) => ({ ...e, itens: [...e.itens, { nome: "", quantidade: "", unidade: "UN", fornecedorNome: "", pedidoRef: e.itens[e.itens.length - 1]?.pedidoRef || "", pedidoCliente: e.itens[e.itens.length - 1]?.pedidoCliente || "", bomPara: "", obs: "" }] }))} className="text-xs font-semibold mb-4" style={{ color: C.accent }}>+ Adicionar item</button>
+          <button onClick={() => setEd((e) => ({ ...e, itens: [...e.itens, { nome: "", quantidade: "", unidade: "UN", fornecedorNome: "", pedidoRef: e.itens[e.itens.length - 1]?.pedidoRef || "", pedidoCliente: e.itens[e.itens.length - 1]?.pedidoCliente || "", bomPara: "", obs: "" }] }))} className="text-xs font-semibold mb-4" style={{ color: "#001E41" }}>+ Adicionar item</button>
           <AnexosAvulsa avulsaId={ed.id} pendentes={ed.anexosPendentes || []} setPendentes={(l) => setEd((e) => ({ ...e, anexosPendentes: l }))} quem={nomeUser(user)} onMudou={carregar} />   {/* v515 */}
           <div className="flex justify-end gap-2">
             {ed.id && <button onClick={async () => { await status(ed, "CANCELADA"); setEd(null); }} className="mr-auto px-3 py-2 rounded-md text-sm" style={{ color: C.red }}>Cancelar esta compra avulsa</button>}
@@ -941,7 +941,7 @@ function AnexosAvulsa({ avulsaId, pendentes, setPendentes, quem, onMudou }) {
           </div>
         ))}
         <button onClick={() => inp.current?.click()} disabled={enviando} className="flex flex-col items-center justify-center gap-1 rounded-md text-[11px] font-semibold"
-          style={{ width: 84, height: 84, border: `1px solid ${C.line}`, background: "#fff", color: C.accent, opacity: enviando ? 0.6 : 1 }}>
+          style={{ width: 84, height: 84, border: `1px solid ${C.line}`, background: "#fff", color: "#001E41", opacity: enviando ? 0.6 : 1 }}>
           {enviando ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={20} />}{enviando ? "Enviando…" : "Anexar"}
         </button>
         <div className="text-[11px] flex-1" style={{ color: C.sub, minWidth: 160 }}>Escolha, arraste ou cole (Ctrl+V) imagens ou PDF da peça/material.{!base && todos.length ? " Sobem ao salvar." : ""}</div>
@@ -1106,7 +1106,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
         {[["consolidado", "Demanda consolidada", Layers], ["equiparacoes", `Equiparações${d.equiparacoes.length ? ` (${d.equiparacoes.length})` : ""}`, Merge], ["itens", "Demandas por item", PackageSearch], ["atendidos", "Atendidos pelo estoque", PackageCheck]].map(([k, t, Ico]) => (
           <button key={k} onClick={() => setAba(k)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium" style={{ color: aba === k ? C.accent : C.sub, borderBottom: aba === k ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><Ico size={15} /> {t}</button>
         ))}
-        <button onClick={() => setAba("cruzamento")} title="Cruza com o saldo de estoque (menos reservas) e sugere os atendimentos" className="ml-auto mb-1 px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: aba === "cruzamento" ? C.navy : C.accent, color: "#fff" }}><Boxes size={14} /> Cruzar com estoque</button>
+        <button onClick={() => setAba("cruzamento")} title="Cruza com o saldo de estoque (menos reservas) e sugere os atendimentos" className="ce-bt ce-bt-p ml-auto mb-1 px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: aba === "cruzamento" ? C.navy : C.accent, color: "#fff" }}><Boxes size={14} /> Cruzar com estoque</button>
       </div>
       {aba === "cruzamento" && <Cruzamento user={user} veValores={veValores} onMudou={carregar} irPic={irPic} />}
       {aba === "atendidos" && <Atendidos user={user} />}   {/* v483 */}
@@ -1172,7 +1172,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
             {(() => { const ids = [...new Set(p.linhas.map((l) => l.itemId))]; const todos = ids.every((x) => marc.has(x));
               return <input type="checkbox" checked={todos} title="Marcar o pedido inteiro" onChange={() => setMarc((s0) => { const n = new Set(s0); ids.forEach((x) => (todos ? n.delete(x) : n.add(x))); return n; })} />; })()}
             {rotPed(p.numero, p.cliente)} <span className="font-normal text-xs" style={{ color: C.sub }}>· entrega {dBR(p.entrega ? String(p.entrega).slice(0, 10) : null)}</span>
-            {!/^AV\d+$/.test(p.numero) && <button onClick={async () => { if (await regerarDemandas(p.numero, user)) carregar(); }} title="Apaga e gera de novo as demandas do pedido pela FPP de cada item" className="ml-auto text-xs font-normal px-2 py-0.5 rounded flex items-center gap-1" style={{ border: `1px solid ${C.line}`, color: C.accent }}><RefreshCw size={11} /> Gerar demandas de novo</button>}</div>
+            {!/^AV\d+$/.test(p.numero) && <button onClick={async () => { if (await regerarDemandas(p.numero, user)) carregar(); }} title="Apaga e gera de novo as demandas do pedido pela FPP de cada item" className="ml-auto text-xs font-normal px-2 py-0.5 rounded flex items-center gap-1" style={{ border: `1px solid ${C.line}`, color: "#001E41" }}><RefreshCw size={11} /> Gerar demandas de novo</button>}</div>
           {p.linhas.map((l, i) => (
             <div key={i} className="flex px-4 py-2 text-xs gap-2" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
               <input type="checkbox" checked={marc.has(l.itemId)} onChange={() => tog(l.itemId)} style={{ visibility: i && p.linhas[i - 1].itemId === l.itemId ? "hidden" : "visible" }} />
@@ -1414,7 +1414,7 @@ function NovoFornecedorModal({ nome, onClose, onCriado }) {
             <input value={c.cnpj} onChange={(e) => setCnpjs((l) => l.map((x, j) => (j === i ? { ...x, cnpj: e.target.value } : x)))} placeholder="00.000.000/0000-00" className="px-2 py-1.5 rounded text-sm outline-none" style={{ border: `1px solid ${C.line}` }} />
             <input value={c.razaoSocial} onChange={(e) => setCnpjs((l) => l.map((x, j) => (j === i ? { ...x, razaoSocial: e.target.value } : x)))} placeholder="Razão social do CNPJ" className="px-2 py-1.5 rounded text-sm outline-none" style={{ border: `1px solid ${C.line}` }} />
           </div>)}
-          <button onClick={() => setCnpjs((l) => [...l, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: C.accent }}>+ adicionar outro CNPJ</button>
+          <button onClick={() => setCnpjs((l) => [...l, { cnpj: "", razaoSocial: "" }])} className="text-xs" style={{ color: "#001E41" }}>+ adicionar outro CNPJ</button>
           <div className="text-xs font-semibold pt-1" style={{ color: C.sub }}>ENDEREÇO</div>
           <div className="grid grid-cols-6 gap-3">
             {Campo({ k: "logradouro", rot: "Logradouro", cls: "col-span-4" })}{Campo({ k: "numero", rot: "Número", cls: "col-span-1" })}{Campo({ k: "cep", rot: "CEP", cls: "col-span-1" })}
@@ -1643,7 +1643,7 @@ export function PicCompras({ user, fases, ir }) {
         direita={<>{(() => { const n = Object.keys(ed).length; return <button disabled={!n || salvando} onClick={() => salvarEdicoes()} title="Salva fornecedor, valor, quantidade e fornecedores extras alterados" className="text-sm px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 disabled:opacity-50" style={n ? { background: "#E9EDF3", color: "#001E41" } : { border: `1px solid ${C.line}`, color: C.sub, background: C.panel }}>{salvando ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} {n ? `Salvar alterações (${n})` : "Salvo"}</button>; })()}
           <button onClick={carregar} title="Atualizar" className="p-1.5 rounded-md" style={{ border: `1px solid ${C.line}`, background: C.panel }}><RefreshCw size={14} style={{ color: C.sub }} /></button></>} />
       {l && !(guia === "andamento" ? l : guia === "baixados" ? todosPic.filter(picConcluido) : todosPic).length && <div className="text-sm py-6 text-center" style={{ color: C.sub }}>{guia === "andamento" ? "Nenhum PIC em andamento. Gere pelo Cruzamento com estoque (botão Gerar PIC)." : "Nenhum PIC aqui."}</div>}
-      {emCot > 0 && <div className="text-xs mb-3 flex items-center gap-2" style={{ color: C.sub }}>{emCot} item(ns) com cotação gerada estão em Cotações.{ir && <button onClick={() => ir("comprasCotacoes")} className="underline" style={{ color: C.accent }}>Abrir cotações</button>}</div>}
+      {emCot > 0 && <div className="text-xs mb-3 flex items-center gap-2" style={{ color: C.sub }}>{emCot} item(ns) com cotação gerada estão em Cotações.{ir && <button onClick={() => ir("comprasCotacoes")} className="underline" style={{ color: "#001E41" }}>Abrir cotações</button>}</div>}
       {cot && <CotacaoModal cot={cot} onClose={() => setCot(null)} />}
       {fotoPic && <PicFotoModal p={fotoPic} onClose={() => setFotoPic(null)} />}
       {novoForn && <NovoFornecedorModal nome={novoForn.nome} onClose={() => setNovoForn(null)} onCriado={(f) => {
@@ -2375,7 +2375,7 @@ function ArquivosCotacao({ c, user, onMudou }) {
           <button onClick={() => tirar(a)} title="Excluir" style={{ color: C.sub }}><X size={12} /></button>
         </span>
       ))}
-      <label className="text-xs px-2.5 py-1 rounded-md font-semibold cursor-pointer flex items-center gap-1" style={{ border: `1px dashed ${C.accent}`, color: C.accent }}>
+      <label className="text-xs px-2.5 py-1 rounded-md font-semibold cursor-pointer flex items-center gap-1" style={{ border: `1px dashed ${C.accent}`, color: "#001E41" }}>
         {env ? <Loader2 size={12} className="animate-spin" /> : "+"} Anexar arquivo
         <input type="file" multiple className="hidden" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (fs.length) anexar(fs); }} />
       </label>
@@ -2655,7 +2655,7 @@ function ArquivosNfOc({ o, onMudou }) {
           <button onClick={() => tirar(a)} style={{ color: C.sub }}><X size={12} /></button>
         </span>
       ))}
-      <label className="text-xs px-2.5 py-1 rounded-md font-semibold cursor-pointer flex items-center gap-1" style={{ border: `1px dashed ${C.accent}`, color: C.accent }}>
+      <label className="text-xs px-2.5 py-1 rounded-md font-semibold cursor-pointer flex items-center gap-1" style={{ border: `1px dashed ${C.accent}`, color: "#001E41" }}>
         {env ? <Loader2 size={12} className="animate-spin" /> : "+"} Anexar XML / PDF
         <input type="file" multiple accept=".xml,.pdf,application/pdf,text/xml,application/xml" className="hidden" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (fs.length) anexar(fs); }} />
       </label>
@@ -2760,7 +2760,7 @@ export function PainelCompras({ ir, soAvulsas, acoes }) {   // v495 — soAvulsa
         </div>
       )}
       {jan && <JanelaPicOc jan={jan} onClose={() => setJan(null)} ir={ir} />}
-      {ir && <div className="flex gap-3 mt-2 text-xs">{[["pic", "Abrir PIC"], ["comprasCotacoes", "Abrir cotações"], ["oc", "Abrir ordens de compra"]].map(([k, t0]) => <button key={k} onClick={() => ir(k)} className="underline" style={{ color: C.accent }}>{t0}</button>)}</div>}
+      {ir && <div className="flex gap-3 mt-2 text-xs">{[["pic", "Abrir PIC"], ["comprasCotacoes", "Abrir cotações"], ["oc", "Abrir ordens de compra"]].map(([k, t0]) => <button key={k} onClick={() => ir(k)} className="underline" style={{ color: "#001E41" }}>{t0}</button>)}</div>}
     </div>
   );
 }
@@ -2878,7 +2878,7 @@ function BaixaOc({ o, user, onMudou }) {
           <div className="text-xs mb-3 px-2 py-1.5 rounded" style={{ background: temNf ? C.greenSoft : C.yellowSoft, color: temNf ? C.green : C.yellow }}>{temNf ? `NF anexada${(o.nfs || []).length ? `: ${o.nfs.map((n) => n.numero).join(", ")}` : ""}` : "Sem NF anexada nesta OC — a justificativa é obrigatória."}</div>
           <div className="rounded-lg p-3 mb-3" style={{ border: `2px dashed ${C.line}` }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) add([...e.dataTransfer.files]); }}
             onPaste={(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) add(fs); }} tabIndex={0}>
-            <label className="text-xs font-semibold cursor-pointer flex items-center gap-1.5" style={{ color: C.accent }}><ImagePlus size={14} /> Anexar fotos, comprovante ou canhoto (escolher, arrastar ou Ctrl+V)
+            <label className="text-xs font-semibold cursor-pointer flex items-center gap-1.5" style={{ color: "#001E41" }}><ImagePlus size={14} /> Anexar fotos, comprovante ou canhoto (escolher, arrastar ou Ctrl+V)
               <input type="file" multiple accept="image/*,.pdf,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (fs.length) add(fs); }} /></label>
             {arqs.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{arqs.map((f, k) => (
               <span key={k} className="text-xs flex items-center gap-1 px-2 py-0.5 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}><Paperclip size={11} /> <span className="max-w-[180px] truncate">{f.name}</span>

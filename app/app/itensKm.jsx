@@ -89,7 +89,7 @@ export default function ItensKm({ user, componentes = {} }) {
               ))}
             </tbody>
           </table>
-          {lista.length > lim && <button onClick={() => setLim((n) => n + 500)} className="w-full py-2 text-xs font-semibold" style={{ color: C.accent, borderTop: `1px solid ${C.line}` }}>mostrar mais ({lista.length - lim} restantes)</button>}
+          {lista.length > lim && <button onClick={() => setLim((n) => n + 500)} className="w-full py-2 text-xs font-semibold" style={{ color: "#001E41", borderTop: `1px solid ${C.line}` }}>mostrar mais ({lista.length - lim} restantes)</button>}
         </div>
       )}
       {abrir && <DetalheKm codigo={abrir} user={user} onClose={() => setAbrir(null)} onEditar={(id) => { setAbrir(null); ler(); setEditar(id); }} />}

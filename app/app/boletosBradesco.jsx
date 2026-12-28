@@ -284,7 +284,7 @@ export function RemessaBradesco({ user }) {
                 : falta ? <span style={{ color: C.amber }}>{falta === r.qtd ? "Aguardando retorno" : `${falta} de ${r.qtd} aguardando retorno`}</span> : <span style={{ color: C.sub }}>Sem retorno pendente</span>}</td>
               <td className="text-right">{rec
                 ? <button onClick={() => vistar({ remessaId: r.id }, `Vistar a remessa recusada nº ${r.sequencial}?${x?.problemas?.length ? `\n\nAtenção:\n${x.problemas.join("\n")}` : ""}\n\nEla deixa de aparecer aqui.`)} className="font-semibold underline" style={{ color: C.navy }}>vistar</button>
-                : <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Download size={12} /> Baixar de novo</button>}</td>
+                : <button onClick={() => baixar(r.id)} className="inline-flex items-center gap-1 font-semibold" style={{ color: "#001E41" }}><Download size={12} /> Baixar de novo</button>}</td>
             </tr>{aberta === r.id && <tr><td colSpan={7} className="pb-3"><OperacoesRemessa x={ops[r.id]} detalhe={detalhe} /></td></tr>}</Fragment>); })}</tbody>
         </table></div>}
       </div>

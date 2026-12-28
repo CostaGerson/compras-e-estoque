@@ -285,7 +285,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
                 {I(String(x.valor).replace(".", ","), (v) => setDup(i, "valor", v), { width: 110 })}
                 <button onClick={() => { setDupMan(true); set("dup", n.dup.filter((_, j) => j !== i)); }}><Trash2 size={13} style={{ color: C.sub }} /></button>
               </div>))}
-            <button onClick={() => { setDupMan(true); set("dup", [...n.dup, { venc: new Date().toISOString().slice(0, 10), valor: Math.max(0, Math.round((total - somaDup) * 100) / 100) }]); }} className="flex items-center gap-1 mt-1 font-semibold" style={{ color: C.accent }}><Plus size={13} /> duplicata</button>
+            <button onClick={() => { setDupMan(true); set("dup", [...n.dup, { venc: new Date().toISOString().slice(0, 10), valor: Math.max(0, Math.round((total - somaDup) * 100) / 100) }]); }} className="flex items-center gap-1 mt-1 font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> duplicata</button>
             {Math.abs(Math.max(0, total - Math.min(d.pedido.entradaRestante || 0, total)) - somaDup) > 0.01 && <div className="mt-1" style={{ color: C.amber }}>Duplicatas somam {brl(somaDup)}; esperado {brl(Math.max(0, total - Math.min(d.pedido.entradaRestante || 0, total)))} (nota {brl(total)}{d.pedido.entradaRestante ? ` − entrada ${brl(Math.min(d.pedido.entradaRestante, total))}` : ""}).</div>}
             {dupMan && <button onClick={() => { setDupMan(false); setN((o) => refaz(o, true)); }} className="underline mt-1" style={{ color: C.navy }}>recalcular pela condição</button>}
             <div className="mt-2"><Campo rot="Forma de pagamento"><select value={n.tPag} onChange={(e) => set("tPag", e.target.value)} className={inp} style={iS}>{TPAG.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></Campo></div>
@@ -307,7 +307,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
                     <button onClick={() => set("volumes", arr.filter((_, j) => j !== i))}><Trash2 size={13} style={{ color: C.sub }} /></button>
                   </div>;
                 })}
-                <button onClick={() => set("volumes", [...(Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []), { qVol: 1, esp: "CAIXA", pesoB: "" }])} className="flex items-center gap-1 mt-1 text-xs font-semibold" style={{ color: C.accent }}><Plus size={13} /> volume</button>
+                <button onClick={() => set("volumes", [...(Array.isArray(n.volumes) ? n.volumes : n.volumes ? [n.volumes] : []), { qVol: 1, esp: "CAIXA", pesoB: "" }])} className="flex items-center gap-1 mt-1 text-xs font-semibold" style={{ color: "#001E41" }}><Plus size={13} /> volume</button>
               </div>
               <div className="col-span-3"><Campo rot="Natureza da operação">{I(n.natOp, (v) => set("natOp", v))}</Campo></div>
               <div className="col-span-3"><Campo rot="Informações complementares"><textarea value={n.infCpl || ""} onChange={(e) => set("infCpl", e.target.value)} rows={3} className={inp} style={iS} /></Campo></div>

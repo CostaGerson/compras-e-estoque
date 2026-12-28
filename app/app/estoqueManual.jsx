@@ -74,7 +74,7 @@ export function FornecedorBusca({ forns, valor, onEscolher, onCriado }) {
         <div className="absolute z-20 left-0 right-0 mt-1 rounded-lg shadow-lg overflow-auto" style={{ background: "#fff", border: `1px solid ${C.line}`, maxHeight: 200 }}>
           {lista.map((f) => <button key={f.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onEscolher(f.id); setQ(""); setAb(false); }} className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50">{nomeF(f)}</button>)}
           {q.trim() && !exato && parecidos.length > 0 && <div className="px-3 py-2 text-[11px] font-semibold" style={{ color: C.red, borderTop: `1px solid ${C.line}` }}>Já existe fornecedor parecido: escolha da lista.</div>}
-          {q.trim() && !exato && !parecidos.length && <button type="button" disabled={criando} onMouseDown={(e) => e.preventDefault()} onClick={criar} className="w-full text-left px-3 py-2 text-sm font-semibold" style={{ color: C.accent, borderTop: `1px solid ${C.line}` }}>{criando ? "Cadastrando…" : `+ Cadastrar "${q.trim().toUpperCase()}"`}</button>}
+          {q.trim() && !exato && !parecidos.length && <button type="button" disabled={criando} onMouseDown={(e) => e.preventDefault()} onClick={criar} className="w-full text-left px-3 py-2 text-sm font-semibold" style={{ color: "#001E41", borderTop: `1px solid ${C.line}` }}>{criando ? "Cadastrando…" : `+ Cadastrar "${q.trim().toUpperCase()}"`}</button>}
         </div>
       )}
     </div>
@@ -249,7 +249,7 @@ export default function EntradaManualEstoque({ user, onClose, inicial = null, su
                   <select value={f.tipoTecido} onChange={(e) => { const t = e.target.value; setF((o) => ({ ...o, tipoTecido: t, nome: t && t !== "OUTROS" ? t : "" })); }} className="px-2 rounded-lg text-sm" style={{ ...iS, height: 36, minWidth: 240 }}>
                     <option value="">Escolha…</option>{cfg.tecidos.map((t) => <option key={t} value={t}>{t}{cfg.gramaturas?.[t] ? ` · ${cfg.gramaturas[t]} g/m²` : ""}</option>)}
                   </select>
-                  <button type="button" onClick={() => setEditGram(true)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}><Settings2 size={13} /> gramaturas padrão</button>
+                  <button type="button" onClick={() => setEditGram(true)} className="flex items-center gap-1 text-xs font-semibold" style={{ color: "#001E41" }}><Settings2 size={13} /> gramaturas padrão</button>
                 </div>
               </Campo>}
               {/* v1172 — malha e aviamento: nomes pré-cadastrados (OUTROS = digitar) */}
@@ -373,7 +373,7 @@ export function EtiquetasArtigo({ user, artigo, onClose }) {
                   <button onClick={gerar} disabled={st} className="ce-bt ce-bt-p px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{st ? "Gerando…" : "Gerar etiqueta"}</button>
                 </div>
               </div>
-            ) : <button onClick={() => setAbrNova(true)} className="text-xs font-semibold mb-3" style={{ color: C.accent }}>+ Nova etiqueta (outro volume)</button>}
+            ) : <button onClick={() => setAbrNova(true)} className="text-xs font-semibold mb-3" style={{ color: "#001E41" }}>+ Nova etiqueta (outro volume)</button>}
             <ZebraPainel />
             <div className="flex items-center gap-2 mb-3 text-sm">
               <span style={{ color: C.sub }}>Tamanho</span>

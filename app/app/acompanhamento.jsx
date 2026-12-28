@@ -118,7 +118,7 @@ export default function Acompanhamento({ user }) {
           <div className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}>Emissão de
             <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${de ? C.accent : C.line}`, color: C.text }} />
             até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="px-2 py-1.5 rounded-lg text-sm" style={{ background: C.panel, border: `1px solid ${ate ? C.accent : C.line}`, color: C.text }} />
-            {(de || ate) && <button onClick={() => { setDe(""); setAte(""); }} style={{ color: C.accent }}>limpar</button>}
+            {(de || ate) && <button onClick={() => { setDe(""); setAte(""); }} style={{ color: "#001E41" }}>limpar</button>}
           </div>
           <span className="text-xs" style={{ color: C.sub }}>{lista.length} pedido(s)</span>
         </div>

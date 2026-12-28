@@ -310,7 +310,7 @@ export function ItemPadraoModal({ id, user, componentes, clientes: clientes0, on
     return (
       <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); anexar(tipo, e.dataTransfer.files); }} className="rounded-lg p-3" style={{ border: `1.5px dashed ${C.line}`, background: C.panel }}>
         <div className="flex items-center gap-2 mb-2"><Paperclip size={14} style={{ color: C.accent }} /><span className="text-sm font-semibold flex-1" style={{ color: C.navy }}>{titulo}</span>
-          <label className="text-xs px-2 py-1 rounded cursor-pointer flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Upload size={12} /> Anexar<input type="file" multiple className="hidden" onChange={(e) => anexar(tipo, e.target.files)} /></label></div>
+          <label className="text-xs px-2 py-1 rounded cursor-pointer flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: "#001E41" }}><Upload size={12} /> Anexar<input type="file" multiple className="hidden" onChange={(e) => anexar(tipo, e.target.files)} /></label></div>
         {lst.length ? <div className="flex flex-wrap gap-2">{lst.map((a, k) => (
           <span key={a.id || `p${k}`} className="flex items-center gap-1 text-xs px-2 py-1 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
             {a.id ? <button onClick={() => window.open(`/api/itens-padrao/${f.id}?anexo=${a.id}`, "_blank")} className="truncate max-w-[200px]" style={{ color: C.text }}>{a.nome}</button> : <span className="truncate max-w-[200px]" style={{ color: C.sub }}>{a.nome} (ao salvar)</span>}
@@ -492,7 +492,7 @@ function PadraoCodigosModal({ onClose, tiposPeca }) {
             {Object.keys(t).sort().map((tp) => <button key={tp} onClick={() => setSel(tp)} className="w-full text-left px-3 py-2 text-sm flex items-center gap-2" style={{ borderBottom: `1px solid ${C.line}`, background: sel === tp ? C.accentSoft : C.panel }}>
               <span className="flex-1 truncate">{tp}</span><b className="tabular-nums" style={{ color: t[tp].sigla ? C.navy : C.red }}>{t[tp].sigla || "?"}</b></button>)}
             <div className="flex gap-1 p-2"><input value={novoTipo} onChange={(e) => setNovoTipo(e.target.value.toUpperCase())} placeholder="novo tipo" className="flex-1 min-w-0 px-2 py-1 rounded text-xs outline-none" style={inpS} />
-              <button onClick={() => { const n = novoTipo.trim(); if (n && !t[n]) { setT((x) => ({ ...x, [n]: { sigla: "", variacoes: [] } })); setSel(n); } setNovoTipo(""); }} style={{ color: C.accent }}><Plus size={16} /></button></div>
+              <button onClick={() => { const n = novoTipo.trim(); if (n && !t[n]) { setT((x) => ({ ...x, [n]: { sigla: "", variacoes: [] } })); setSel(n); } setNovoTipo(""); }} style={{ color: "#001E41" }}><Plus size={16} /></button></div>
           </div>
           {v && <div className="flex-1 min-w-0">
             <div className="flex items-end gap-3 mb-3">
@@ -506,7 +506,7 @@ function PadraoCodigosModal({ onClose, tiposPeca }) {
               <span className="text-[11px] tabular-nums" style={{ color: C.sub, width: 92 }}>{v.sigla ? `${v.sigla}.${String(x.n).padStart(3, "0")}.0001` : ""}</span>
               <button onClick={() => up(sel, { variacoes: v.variacoes.filter((_, j) => j !== k) })} style={{ color: C.sub }}><X size={13} /></button>
             </div>)}
-            <button onClick={() => up(sel, { variacoes: [...(v.variacoes || []), { n: (v.variacoes || []).reduce((m, y) => Math.max(m, y.n), 0) + 1, nome: "" }] })} className="text-xs font-semibold" style={{ color: C.accent }}>+ variação</button>
+            <button onClick={() => up(sel, { variacoes: [...(v.variacoes || []), { n: (v.variacoes || []).reduce((m, y) => Math.max(m, y.n), 0) + 1, nome: "" }] })} className="text-xs font-semibold" style={{ color: "#001E41" }}>+ variação</button>
           </div>}
         </div>
       )}
