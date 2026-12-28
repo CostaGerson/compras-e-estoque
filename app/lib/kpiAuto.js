@@ -132,12 +132,12 @@ export async function rankingVendasPedidos(ano, mes, kpi) {
 }
 
 // v674 — ranking de faturamento por cliente nos meses automáticos (Movimento fiscal, NFs de saída de venda)
-export async function rankingFaturamentoNfs(ano, mes) {
+export async function rankingFaturamentoNfs(ano, mes, comHistorico = false) {
   const de = new Date(Date.UTC(ano, mes - 1, 1)), ate = new Date(Date.UTC(ano, mes, 1));
   const nfs = await prisma.fiscalNota.findMany({ where: { tipo: "SAIDA", emissao: { gte: de, lt: ate } }, select: { parceiro: true, documento: true, valor: true, natureza: true, motivo: true, temXml: true, xml: true } });
   const vendas = (l) => l.map((n) => ({ n, v: vendaDaNf(n) })).filter((x) => x.v).map(({ n, v }) => ({ cliente: n.parceiro, cnpj: n.documento || null, v: v.valor }));
   const atual = vendas(nfs);
-  if (atual.length) return atual;
+  if (atual.length || !comHistorico) return atual;   // impostos e conferência seguem só com o Movimento fiscal
   // v1772 — mês sem venda no Movimento fiscal (JAN a JUL/2026): notas do histórico do KM, sem as canceladas e sem remessa
   const hist = await prisma.nfHistorico.findMany({ where: { tipo: "SAIDA", canceladaEm: null, emissao: { gte: de, lt: ate } }, select: { parceiro: true, documento: true, valor: true, natureza: true, xml: true } });
   return vendas(hist.map((n) => ({ ...n, temXml: true })));

@@ -96,7 +96,7 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
     if (kpi === "faturamentoValor") {
       // v674 — NFs de saída de venda do Movimento fiscal (mesma base do card) · v1723 — em qualquer mês que tenha nota lá;
       //   sem nota no Movimento fiscal, as NFs de saída importadas (base antiga)
-      const fx = await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, m);
+      const fx = await (await import("@/lib/kpiAuto")).rankingFaturamentoNfs(ano, m, true);
       for (const x of fx) somar(x.cliente, x.v, x.cnpj);
       if (!fx.length) {
         const de = new Date(Date.UTC(ano, m - 1, 1)), ate = new Date(Date.UTC(ano, m, 1));
