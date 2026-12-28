@@ -8,7 +8,7 @@ import { mkdtemp, writeFile, readdir, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { prisma } from "@/lib/prisma";
-import { lerTexto, guardarDoc, anexarAssinado, aplicarAditivo, guardarComprovantes, temComprovantePrincipal, contratosMutuo, contratosDaConta, consolidacoes, finalidadeDaConta, isoD, dBR, dUTC, hojeSP, TIPOS_DOC } from "@/lib/mutuos";
+import { lerTexto, guardarDoc, anexarAssinado, aplicarAditivo, guardarComprovantes, temComprovantePrincipal, contratosMutuo, contratosDaConta, consolidacoes, finalidadeDaConta, ligacoesDeConta, pagoEmPartes, isoD, dBR, dUTC, hojeSP, TIPOS_DOC } from "@/lib/mutuos";
 import { ocrImagem } from "@/lib/finComprovanteTexto";
 import { dataExt } from "@/lib/mutuoDocx";
 
@@ -193,19 +193,41 @@ export function ehDoMutuante(c, p) {
   if (d.length === 6 && pd.length === 11) return pd.slice(3, 9) === d && (!a || nome || b.split(" ")[0] === a.split(" ")[0]);
   return nome;
 }
-export async function contasDoFavorecido(c) {
-  if (!c?.valor || c.propria) return [];
-  const contratos = await contratosMutuo(), meus = new Set(contratos.filter((x) => ehDoMutuante(c, x.partes?.mutuante)).map((x) => x.id));
+async function contasDeMutuo(filtro) {
+  const contratos = await contratosMutuo(), lig = await ligacoesDeConta(), pagos = await pagoEmPartes(lig), meus = new Set(contratos.filter(filtro).map((x) => x.id));
   if (!meus.size) return [];
   const ts = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", status: { in: ["ABERTO", "PAGO"] }, OR: [{ id: { in: contratos.map((x) => x.quitacaoTituloId).filter(Boolean) } }, { titulo: { contains: "MUTUO", mode: "insensitive" } }, { titulo: { contains: "MÚTUO", mode: "insensitive" } }] }, select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, documento: true, dataPagamento: true }, orderBy: { vencimento: "asc" } });
-  return ts.map((t) => ({ t, cs: contratosDaConta(t, contratos).filter((x) => meus.has(x.id)) })).filter((x) => x.cs.length)
-    .map(({ t, cs }) => ({ k: `T:${t.id}`, id: t.id, titulo: t.titulo, parceiro: t.parceiro, nomes: [t.parceiro, cs[0].partes.mutuante.nome], valor: Number(t.valor), vencimento: isoD(t.vencimento), dataPagamento: isoD(t.dataPagamento), status: t.status, finalidade: finalidadeDaConta(t), mutuo: true }));
+  return ts.map((t) => ({ t, cs: contratosDaConta(t, contratos, lig).filter((x) => meus.has(x.id)) })).filter((x) => x.cs.length)
+    .map(({ t, cs }) => ({ k: `T:${t.id}`, id: t.id, titulo: t.titulo, parceiro: t.parceiro, nomes: [t.parceiro, cs[0].partes?.mutuante?.nome].filter(Boolean), valor: Number(t.valor), vencimento: isoD(t.vencimento), dataPagamento: isoD(t.dataPagamento), status: t.status, finalidade: finalidadeDaConta(t), mutuo: true,
+      partes: cs.filter((x) => !x.quitado).map((x) => ({ contratoId: x.id, op: opDe(x), quem: `${pri(x.partes?.mutuante?.nome || x.credor)} → ${pri(x.partes?.mutuario?.nome)}`, falta: Math.round((Number(x.capital) - (pagos.get(x.id) || 0)) * 100) / 100 })) }));
 }
-// melhor conta em aberto: mesmo valor (a mais antiga perto da data); senão a liquidação do principal, quando o pagamento é uma parte dela
+const pri = (n) => { const x = String(n || "").trim().split(/\s+/)[0]; return x ? x[0].toUpperCase() + x.slice(1).toLowerCase() : "?"; };
+export async function contasDoFavorecido(c) {
+  if (!c?.valor || c.propria) return [];
+  return (await contasDeMutuo((x) => ehDoMutuante(c, x.partes?.mutuante))).flatMap((o) => porMutuo(o, c));
+}
+// v1795 — pagamento menor que a conta do principal: uma opção por mútuo, com o que falta em cada um
+export function porMutuo(o, c) {
+  if (o.finalidade !== "PRINCIPAL" || o.status !== "ABERTO" || !(c.valor < o.valor - 0.005) || o.partes.length < 2) return [o];
+  return o.partes.filter((x) => c.valor <= x.falta + 0.005).map((x) => ({ ...o, k: `T:${o.id}:${x.contratoId}`, contratoId: x.contratoId, falta: x.falta, titulo: `${o.titulo} · OP ${String(x.op).padStart(2, "0")} (${x.quem}) · falta ${brl(x.falta)}` }));
+}
+// destinatário não lido na foto: principal de mútuo em aberto perto da data (para escolher, nunca sozinho)
+export async function principaisAbertos(c) {
+  if (!c?.valor || !c.data) return [];
+  return (await contasDeMutuo(() => true)).filter((o) => o.finalidade === "PRINCIPAL" && o.status === "ABERTO" && c.valor <= o.valor + 0.005 && dias(o.vencimento, c.data) <= 15).flatMap((o) => porMutuo(o, c));
+}
+export async function principaisDaConta(ids) {
+  return (await contasDeMutuo(() => true)).filter((o) => ids.includes(o.id)).flatMap((o) => porMutuo(o, { valor: 0.01 })).filter((o) => o.contratoId);
+}
+// melhor conta em aberto: mesmo valor (a mais antiga perto da data); senão o mútuo que este pagamento completa;
+// senão a única liquidação do principal. Com mais de um mútuo possível, quem confirma escolhe.
 export function contaSugerida(c, l) {
-  const ab = l.filter((o) => o.status === "ABERTO"), perto = (o) => !c.data || (o.vencimento <= isoD(new Date(+dUTC(c.data) + 20 * 864e5)));
-  return ab.find((o) => Math.abs(o.valor - c.valor) < 0.005 && perto(o)) || ab.find((o) => o.finalidade === "PRINCIPAL" && c.valor < o.valor && c.valor >= o.valor * 0.05 && perto(o)) || null;
+  const ab = l.filter((o) => o.status === "ABERTO" && (!c.data || o.vencimento <= isoD(new Date(+dUTC(c.data) + 20 * 864e5)))), pr = ab.filter((o) => o.finalidade === "PRINCIPAL" && c.valor < o.valor - 0.005);
+  const igual = ab.find((o) => !o.contratoId && Math.abs(o.valor - c.valor) < 0.005); if (igual) return igual;
+  const fecha = pr.filter((o) => o.contratoId && Math.abs(o.falta - c.valor) < 0.005); if (fecha.length === 1) return fecha[0];
+  return pr.length === 1 ? pr[0] : null;
 }
+export const variosMutuos = (c, l) => !contaSugerida(c, l) && l.filter((o) => o.contratoId).length > 1;
 // conta já paga com o mesmo valor e data (até 3 dias), ainda sem comprovante: o arquivo só é anexado
 export async function pagaSemComprovante(c, l) {
   if (!c.data) return null;

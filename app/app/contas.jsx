@@ -4753,7 +4753,7 @@ function AltInfo({ t, campo }) {
 /* ---------- v1027 — comprovantes enviados pelo celular ---------- */
 function CartaoPendenteCel({ user, p, onFeito }) {
   const dd = p.dados || {};
-  const [alvo, setAlvo] = useState(p.sugerida?.k || p.opcoes?.[0]?.k || "");
+  const [alvo, setAlvo] = useState(p.sugerida?.k || (p.escolher ? "" : p.opcoes?.[0]?.k) || "");
   const [data, setData] = useState(dd.data || "");
   const [valor, setValor] = useState(dd.valor ? brl(dd.valor) : "");
   const [busca, setBusca] = useState("");

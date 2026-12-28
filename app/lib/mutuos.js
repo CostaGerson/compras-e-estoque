@@ -98,8 +98,35 @@ export async function importarDrive(link, quem) {
    3) liquidação sem credor reconhecido, quando só um contrato aberto tem exatamente aquele valor. */
 const limpo = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 export const finalidadeDaConta = (t) => (t.tipo === "RECEBER" ? "DEPOSITO" : /LIQUIDA|QUITA|PRINCIPAL|AMORTIZ/.test(limpo(t.titulo)) ? "PRINCIPAL" : "JUROS");
-export function contratosDaConta(t, contratos) {
+// v1795 — pagamento feito em partes: a baixa guarda de qual mútuo é cada parte (FinConfig MUTUO|CONTA|<conta> = id do contrato)
+const CH_CONTA = "MUTUO|CONTA|";
+export async function ligacoesDeConta() {
+  const l = await prisma.finConfig.findMany({ where: { chave: { startsWith: CH_CONTA } } });
+  return new Map(l.map((x) => [Number(x.chave.slice(CH_CONTA.length)), Number(x.valor)]));
+}
+// quanto do principal de cada contrato já foi pago em partes
+export async function pagoEmPartes(lig) {
+  if (!lig.size) return new Map();
+  const ts = await prisma.finTitulo.findMany({ where: { id: { in: [...lig.keys()] }, status: "PAGO" }, select: { id: true, valor: true } }), m = new Map();
+  for (const t of ts) m.set(lig.get(t.id), Math.round(((m.get(lig.get(t.id)) || 0) + Number(t.valor)) * 100) / 100);
+  return m;
+}
+// liga a parte paga ao mútuo; quando as partes somam o capital, o mútuo fica quitado (e reabre se a baixa for estornada)
+export async function ligarConta(tituloId, contratoId, quem) {
+  const c = await prisma.finContrato.findUnique({ where: { id: Number(contratoId) || 0 } });
+  if (!c || c.tipo !== "MUTUO") return null;
+  const chave = `${CH_CONTA}${tituloId}`, valor = String(c.id);
+  await prisma.finConfig.upsert({ where: { chave }, create: { chave, valor }, update: { valor } });
+  const pago = (await pagoEmPartes(await ligacoesDeConta())).get(c.id) || 0, completo = pago >= Number(c.capital) - 0.005;
+  if (completo && !c.quitado) { await prisma.finContrato.update({ where: { id: c.id }, data: { quitacaoTituloId: Number(tituloId) } }); await conferirQuitacoes(); }
+  return { nome: c.nome, pago, falta: Math.max(0, Math.round((Number(c.capital) - pago) * 100) / 100), completo };
+}
+export function contratosDaConta(t, contratos, ligadas = null) {
+  const direto = ligadas?.get(t.id); if (direto) return contratos.filter((c) => c.id === direto);
   const lig = contratos.filter((c) => c.quitacaoTituloId === t.id);
+  // conta de vários mútuos cujo valor é exatamente o de um só: é dele
+  const soUm = lig.length > 1 ? lig.filter((c) => Math.abs(Number(c.capital) - Number(t.valor)) < 0.01) : [];
+  if (soUm.length === 1) return soUm;
   if (lig.length) return lig;
   if (!/\bMUTUOS?\b/.test(limpo(t.titulo))) return [];
   const dia = isoD(t.dataPagamento || t.vencimento), fin = finalidadeDaConta(t), txt = limpo(`${t.titulo} ${t.parceiro || ""}`);
@@ -113,17 +140,18 @@ export function contratosDaConta(t, contratos) {
     const fim = (c) => isoD(c.quitadoEm), enc = doCredor.filter((c) => c.quitado && c.quitadoEm && !c.partes?.consolidadoEm && fim(c) < dia && dias(dia, fim(c)) <= 90), ult = enc.map(fim).sort().pop();
     return enc.filter((c) => fim(c) === ult);
   }
-  // v1792 — principal pago em mais de uma vez: a parte "(PARCIAL)" acompanha a quitação programada do credor
-  if (/\(PARCIAL\)/.test(limpo(t.titulo))) { const q = v.filter((c) => c.quitacaoTituloId); return q.length ? q : v.length === 1 ? v : []; }
   const um = (doCredor.length ? v : contratos.filter(vivo)).filter(igual);   // principal: o contrato daquele valor, ou todos os do credor quando o valor é a soma
   if (um.length === 1) return um;
+  // v1792 — principal pago em mais de uma vez: a parte "(PARCIAL)" acompanha a quitação programada do credor
+  if (/\(PARCIAL\)/.test(limpo(t.titulo))) { const q = v.filter((c) => c.quitacaoTituloId); return q.length ? q : v.length === 1 ? v : []; }
   return v.length && Math.abs(v.reduce((s, c) => s + Number(c.capital), 0) - Number(t.valor)) < 0.01 ? v : [];
 }
 // contas ligadas a cada contrato e os comprovantes das que estão pagas
 async function contasDosMutuos(contratos) {
   const quit = contratos.map((c) => c.quitacaoTituloId).filter(Boolean);
   const ts = await prisma.finTitulo.findMany({ where: { status: { in: ["PAGO", "ABERTO"] }, OR: [{ id: { in: quit } }, { titulo: { contains: "MUTUO", mode: "insensitive" } }, { titulo: { contains: "MÚTUO", mode: "insensitive" } }] }, select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, dataPagamento: true }, orderBy: { vencimento: "desc" } });
-  const lig = ts.map((t) => ({ t, ids: contratosDaConta(t, contratos).map((c) => c.id) })).filter((x) => x.ids.length), pagas = lig.filter((x) => x.t.status === "PAGO");
+  const ligadas = await ligacoesDeConta();
+  const lig = ts.map((t) => ({ t, ids: contratosDaConta(t, contratos, ligadas).map((c) => c.id) })).filter((x) => x.ids.length), pagas = lig.filter((x) => x.t.status === "PAGO");
   const anx = pagas.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: pagas.map((x) => x.t.id) } }, select: { id: true, tituloId: true, nome: true, mime: true, tamanho: true, tipo: true, hash: true, criadoPorNome: true, createdAt: true }, orderBy: { id: "asc" } }) : [];
   const serve = (a) => a.tipo !== "fatura" && a.mime !== "text/plain" && !/^(BOLETO|CONTRATO|REMESSA|PIX_COPIA)/i.test(a.nome);   // boleto e arquivos de remessa não são comprovante
   return {

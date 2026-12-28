@@ -12,7 +12,7 @@ import { normRegra, usuarioMaster } from "@/lib/fin";
 import { r2, nomeU } from "@/lib/finTitulos";
 import { baixarItemManual, baixarItemPorValor } from "@/lib/finSemana";
 
-import { textoDoArquivo, juntarFotos, receberDocMutuo, contasDoFavorecido, contaSugerida, pagaSemComprovante, depositoDoMutuo } from "@/lib/mutuosCel";   // v1792
+import { textoDoArquivo, juntarFotos, receberDocMutuo, contasDoFavorecido, contaSugerida, variosMutuos, principaisAbertos, pagaSemComprovante, depositoDoMutuo } from "@/lib/mutuosCel";   // v1792
 
 const PREF = "COMPROVANTE_CEL|";
 const so = (s) => String(s || "").replace(/\D/g, "");
@@ -333,20 +333,21 @@ export async function listarPendentes() {
   const sugT = await prisma.finTitulo.findMany({ where: { id: { in: ps.filter((p) => !p.semanaItemId).map((p) => p.tituloId).filter(Boolean) } }, select: SEL_T });
   const sugI = await prisma.finSemanaItem.findMany({ where: { id: { in: ps.map((p) => p.semanaItemId).filter(Boolean) } }, select: SEL_I });
   const porT = Object.fromEntries(sugT.map((t) => [t.id, saida(t)])), porI = Object.fromEntries(sugI.map((it) => [it.id, saidaI(it)]));
-  const muts = {}; for (const p of ps) muts[p.id] = p.dados?.valor ? await contasDoFavorecido(p.dados).catch(() => []) : [];   // v1792
+  const muts = {}; for (const p of ps) muts[p.id] = p.dados?.valor ? await (p.dados.favorecido ? contasDoFavorecido(p.dados) : principaisAbertos(p.dados)).catch(() => []) : [];   // v1792
   const out = ps.map((p) => {
-    const c = p.dados || {}, mt = c.valor && c.data ? contaSugerida(c, muts[p.id]) : null;
+    const c = p.dados || {}, mt = c.valor && c.data && c.favorecido ? contaSugerida(c, muts[p.id]) : null;
+    const escolher = !mt && muts[p.id].length > 0 && (!c.favorecido || variosMutuos(c, muts[p.id]));   // v1795
     const a = porK[String(p.id)];
     // v1181 — recalcula a melhor sugestão ao abrir (a guardada pode ter sido pior ou já estar paga)
-    const nova = mt || (c.valor && c.data ? melhor(c, a?.alvo, itens) : null);
+    const nova = escolher ? null : mt || (c.valor && c.data ? melhor(c, a?.alvo, itens) : null);
     const guardada = (p.semanaItemId ? porI[p.semanaItemId] : p.tituloId ? porT[p.tituloId] : null) || null;
-    const sugerida = nova ? (nova.itemId ? nova : { k: `T:${nova.id}`, id: nova.id, titulo: nova.titulo, parceiro: nova.parceiro, valor: nova.valor, vencimento: nova.vencimento, status: "ABERTO" }) : guardada;
-    const motivo = nova && guardada && nova.k !== guardada.k ? motivoPendente(c, nova, []) : p.motivo;
+    const sugerida = nova ? (nova.itemId ? nova : { k: nova.contratoId ? nova.k : `T:${nova.id}`, id: nova.id, titulo: nova.titulo, parceiro: nova.parceiro, valor: nova.valor, vencimento: nova.vencimento, status: "ABERTO" }) : escolher ? null : guardada;
+    const motivo = escolher ? (c.favorecido ? "Pagamento de parte do principal: escolha de qual mútuo é." : "Não li o destinatário na foto. Se for principal de mútuo, escolha qual.") : nova && (!guardada || nova.k !== guardada.k) ? motivoPendente(c, nova, []) : p.motivo;
     const doT = ((a?.opcoes) || []).map((o) => ({ k: `T:${o.id}`, id: o.id, titulo: o.titulo, parceiro: o.parceiro, valor: o.valor, vencimento: o.vencimento, status: "ABERTO" }));
     const doI = itens.map((o) => ({ ...o, nota: notaItem(c, o) })).filter((o) => o.nota > 0).sort((x, y) => y.nota - x.nota).slice(0, 6);
     const vistos = new Set(), opcoes = [];
     for (const o of [...(sugerida ? [sugerida] : []), ...muts[p.id].filter((o) => o.status === "ABERTO" && o.vencimento <= iso(Date.now() + 40 * DIA)).slice(0, 5), ...doT, ...doI]) if (!vistos.has(o.k)) { vistos.add(o.k); opcoes.push(o); }
-    return { id: p.id, nome: p.nome, mime: p.mime, tamanho: p.tamanho, dados: c, motivo, enviadoPor: p.enviadoPor, em: p.createdAt, tituloId: p.tituloId, sugerida, opcoes: opcoes.slice(0, 12) };
+    return { id: p.id, nome: p.nome, mime: p.mime, tamanho: p.tamanho, dados: c, motivo, enviadoPor: p.enviadoPor, em: p.createdAt, tituloId: p.tituloId, sugerida, escolher, opcoes: opcoes.slice(0, 12) };
   });
   // v1722 — sem conta de valor igual: analisa se o comprovante pagou várias contas do favorecido de uma vez
   for (const x of out) {
@@ -375,7 +376,9 @@ export async function buscarContas(q) {
     select: SEL_I, orderBy: { id: "desc" }, take: 25,
   });
   const ab = (x) => (x.status === "ABERTO" ? 0 : 1);
-  return [...ts.map(saida), ...its.map(saidaI)].sort((a, b) => ab(a) - ab(b) || String(b.vencimento).localeCompare(String(a.vencimento))).slice(0, 40);
+  // v1795 — principal de vários mútuos na mesma conta: também uma opção para cada mútuo
+  const mut = await import("@/lib/mutuosCel").then((m) => m.principaisDaConta(ts.map((x) => x.id))).catch(() => []);
+  return [...mut, ...ts.map(saida), ...its.map(saidaI)].sort((a, b) => ab(a) - ab(b) || String(b.vencimento).localeCompare(String(a.vencimento))).slice(0, 40);
 }
 
 // confirmar: baixa a conta / o lançamento da semana (ou só anexa, se já estava pago) e o comprovante vai para a conta
@@ -394,10 +397,10 @@ async function enviarAoBaixar(envioId, dados) {
   }
 }
 
-export async function confirmarPendente(id, { alvo, tituloId, data, valor }, u) {
+export async function confirmarPendente(id, { alvo, tituloId, data, valor, whats: avisar = true }, u) {
   const p = await prisma.finComprovanteEnvio.findUnique({ where: { id: Number(id) } });
   if (!p || p.status !== "PENDENTE") throw new Error("Comprovante não está mais pendente.");
-  const [kind, idS] = String(alvo || (tituloId ? `T:${tituloId}` : "")).split(":");
+  const [kind, idS, idM] = String(alvo || (tituloId ? `T:${tituloId}` : "")).split(":");   // T:<conta>:<mútuo> = parte do principal daquele mútuo
   let o = null;
   if (kind === "I") {
     const it = await prisma.finSemanaItem.findUnique({ where: { id: Number(idS) }, select: SEL_I });
@@ -421,7 +424,9 @@ export async function confirmarPendente(id, { alvo, tituloId, data, valor }, u) 
     bx = await baixarAlvo(o, c, { nome: p.nome, conteudo: p.conteudo, mime: p.mime }, quem);
   } else throw new Error("Conta cancelada.");
   await prisma.finComprovanteEnvio.update({ where: { id: p.id }, data: { status: "BAIXADO", conteudo: "", tituloId: bx?.id || o.id, semanaItemId: o.itemId || null, dados: c, resolvidoPor: quem, resolvidoEm: new Date() } });
-  const whats = await enviarAoBaixar(p.id, c);   // v1180
+  let mutuo = "";
+  if (Number(idM)) { const m = await (await import("@/lib/mutuos")).ligarConta(bx?.id || o.id, Number(idM), quem); if (m) mutuo = m.completo ? ` ${m.nome}: principal quitado.` : ` ${m.nome}: falta ${brl(m.falta)} do principal.`; }   // v1795
+  const whats = mutuo + (avisar === false ? "" : await enviarAoBaixar(p.id, c));   // v1180
   return { ok: true, whats, texto: (o.status === "PAGO" ? `Comprovante anexado em ${o.titulo} (já estava pago).`
     : bx?.parcial ? `${o.titulo}: baixa PARCIAL de ${brl(c.valor)} em ${dBR(c.data)} · saldo de ${brl(bx.saldo)} continua em aberto. Comprovante anexado.`
     : `${o.titulo} baixado em ${dBR(c.data)} · ${brl(c.valor)}. Comprovante anexado.`) + whats };
