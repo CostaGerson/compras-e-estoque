@@ -2,20 +2,23 @@
 // v1764 — página de desdobramento estratégico 2027 (v1765: tela cheia, não mais janela): uma linha por segmento, tudo editável, salva sozinho
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Check, AlertTriangle, Plus, X } from "lucide-react";
-import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe } from "@/lib/estrategia";
+import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe, blocosDe, REGISTROS, NIVEIS, NIVEL_COLS, lerNivel, lerRegistros, registrosOk, nprDe, viabilidade, capacidadeDe, pressaoDe, trimestresDe, CANAL_KPI } from "@/lib/estrategia";
 
 const C = { line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", red: "#D92D20", green: "#12A150", panel2: "#F1F3F5" };
-const LARG = { dono: 90, meta: 125, margem: 100, resultado: 135, orcamento: 135 };
+const LARG = { dono: 90, meta: 125, margem: 100, resultado: 135, orcamento: 135, pressao: 110, giro: 130, cresc: 95, tma: 85, pepct: 80, payback: 100, tir: 85, mc: 115, fixo: 115, invest: 110, pe: 115, vpl: 115, ticket: 120, pecas: 110, terceiros: 95, fabrica: 120, fecha: 120, real26: 140, real27: 140 };
+const LARG_REG = { persp: 115, hoje: 95, meta: 95, prazo: 125, dono: 95, sit: 120, quanto: 100, s: 80, o: 90, d: 85, npr: 65, onde: 110 };
+// perguntas que ajudam a preencher
+const GUIA = { clientes: "Quem decide e quem usa?", concorrentes: "Os 3 principais", forcas: "O que fazemos melhor?", fraquezas: "Onde perdemos venda?", oportunidades: "O que mudou a nosso favor?", ameacas: "O que pode nos tirar venda?", porque: "Por que o cliente escolhe a gente e não o outro?", gargalo: "Qual setor trava primeiro?", atender: "Gente, máquina ou terceiro?", s_forn: "Quem fornece?", s_ent: "Malha, arte, pedido…", s_proc: "Corte → silk → costura…", s_sai: "O que é entregue?", s_cli: "Quem recebe?" };
 const numDe = (k) => NUMERICAS[k.split("|")[1]];   // coluna numérica (meta, margem) ou undefined
 const reais = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).replace(/\u00a0/g, " ");
-const pronto = (k, v) => { const c = numDe(k); return LISTAS.includes(k.split("|")[1]) ? listaOk(v) : !c || !v.trim() || c.ler(v) !== null; };   // dá para gravar?
+const pronto = (k, v) => { const c = numDe(k); const col = k.split("|")[1]; if (col in REGISTROS) return registrosOk(col, v); if (NIVEL_COLS.includes(col)) return true; return LISTAS.includes(col) ? listaOk(v) : !c || !v.trim() || c.ler(v) !== null; };   // dá para gravar?
 
-function Texto({ valor, onChange, onBlur, rotulo, centro }) {
+function Texto({ valor, onChange, onBlur, rotulo, centro, dica, pequeno }) {
   const ref = useRef(null);
   useLayoutEffect(() => { const e = ref.current; if (e) { e.style.height = "auto"; e.style.height = `${e.scrollHeight}px`; } }, [valor]);
-  return <textarea ref={ref} rows={1} value={valor} aria-label={rotulo} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
-    className="w-full block resize-none overflow-hidden bg-transparent rounded px-2 py-1.5 text-sm outline-none focus:bg-orange-50"
-    style={{ color: C.text, textAlign: "center", fontWeight: centro ? 600 : 400 }} />;
+  return <textarea ref={ref} rows={1} value={valor} placeholder={dica} aria-label={rotulo} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+    className="w-full block resize-none overflow-hidden bg-transparent rounded px-2 py-1.5 outline-none focus:bg-orange-50"
+    style={{ fontSize: pequeno ? 12 : 14, color: C.text, textAlign: "center", fontWeight: centro ? 600 : 400 }} />;
 }
 
 // v1799 — célula com itens: nome, valor e "por mês" ou "uma vez"; o total vai para o orçamento
@@ -36,9 +39,71 @@ function Lista({ valor, col, rotulo, onChange, onBlur }) {
   </div>;
 }
 
+const CORES = { bom: C.green, medio: "#9A6700", ruim: C.red, neutro: C.sub };
+// v1800 — força de Porter: pressão (baixa, média, alta) e o motivo
+function Nivel({ valor, rotulo, onChange, onBlur }) {
+  const x = lerNivel(valor), cor = ["", C.green, "#9A6700", C.red][x.n] || C.sub;
+  return <div className="p-1"><select value={x.n} aria-label={`Pressão · ${rotulo}`} onChange={(e) => onChange(JSON.stringify({ ...x, n: Number(e.target.value) }))} onBlur={onBlur} className="w-full bg-transparent text-xs font-semibold outline-none" style={{ color: cor, textAlignLast: "center" }}>{NIVEIS.map((n, i) => <option key={i} value={i}>{n || "Pressão…"}</option>)}</select>
+    <Texto pequeno valor={x.t} rotulo={rotulo} dica="Por quê?" onChange={(t) => onChange(JSON.stringify({ ...x, t }))} onBlur={onBlur} /></div>;
+}
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// v1800 — várias linhas por segmento: indicadores, 5W2H e FMEA
+function Registros({ col, vals, mudar, sair, titulo }) {
+  const campos = REGISTROS[col], borda = `1px solid ${C.line}`, hoje = hojeISO(), todos = SEGMENTOS.flatMap(([s]) => lerRegistros(col, vals[`${s}|${col}`]));
+  const novo = useRef(null), corpo = useRef(null);
+  useEffect(() => { if (novo.current) { const a = corpo.current?.querySelector(`[data-seg="${novo.current}"]`); novo.current = null; a?.previousElementSibling?.querySelector("select,textarea,input")?.focus(); } });
+  const resumo = col === "acoes" ? `${todos.length} ação(ões) · ${reais(todos.reduce((t, x) => t + (lerValor(x.quanto) || 0), 0))}` : col === "riscos" ? `${todos.length} risco(s) · ${todos.filter((x) => nprDe(x) >= 200).length} crítico(s), com NPR de 200 ou mais` : `${todos.length} indicador(es)`;
+  return <table data-sem-ordenar className="w-full text-xs" style={{ borderCollapse: "collapse", minWidth: 1390, tableLayout: "fixed" }}>
+    <thead><tr style={{ background: C.navy, color: "#fff" }}><th className="px-3 py-2 font-semibold text-center text-sm" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>{campos.map(([k, t]) => <th key={k} className="px-2 py-2 font-semibold text-center text-sm" style={{ width: LARG_REG[k] }}>{t}</th>)}<th style={{ width: 30 }} /></tr></thead>
+    <tbody ref={corpo}>{SEGMENTOS.map(([s, nome]) => { const k0 = `${s}|${col}`, l = lerRegistros(col, vals[k0]), grava = (n) => mudar(k0, JSON.stringify(n)), fora = () => sair(k0);
+      const seg = <td rowSpan={l.length + 1} className="px-3 py-2 font-semibold text-center align-middle text-sm" style={{ border: borda, borderLeft: `3px solid ${C.accent}`, color: C.navy, background: C.panel2, position: "sticky", left: 0, zIndex: 1 }}>{nome}</td>;
+      return <React.Fragment key={s}>
+        {l.map((x, i) => { const set = (c, v) => grava(l.map((y, n) => (n === i ? { ...y, [c]: v } : y))), atrasado = x.prazo && x.prazo < hoje && x.sit !== "Concluído"; return <tr key={i}>{i === 0 && seg}
+          {campos.map(([c, t, tipo, op]) => { const rot = `${t} — ${nome} · linha ${i + 1}`, v = x[c] ?? "", cls = "w-full bg-transparent rounded px-1 py-1.5 text-center outline-none focus:bg-orange-50"; return <td key={c} className="p-0.5 align-middle" style={{ border: borda }}>
+            {tipo === "texto" ? <Texto pequeno valor={v} rotulo={rot} centro={c === "dono"} onChange={(z) => set(c, z)} onBlur={fora} />
+              : tipo === "calc" ? <div className="text-center font-bold" title={`${titulo}: gravidade × ocorrência × detecção`} style={{ color: nprDe(x) === null ? C.sub : nprDe(x) >= 200 ? C.red : nprDe(x) >= 100 ? CORES.medio : C.navy }}>{nprDe(x) ?? "—"}</div>
+              : tipo === "sel" || tipo === "nota" ? <select value={v} aria-label={rot} onChange={(e) => set(c, e.target.value)} onBlur={fora} className={cls} style={{ textAlignLast: "center", color: v === "Em risco" ? C.red : v === "Concluído" ? C.green : v ? C.text : C.sub }}><option value="">—</option>{(op || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((o) => <option key={o} value={o}>{o}</option>)}</select>
+              : <input type={tipo === "data" ? "date" : "text"} inputMode={tipo === "valor" ? "decimal" : undefined} placeholder={tipo === "valor" ? "R$" : undefined} value={v} aria-label={rot} title={tipo === "data" && atrasado ? "Prazo vencido" : undefined} onChange={(e) => set(c, e.target.value)} onBlur={() => { const n = tipo === "valor" ? lerValor(v) : null; if (n !== null) { const z = n.toLocaleString("pt-BR", { minimumFractionDigits: 2 }); if (z !== v) set(c, z); } fora(); }} className={cls} style={{ color: (tipo === "valor" && valorRuim(v)) || (tipo === "data" && atrasado) ? C.red : C.text }} />}
+          </td>; })}
+          <td className="text-center" style={{ border: borda }}><button type="button" title="Tirar a linha" aria-label={`Tirar linha ${i + 1} — ${nome}`} onClick={() => grava(l.filter((_, n) => n !== i))} style={{ color: C.sub }}><X size={12} /></button></td></tr>; })}
+        <tr data-seg={s}>{!l.length && seg}<td colSpan={campos.length + 1} className="px-2 py-1.5" style={{ border: borda }}><button type="button" aria-label={`Adicionar — ${nome}`} onClick={() => { novo.current = s; grava([...l, {}]); }} className="inline-flex items-center gap-1 text-[11px] hover:underline" style={{ color: C.sub }}><Plus size={11} /> adicionar</button></td></tr>
+      </React.Fragment>; })}</tbody>
+    <tfoot><tr style={{ background: C.panel2, color: C.navy }}><td className="px-3 py-2 font-semibold text-center text-sm" style={{ border: borda, position: "sticky", left: 0, background: C.panel2 }}>Total</td><td colSpan={campos.length + 1} className="px-3 py-2 font-semibold" style={{ border: borda }}>{resumo}</td></tr></tfoot>
+  </table>;
+}
+// v1800 — a soma das metas cabe na fábrica?
+function ResumoCapacidade({ vals, base }) {
+  const l = SEGMENTOS.map(([s]) => capacidadeDe(vals, s).fabrica).filter((x) => x !== null), total = l.reduce((a, b) => a + b, 0), md = base?.pecas?.media, mx = base?.pecas?.max;
+  if (!l.length || !md) return <div className="text-xs mb-2" style={{ color: C.sub }}>{md ? `Em ${base.anterior.ano} a fábrica entregou em média ${pc(md)} peças por mês; o melhor mês teve ${pc(mx)}. Preencha o ticket médio para comparar com a meta.` : "Preencha o ticket médio para ver as peças necessárias."}</div>;
+  const e = total <= md ? ["cabe na média do ano passado", C.green] : total <= mx ? ["passa da média: só cabe no ritmo do melhor mês", CORES.medio] : ["passa até do melhor mês: precisa de mais capacidade ou de terceiros", C.red];
+  return <div className="text-xs mb-2 rounded-lg px-3 py-2" style={{ background: C.panel2, color: C.text }}>A meta pede <b>{pc(total)} peças por mês</b> na fábrica e <b style={{ color: e[1] }}>{e[0]}</b>. Em {base.anterior.ano}: média de {pc(md)}, melhor mês com {pc(mx)}.{l.length < SEGMENTOS.length ? ` Contei ${l.length} segmento(s) com ticket preenchido.` : ""}</div>;
+}
+const pc = (n) => Math.round(n).toLocaleString("pt-BR");
+const mi = (n) => `R$ ${(n / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mi`;
+const pct = (n) => `${(n * 100).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`;
+// colunas calculadas: [texto, cor, explicação]
+function calculada(c, vals, s, base) {
+  const v = viabilidade(vals, s), dinheiro = (n) => (n === null ? ["—", C.sub] : [reais(n), n < 0 ? C.red : C.navy]);
+  if (c === "orcamento") { const n = orcamentoDe(vals, s); return n ? dinheiro(n) : ["—", C.sub]; }
+  if (c === "resultado") return dinheiro(resultadoDe(vals, s));
+  if (c === "mc") return dinheiro(v.mc);
+  if (c === "fixo" || c === "invest") return v[c] ? dinheiro(v[c]) : ["—", C.sub];
+  if (c === "pe") return v.pe ? dinheiro(v.pe / 12) : ["—", C.sub];
+  if (c === "pepct") return v.pepct ? [pct(v.pepct), v.pepct > 1 ? C.red : v.pepct > 0.8 ? CORES.medio : C.green] : ["—", C.sub];
+  if (c === "payback") return v.payback === null ? ["—", C.sub] : v.payback === Infinity ? ["Não se paga", C.red] : [`${Math.ceil(v.payback).toLocaleString("pt-BR")} ${Math.ceil(v.payback) === 1 ? "mês" : "meses"}`, C.navy];
+  if (c === "vpl") return dinheiro(v.vpl);
+  if (c === "tir") return v.tir === null ? ["—", C.sub] : [v.tir > 10 ? "mais de 1.000%" : pct(v.tir), v.tma !== null && v.tir < v.tma / 100 ? C.red : C.navy];
+  if (c === "parecer") return [v.parecer[0], CORES[v.parecer[1]]];
+  if (c === "pecas" || c === "fabrica") { const n = capacidadeDe(vals, s)[c]; return n === null ? ["—", C.sub] : [pc(n), C.navy]; }
+  if (c === "pressao") { const p = pressaoDe(vals, s); if (!p.n) return ["—", C.sub]; if (p.n < 5) return [`${p.n} de 5`, C.sub, "Marque as 5 forças"]; return p.media < 1.67 ? ["Baixa", C.green] : p.media < 2.34 ? ["Média", CORES.medio] : ["Alta", C.red]; }
+  if (c === "fecha") { const t = trimestresDe(vals, s); if (!t.algum || t.dif === null) return ["—", C.sub]; return Math.abs(t.dif) < 0.005 ? ["Fecha", C.green] : [`${t.dif < 0 ? "Faltam" : "Passou"} ${mi(Math.abs(t.dif) * 1e6)}`, C.red]; }
+  if (c === "real26" || c === "real27") { const b = c === "real26" ? base?.anterior : base?.atual, canal = CANAL_KPI[s]; if (!canal) return ["não medido", C.sub, "O ERP ainda não separa a receita deste segmento"]; if (!b?.meses) return ["—", C.sub, "Ainda sem receita lançada nos KPIs"]; return [mi(b.canais[canal] || 0), C.navy, `Canal ${canal} nos KPIs · ${b.meses} mês(es) lançado(s) em ${b.ano}`]; }
+  return ["—", C.sub];
+}
+
 export default function QuadroEstrategia({ user }) {
   const [vals, setVals] = useState(null);
-  const [erro, setErro] = useState(""), [pag, setPag] = useState(PAGINAS[0].id);
+  const [erro, setErro] = useState(""), [pag, setPag] = useState(PAGINAS[0].id), [base, setBase] = useState(null);
   const [estado, setEstado] = useState("");   // "" | pendente | salvo | erro
   const pend = useRef({}), timer = useRef(null), fila = useRef(null), vivo = useRef(true);
 
@@ -47,7 +112,7 @@ export default function QuadroEstrategia({ user }) {
       .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Não consegui abrir o quadro."); 
         const v = d.valores;
         for (const k of Object.keys(v)) { const c = numDe(k), n = c ? c.ler(v[k]) : null; if (n !== null) v[k] = c.fmt(n); }
-        setVals(v); })
+        setVals(v); setBase(d.base || null); })
       .catch((e) => setErro(e.message));
   }, [user.id]);
 
@@ -96,18 +161,25 @@ export default function QuadroEstrategia({ user }) {
     if (t !== null && t !== vals[k]) { setEstado("pendente"); setVals((x) => ({ ...x, [k]: t })); pend.current[k] = t; }
     if (k in pend.current) gravar();
   };
-  const pagina = PAGINAS.find((p) => p.id === pag), cols = pagina.colunas, soma = (f) => SEGMENTOS.reduce((t, [k]) => t + (f(k) || 0), 0);
+  const pagina = PAGINAS.find((p) => p.id === pag), soma = (f) => SEGMENTOS.reduce((t, [k]) => t + (f(k) || 0), 0);
+  const sair = (k) => { if (k in pend.current && pronto(k, pend.current[k])) gravar(); };
   const metaDe = (k) => NUMERICAS.meta.ler(vals[`${k}|meta`]) || 0, mgDe = (k) => NUMERICAS.margem.ler(vals[`${k}|margem`]);
-  const calc = { orcamento: (k) => orcamentoDe(vals, k), resultado: (k) => resultadoDe(vals, k) };
   // rodapé: soma; na margem, a média ponderada pela meta dos segmentos que já têm margem
   const rodape = (c, tipo) => {
     if (c === "meta") return NUMERICAS.meta.fmt(Math.round(soma(metaDe) * 1e6) / 1e6);
     if (c === "margem") { const l = SEGMENTOS.map(([k]) => k).filter((k) => mgDe(k) !== null && metaDe(k) > 0), m = l.reduce((t, k) => t + metaDe(k), 0); return m ? NUMERICAS.margem.fmt(Math.round(l.reduce((t, k) => t + metaDe(k) * mgDe(k), 0) / m * 10) / 10) : "—"; }
-    if (tipo === "calc") return reais(soma(calc[c]));
+    if (/^t[1-4]$/.test(c)) return NUMERICAS.meta.fmt(Math.round(soma((k) => NUMERICAS[c].ler(vals[`${k}|${c}`])) * 1e6) / 1e6);
+    if (c === "giro") return reais(soma((k) => viabilidade(vals, k).giro));
+    if (c === "orcamento") return reais(soma((k) => orcamentoDe(vals, k)));
+    if (c === "resultado") return reais(soma((k) => resultadoDe(vals, k)));
+    if (["mc", "fixo", "invest", "vpl"].includes(c)) return reais(soma((k) => viabilidade(vals, k)[c]));
+    if (c === "pe") return reais(soma((k) => (viabilidade(vals, k).pe || 0) / 12));
+    if (c === "pecas" || c === "fabrica") return pc(soma((k) => capacidadeDe(vals, k)[c]));
+    if (c === "real26" || c === "real27") { const b = c === "real26" ? base?.anterior : base?.atual; return b?.meses ? mi(Object.values(b.canais).reduce((x, y) => x + y, 0)) : "—"; }
     if (tipo === "lista") return reais(soma((k) => somaLista(vals[`${k}|${c}`]).ano));
     return "";
   };
-  const DICA = { resultado: "Meta × margem prevista − orçamento", orcamento: "Soma da página Estrutura e custos: valores por mês × 12 + valores de uma vez", margem: "Margem de contribuição: o que sobra da venda depois de material, produção, impostos e comissão" };
+  const DICA = { mc: "Meta × margem prevista", fixo: "Custos por mês da página 2 × 12", invest: "Itens de uma vez só da página 2", giro: "Dinheiro preso até o cliente pagar: estoque e prazo de recebimento", pe: "Ponto de equilíbrio: custo fixo ÷ margem", pepct: "Quanto da meta é preciso vender só para empatar. Acima de 80% é apertado", payback: "Meses para recuperar investimento e capital de giro", tma: "Taxa mínima de atratividade: o retorno mínimo que vale a pena. Não use menos do que custa o seu dinheiro emprestado", vpl: "Valor de hoje dos próximos 5 anos, descontado pela TMA. Positivo = cria valor", tir: "Retorno ao ano do projeto. Compare com a TMA", parecer: "Viável: VPL positivo e ponto de equilíbrio até 80% da meta", pressao: "Média das 5 forças", pecas: "Meta ÷ ticket médio ÷ 12", fabrica: "Peças por mês, menos o que é feito fora", terceiros: "Parte produzida por facções e terceiros", resultado: "Meta × margem prevista − orçamento", orcamento: "Soma da página Estrutura e custos: valores por mês × 12 + valores de uma vez", margem: "Margem de contribuição: o que sobra da venda depois de material, produção, impostos e comissão" };
   const borda = `1px solid ${C.line}`;
 
   return (
@@ -120,10 +192,15 @@ export default function QuadroEstrategia({ user }) {
           {estado === "erro" && <button onClick={() => { setEstado("pendente"); gravar(); }} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.red }}><AlertTriangle size={13} /> Não salvou — tentar de novo</button>}
         </div>
         <div role="tablist" className="flex flex-wrap items-center gap-2 mb-3">{PAGINAS.map((p, i) => <button key={p.id} role="tab" aria-selected={p.id === pag} onClick={() => setPag(p.id)} className="ce-bt-p rounded-lg px-3 py-1.5 text-xs" style={{ border: `1px solid ${C.line}`, background: p.id === pag ? "#E9EDF3" : "#fff", color: C.navy, fontWeight: p.id === pag ? 700 : 500 }}>{i + 1}. {p.nome}</button>)}</div>
+        {pagina.pergunta && <div className="mb-3 text-sm" style={{ color: C.text }}><b style={{ color: C.navy }}>{pagina.pergunta}</b> <span style={{ color: C.sub }}>· {pagina.base}</span></div>}
         {erro && <div className="mb-3 p-2 rounded text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
         {!vals ? (!erro && <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>) : (
-          <div className="overflow-x-auto rounded-lg bg-white" style={{ border: borda }}>
-            <table data-sem-ordenar className="w-full text-sm" style={{ borderCollapse: "collapse", minWidth: 1390, tableLayout: "fixed", height: "calc(100vh - 250px)" }}>
+          <>
+            {blocosDe(pagina).map((b) => { const cols = b.colunas; return <div key={b.titulo || pagina.id} className="mb-6">
+              {b.titulo && <div className="mb-2"><div className="font-bold text-sm" style={{ color: C.navy }}>{b.titulo}</div>{b.nota && <div className="text-xs" style={{ color: C.sub }}>{b.nota}</div>}</div>}
+              {b.resumo === "capacidade" && <ResumoCapacidade vals={vals} base={base} />}
+              <div className="overflow-x-auto rounded-lg bg-white" style={{ border: borda }}>{b.registro ? <Registros col={b.registro} titulo={b.titulo} vals={vals} mudar={mudar} sair={sair} /> : (
+            <table data-sem-ordenar className="w-full text-sm" style={{ borderCollapse: "collapse", minWidth: 1390, tableLayout: "fixed", height: b.titulo ? undefined : "calc(100vh - 250px)" }}>
               <thead>
                 <tr style={{ background: C.navy, color: "#fff" }}>
                   <th className="text-center px-3 py-2 font-semibold" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>
@@ -136,28 +213,32 @@ export default function QuadroEstrategia({ user }) {
                     <td className="px-3 py-2 font-semibold text-center align-middle" style={{ border: borda, borderLeft: `3px solid ${C.accent}`, color: C.navy, background: C.panel2, position: "sticky", left: 0, zIndex: 1 }}>{nome}</td>
                     {cols.map(([c, t, tipo]) => {
                       const k = `${s}|${c}`, v = vals[k] ?? "", rot = `${t} — ${nome}`;
-                      if (tipo === "calc") { const n = calc[c](s); return <td key={c} title={DICA[c]} className="px-2 py-1 align-middle text-center font-semibold" style={{ border: borda, color: n === null || (c === "orcamento" && !n) ? C.sub : n < 0 ? C.red : C.navy }}>{n === null || (c === "orcamento" && !n) ? "—" : reais(n)}</td>; }
+                      if (tipo === "calc") { const [tx, cor, ex] = calculada(c, vals, s, base); return <td key={c} title={ex || DICA[c]} className="px-2 py-1 align-middle text-center font-semibold" style={{ border: borda, color: cor }}>{tx}</td>; }
+                      if (tipo === "nivel") return <td key={c} className="p-0 align-middle" style={{ border: borda }}><Nivel valor={v} rotulo={rot} onChange={(x) => mudar(k, x)} onBlur={() => sair(k)} /></td>;
                       if (tipo === "lista") return <td key={c} className="p-0 align-middle" style={{ border: borda }}><Lista valor={v} col={c} rotulo={rot} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current && pronto(k, pend.current[k])) gravar(); }} /></td>;
                       return (
                         <td key={c} className="p-1 align-middle cursor-text" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.firstElementChild?.focus(); }} style={{ border: borda }}>
                           {NUMERICAS[c]
                             ? <input value={v} inputMode="decimal" placeholder={NUMERICAS[c].dica} aria-label={rot} onChange={(e) => mudar(k, e.target.value)} onBlur={() => sairValor(k)}
                                 className="w-full bg-transparent rounded px-2 py-1.5 text-sm text-center outline-none focus:bg-orange-50" style={{ color: v && NUMERICAS[c].ler(v) === null ? C.red : C.text }} />
-                            : <Texto valor={v} rotulo={rot} centro={c === "dono"} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current) gravar(); }} />}
+                            : <Texto valor={v} rotulo={rot} dica={GUIA[c]} centro={c === "dono"} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current) gravar(); }} />}
                         </td>
                       );
                     })}
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
+              {cols.some((c) => ["num", "calc", "lista"].includes(c[2]) && c[0] !== "pressao") && <tfoot>
                 <tr style={{ background: C.panel2, color: C.navy }}>
-                  <td className="px-3 py-2 font-semibold text-center" style={{ border: borda, position: "sticky", left: 0, background: C.panel2 }}>Total do ano</td>
+                  <td className="px-3 py-2 font-semibold text-center" style={{ border: borda, position: "sticky", left: 0, background: C.panel2 }}>{b.titulo ? "Total" : "Total do ano"}</td>
                   {cols.map(([c, , tipo]) => <td key={c} title={c === "margem" ? "Média ponderada pela meta" : DICA[c]} className="px-2 py-2 font-bold text-center" style={{ border: borda }}>{rodape(c, tipo)}</td>)}
                 </tr>
-              </tfoot>
+              </tfoot>}
             </table>
-          </div>
+              )}</div>
+            </div>; })}
+            {pag === "viabilidade" && base?.admMes > 0 && (() => { const sb = soma((k) => viabilidade(vals, k).sobra), ad = base.admMes * 12; return <div className="text-xs rounded-lg px-3 py-2 -mt-3" style={{ background: C.panel2, color: C.text }}>Os segmentos juntos sobram <b>{reais(sb)}</b> no ano, depois dos custos fixos deles. O administrativo da empresa custou {reais(base.admMes)} por mês em {base.anterior.ano}; repetindo isso, {sb - ad >= 0 ? <>restam <b style={{ color: C.green }}>{reais(sb - ad)}</b></> : <>faltam <b style={{ color: C.red }}>{reais(ad - sb)}</b></>}.</div>; })()}
+          </>
         )}
     </div>
   );
