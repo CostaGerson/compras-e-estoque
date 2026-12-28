@@ -106,7 +106,12 @@ export function contratosDaConta(t, contratos) {
   const doCredor = contratos.filter((c) => c.credor && new RegExp(`\\b${limpo(c.credor).replace(/[^A-Z0-9 ]/g, ".")}\\b`).test(txt)), igual = (c) => Math.abs(Number(c.capital) - Number(t.valor)) < 0.01;
   if (fin === "DEPOSITO") return doCredor.filter(igual).slice(0, 1);
   const v = doCredor.filter(vivo);
-  if (fin === "JUROS") return v;
+  if (fin === "JUROS") {
+    if (v.length) return v;
+    // v1791 — juros pagos depois da quitação do principal: vão para os últimos contratos do credor encerrados (até 90 dias antes)
+    const fim = (c) => isoD(c.quitadoEm), enc = doCredor.filter((c) => c.quitado && c.quitadoEm && !c.partes?.consolidadoEm && fim(c) < dia && dias(dia, fim(c)) <= 90), ult = enc.map(fim).sort().pop();
+    return enc.filter((c) => fim(c) === ult);
+  }
   const um = (doCredor.length ? v : contratos.filter(vivo)).filter(igual);   // principal: o contrato daquele valor, ou todos os do credor quando o valor é a soma
   if (um.length === 1) return um;
   return v.length && Math.abs(v.reduce((s, c) => s + Number(c.capital), 0) - Number(t.valor)) < 0.01 ? v : [];
