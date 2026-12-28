@@ -4,6 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { chaveInterna } from "@/lib/sessao";
 
 const BASE = () => `http://127.0.0.1:${process.env.PORT || 3000}`;
 const MAX = 40000;   // caracteres por resposta
@@ -69,7 +70,7 @@ async function chamar(metodo, c, parametros, corpo, u) {
   for (const [k, v] of Object.entries(parametros || {})) if (v != null) url.searchParams.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
   for (const k of ["u", "_u", "usuarioId"]) url.searchParams.set(k, String(u.id));   // sempre a própria pessoa
   const env = metodo === "GET" ? undefined : JSON.stringify({ ...(corpo || {}), u: u.id, usuarioId: u.id, atorId: u.id });
-  const r = await fetch(url, { method: metodo, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(55000), headers: { "x-usuario-id": String(u.id), ...(env ? { "content-type": "application/json" } : {}) }, body: env });
+  const r = await fetch(url, { method: metodo, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(55000), headers: { "x-ce-interno": chaveInterna(), "x-usuario-id": String(u.id), ...(env ? { "content-type": "application/json" } : {}) }, body: env });
   const tipo = r.headers.get("content-type") || "";
   if (!/json/.test(tipo)) { const n = (await r.arrayBuffer()).byteLength; return { status: r.status, ok: r.ok, dados: { arquivo: tipo || "sem tipo", tamanho: n, aviso: "A rota devolveu um arquivo ou página, não dados." } }; }
   return { status: r.status, ok: r.ok, dados: await r.json().catch(() => null) };

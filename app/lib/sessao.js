@@ -9,6 +9,7 @@ const chave = () => {
   if (!k) throw new Error("Sem chave para assinar a sessão.");
   return crypto.createHash("sha256").update(`sessao|${k}`).digest();
 };
+export const chaveInterna = () => crypto.createHmac("sha256", chave()).update("interno").digest("base64url");   // v1785 — chamadas do próprio servidor (conector do Claude)
 const assina = (id, exp, marca) => crypto.createHmac("sha256", chave()).update(`${id}.${exp}.${marca || ""}`).digest("base64url");
 const seguro = (req) => (req.headers.get("x-forwarded-proto") || new URL(req.url).protocol).startsWith("https");
 const linha = (req, valor, idade) => `${NOME}=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${idade}${seguro(req) ? "; Secure" : ""}`;
@@ -21,7 +22,7 @@ export const cookieFim = (req) => linha(req, "", 0);
 export async function usuarioSessao(req) {
   const m = (req.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${NOME}=(\\d+)\\.(\\d+)\\.([\\w-]+)`));
   if (!m || Number(m[2]) < Date.now()) return null;
-  const u = await prisma.usuario.findUnique({ where: { id: Number(m[1]) }, select: { id: true, isMaster: true, diretoria: true, ativo: true, senhaHash: true, nome: true, sobrenome: true } });
+  const u = await prisma.usuario.findUnique({ where: { id: Number(m[1]) }, select: { id: true, isMaster: true, diretoria: true, ativo: true, senhaHash: true, nome: true, sobrenome: true, setor: true, permissoes: true } });
   if (!u?.ativo) return null;
   const a = Buffer.from(m[3]), b = Buffer.from(assina(m[1], m[2], u.senhaHash));
   return a.length === b.length && crypto.timingSafeEqual(a, b) ? u : null;

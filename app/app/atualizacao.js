@@ -17,6 +17,8 @@ export function instalarAtualizacaoAuto() {
   const orig = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const resp = await orig(input, init);
+    // v1785 — sessão terminou: volta para a tela de login
+    if (resp.status === 401 && resp.headers.get("x-ce-sessao") === "fim" && location.pathname === "/") { try { if (localStorage.getItem("ce_user")) { localStorage.removeItem("ce_user"); location.reload(); } } catch {} }
     try {
       const url = typeof input === "string" ? input : input?.url || "";
       const metodo = String(init?.method || (typeof input === "object" && input?.method) || "GET").toUpperCase();
