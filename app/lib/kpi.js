@@ -125,6 +125,11 @@ export async function rankingClientes(ano, mes, kpi = "vendasPecas", limite = 10
       }
     } else if ((await import("@/lib/kpiAuto")).ehMesAuto(ano, m) || (ano === 2026 && m === 10)) {   // v1719 — OUT/2026 também: o relatório antigo vai só até setembro · v618 — vendas por cliente dos pedidos lançados
       for (const x of await (await import("@/lib/kpiAuto")).rankingVendasPedidos(ano, m, kpi)) somar(x.cliente, x.v, x.cnpj);
+      if (ano === 2026 && m === 10) {   // v1775 — vendas do KM que não viraram pedido aqui (se o pedido for criado depois, não soma de novo)
+        const { VENDAS_KM_OUT_2026: fora } = await import("@/lib/kpiClientes2026");
+        const ja = new Set((await prisma.pedidoVenda.findMany({ where: { numero: { in: fora.map((x) => x[0]) } }, select: { numero: true } })).map((x) => x.numero));
+        for (const [numero, cliente, cnpj, pecas, valor] of fora) if (!ja.has(numero)) somar(cliente, cfg.unidade === "R$" ? valor : pecas, cnpj);
+      }
     } else {
       const l = await prisma.kpiVendaCliente.findMany({ where: { ano, mes: m, kpi } });
       for (const x of l) somar(x.cliente, cfg.unidade === "R$" ? x.valor : x.pecas);

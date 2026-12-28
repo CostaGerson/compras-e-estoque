@@ -178,3 +178,10 @@ export const VENDAS_CLIENTES_2026 = [
   [9, "UNICAP RECAPAGEM LTDA", 214, 8240.6],
 ];
 
+// v1775 — vendas de OUT/2026 feitas no KM que nunca viraram pedido aqui: já estavam faturadas quando a integração começou (22/10), e ela não criava pedido sem saldo.
+//   [nº do pedido no KM, cliente, CNPJ, peças, valor] — pelas NFs: 2016 + 2019 · 2013 · 2017. FONTESLOG (26100020/36/37/39) é remessa e fica fora.
+export const VENDAS_KM_OUT_2026 = [
+  ["26100021", "PEDIREITO LTDA", "64531945000112", 1200, 29880.0],
+  ["26100028", "PEDIREITO LTDA", "64531945000112", 76, 1618.5],
+  ["26100038", "INDUSTRIAS NUCLEARES DO BRASIL CALDAS", null, 24, 1290.3],
+];
