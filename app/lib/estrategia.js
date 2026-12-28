@@ -10,14 +10,14 @@ export const PAGINAS = [
   { id: "estrategia", nome: "Estratégia", colunas: [
     ["definicao", "Definição", "texto"], ["posicionamento", "Posicionamento", "texto"], ["objetivo", "Objetivo", "texto"], ["modus", "Modus operandi", "texto"], ["dono", "Dono", "texto"],
     ["meta", "Meta (R$ milhões)", "num"], ["margem", "Margem prevista", "num"], ["resultado", "Resultado previsto", "calc"], ["orcamento", "Orçamento", "calc"]] },
-  { id: "estrutura", nome: "Estrutura e custos", colunas: [
-    ["dono", "Dono", "texto"], ["canais", "Canais de venda", "lista"], ["time", "Time necessário", "lista"], ["infra", "Infra necessária", "lista"], ["assinaturas", "Assinaturas e softwares", "lista"], ["orcamento", "Orçamento", "calc"]] },
   // v1800 — páginas 3 a 8: uma ferramenta por pergunta. "blocos" = tabelas uma embaixo da outra; "registro" = várias linhas por segmento
   { id: "mercado", nome: "Mercado", pergunta: "Quem compra, quem concorre e por que nós?", base: "5 Forças de Porter e SWOT", blocos: [
     { titulo: "5 Forças de Porter", nota: "O lucro de um mercado depende de cinco pressões. Responda à pergunta de cada coluna: marque Alta se isso aperta o seu preço ou a sua margem, Baixa se quase não atrapalha, e escreva o motivo. Muitas Altas = mercado difícil de lucrar.", colunas: [
       ["clientes", "Quem compra", "texto"], ["concorrentes", "Concorrentes", "texto"], ["f_rival", "Concorrência", "nivel"], ["f_novos", "Novos entrantes", "nivel"], ["f_subst", "Substitutos", "nivel"], ["f_cliente", "Poder do cliente", "nivel"], ["f_fornec", "Poder do fornecedor", "nivel"], ["pressao", "Pressão do mercado", "calc"]] },
     { titulo: "SWOT", nota: "Forças e fraquezas são de dentro da empresa; oportunidades e ameaças vêm do mercado.", colunas: [
       ["forcas", "Forças", "texto"], ["fraquezas", "Fraquezas", "texto"], ["oportunidades", "Oportunidades", "texto"], ["ameacas", "Ameaças", "texto"], ["porque", "Por que nós?", "texto"]] }] },
+  { id: "estrutura", nome: "Estrutura e custos", colunas: [
+    ["dono", "Dono", "texto"], ["canais", "Canais de venda", "lista"], ["time", "Time necessário", "lista"], ["infra", "Infra necessária", "lista"], ["assinaturas", "Assinaturas e softwares", "lista"], ["orcamento", "Orçamento", "calc"]] },
   { id: "viabilidade", nome: "Viabilidade", pergunta: "Quanto precisa vender para se pagar?", base: "Ponto de equilíbrio, payback, VPL e TIR", blocos: [
     { titulo: "Ponto de equilíbrio e retorno", nota: "Usa a meta e a margem da guia Estratégia e os custos da guia Estrutura e custos. VPL e TIR em 5 anos, com o capital de giro devolvido no fim. Não inclui o administrativo geral da empresa nem imposto sobre o lucro.", colunas: [
       ["mc", "Contribuição no ano", "calc"], ["fixo", "Custo fixo no ano", "calc"], ["invest", "Investimento", "calc"], ["giro", "Capital de giro", "num"], ["pe", "Precisa vender por mês", "calc"], ["pepct", "% da meta", "calc"], ["payback", "Payback", "calc"], ["cresc", "Crescimento ao ano", "num"], ["tma", "TMA ao ano", "num"], ["vpl", "VPL", "calc"], ["tir", "TIR ao ano", "calc"], ["parecer", "Parecer", "calc"]] }] },
