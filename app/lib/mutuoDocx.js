@@ -96,6 +96,35 @@ export function docxAditivo(c, { numero = 1, novo, assinatura }) {
   return { nome: `Aditivo ${numero} - ${c.nome.replace(/\s*-\s*(GIRO|ARREMATE W3)\s*$/i, "")} - ate ${novo.split("-").reverse().join("-")}.docx`, buf: montar(corpo, tit), blocos: corpo, titulo: tit };
 }
 
+// v1786 — vários mútuos entre as mesmas partes viram um só, com um vencimento. l = [{ nome, op, capital, deposito, vencimento, partes, assinado }]
+// juros = { taxa, dia } escreve a taxa no termo; sem ele, fica o que já foi ajustado em cada mútuo
+export function docxConsolidacao(l, { nome, op, novo, assinatura, juros = null }) {
+  if (l.length < 2) throw new Error("Escolha pelo menos dois mútuos.");
+  const xs = l.map(conferir), x = xs[0], dig = (s) => String(s || "").replace(/\D/g, "");
+  if (xs.some((y) => dig(y.mutuante.doc) !== dig(x.mutuante.doc) || dig(y.mutuario.doc) !== dig(x.mutuario.doc))) throw new Error("Só dá para consolidar mútuos com o mesmo mutuante e o mesmo mutuário.");
+  if (l.some((c) => !c.vencimento || !c.deposito)) throw new Error("Há operação sem data de depósito ou sem vencimento.");
+  if (l.some((c) => novo <= c.vencimento) || novo <= assinatura) throw new Error("O novo vencimento precisa ser depois dos atuais.");
+  const total = Math.round(l.reduce((s, c) => s + Number(c.capital) * 100, 0)) / 100, mr = fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO", ao = fem(x.mutuario) ? "à" : "ao", o2 = (n) => `OP ${String(n).padStart(2, "0")}`;
+  const falta = l.some((c) => !c.assinado), tx = juros ? String(juros.taxa).replace(".", ",") : null;
+  const cl = [
+    ["DA CONSOLIDAÇÃO", [`As partes reconhecem os mútuos abaixo, cujos valores já foram entregues ${ao} ${mr}, e os reúnem em uma única obrigação, no valor total de **${moeda(total)} (${valorExt(total)})**:`,
+      ...l.map((c, i) => `${String.fromCharCode(97 + i)}) **${o2(c.op)}**: ${moeda(c.capital)}, com depósito em ${dataExt(c.deposito)} e vencimento em ${dataExt(c.vencimento)}${c.assinado ? `, objeto do ${tituloContrato(xs[i])} firmado em ${dataExt(xs[i].firmadoEm)}` : ", sem contrato assinado até esta data"}${i < l.length - 1 ? ";" : "."}`),
+      ...(falta ? ["Os mútuos sem contrato assinado ficam formalizados por este termo."] : [])]],
+    ["DO NOVO PRAZO", [`O valor consolidado será restituído ${fem(x.mutuante) ? "à" : "ao"} MUTUANTE até **${dataExt(novo)}**, data que substitui os vencimentos indicados na Cláusula Primeira.`]],
+    ["DOS JUROS", [juros ? `Sobre o valor consolidado incidem juros remuneratórios de **${tx}% ao mês**, equivalentes a **${moeda(Math.round(total * juros.taxa) / 100)}** mensais, pagos todo dia ${juros.dia}, até a restituição do valor.` : "A consolidação não altera as condições de remuneração já ajustadas entre as partes para cada mútuo."]],
+    ["DA VALIDADE DAS CONDIÇÕES", [`As condições deste termo produzem efeitos desde o vencimento de cada mútuo, quando anterior à assinatura, sem interrupção da vigência. Não se caracteriza mora ou inadimplência ${fem(x.mutuario) ? "da" : "do"} ${mr} quanto à restituição dos valores nesse período.`]],
+    ["DA RATIFICAÇÃO", ["A consolidação não representa quitação nem novação das obrigações. Permanecem ratificadas as demais cláusulas dos contratos assinados, inclusive garantias, penalidades e foro, que passam a valer para o valor consolidado."]],
+  ];
+  const tit = `TERMO DE CONSOLIDAÇÃO - ${primeiro(x.mutuante.nome)} X ${primeiro(x.mutuario.nome)} - ${o2(op)}`;
+  const qual = (y) => `**${up(y.nome)}**, ${y.texto}, doravante ${fem(y) ? "denominada" : "denominado"} simplesmente`;
+  const corpo = [...p(`**${tit}**`, { jc: "center", depois: 160 }), ...p("**TERMO DE CONSOLIDAÇÃO E ADITIVO DE PRAZO DE CONTRATOS DE MÚTUO**"),
+    ...p(`Pelo presente instrumento particular, de um lado ${qual(x.mutuante)} **MUTUANTE**; e, de outro lado, ${qual(x.mutuario)} **${mr}**, resolvem celebrar o presente **TERMO DE CONSOLIDAÇÃO E ADITIVO DE PRAZO**, mediante as cláusulas seguintes:`),
+    ...cl.flatMap(([t, ps], i) => [...p(`**CLÁUSULA ${ORD[i + 1]} – ${t}**`, { antes: 60, depois: 60, junto: true }), ...ps.flatMap((y) => p(y, { depois: 100 }))]),
+    ...p("E, por estarem assim justos e acordados, assinam o presente termo em duas vias de igual teor e forma.", { antes: 60 }),
+    ...p(`Belo Horizonte, ${dataExt(assinatura)}`, { jc: "center", antes: 60, depois: 0, junto: true }), ...assinaturas(assina(x)), ...testem(x), { fim: 1 }];
+  return { nome: `Termo de consolidacao - ${nome.replace(/\s*-\s*(GIRO|ARREMATE W3)\s*$/i, "")} - ate ${novo.split("-").reverse().join("-")}.docx`, buf: montar(corpo, tit), blocos: corpo, titulo: tit };
+}
+
 // ressalva = data em que ainda vencem os juros: a quitação fica só do principal até lá
 export function docxQuitacao(c, { data, ressalva = null }) {
   const x = conferir(c), mr = fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO", o = fem(x.mutuante) ? "A" : "O", ao = fem(x.mutuario) ? "à" : "ao", pelo = fem(x.mutuario) ? "pela" : "pelo";

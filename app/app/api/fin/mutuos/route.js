@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioGerencial, negadoGerencial } from "@/lib/fin";
 import { nomeU } from "@/lib/finTitulos";
-import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, TIPOS_DOC, dUTC } from "@/lib/mutuos";
+import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, gerarConsolidacao, desfazerConsolidacao, guardarComprovantes, TIPOS_DOC, dUTC } from "@/lib/mutuos";
 
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
@@ -12,7 +12,7 @@ export async function GET(req) {
   if (sp.get("texto")) return Response.json(await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("texto")) || 0 }, select: { id: true, nome: true, texto: true } }) || {});
   // v1760 — ?zip=aditivos: todos os aditivos que faltam assinar, em PDF e Word
   if (sp.get("zip")) {
-    const l = await prisma.finContratoDoc.findMany({ where: { tipo: "ADITIVO", situacao: "MINUTA" }, select: { nome: true, conteudo: true, pdf: true }, orderBy: { nome: "asc" } });
+    const l = await prisma.finContratoDoc.findMany({ where: { tipo: { in: ["ADITIVO", "CONSOLIDACAO"] }, situacao: "MINUTA" }, select: { nome: true, conteudo: true, pdf: true }, orderBy: { nome: "asc" } });
     if (!l.length) return Response.json({ error: "Nenhum aditivo para assinar." }, { status: 404 });
     const { zipSync } = await import("fflate"), z = {};
     for (const d of l) { if (d.pdf) z[`PDF/${d.nome.replace(/\.docx$/i, "")}.pdf`] = new Uint8Array(Buffer.from(d.pdf, "base64")); z[`Word/${d.nome}`] = new Uint8Array(Buffer.from(d.conteudo, "base64")); }
@@ -41,16 +41,27 @@ export async function POST(req) {
   const bufDe = () => Buffer.from(String(b.conteudo || ""), "base64");
   try {
     if (b.acao === "drive") return resp(await importarDrive(b.link, quem));
-    if (b.acao === "assinado") return resp(await anexarAssinado({ minutaId: b.minutaId, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc }, quem));
+    if (b.acao === "assinado") return resp(await anexarAssinado({ minutaId: b.minutaId, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc, comprovantes: b.comprovantes }, quem));
+    // v1786 — vários mútuos do mesmo credor em um só
+    if (b.acao === "consolidar") return resp(await gerarConsolidacao({ contratoIds: b.contratoIds, novoVencimento: b.novoVencimento, data: b.data, juros: b.juros || null }, quem));
+    if (b.acao === "desfazerConsolidacao") return resp(await desfazerConsolidacao(b.docId));
     if (b.acao === "anexar") {
       if (!TIPOS_DOC[b.tipo]) return resp({ error: "Escolha o tipo do documento." });
+      if (b.tipo === "CONSOLIDACAO") return resp({ error: "Gere o termo de consolidação e use \"Anexar assinado\"." });
       if (b.novoVencimento && !dUTC(b.novoVencimento)) return resp({ error: "Data inválida." });
+      if (b.tipo === "QUITACAO") { if (!b.conteudo) return resp({ error: "Arquivo vazio." }); const k = await guardarComprovantes({ contratoId: Number(b.contratoId) || null, comprovantes: b.comprovantes, dataDoc: b.dataDoc }, quem); if (k.error) return resp(k); }
       const r = await guardarDoc({ contratoId: Number(b.contratoId) || null, tipo: b.tipo, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc, novoVencimento: b.tipo === "ADITIVO" ? b.novoVencimento : null, observacao: b.observacao || null }, quem);
       if (r.id && b.tipo === "ADITIVO") r.aplicado = await aplicarAditivo(r.id);
       return resp(r);
     }
     if (b.acao === "editarDoc") {
       const d = {};
+      const at = await prisma.finContratoDoc.findUnique({ where: { id: Number(b.id) || 0 }, select: { tipo: true, situacao: true, contratoId: true } });
+      const tipoN = TIPOS_DOC[b.tipo] ? b.tipo : at?.tipo, sitN = b.situacao || at?.situacao;
+      if (sitN === "ASSINADO" && (tipoN !== at?.tipo || sitN !== at?.situacao)) {
+        if (tipoN === "CONSOLIDACAO") return resp({ error: "Use \"Anexar assinado\" no termo de consolidação." });
+        if (tipoN === "QUITACAO" && !(await prisma.finContratoDoc.count({ where: { contratoId: at?.contratoId ?? -1, tipo: "COMPROVANTE" } }))) return resp({ error: "Anexe antes o comprovante de pagamento." });
+      }
       if ("contratoId" in b) d.contratoId = Number(b.contratoId) || null;
       if (["ASSINADO", "MINUTA", "SUBSTITUIDA"].includes(b.situacao)) d.situacao = b.situacao;
       if (TIPOS_DOC[b.tipo]) d.tipo = b.tipo;

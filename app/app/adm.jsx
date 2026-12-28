@@ -14,6 +14,7 @@ import ParametrizarNf, { VolumesNf } from "./parametrizarNf";
 import { FaturamentoDisponivel, pedidosFaturaveis, valorDisponivel, useSyncFaturamento } from "./producaoGestao";   // v1371
 import NfePedidoModal from "./nfePedido";
 import NfDevolucaoModal from "./nfDevolucao";   // v1631 — NF de devolução (compra ao fornecedor · entrada de devolução de venda)
+import { BtnOp, OpsMenu } from "./opsMenu";   // v1786 — "+" da linha, também nos Mútuos
 import { abrirPdf } from "./docLinks";   // v1391 — PDF compartilhável no celular   // v1381 — NF da NORT ao cliente (faturamento tardio)   // v619 — NF de compra → artigo interno → estoque
 
 const brl = (v) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -527,40 +528,6 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
 }
 
 // v874 — ! amarela da observação da NF: passar o mouse mostra; clicar abre o texto
-// v1634/v1643 — ação da nota: item da listinha lateral aberta pelo "+" da linha
-function BtnOp({ onClick, title, cor, children }) {
-  return <button onClick={onClick} title={title} className="w-full flex items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold whitespace-nowrap hover:bg-gray-100" style={{ color: cor, background: "transparent" }}>{children}</button>;
-}
-// v1643 — "+" da linha: abre uma listinha flutuante ao lado do botão, por cima das outras telas; fecha ao escolher, clicar fora ou Esc
-function OpsMenu({ children }) {
-  const [pos, setPos] = useState(null);
-  const ref = useRef(null);
-  const itens = React.Children.toArray(children).filter(Boolean);
-  useEffect(() => {
-    if (!pos) return;
-    const fora = (e) => { if (!ref.current?.contains(e.target)) setPos(null); };
-    const esc = (e) => { if (e.key === "Escape") setPos(null); };
-    const rolar = () => setPos(null);
-    document.addEventListener("mousedown", fora); document.addEventListener("keydown", esc); window.addEventListener("scroll", rolar, true);
-    return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", esc); window.removeEventListener("scroll", rolar, true); };
-  }, [pos]);
-  if (!itens.length) return null;
-  const abrir = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const larg = 230, alt = itens.length * 32 + 12;
-    const left = r.right + 6 + larg > window.innerWidth ? Math.max(8, r.left - larg - 6) : r.right + 6;
-    const top = Math.max(8, Math.min(r.top - 4, window.innerHeight - alt - 8));
-    setPos(pos ? null : { left, top });
-  };
-  return (
-    <>
-      <button onClick={abrir} title="Ações da nota" className="inline-flex items-center justify-center rounded-full align-middle font-bold ml-2" style={{ width: 18, height: 18, fontSize: 13, lineHeight: 1, background: pos ? C.navy || "#001E41" : C.accent, color: "#fff" }}>{pos ? "−" : "+"}</button>
-      {pos && <div ref={ref} onClick={() => setTimeout(() => setPos(null), 0)} className="fixed rounded-lg py-1.5 shadow-xl" style={{ left: pos.left, top: pos.top, width: 230, zIndex: 1000, background: "#fff", border: `1px solid ${C.line}` }}>
-        {itens}
-      </div>}
-    </>
-  );
-}
 // v1634 — observação da nota no Movimento fiscal: clicar para escrever ou alterar (grava em FiscalNota.obsNf)
 function ObsEditavel({ n, pode, user, onFeito, compacto }) {
   const [ed, setEd] = useState(false), [v, setV] = useState(n.obsNf || ""), [st, setSt] = useState(false);

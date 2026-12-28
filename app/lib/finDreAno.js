@@ -25,7 +25,7 @@ export function posicaoContratoEm(c, ref, hoje = new Date(), baixa = null) {
   const vazio = { aVencer: 0, saldoDevedor: 0, jurosPagos: 0, amortizado: 0, jurosAVencer: 0, parcelasPagas: 0, mensal: 0 };
   const dc = c.dataContrato ? new Date(c.dataContrato) : null;
   if (dc && dc > ref) return vazio;                   // o contrato ainda não existia
-  if (c.quitado && ref >= hoje) return vazio;         // quitado: zera de hoje em diante
+  if (c.quitado && (ref >= hoje || (c.quitadoEm && ref >= new Date(c.quitadoEm)))) return vazio;   // quitado: zera de hoje em diante · v1786 — ou desde a data da quitação/consolidação
 
   const cron = cronograma(c);
   if (c.tipo === "MUTUO") {
