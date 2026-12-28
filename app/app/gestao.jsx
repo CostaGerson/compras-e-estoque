@@ -515,7 +515,8 @@ function MiniColunas({ serie, metaSerie, destaque, hover, setHover, cor, onCliqu
 /* Receita repartida por canal (conteúdo do quadro do card de Receita) */
 function ReceitaCanais({ canais, master }) {
   const [hover, setHover] = useState(null);
-  const ativos = canais.filter((c) => c.valor > 0);
+  // v1777 — do menor para o maior; a cor é fixada antes de ordenar, para cada canal manter a sua
+  const ativos = canais.filter((c) => c.valor > 0).map((c, i) => ({ ...c, cor: c.cor || CORES_SEG[i % CORES_SEG.length] })).sort((a, b) => a.valor - b.valor);
   const soma = ativos.reduce((s, c) => s + c.valor, 0) || 0;
   return (
     <div className="py-3 flex flex-col">
