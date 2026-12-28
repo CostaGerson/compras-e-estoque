@@ -4,12 +4,13 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioGerencial, negadoGerencial } from "@/lib/fin";
 import { nomeU } from "@/lib/finTitulos";
-import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, gerarConsolidacao, desfazerConsolidacao, guardarComprovantes, TIPOS_DOC, dUTC } from "@/lib/mutuos";
+import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, gerarConsolidacao, revisarJuros, desfazerConsolidacao, guardarComprovantes, TIPOS_DOC, dUTC } from "@/lib/mutuos";
 
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
   if (!(await usuarioGerencial(sp.get("u")))) return negadoGerencial();
   if (sp.get("texto")) return Response.json(await prisma.finContratoDoc.findUnique({ where: { id: Number(sp.get("texto")) || 0 }, select: { id: true, nome: true, texto: true } }) || {});
+  if (sp.get("revisar") === "juros") return Response.json(await revisarJuros());   // v1787
   // v1760 — ?zip=aditivos: todos os aditivos que faltam assinar, em PDF e Word
   if (sp.get("zip")) {
     const l = await prisma.finContratoDoc.findMany({ where: { tipo: { in: ["ADITIVO", "CONSOLIDACAO"] }, situacao: "MINUTA" }, select: { nome: true, conteudo: true, pdf: true }, orderBy: { nome: "asc" } });
@@ -43,7 +44,7 @@ export async function POST(req) {
     if (b.acao === "drive") return resp(await importarDrive(b.link, quem));
     if (b.acao === "assinado") return resp(await anexarAssinado({ minutaId: b.minutaId, nome: b.nome, buf: bufDe(), dataDoc: b.dataDoc, comprovantes: b.comprovantes }, quem));
     // v1786 — vários mútuos do mesmo credor em um só
-    if (b.acao === "consolidar") return resp(await gerarConsolidacao({ contratoIds: b.contratoIds, novoVencimento: b.novoVencimento, data: b.data, juros: b.juros || null }, quem));
+    if (b.acao === "consolidar") return resp(await gerarConsolidacao({ contratoIds: b.contratoIds, novoVencimento: b.novoVencimento, data: b.data }, quem));
     if (b.acao === "desfazerConsolidacao") return resp(await desfazerConsolidacao(b.docId));
     if (b.acao === "anexar") {
       if (!TIPOS_DOC[b.tipo]) return resp({ error: "Escolha o tipo do documento." });

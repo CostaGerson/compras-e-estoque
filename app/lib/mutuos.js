@@ -130,11 +130,9 @@ async function substituirPendentes(ids) {
   const cons = await consolidacoes(), termos = [...cons].filter(([, v]) => v.ids.some((i) => ids.includes(i))).map(([k]) => k);
   await prisma.finContratoDoc.updateMany({ where: { situacao: "MINUTA", OR: [{ contratoId: { in: ids }, tipo: "ADITIVO" }, { id: { in: termos }, tipo: "CONSOLIDACAO" }] }, data: { situacao: "SUBSTITUIDA" } });
 }
-export async function gerarConsolidacao({ contratoIds, novoVencimento, data, juros }, quem) {
+export async function gerarConsolidacao({ contratoIds, novoVencimento, data }, quem) {
   const ids = [...new Set((contratoIds || []).map(Number).filter(Boolean))], novo = dUTC(novoVencimento) ? String(novoVencimento).slice(0, 10) : null, dia = dUTC(data) ? String(data).slice(0, 10) : hojeSP();
   if (!novo) return { error: "Informe o novo vencimento." };
-  let j = null;
-  if (juros) { j = { taxa: Number(String(juros.taxa).replace(",", ".")), dia: Number(juros.dia) }; if (!(j.taxa > 0 && j.taxa < 100) || !(Number.isInteger(j.dia) && j.dia >= 1 && j.dia <= 31)) return { error: "Informe a taxa e o dia do pagamento dos juros." }; }
   const cs = await prisma.finContrato.findMany({ where: { id: { in: ids }, tipo: "MUTUO", quitado: false }, orderBy: { id: "asc" } });
   if (cs.length < 2 || cs.length !== ids.length) return { error: "Escolha pelo menos dois mútuos em aberto." };
   if (cs.some((c) => c.quitacaoTituloId)) return { error: "Há contrato com quitação programada." };
@@ -142,13 +140,13 @@ export async function gerarConsolidacao({ contratoIds, novoVencimento, data, jur
   const op = 1 + Math.max(0, ...nomes.map((x) => numOp(x.nome) || 0)), nome = `OP ${String(op).padStart(2, "0")} - ${cs[0].credor || "MÚTUO"} - GIRO`;
   const { docxConsolidacao, pdfDe } = await import("@/lib/mutuoDocx");
   let d;
-  try { d = docxConsolidacao(cs.map((c) => ({ nome: c.nome, op: numOp(c.nome), capital: Number(c.capital), deposito: isoD(c.dataContrato), vencimento: isoD(c.vencimentoUnico), partes: c.partes, assinado: ass.some((a) => a.contratoId === c.id) })), { nome, op, novo, assinatura: dia, juros: j }); } catch (e) { return { error: e.message }; }
+  try { d = docxConsolidacao(cs.map((c) => ({ nome: c.nome, op: numOp(c.nome), capital: Number(c.capital), deposito: isoD(c.dataContrato), vencimento: isoD(c.vencimentoUnico), partes: c.partes, assinado: ass.some((a) => a.contratoId === c.id) })), { nome, op, novo, assinatura: dia }); } catch (e) { return { error: e.message }; }
   const pdf = (await pdfDe(d.blocos, d.titulo)).toString("base64");
   await substituirPendentes(ids);
   const r = await guardarDoc({ contratoId: cs[0].id, tipo: "CONSOLIDACAO", situacao: "MINUTA", nome: d.nome, buf: d.buf, dataDoc: dia, novoVencimento: novo }, quem);
   if (r.error) return r;
   await prisma.finContratoDoc.update({ where: { id: r.id }, data: { situacao: "MINUTA", pdf } });
-  const valor = JSON.stringify({ ids, nome, op, novo, capital: cs.reduce((s, c) => s + Number(c.capital), 0), juros: j });
+  const valor = JSON.stringify({ ids, nome, op, novo, capital: cs.reduce((s, c) => s + Number(c.capital), 0) });
   await prisma.finConfig.upsert({ where: { chave: `${CH_CONS}${r.id}` }, create: { chave: `${CH_CONS}${r.id}`, valor }, update: { valor } });
   return { ok: true, id: r.id, nome: d.nome };
 }
@@ -162,13 +160,13 @@ async function consolidarAssinado(m, { nome, buf, dataDoc }, quem) {
   const cs = await prisma.finContrato.findMany({ where: { id: { in: k.ids }, tipo: "MUTUO", quitado: false, quitacaoTituloId: null }, orderBy: { id: "asc" } });
   const total = cs.reduce((s, c) => s + Number(c.capital), 0);
   if (cs.length !== k.ids.length || Math.abs(total - k.capital) > 0.01) return { error: "Os contratos mudaram depois que o termo foi gerado. Gere o termo de novo." };
-  const dia = dUTC(dataDoc) || dUTC(hojeSP()), venc = dUTC(k.novo), taxa = k.juros?.taxa ?? (cs.every((c) => c.taxaMensal != null) ? Math.round(cs.reduce((s, c) => s + Number(c.capital) * Number(c.taxaMensal), 0) / total * 1e4) / 1e4 : null);
+  const dia = dUTC(dataDoc) || dUTC(hojeSP()), venc = dUTC(k.novo), taxa = (cs.every((c) => c.taxaMensal != null) ? Math.round(cs.reduce((s, c) => s + Number(c.capital) * Number(c.taxaMensal), 0) / total * 1e4) / 1e4 : null);
   const r = await guardarDoc({ contratoId: null, tipo: "CONSOLIDACAO", nome, buf, dataDoc: isoD(dia), novoVencimento: k.novo }, quem);
   if (r.error) return r;
   const p0 = cs[0].partes || {}, ops = cs.map((c) => `OP ${String(numOp(c.nome)).padStart(2, "0")} (${brl(c.capital)})`).join(", ");
   await prisma.$transaction(async (tx) => {
     const n = await tx.finContrato.create({ data: { tipo: "MUTUO", grupo: cs[0].grupo, nome: k.nome, credor: cs[0].credor, capital: total, taxaMensal: taxa, dataContrato: dia, vencimentoUnico: venc, prazoDias: Math.round((venc - dia) / MS), contaCaixa: cs[0].contaCaixa, naMatriz: cs.every((c) => c.naMatriz), criadoPorNome: quem || null, observacao: `CONSOLIDA ${ops}.`,
-      partes: { ...p0, titulo: "Termo de Consolidação de Contratos de Mútuo", firmadoEm: isoD(dia), juros: !!k.juros || cs.some((c) => c.partes?.juros), promissoria: cs.some((c) => c.partes?.promissoria) } } });
+      partes: { ...p0, titulo: "Termo de Consolidação de Contratos de Mútuo", firmadoEm: isoD(dia), juros: cs.some((c) => c.partes?.juros), promissoria: cs.some((c) => c.partes?.promissoria) } } });
     await tx.finContratoDoc.update({ where: { id: r.id }, data: { contratoId: n.id } });
     await tx.finContratoDoc.update({ where: { id: m.id }, data: { contratoId: n.id, situacao: "SUBSTITUIDA" } });
     for (const c of cs) await tx.finContrato.update({ where: { id: c.id }, data: { quitado: true, quitadoEm: dia, partes: { ...(c.partes || {}), consolidadoEm: n.id }, observacao: [c.observacao, `CONSOLIDADA NA ${k.nome} EM ${dBR(isoD(dia))}.`].filter(Boolean).join(" ") } });
@@ -291,6 +289,19 @@ export function agendarAvisosMutuos() {
   globalThis.__avisosMutuos = true;
   const tick = async () => { const h = new Date(Date.now() - 3 * 3600e3).getUTCHours(); if (h < 8 || h >= 20) return; try { await avisarMutuos(); } catch (e) { console.error("[v1755] mútuos:", e.message); } };
   setTimeout(tick, 15 * 60 * 1000); setInterval(tick, 60 * 60 * 1000);
+}
+
+/* ---------- v1787 — revisão: trechos dos documentos em vigor (e dos que faltam assinar) que falam de juros ou de gratuidade ---------- */
+export async function revisarJuros() {
+  const [docs, cs] = await Promise.all([
+    prisma.finContratoDoc.findMany({ where: { situacao: { not: "SUBSTITUIDA" }, tipo: { notIn: ["CONTROLE", "COMPROVANTE"] } }, select: { id: true, contratoId: true, tipo: true, situacao: true, nome: true, texto: true }, orderBy: { id: "asc" } }),
+    prisma.finContrato.findMany({ where: { tipo: "MUTUO" }, select: { id: true, nome: true } }),
+  ]);
+  return { docs: docs.map((d) => {
+    const t = String(d.texto || "").replace(/\s+/g, " "), trechos = []; let fim = -1;
+    for (const m of t.matchAll(/juros|remunera|gratuit|onero|\d\s*%/gi)) { if (m.index < fim) continue; fim = m.index + 160; trechos.push(t.slice(Math.max(0, m.index - 100), fim)); }
+    return { id: d.id, contrato: cs.find((c) => c.id === d.contratoId)?.nome || null, tipo: d.tipo, situacao: d.situacao, nome: d.nome, semTexto: t.length < 100, citaJuros: /juros|remunerat/i.test(t), trechos: trechos.slice(0, 12) };
+  }) };
 }
 
 /* ---------- minutas ---------- */

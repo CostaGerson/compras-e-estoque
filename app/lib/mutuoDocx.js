@@ -86,7 +86,7 @@ export function docxAditivo(c, { numero = 1, novo, assinatura }) {
     : `Ainda que a assinatura de qualquer das partes ocorra após ${dataExt(c.vencimento)}, as partes reconhecem que as condições previstas neste aditivo são válidas e produzem efeitos desde **${dataExt(desde)}**, sem interrupção da vigência do contrato.`,
     `Em razão disso, não se caracteriza mora ou inadimplência ${fem(x.mutuario) ? "da" : "do"} ${mr} quanto à restituição do valor mutuado no período entre essa data e a assinatura deste aditivo.`]]);
   if (x.cpfErrado) cl.push(["DA RETIFICAÇÃO", [`O CPF ${fem(x.mutuante) ? "da" : "do"} MUTUANTE é ${x.mutuante.doc}, como consta da qualificação do contrato original, ficando retificado o número diverso indicado no campo de assinatura daquele instrumento.`]]);
-  cl.push(["DA RATIFICAÇÃO", [`Permanecem inalteradas e plenamente ratificadas todas as demais cláusulas e condições do contrato original${numero > 1 ? " e do aditivo anterior" : ""}, inclusive ${x.juros ? "juros remuneratórios, " : ""}garantias, penalidades e foro.`]]);
+  cl.push(["DA RATIFICAÇÃO", [`Permanecem inalteradas e plenamente ratificadas todas as demais cláusulas e condições do contrato original${numero > 1 ? " e do aditivo anterior" : ""}, inclusive garantias, penalidades e foro.`]]);
   const tit = `${numero > 1 ? `${numero}º ` : ""}ADITIVO - ${primeiro(x.mutuante.nome)} X ${primeiro(x.mutuario.nome)}${c.op ? ` - OP ${String(c.op).padStart(2, "0")}` : ""}`;
   const corpo = [...p(`**${tit}**`, { jc: "center", depois: 200 }), ...p(`**${numero > 1 ? `${numero}º ` : ""}ADITIVO CONTRATUAL AO CONTRATO DE MÚTUO**`),
     ...p(preambulo(x, c, "resolvem celebrar o presente **ADITIVO CONTRATUAL**")),
@@ -97,21 +97,20 @@ export function docxAditivo(c, { numero = 1, novo, assinatura }) {
 }
 
 // v1786 — vários mútuos entre as mesmas partes viram um só, com um vencimento. l = [{ nome, op, capital, deposito, vencimento, partes, assinado }]
-// juros = { taxa, dia } escreve a taxa no termo; sem ele, fica o que já foi ajustado em cada mútuo
-export function docxConsolidacao(l, { nome, op, novo, assinatura, juros = null }) {
+// v1787 — aditivo e consolidação não citam juros (decisão do Igor, 28/12/2026)
+export function docxConsolidacao(l, { nome, op, novo, assinatura }) {
   if (l.length < 2) throw new Error("Escolha pelo menos dois mútuos.");
   const xs = l.map(conferir), x = xs[0], dig = (s) => String(s || "").replace(/\D/g, "");
   if (xs.some((y) => dig(y.mutuante.doc) !== dig(x.mutuante.doc) || dig(y.mutuario.doc) !== dig(x.mutuario.doc))) throw new Error("Só dá para consolidar mútuos com o mesmo mutuante e o mesmo mutuário.");
   if (l.some((c) => !c.vencimento || !c.deposito)) throw new Error("Há operação sem data de depósito ou sem vencimento.");
   if (l.some((c) => novo <= c.vencimento) || novo <= assinatura) throw new Error("O novo vencimento precisa ser depois dos atuais.");
   const total = Math.round(l.reduce((s, c) => s + Number(c.capital) * 100, 0)) / 100, mr = fem(x.mutuario) ? "MUTUÁRIA" : "MUTUÁRIO", ao = fem(x.mutuario) ? "à" : "ao", o2 = (n) => `OP ${String(n).padStart(2, "0")}`;
-  const falta = l.some((c) => !c.assinado), tx = juros ? String(juros.taxa).replace(".", ",") : null;
+  const falta = l.some((c) => !c.assinado);
   const cl = [
     ["DA CONSOLIDAÇÃO", [`As partes reconhecem os mútuos abaixo, cujos valores já foram entregues ${ao} ${mr}, e os reúnem em uma única obrigação, no valor total de **${moeda(total)} (${valorExt(total)})**:`,
       ...l.map((c, i) => `${String.fromCharCode(97 + i)}) **${o2(c.op)}**: ${moeda(c.capital)}, com depósito em ${dataExt(c.deposito)} e vencimento em ${dataExt(c.vencimento)}${c.assinado ? `, objeto do ${tituloContrato(xs[i])} firmado em ${dataExt(xs[i].firmadoEm)}` : ", sem contrato assinado até esta data"}${i < l.length - 1 ? ";" : "."}`),
       ...(falta ? ["Os mútuos sem contrato assinado ficam formalizados por este termo."] : [])]],
     ["DO NOVO PRAZO", [`O valor consolidado será restituído ${fem(x.mutuante) ? "à" : "ao"} MUTUANTE até **${dataExt(novo)}**, data que substitui os vencimentos indicados na Cláusula Primeira.`]],
-    ["DOS JUROS", [juros ? `Sobre o valor consolidado incidem juros remuneratórios de **${tx}% ao mês**, equivalentes a **${moeda(Math.round(total * juros.taxa) / 100)}** mensais, pagos todo dia ${juros.dia}, até a restituição do valor.` : "A consolidação não altera as condições de remuneração já ajustadas entre as partes para cada mútuo."]],
     ["DA VALIDADE DAS CONDIÇÕES", [`As condições deste termo produzem efeitos desde o vencimento de cada mútuo, quando anterior à assinatura, sem interrupção da vigência. Não se caracteriza mora ou inadimplência ${fem(x.mutuario) ? "da" : "do"} ${mr} quanto à restituição dos valores nesse período.`]],
     ["DA RATIFICAÇÃO", ["A consolidação não representa quitação nem novação das obrigações. Permanecem ratificadas as demais cláusulas dos contratos assinados, inclusive garantias, penalidades e foro, que passam a valer para o valor consolidado."]],
   ];
