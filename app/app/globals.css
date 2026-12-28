@@ -252,6 +252,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .ce-centro > tbody > tr > td .flex { justify-content: center; }
   .ce-centro > tbody > tr > td .text-left { text-align: center; }
   .ce-centro > tbody > tr > td > button.block, .ce-centro > tbody > tr > td .truncate { margin-left: auto; margin-right: auto; }
+  .ce-centro > tbody > tr > td .flex > .truncate { margin-left: 0; margin-right: 0; }   /* ícones junto do título */
 }
 /* v1784 — botão baixo e largo das listas (usuários): mesma altura para ação e situação */
 .ce-lin { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 6px; font-size: 12px; line-height: 1; white-space: nowrap; }
