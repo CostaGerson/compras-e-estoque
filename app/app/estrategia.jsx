@@ -1,15 +1,19 @@
 "use client";
 // v1764 — página de desdobramento estratégico 2027 (v1765: tela cheia, não mais janela): uma linha por segmento, tudo editável, salva sozinho
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2, Check, AlertTriangle, Plus, X, Compass, Wallet, Store, Calculator, Factory, Target, ListChecks, ShieldAlert } from "lucide-react";
-import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe, blocosDe, REGISTROS, NIVEIS, NIVEL_COLS, lerNivel, lerRegistros, registrosOk, nprDe, viabilidade, capacidadeDe, pressaoDe, trimestresDe, CANAL_KPI } from "@/lib/estrategia";
+import { Loader2, Check, AlertTriangle, Plus, X, Compass, Wallet, Store, Calculator, Factory, Target, ListChecks, ShieldAlert, RefreshCw } from "lucide-react";
+import Monitoramento from "./estrategiaPdca";   // v1803
+import { lerNum } from "@/lib/estrategiaPdca";
+import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe, blocosDe, REGISTROS, novoId, NIVEIS, NIVEL_COLS, lerNivel, lerRegistros, registrosOk, nprDe, viabilidade, capacidadeDe, pressaoDe, trimestresDe, CANAL_KPI } from "@/lib/estrategia";
 
 const C = { line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", red: "#D92D20", green: "#12A150", panel2: "#F1F3F5" };
-const ICONES = { estrategia: Compass, estrutura: Wallet, mercado: Store, viabilidade: Calculator, operacao: Factory, metas: Target, acoes: ListChecks, riscos: ShieldAlert };   // v1802
+const ICONES = { estrategia: Compass, estrutura: Wallet, mercado: Store, viabilidade: Calculator, operacao: Factory, metas: Target, acoes: ListChecks, riscos: ShieldAlert, monitoramento: RefreshCw };   // v1802
 const LARG = { dono: 90, meta: 125, margem: 100, resultado: 135, orcamento: 135, pressao: 110, giro: 130, cresc: 95, tma: 85, pepct: 80, payback: 100, tir: 85, mc: 115, fixo: 115, invest: 110, pe: 115, vpl: 115, ticket: 120, pecas: 110, terceiros: 95, fabrica: 120, fecha: 120, real26: 140, real27: 140 };
-const LARG_REG = { persp: 115, hoje: 95, meta: 95, prazo: 125, dono: 95, sit: 120, quanto: 100, s: 80, o: 90, d: 85, npr: 65, onde: 110 };
+const LARG_REG = { tri: 95, persp: 115, hoje: 95, meta: 95, prazo: 125, dono: 95, sit: 120, quanto: 100, s: 80, o: 90, d: 85, npr: 65, onde: 110 };
 // perguntas que ajudam a preencher
 const GUIA = { clientes: "Quem decide e quem usa?", concorrentes: "Os 3 principais", forcas: "O que fazemos melhor?", fraquezas: "Onde perdemos venda?", oportunidades: "O que mudou a nosso favor?", ameacas: "O que pode nos tirar venda?", porque: "Por que o cliente escolhe a gente e não o outro?", gargalo: "Qual setor trava primeiro?", atender: "Gente, máquina ou terceiro?", s_forn: "Quem fornece?", s_ent: "Malha, arte, pedido…", s_proc: "Corte → silk → costura…", s_sai: "O que é entregue?", s_cli: "Quem recebe?" };
+// v1803 — 5 forças em linguagem simples: pergunta no título e exemplo do que seria pressão alta
+const FORCA = { f_rival: ["A briga por preço é forte?", "Alta: muitos vendem igual e ganha o mais barato"], f_novos: ["É fácil alguém novo entrar?", "Alta: abre com pouco dinheiro e sem barreira"], f_subst: ["O cliente resolve de outro jeito?", "Alta: ele pode trocar uniforme por outra solução ou deixar de comprar"], f_cliente: ["O cliente manda no preço?", "Alta: poucos clientes grandes, que cotam com vários"], f_fornec: ["O fornecedor manda no custo?", "Alta: poucos fornecedores, que sobem o preço e você aceita"] };
 const numDe = (k) => NUMERICAS[k.split("|")[1]];   // coluna numérica (meta, margem) ou undefined
 const reais = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).replace(/\u00a0/g, " ");
 const pronto = (k, v) => { const c = numDe(k); const col = k.split("|")[1]; if (col in REGISTROS) return registrosOk(col, v); if (NIVEL_COLS.includes(col)) return true; return LISTAS.includes(col) ? listaOk(v) : !c || !v.trim() || c.ler(v) !== null; };   // dá para gravar?
@@ -42,10 +46,10 @@ function Lista({ valor, col, rotulo, onChange, onBlur }) {
 
 const CORES = { bom: C.green, medio: "#9A6700", ruim: C.red, neutro: C.sub };
 // v1800 — força de Porter: pressão (baixa, média, alta) e o motivo
-function Nivel({ valor, rotulo, onChange, onBlur }) {
+function Nivel({ valor, rotulo, dica, onChange, onBlur }) {
   const x = lerNivel(valor), cor = ["", C.green, "#9A6700", C.red][x.n] || C.sub;
   return <div className="p-1"><select value={x.n} aria-label={`Pressão · ${rotulo}`} onChange={(e) => onChange(JSON.stringify({ ...x, n: Number(e.target.value) }))} onBlur={onBlur} className="w-full bg-transparent text-xs font-semibold outline-none" style={{ color: cor, textAlignLast: "center" }}>{NIVEIS.map((n, i) => <option key={i} value={i}>{n || "Pressão…"}</option>)}</select>
-    <Texto pequeno valor={x.t} rotulo={rotulo} dica="Por quê?" onChange={(t) => onChange(JSON.stringify({ ...x, t }))} onBlur={onBlur} /></div>;
+    <Texto pequeno valor={x.t} rotulo={rotulo} dica={dica || "Por quê?"} onChange={(t) => onChange(JSON.stringify({ ...x, t }))} onBlur={onBlur} /></div>;
 }
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // v1800 — várias linhas por segmento: indicadores, 5W2H e FMEA
@@ -53,21 +57,21 @@ function Registros({ col, vals, mudar, sair, titulo }) {
   const campos = REGISTROS[col], borda = `1px solid ${C.line}`, hoje = hojeISO(), todos = SEGMENTOS.flatMap(([s]) => lerRegistros(col, vals[`${s}|${col}`]));
   const novo = useRef(null), corpo = useRef(null);
   useEffect(() => { if (novo.current) { const a = corpo.current?.querySelector(`[data-seg="${novo.current}"]`); novo.current = null; a?.previousElementSibling?.querySelector("select,textarea,input")?.focus(); } });
-  const resumo = col === "acoes" ? `${todos.length} ação(ões) · ${reais(todos.reduce((t, x) => t + (lerValor(x.quanto) || 0), 0))}` : col === "riscos" ? `${todos.length} risco(s) · ${todos.filter((x) => nprDe(x) >= 200).length} crítico(s), com NPR de 200 ou mais` : `${todos.length} indicador(es)`;
+  const resumo = col === "acoes" ? `${todos.length} ação(ões) · ${reais(todos.reduce((t, x) => t + (lerValor(x.quanto) || 0), 0))}` : col === "riscos" ? `${todos.length} risco(s) · ${todos.filter((x) => nprDe(x) >= 200).length} crítico(s), com NPR de 200 ou mais` : col === "krs" ? `${todos.length} resultado(s)-chave` : `${todos.length} indicador(es)`;
   return <table data-sem-ordenar className="w-full text-xs" style={{ borderCollapse: "collapse", minWidth: 1390, tableLayout: "fixed" }}>
     <thead><tr style={{ background: C.navy, color: "#fff" }}><th className="px-3 py-2 font-semibold text-center text-sm" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>{campos.map(([k, t]) => <th key={k} className="px-2 py-2 font-semibold text-center text-sm" style={{ width: LARG_REG[k] }}>{t}</th>)}<th style={{ width: 30 }} /></tr></thead>
     <tbody ref={corpo}>{SEGMENTOS.map(([s, nome]) => { const k0 = `${s}|${col}`, l = lerRegistros(col, vals[k0]), grava = (n) => mudar(k0, JSON.stringify(n)), fora = () => sair(k0);
       const seg = <td rowSpan={l.length + 1} className="px-3 py-2 font-semibold text-center align-middle text-sm" style={{ border: borda, borderLeft: `3px solid ${C.accent}`, color: C.navy, background: C.panel2, position: "sticky", left: 0, zIndex: 1 }}>{nome}</td>;
       return <React.Fragment key={s}>
-        {l.map((x, i) => { const set = (c, v) => grava(l.map((y, n) => (n === i ? { ...y, [c]: v } : y))), atrasado = x.prazo && x.prazo < hoje && x.sit !== "Concluído"; return <tr key={i}>{i === 0 && seg}
+        {l.map((x, i) => { const set = (c, v) => grava(l.map((y, n) => (n === i ? { ...y, [c]: v, ...(c === "sit" && col === "acoes" ? { feito: v === "Concluído" ? hoje : "" } : {}) } : y))), atrasado = x.prazo && x.prazo < hoje && x.sit !== "Concluído"; return <tr key={i}>{i === 0 && seg}
           {campos.map(([c, t, tipo, op]) => { const rot = `${t} — ${nome} · linha ${i + 1}`, v = x[c] ?? "", cls = "w-full bg-transparent rounded px-1 py-1.5 text-center outline-none focus:bg-orange-50"; return <td key={c} className="p-0.5 align-middle" style={{ border: borda }}>
             {tipo === "texto" ? <Texto pequeno valor={v} rotulo={rot} centro={c === "dono"} onChange={(z) => set(c, z)} onBlur={fora} />
               : tipo === "calc" ? <div className="text-center font-bold" title={`${titulo}: gravidade × ocorrência × detecção`} style={{ color: nprDe(x) === null ? C.sub : nprDe(x) >= 200 ? C.red : nprDe(x) >= 100 ? CORES.medio : C.navy }}>{nprDe(x) ?? "—"}</div>
               : tipo === "sel" || tipo === "nota" ? <select value={v} aria-label={rot} onChange={(e) => set(c, e.target.value)} onBlur={fora} className={cls} style={{ textAlignLast: "center", color: v === "Em risco" ? C.red : v === "Concluído" ? C.green : v ? C.text : C.sub }}><option value="">—</option>{(op || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((o) => <option key={o} value={o}>{o}</option>)}</select>
-              : <input type={tipo === "data" ? "date" : "text"} inputMode={tipo === "valor" ? "decimal" : undefined} placeholder={tipo === "valor" ? "R$" : undefined} value={v} aria-label={rot} title={tipo === "data" && atrasado ? "Prazo vencido" : undefined} onChange={(e) => set(c, e.target.value)} onBlur={() => { const n = tipo === "valor" ? lerValor(v) : null; if (n !== null) { const z = n.toLocaleString("pt-BR", { minimumFractionDigits: 2 }); if (z !== v) set(c, z); } fora(); }} className={cls} style={{ color: (tipo === "valor" && valorRuim(v)) || (tipo === "data" && atrasado) ? C.red : C.text }} />}
+              : <input type={tipo === "data" ? "date" : "text"} inputMode={tipo === "valor" || tipo === "numero" ? "decimal" : undefined} placeholder={tipo === "valor" ? "R$" : undefined} value={v} aria-label={rot} title={tipo === "data" && atrasado ? "Prazo vencido" : undefined} onChange={(e) => set(c, e.target.value)} onBlur={() => { const n = tipo === "valor" ? lerValor(v) : null; if (n !== null) { const z = n.toLocaleString("pt-BR", { minimumFractionDigits: 2 }); if (z !== v) set(c, z); } fora(); }} className={cls} style={{ color: (tipo === "valor" && valorRuim(v)) || (tipo === "numero" && v && lerNum(v) === null) || (tipo === "data" && atrasado) ? C.red : C.text }} />}
           </td>; })}
           <td className="text-center" style={{ border: borda }}><button type="button" title="Tirar a linha" aria-label={`Tirar linha ${i + 1} — ${nome}`} onClick={() => grava(l.filter((_, n) => n !== i))} style={{ color: C.sub }}><X size={12} /></button></td></tr>; })}
-        <tr data-seg={s}>{!l.length && seg}<td colSpan={campos.length + 1} className="px-2 py-1.5" style={{ border: borda }}><button type="button" aria-label={`Adicionar — ${nome}`} onClick={() => { novo.current = s; grava([...l, {}]); }} className="inline-flex items-center gap-1 text-[11px] hover:underline" style={{ color: C.sub }}><Plus size={11} /> adicionar</button></td></tr>
+        <tr data-seg={s}>{!l.length && seg}<td colSpan={campos.length + 1} className="px-2 py-1.5" style={{ border: borda }}><button type="button" aria-label={`Adicionar — ${nome}`} onClick={() => { novo.current = s; grava([...l, { id: novoId() }]); }} className="inline-flex items-center gap-1 text-[11px] hover:underline" style={{ color: C.sub }}><Plus size={11} /> adicionar</button></td></tr>
       </React.Fragment>; })}</tbody>
     <tfoot><tr style={{ background: C.panel2, color: C.navy }}><td className="px-3 py-2 font-semibold text-center text-sm" style={{ border: borda, position: "sticky", left: 0, background: C.panel2 }}>Total</td><td colSpan={campos.length + 1} className="px-3 py-2 font-semibold" style={{ border: borda }}>{resumo}</td></tr></tfoot>
   </table>;
@@ -98,7 +102,7 @@ function calculada(c, vals, s, base) {
   if (c === "pecas" || c === "fabrica") { const n = capacidadeDe(vals, s)[c]; return n === null ? ["—", C.sub] : [pc(n), C.navy]; }
   if (c === "pressao") { const p = pressaoDe(vals, s); if (!p.n) return ["—", C.sub]; if (p.n < 5) return [`${p.n} de 5`, C.sub, "Marque as 5 forças"]; return p.media < 1.67 ? ["Baixa", C.green] : p.media < 2.34 ? ["Média", CORES.medio] : ["Alta", C.red]; }
   if (c === "fecha") { const t = trimestresDe(vals, s); if (!t.algum || t.dif === null) return ["—", C.sub]; return Math.abs(t.dif) < 0.005 ? ["Fecha", C.green] : [`${t.dif < 0 ? "Faltam" : "Passou"} ${mi(Math.abs(t.dif) * 1e6)}`, C.red]; }
-  if (c === "real27") { const p = base?.pedidos; return !p?.n ? ["—", C.sub, "Ainda sem pedidos no ano"] : [mi(p.por[s] || 0), C.navy, "Pedidos emitidos no ano neste segmento"]; }
+  if (c === "real27") { const p = base?.pedidos; return !p?.n ? ["—", C.sub, "Ainda sem pedidos no ano"] : [mi(p.por[s] || 0), C.navy, s === "VAREJO_FISICO" ? "Pedidos emitidos no ano neste segmento + vendas da loja Nort" : "Pedidos emitidos no ano neste segmento"]; }
   if (c === "real26") { const b = base?.anterior, canal = CANAL_KPI[s]; if (!canal) return ["não medido", C.sub, "Os KPIs não separam a receita deste segmento"]; if (!b?.meses) return ["—", C.sub]; return [mi(b.canais[canal] || 0), C.navy, `Canal ${canal} nos KPIs · ${b.meses} mês(es) lançado(s) em ${b.ano}`]; }
   return ["—", C.sub];
 }
@@ -195,15 +199,16 @@ export default function QuadroEstrategia({ user }) {
           {estado === "erro" && <button onClick={() => { setEstado("pendente"); gravar(); }} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.red }}><AlertTriangle size={13} /> Não salvou — tentar de novo</button>}
         </div>
         {/* v1802 — mesmas guias do Financeiro */}
-        <div role="tablist" className="flex flex-wrap gap-1 mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+        <div role="tablist" className="flex flex-wrap mb-4" style={{ borderBottom: `1px solid ${C.line}` }}>
           {PAGINAS.map((p) => { const ativo = p.id === pag, I = ICONES[p.id]; return (
-            <button key={p.id} role="tab" aria-selected={ativo} onClick={() => setPag(p.id)} className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium whitespace-nowrap"
+            <button key={p.id} role="tab" aria-selected={ativo} onClick={() => setPag(p.id)} className="flex items-center gap-1.5 px-2.5 py-2 text-sm font-medium whitespace-nowrap"
               style={{ color: ativo ? C.accent : C.sub, borderBottom: ativo ? `2px solid ${C.accent}` : "2px solid transparent", marginBottom: -1 }}><I size={15} /> {p.nome}</button>); })}
         </div>
         {pagina.pergunta && <div className="mb-3 text-sm" style={{ color: C.text }}><b style={{ color: C.navy }}>{pagina.pergunta}</b> <span style={{ color: C.sub }}>· {pagina.base}</span></div>}
         {erro && <div className="mb-3 p-2 rounded text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
         {!vals ? (!erro && <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>) : (
           <>
+            {pag === "monitoramento" && <Monitoramento user={user} vals={vals} setVals={setVals} base={base} mudar={mudar} sair={sair} gravar={gravar} Texto={Texto} irPara={setPag} />}
             {blocosDe(pagina).map((b) => { const cols = b.colunas; return <div key={b.titulo || pagina.id} className="mb-6">
               {b.titulo && <div className="mb-2"><div className="font-bold text-sm" style={{ color: C.navy }}>{b.titulo}</div>{b.nota && <div className="text-xs" style={{ color: C.sub }}>{b.nota}</div>}</div>}
               {b.resumo === "capacidade" && <ResumoCapacidade vals={vals} base={base} />}
@@ -212,7 +217,7 @@ export default function QuadroEstrategia({ user }) {
               <thead>
                 <tr style={{ background: C.navy, color: "#fff" }}>
                   <th className="text-center px-3 py-2 font-semibold" style={{ width: 130, position: "sticky", left: 0, background: C.navy, zIndex: 1 }}>Segmento</th>
-                  {cols.map(([c, t]) => <th key={c} title={DICA[c]} className="px-3 py-2 font-semibold" style={{ width: LARG[c], textAlign: "center" }}>{t}</th>)}
+                  {cols.map(([c, t]) => <th key={c} title={FORCA[c]?.[1] || DICA[c]} className="px-3 py-2 font-semibold" style={{ width: LARG[c], textAlign: "center" }}>{t}{FORCA[c] && <div className="text-[11px] font-normal" style={{ color: "#C9D3E0" }}>{FORCA[c][0]}</div>}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -222,7 +227,7 @@ export default function QuadroEstrategia({ user }) {
                     {cols.map(([c, t, tipo]) => {
                       const k = `${s}|${c}`, v = vals[k] ?? "", rot = `${t} — ${nome}`;
                       if (tipo === "calc") { const [tx, cor, ex] = calculada(c, vals, s, base); return <td key={c} title={ex || DICA[c]} className="px-2 py-1 align-middle text-center font-semibold" style={{ border: borda, color: cor }}>{tx}</td>; }
-                      if (tipo === "nivel") return <td key={c} className="p-0 align-middle" style={{ border: borda }}><Nivel valor={v} rotulo={rot} onChange={(x) => mudar(k, x)} onBlur={() => sair(k)} /></td>;
+                      if (tipo === "nivel") return <td key={c} className="p-0 align-middle" style={{ border: borda }}><Nivel valor={v} rotulo={rot} dica={s === SEGMENTOS[0][0] ? FORCA[c]?.[1] : undefined} onChange={(x) => mudar(k, x)} onBlur={() => sair(k)} /></td>;
                       if (tipo === "lista") return <td key={c} className="p-0 align-middle" style={{ border: borda }}><Lista valor={v} col={c} rotulo={rot} onChange={(x) => mudar(k, x)} onBlur={() => { if (k in pend.current && pronto(k, pend.current[k])) gravar(); }} /></td>;
                       return (
                         <td key={c} className="p-1 align-middle cursor-text" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.firstElementChild?.focus(); }} style={{ border: borda }}>

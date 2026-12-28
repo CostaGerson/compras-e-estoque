@@ -14,8 +14,8 @@ export const PAGINAS = [
     ["dono", "Dono", "texto"], ["canais", "Canais de venda", "lista"], ["time", "Time necessário", "lista"], ["infra", "Infra necessária", "lista"], ["assinaturas", "Assinaturas e softwares", "lista"], ["orcamento", "Orçamento", "calc"]] },
   // v1800 — páginas 3 a 8: uma ferramenta por pergunta. "blocos" = tabelas uma embaixo da outra; "registro" = várias linhas por segmento
   { id: "mercado", nome: "Mercado", pergunta: "Quem compra, quem concorre e por que nós?", base: "5 Forças de Porter e SWOT", blocos: [
-    { titulo: "5 Forças de Porter", nota: "Para cada força, marque a pressão e escreva o motivo. Pressão alta aperta a margem.", colunas: [
-      ["clientes", "Quem compra", "texto"], ["concorrentes", "Concorrentes", "texto"], ["f_rival", "Rivalidade", "nivel"], ["f_novos", "Novos entrantes", "nivel"], ["f_subst", "Substitutos", "nivel"], ["f_cliente", "Poder do cliente", "nivel"], ["f_fornec", "Poder do fornecedor", "nivel"], ["pressao", "Pressão do mercado", "calc"]] },
+    { titulo: "5 Forças de Porter", nota: "O lucro de um mercado depende de cinco pressões. Responda à pergunta de cada coluna: marque Alta se isso aperta o seu preço ou a sua margem, Baixa se quase não atrapalha, e escreva o motivo. Muitas Altas = mercado difícil de lucrar.", colunas: [
+      ["clientes", "Quem compra", "texto"], ["concorrentes", "Concorrentes", "texto"], ["f_rival", "Concorrência", "nivel"], ["f_novos", "Novos entrantes", "nivel"], ["f_subst", "Substitutos", "nivel"], ["f_cliente", "Poder do cliente", "nivel"], ["f_fornec", "Poder do fornecedor", "nivel"], ["pressao", "Pressão do mercado", "calc"]] },
     { titulo: "SWOT", nota: "Forças e fraquezas são de dentro da empresa; oportunidades e ameaças vêm do mercado.", colunas: [
       ["forcas", "Forças", "texto"], ["fraquezas", "Fraquezas", "texto"], ["oportunidades", "Oportunidades", "texto"], ["ameacas", "Ameaças", "texto"], ["porque", "Por que nós?", "texto"]] }] },
   { id: "viabilidade", nome: "Viabilidade", pergunta: "Quanto precisa vender para se pagar?", base: "Ponto de equilíbrio, payback, VPL e TIR", blocos: [
@@ -26,22 +26,30 @@ export const PAGINAS = [
       ["ticket", "Ticket médio por peça", "num"], ["pecas", "Peças por mês", "calc"], ["terceiros", "Feito fora", "num"], ["fabrica", "Peças na fábrica por mês", "calc"], ["gargalo", "Setor gargalo", "texto"], ["atender", "O que falta para atender", "texto"]] },
     { titulo: "SIPOC", nota: "O caminho do pedido, do fornecedor ao cliente.", colunas: [
       ["s_forn", "Fornecedores", "texto"], ["s_ent", "Entradas", "texto"], ["s_proc", "Processo", "texto"], ["s_sai", "Saídas", "texto"], ["s_cli", "Clientes", "texto"]] }] },
-  { id: "metas", nome: "Metas e indicadores", pergunta: "Como sei no meio do ano se vai dar certo?", base: "Desdobramento de metas (GPD) e Balanced Scorecard", blocos: [
-    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da guia Estratégia. O realizado do ano passado vem dos KPIs, só nos canais que eles separam. O vendido deste ano soma os pedidos pelo segmento e pela data de emissão, sem os internos.", colunas: [
+  { id: "metas", nome: "Metas e indicadores", pergunta: "Como sei no meio do ano se vai dar certo?", base: "OKR nas metas e BSC nos indicadores", blocos: [
+    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da guia Estratégia. O realizado do ano passado vem dos KPIs, só nos canais que eles separam. O vendido deste ano soma os pedidos pelo segmento e pela data de emissão, sem os internos, mais as vendas da loja Nort em Varejo físico.", colunas: [
       ["real26", "Realizado 2026", "calc"], ["t1", "1º trimestre", "num"], ["t2", "2º trimestre", "num"], ["t3", "3º trimestre", "num"], ["t4", "4º trimestre", "num"], ["fecha", "Soma × meta", "calc"], ["real27", "Vendido 2027", "calc"]] },
-    { titulo: "Indicadores", nota: "Toda meta tem valor, prazo e dono. Tente ter ao menos um indicador em cada perspectiva.", registro: "indicadores" }] },
+    { titulo: "OKR · objetivo de cada trimestre", nota: "Uma frase que inspire e diga aonde chegar, sem número. O número fica nos resultados-chave.", colunas: [["o1", "1º trimestre", "texto"], ["o2", "2º trimestre", "texto"], ["o3", "3º trimestre", "texto"], ["o4", "4º trimestre", "texto"]] },
+    { titulo: "OKR · resultados-chave", nota: "De 2 a 4 por objetivo, sempre com número de partida e alvo. O andamento é medido todo mês na guia Monitoramento.", registro: "krs" },
+    { titulo: "BSC · indicadores", nota: "Os indicadores de saúde do segmento. Tente ter ao menos um em cada perspectiva.", registro: "indicadores" }] },
   { id: "acoes", nome: "Plano de ação", pergunta: "Quem faz o quê, até quando e por quanto?", base: "5W2H", blocos: [
     { titulo: "5W2H", nota: "O valor em Quanto não soma no orçamento: se for custo do segmento, lance também na guia Estrutura e custos.", registro: "acoes" }] },
   { id: "riscos", nome: "Riscos", pergunta: "O que pode dar errado e qual o plano B?", base: "FMEA simplificado", blocos: [
     { titulo: "FMEA", nota: "Notas de 1 a 10. Detecção: 1 = percebo na hora, 10 = só descubro tarde. NPR = gravidade × ocorrência × detecção; comece pelos maiores.", registro: "riscos" }] },
+  { id: "monitoramento", nome: "Monitoramento", pergunta: "Estamos no caminho? O que precisa mudar?", base: "PDCA mensal e OKR", blocos: [] },   // v1803 — tela própria (estrategiaPdca.jsx)
 ];
 const SITUACAO = ["Não iniciado", "No caminho", "Em risco", "Concluído"];
 // registros: [campo, título, tipo, opções | largura]. Tipos: texto · data · sel · valor (R$) · nota (1 a 10) · calc
 export const REGISTROS = {
+  // v1803 — resultados-chave do OKR (metas): "hoje" = ponto de partida, "meta" = alvo; o andamento é medido todo mês no Monitoramento
+  krs: [["tri", "Trimestre", "sel", ["1º", "2º", "3º", "4º"]], ["nome", "Resultado-chave", "texto"], ["hoje", "Partida", "numero"], ["meta", "Alvo", "numero"], ["medida", "Como medir", "texto"], ["dono", "Dono", "texto"]],
   indicadores: [["persp", "Perspectiva", "sel", ["Financeira", "Clientes", "Processos", "Aprendizado"]], ["nome", "Indicador", "texto"], ["hoje", "Hoje", "texto"], ["meta", "Meta", "texto"], ["prazo", "Prazo", "data"], ["medida", "Como medir", "texto"], ["dono", "Dono", "texto"], ["sit", "Situação", "sel", SITUACAO]],
   acoes: [["oque", "O quê", "texto"], ["porque", "Por quê", "texto"], ["dono", "Quem", "texto"], ["prazo", "Quando", "data"], ["onde", "Onde", "texto"], ["como", "Como", "texto"], ["quanto", "Quanto", "valor"], ["sit", "Situação", "sel", SITUACAO]],
   riscos: [["risco", "O que pode dar errado", "texto"], ["efeito", "Efeito", "texto"], ["causa", "Causa", "texto"], ["s", "Gravidade", "nota"], ["o", "Ocorrência", "nota"], ["d", "Detecção", "nota"], ["npr", "NPR", "calc"], ["planob", "Plano B", "texto"], ["dono", "Dono", "texto"], ["prazo", "Prazo", "data"], ["sit", "Situação", "sel", SITUACAO]],
 };
+// v1803 — campos que não aparecem na tabela: id (liga a medição e a ação ao mês), pdca = mês do ciclo que criou a ação, feito = dia em que foi concluída
+export const OCULTOS = { krs: [["id"]], indicadores: [["id"]], acoes: [["id"], ["pdca", "", "sel", ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]], ["feito", "", "data"]] };
+export const novoId = () => Math.random().toString(36).slice(2, 10);
 export const blocosDe = (p) => p.blocos || [{ colunas: p.colunas }];
 // v1801 — segmento do pedido: aceita o código ou o nome como vem na solicitação de lançamento
 const semAc = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
@@ -56,7 +64,7 @@ export const PERIODO_PADRAO = { infra: "U" };   // M = por mês · U = uma vez n
 // donos já anotados na folha do Igor (valem até alguém editar o campo)
 export const DONO_INICIAL = { B2B: "T", LICITACAO: "I", VAREJO_FISICO: "½ T", VAREJO_ONLINE: "½ T" };
 
-export const campoValido = (seg, col) => SEGMENTOS.some(([k]) => k === seg) && (COLUNAS.some(([k, , t]) => k === col && t !== "calc") || col in REGISTROS);
+export const campoValido = (seg, col) => SEGMENTOS.some(([k]) => k === seg) && (COLUNAS.some(([k, , t]) => k === col && t !== "calc") || col in REGISTROS || /^pdca(0[1-9]|1[0-2])$/.test(String(col)));
 export const chaveCampo = (ano, seg, col) => `ESTRATEGIA|${ano}|${seg}|${col}`;
 
 // "1.234,56" · "R$ 50000" · "1500.5" → número; vazio ou inválido → null
@@ -119,7 +127,8 @@ export const NIVEL_COLS = COLUNAS.filter((c) => c[2] === "nivel").map((c) => c[0
 export function lerNivel(t) { let x; try { x = JSON.parse(t || "{}"); } catch { x = {}; } return { n: [1, 2, 3].includes(Number(x?.n)) ? Number(x.n) : 0, t: String(x?.t ?? "").slice(0, 2000) }; }
 export function lerRegistros(col, t) {
   let l; try { l = JSON.parse(t || "[]"); } catch { return []; }
-  return (Array.isArray(l) ? l : []).slice(0, 60).map((x) => Object.fromEntries(REGISTROS[col].filter((c) => c[2] !== "calc").map(([k, , tipo, op]) => {
+  return (Array.isArray(l) ? l : []).slice(0, 60).map((x, i) => Object.fromEntries([...REGISTROS[col].filter((c) => c[2] !== "calc"), ...(OCULTOS[col] || [])].map(([k, , tipo, op]) => {
+    if (k === "id") return [k, String(x?.id || `x${i}`).replace(/\W/g, "").slice(0, 20)];
     const v = String(x?.[k] ?? "").slice(0, 1000);
     return [k, tipo === "sel" ? (op.includes(v) ? v : "") : tipo === "nota" ? (/^([1-9]|10)$/.test(v) ? v : "") : tipo === "data" ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "") : v];
   })));
