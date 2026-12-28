@@ -54,6 +54,9 @@ function Obs({ c, post }) {
   return <span className="inline-flex items-center justify-center gap-1">{l.map((x, i) => <button key={i} onClick={() => abrir(x)} title={x.t} aria-label={x.t} className="inline-flex items-center justify-center rounded-full font-bold" style={{ width: 20, height: 20, fontSize: 12, lineHeight: 1, background: C.panel2, color: x.info ? C.sub : x.cor }}>{x.info ? "i" : "!"}</button>)}</span>;
 }
 const primeiroNome = (n) => { const x = String(n || "").trim().split(/\s+/)[0]; return x ? x[0].toUpperCase() + x.slice(1).toLowerCase() : "—"; };
+// v1796 — status: Vencido (passou do vencimento e não foi quitado) · Vigente · Encerrado. Mútuo de sócio, sem contrato, não vence
+const statusDe = (c) => (c.quitado ? 2 : !c.socio && c.faltam < 0 ? 0 : 1);
+const STATUS = [["Vencido", C.red], ["Vigente", C.green], ["Encerrado", C.sub]];
 // chips sempre cinza: só o texto tem cor
 const Selo = ({ cor, children, title }) => <span title={title} className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ color: cor, background: C.panel2 }}>{children}</span>;
 const Btn = ({ cor = C.navy, cheio, children, ...p }) => <button {...p} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50" style={cheio ? { background: cor, color: "#fff", border: `1px solid ${cor}` } : { border: `1px solid ${C.line}`, color: cor, background: "#fff" }}>{children}</button>;
@@ -123,8 +126,8 @@ export default function Mutuos({ user }) {
     setSt(""); if (r.error) { alerta(r.error); return null; }
     await carregar(); if (msg) setAviso(typeof msg === "function" ? msg(r) : msg); return r;
   };
-  // vigentes primeiro, encerrados no fim; em cada grupo, pela data de vencimento
-  const lista = useMemo(() => juntar(d?.contratos || []).sort((a, b) => Number(!!a.quitado) - Number(!!b.quitado) || String(a.vencimento || "9999").localeCompare(String(b.vencimento || "9999")) || a.op - b.op), [d]);
+  // vencidos, vigentes e, no fim, encerrados; em cada grupo, pela data de vencimento
+  const lista = useMemo(() => juntar(d?.contratos || []).sort((a, b) => statusDe(a) - statusDe(b) || String(a.vencimento || "9999").localeCompare(String(b.vencimento || "9999")) || a.op - b.op), [d]);
   if (!d) return <div className="p-6 text-center">{erro ? <span style={{ color: C.red }}>{erro}</span> : <Loader2 size={18} className="animate-spin inline" />}</div>;
   const vivos = d.contratos.filter((c) => !c.quitado), soma = (l, k) => l.reduce((s, c) => s + (c[k] || 0), 0);
   const venc = vivos.filter((c) => !c.quitacao && !c.socio && c.faltam < 0), perto = vivos.filter((c) => !c.quitacao && !c.socio && c.faltam >= 0 && c.faltam <= 7), aQuitar = vivos.filter((c) => c.quitacao);
@@ -159,7 +162,7 @@ export default function Mutuos({ user }) {
           <tbody>{lista.map((c) => { const min = c.docs.find(ehPrazo), semAss = docsVivos(c).filter((x) => x.situacao === "MINUTA"), cel = "px-2 text-center whitespace-nowrap"; return (
             <tr key={c.id} style={{ height: 40, borderTop: `1px solid ${C.line}`, color: c.quitado ? C.sub : undefined }}>
               <td className="px-3 text-left whitespace-nowrap font-semibold" style={{ color: c.quitado ? C.sub : C.navy }}>{c.nome}</td>
-              <td className={cel}>{c.quitado ? <Selo cor={C.sub} title={c.quitadoEm ? `Encerrado em ${dBR(c.quitadoEm)}` : undefined}>Encerrado</Selo> : <Selo cor={C.green}>Vigente</Selo>}</td>
+              <td className={cel}><Selo cor={STATUS[statusDe(c)][1]} title={c.quitado ? (c.quitadoEm ? `Encerrado em ${dBR(c.quitadoEm)}` : undefined) : statusDe(c) === 0 ? `Venceu em ${dBR(c.vencimento)}, há ${-c.faltam} dia(s)` : undefined}>{STATUS[statusDe(c)][0]}</Selo></td>
               <td className={cel} title={`Mutuante: ${c.partes?.mutuante?.nome || c.credor || "—"}\nMutuário: ${c.partes?.mutuario?.nome || "—"}`}>{primeiroNome(c.partes?.mutuante?.nome || c.credor)} → {primeiroNome(c.partes?.mutuario?.nome)}</td>
               <td className={`${cel} font-bold`}>{brl(c.capital)}</td><td className={cel}>{c.taxaMensal == null ? "—" : `${String(c.taxaMensal).replace(".", ",")}%`}</td><td className={cel}>{brl(c.jurosMes)}</td>
               <td className={cel}>{dBR(c.dataContrato)}</td><td className={`${cel} font-semibold`}>{dBR(c.vencimento)}</td>
