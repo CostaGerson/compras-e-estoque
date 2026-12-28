@@ -73,7 +73,6 @@ export function calcular(c, hoje = new Date()) {
     confere("Juros ao mês", jurosMes, c.jurosMesInformado);
     confere("Juros totais", jurosTotais, c.jurosTotaisInformado);
     confere("Valor a pagar", valorAPagar, c.valorAPagarInformado);
-    if (out.vencido) out.avisos.push("Vencido e ainda somando na alavancagem — baixe ou renegocie.");
     return out;
   }
 
@@ -145,6 +144,23 @@ function amortDe(c, baixa, hoje) {
     fonte: c.parcelasPagas != null ? "MANUAL" : temBaixa ? "BAIXAS" : "CALENDARIO",
     porData,
   } };
+}
+
+// v1798 — mútuos vencidos: um por um, com o que falta para resolver (antes saíam como "número da planilha diferente")
+async function mutuosVencidos(calc, contratos) {
+  const l = calc.filter((x) => x.vencido);
+  if (!l.length) return [];
+  const de = (id) => contratos.find((c) => c.id === id), br = (d) => new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/");
+  const tq = l.map((x) => de(x.id)?.quitacaoTituloId).filter(Boolean);
+  const [min, tits] = await Promise.all([
+    prisma.finContratoDoc.findMany({ where: { contratoId: { in: l.map((x) => x.id) }, tipo: { in: ["ADITIVO", "CONSOLIDACAO"] }, situacao: "MINUTA" }, select: { contratoId: true, tipo: true, novoVencimento: true } }),
+    tq.length ? prisma.finTitulo.findMany({ where: { id: { in: tq }, status: "ABERTO" }, select: { id: true, vencimento: true } }) : [],
+  ]);
+  return l.map((x) => {
+    const c = de(x.id), t = tits.find((y) => y.id === c.quitacaoTituloId), m = min.find((y) => y.contratoId === x.id);
+    return { id: x.id, nome: x.nome, capital: x.capital, vencimento: br(c.vencimentoUnico),
+      motivo: t ? `Quitação programada para ${br(t.vencimento)}: falta baixar o pagamento.` : m ? `Falta assinar o ${m.tipo === "ADITIVO" ? "aditivo" : "termo de consolidação"}${m.novoVencimento ? ` até ${br(m.novoVencimento)}` : ""}.` : "Sem aditivo e sem quitação programada: prorrogue ou quite." };
+  }).sort((a, b) => a.vencimento.split("/").reverse().join("").localeCompare(b.vencimento.split("/").reverse().join("")) || a.nome.localeCompare(b.nome));
 }
 
 export async function panorama(hoje = new Date()) {
@@ -234,6 +250,7 @@ export async function panorama(hoje = new Date()) {
       limiteTotal, usadoTotal, disponivelTotal: r2(limiteTotal - usadoTotal),
       usoLimite: limiteTotal ? usadoTotal / limiteTotal : null,
     },
+    vencidos: await mutuosVencidos(calc, contratos).catch(() => []),
     avisos: calc.filter((x) => x.avisos.length).map((x) => ({ nome: x.nome, avisos: x.avisos })),
   };
 }

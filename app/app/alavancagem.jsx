@@ -160,6 +160,15 @@ function Dividas({ user, master, d, fatias, onMudou, abrirNovo, abrirEditar, abr
         </div>
       )}
 
+      {/* v1798 — mútuos vencidos, com o motivo de cada um */}
+      {d.vencidos?.length > 0 && (
+        <div className="rounded-xl p-4 mb-6" style={{ background: C.panel, border: `1px solid ${C.line}`, borderTop: `3px solid ${C.red}` }}>
+          <div className="font-semibold flex items-center gap-2 mb-1" style={{ color: C.text }}><AlertTriangle size={16} style={{ color: C.red }} /> {d.vencidos.length} mútuo(s) vencido(s) · R$ {brl(d.vencidos.reduce((s, x) => s + x.capital, 0))}</div>
+          <div className="text-xs mb-2" style={{ color: C.sub }}>Continuam somando na alavancagem até serem quitados ou prorrogados. Resolva na aba Mútuos; ao resolver, somem daqui.</div>
+          <div className="flex flex-col gap-1">{d.vencidos.map((x) => <div key={x.id} className="text-xs rounded px-2 py-1.5" style={{ background: C.panel2, color: C.sub }}><b style={{ color: C.text }}>{x.nome}</b> · R$ {brl(x.capital)} · venceu em {x.vencimento} · {x.motivo}</div>)}</div>
+        </div>
+      )}
+
       {/* divergências encontradas */}
       {d.avisos.length > 0 && (
         <div className="rounded-xl p-4 mb-6" style={{ background: C.panel, border: `1px solid #F5C2BD`, borderTop: `3px solid ${C.yellow}` }}>
