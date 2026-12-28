@@ -9,6 +9,7 @@ import {
   Target, Factory, Receipt, Wallet, BarChart3, History, ArrowLeft, Pencil, Save, X,
   Upload, Loader2, ChevronLeft, ChevronRight, ChevronDown, Grid3x3, Users, Compass,
 } from "lucide-react";
+import { createPortal } from "react-dom";
 
 /* Paleta Meridian */
 const C = {
@@ -172,9 +173,9 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
           {/* ---- os 5 KPIs do mês ---- */}
           <div className="grid gap-4 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
             {cards.map((k) => (
-              <CardKpi key={k.chave} k={k} mes={mes} ano={ano} user={user} master={master || d.veValores} money={money} acumulado={vista === "ano"} />
+              <CardKpi key={k.chave} k={k} mes={mes} ano={ano} user={user} master={master || d.veValores} money={money} acumulado={vista === "ano"}
+                canais={k.chave === "receitaValor" && !d.restrito ? canaisDaVista(d, vista, mes) : null} />
             ))}
-            {!d.restrito && vista === "mes" && <CardReceitaCanais canais={d.canais} total={d.receitaMes} master={master} money={money} />}
             {d.restrito && !d.kpis.length && (
               <div className="rounded-xl p-5 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.sub }}>
                 <b style={{ color: C.navy }}>Metas e evolução da meta do seu setor</b><br />Entram aqui quando o cronômetro do chão de fábrica estiver no ar.
@@ -254,9 +255,19 @@ function Rosca({ p, cor, trilho, tamanho = 96, espessura = 11 }) {
   );
 }
 
-function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
+// v1776 — receita por canal do mês ou somada de janeiro até o mês
+function canaisDaVista(d, vista, mes) {
+  if (vista !== "ano") return d.canais || [];
+  const ms = (d.canaisMeses || []).slice(0, mes), nomes = [...new Set([...(d.canais || []).map((c) => c.segmento), ...ms.flatMap((m) => Object.keys(m || {}))])];
+  return nomes.map((segmento) => ({ segmento, cor: (d.canais || []).find((c) => c.segmento === segmento)?.cor, valor: ms.reduce((a, m) => a + (Number(m?.[segmento]) || 0), 0) }));
+}
+
+function CardKpi({ k, mes, ano, user, master, money, acumulado = false, canais = null }) {
+  const btCanais = useRef(null);
+  const [verCanais, setVerCanais] = useState(false);
   const [hover, setHover] = useState(null);
   const [ranking, setRanking] = useState(null);   // ranking de clientes aberto: { mes, acum } (v1715 — acum: de janeiro até o mês)
+  const btSemNota = useRef(null);
   const [verSemNota, setVerSemNota] = useState(false);   // v1440 — pedidos faturados sem NF no card
   const esconder = k.unidade === "R$" && !master;
   const semNota = !acumulado && Array.isArray(k.semNota) && k.semNota.length ? k.semNota : null;
@@ -265,6 +276,13 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
   const p = temValor && k.meta ? k.valor / k.meta : null;
   const [cor, trilho] = corMeta(p);
   
+  // v1776 — selo da receita: mês sem extrato importado não é "manual", está aguardando a DRE; no ano, vale a fonte dos meses que têm valor
+  const fts = k.fontes ? (acumulado ? k.fontes.slice(0, mes) : [k.fontes[mes - 1]]) : null;
+  const selo = fts ? (fts.includes("MANUAL") ? "manual" : fts.includes("DRE") ? "automático" : "aguardando extrato") : k.auto ? "automático" : k.derivado ? "= faturadas" : "manual";
+  const faltaMes = acumulado && fts ? fts.map((f, j) => (f == null ? MESES[j] : null)).filter(Boolean) : [];
+  // média mensal até o momento: só os meses com valor (o ticket médio do ano já é uma média)
+  const comValor = acumulado ? k.serie.slice(0, mes).filter((x) => x != null) : [];
+  const mediaMes = k.chave !== "ticketMedio" && comValor.length ? comValor.reduce((a, b) => a + b, 0) / comValor.length : null;
   const i = hover === null ? mes - 1 : hover;
   const vSerie = k.serie[i], mSerie = k.metaSerie[i];
 
@@ -273,12 +291,12 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs font-semibold" style={{ color: C.sub }}>
           {k.rotulo} <span style={{ fontWeight: 400 }}>({k.unidade === "R$" ? "R$" : "peças"})</span>
-          {semNota && <button onClick={() => setVerSemNota(!verSemNota)} title="Inclui faturamento sem nota — clique para ver os pedidos"
+          {semNota && <button ref={btSemNota} onClick={() => setVerSemNota(!verSemNota)} title="Inclui faturamento sem nota — clique para ver os pedidos"
             className="ml-1 inline-flex items-center justify-center rounded-full font-bold align-middle" style={{ width: 15, height: 15, fontSize: 10, background: C.yellowSoft, color: C.yellow, border: `1px solid ${C.yellow}` }}>!</button>}
         </div>
         <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0"
-          style={{ background: k.auto ? C.greenSoft || "#E7F6EE" : k.derivado ? C.blueSoft : C.panel2, color: k.auto ? C.green || "#12A150" : k.derivado ? C.blue : C.sub }} title={k.fonte}>
-          {k.auto ? "automático" : k.derivado ? "= faturadas" : "manual"}   {/* v674 */}
+          style={{ background: selo === "automático" ? C.greenSoft : k.derivado ? C.blueSoft : C.panel2, color: selo === "automático" ? C.green : k.derivado ? C.blue : C.sub }} title={k.fonte}>
+          {selo}   {/* v674 */}
         </span>
       </div>
 
@@ -307,6 +325,11 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
                 : `faltam ${esconder ? "•••••" : compacto(k.meta - k.valor, k.unidade)}`}
             </div>
           )}
+          {mediaMes !== null && (
+            <div className="text-[11px] mt-0.5 font-semibold" style={{ color: C.navy }} title={`Média de ${comValor.length} ${comValor.length === 1 ? "mês" : "meses"} com valor até ${MESES[mes - 1]}${mes === new Date().getMonth() + 1 && ano === new Date().getFullYear() ? " (mês atual ainda em andamento)" : ""}`}>
+              média mensal {esconder ? "•••••" : compacto(mediaMes, k.unidade)}
+            </div>
+          )}
         </div>
       </div>
 
@@ -316,31 +339,78 @@ function CardKpi({ k, mes, ano, user, master, money, acumulado = false }) {
           onClique={comRanking ? (i) => k.serie[i] != null && setRanking({ mes: i + 1, acum: false }) : null} />
         <div className="text-[11px] mt-1" style={{ color: C.sub, minHeight: 16 }}>
           {hover === null
-            ? (acumulado ? `Acumulado de janeiro a ${MESES[mes - 1]}` : k.fonte)
+            ? (acumulado ? `Acumulado de janeiro a ${MESES[mes - 1]}${faltaMes.length ? ` · sem ${faltaMes.join(", ")} (falta o extrato)` : ""}` : k.fonte)
             : `${MESES[i]}: ${vSerie == null ? "sem lançamento" : esconder ? "•••••" : valorCheio(vSerie, k.unidade)}${mSerie ? ` · meta ${esconder ? "•••••" : valorCheio(mSerie, k.unidade)}` : ""}${comRanking && vSerie != null ? " · clique para ver os clientes" : ""}`}
         </div>
       </div>
-      {semNota && verSemNota && (
-        <div className="absolute left-3 right-3 top-9 z-20 rounded-lg p-3 text-xs shadow-lg" style={{ background: C.panel, border: `1px solid ${C.yellow}` }}>
-          <div className="flex items-center mb-1.5">
-            <b style={{ color: C.yellow }}>Faturado sem nota neste {k.unidade === "R$" ? "valor" : "total de peças"}</b>
-            <button onClick={() => setVerSemNota(false)} className="ml-auto" style={{ color: C.sub }}>✕</button>
-          </div>
-          <table className="w-full"><tbody>
-            {semNota.map((x) => (
-              <tr key={x.numero} style={{ borderTop: `1px solid ${C.line}` }}>
-                <td className="py-1 pr-2"><b>{x.numero}</b><div style={{ color: C.sub }}>{x.cliente}{x.nfs?.length ? ` · além das NFs ${x.nfs.join(", ")}` : ""}</div></td>
-                <td className="py-1 text-right whitespace-nowrap">{inteiro(x.pecas)} pç</td>
-                <td className="py-1 pl-2 text-right whitespace-nowrap">{esconder || !master ? "•••••" : valorCheio(x.valor, "R$")}</td>
-              </tr>))}
-            <tr style={{ borderTop: `1px solid ${C.line}` }}><td className="py-1 font-semibold">Total sem nota</td>
-              <td className="py-1 text-right font-semibold">{inteiro(semNota.reduce((a, x) => a + (x.pecas || 0), 0))} pç</td>
-              <td className="py-1 pl-2 text-right font-semibold">{esconder || !master ? "•••••" : valorCheio(semNota.reduce((a, x) => a + (x.valor || 0), 0), "R$")}</td></tr>
-          </tbody></table>
-        </div>
+      {canais && (
+        <button ref={btCanais} onClick={() => setVerCanais(!verCanais)} aria-expanded={verCanais} className="self-start mt-2 flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100"
+          style={{ border: `1px solid ${C.line}`, color: C.navy }}><BarChart3 size={13} style={{ color: C.sub }} /> Por canal</button>
       )}
+      {canais && verCanais && (
+        <Quadro ancora={btCanais} largura={360} titulo={`Receita por canal · ${acumulado && mes > 1 ? `${MESES[0]} a ${MESES[mes - 1]}/${ano}` : `${MESES_LONGO[mes - 1]}/${ano}`}`} onClose={() => setVerCanais(false)}>
+          <ReceitaCanais canais={canais} master={master} />
+        </Quadro>
+      )}
+      {semNota && verSemNota && <ListaSemNota ancora={btSemNota} lista={semNota} unidade={k.unidade} mostra={!esconder && master} onClose={() => setVerSemNota(false)} />}
       {ranking && <RankingClientes user={user} ano={ano} mes={ranking.mes} acum={ranking.acum} kpi={k.chave} rotulo={`${k.rotulo}${k.unidade === "R$" ? "" : " (peças)"}`} onClose={() => setRanking(null)} />}
     </div>
+  );
+}
+
+/* v1776 — quadro preso à tela junto do botão que o abriu, com rolagem própria; fecha ao clicar fora ou com Esc */
+function Quadro({ ancora, titulo, largura = 420, onClose, rodape, children }) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    const medir = () => {
+      const r = ancora.current?.getBoundingClientRect(); if (!r) return;
+      const w = Math.min(largura, window.innerWidth - 16), abaixo = window.innerHeight - r.bottom - 16, acima = r.top - 16, sobe = abaixo < 260 && acima > abaixo;
+      setPos({ width: w, left: Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)), maxHeight: Math.min(460, Math.max(160, sobe ? acima : abaixo)), ...(sobe ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
+    };
+    medir();
+    const fora = (e) => { if (!ref.current?.contains(e.target) && !ancora.current?.contains(e.target)) onClose(); };
+    const esc = (e) => { if (e.key === "Escape") onClose(); };
+    const rolou = (e) => { if (!ref.current?.contains(e.target)) medir(); };
+    document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
+    window.addEventListener("resize", medir); window.addEventListener("scroll", rolou, true);
+    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); window.removeEventListener("resize", medir); window.removeEventListener("scroll", rolou, true); };
+  }, []);
+  if (!pos) return null;
+  return createPortal(
+    <div ref={ref} role="dialog" className="fixed rounded-xl shadow-xl text-xs flex flex-col overflow-hidden" style={{ ...pos, zIndex: 60, background: C.panel, border: `1px solid ${C.line}`, color: C.text }}>
+      <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderBottom: `1px solid ${C.line}` }}>
+        <b style={{ color: C.navy }}>{titulo}</b>
+        <button onClick={onClose} aria-label="Fechar" className="ml-auto p-1" style={{ color: C.sub }}><X size={14} /></button>
+      </div>
+      <div className="overflow-y-auto px-3" style={{ minHeight: 0 }}>
+        {children}
+      </div>
+      {rodape}
+    </div>, document.body);
+}
+
+/* pedidos faturados sem nota */
+function ListaSemNota({ ancora, lista, unidade, mostra, onClose }) {
+  const val = (v) => (mostra ? valorCheio(v, "R$") : "•••••");
+  const linha = { gridTemplateColumns: "1fr 64px 100px" };
+  return (
+    <Quadro ancora={ancora} onClose={onClose} titulo={`Faturado sem nota neste ${unidade === "R$" ? "valor" : "total de peças"} · ${lista.length} pedido(s)`} rodape={
+      <div className="grid gap-2 px-3 py-2 font-semibold shrink-0" style={{ ...linha, borderTop: `1px solid ${C.line}`, background: C.panel2 }}>
+        <div>Total sem nota</div>
+        <div className="text-right whitespace-nowrap">{inteiro(lista.reduce((a, x) => a + (x.pecas || 0), 0))} pç</div>
+        <div className="text-right whitespace-nowrap">{val(lista.reduce((a, x) => a + (x.valor || 0), 0))}</div>
+      </div>}>
+        {lista.map((x, n) => (
+          <div key={x.numero} className="grid gap-2 items-center py-1.5" style={{ ...linha, borderTop: n ? `1px solid ${C.line}` : undefined }}>
+            <div className="min-w-0"><b>{x.numero}</b>
+              <div className="truncate" title={x.cliente} style={{ color: C.sub }}>{x.cliente}</div>
+              {x.nfs?.length > 0 && <div style={{ color: C.sub }}>além das NFs {x.nfs.join(", ")}</div>}</div>
+            <div className="text-right whitespace-nowrap">{inteiro(x.pecas)} pç</div>
+            <div className="text-right whitespace-nowrap">{val(x.valor)}</div>
+          </div>
+        ))}
+    </Quadro>
   );
 }
 
@@ -442,15 +512,14 @@ function MiniColunas({ serie, metaSerie, destaque, hover, setHover, cor, onCliqu
   );
 }
 
-/* Receita do mês repartida por canal */
-function CardReceitaCanais({ canais, total, master, money }) {
+/* Receita repartida por canal (conteúdo do quadro do card de Receita) */
+function ReceitaCanais({ canais, master }) {
   const [hover, setHover] = useState(null);
   const ativos = canais.filter((c) => c.valor > 0);
   const soma = ativos.reduce((s, c) => s + c.valor, 0) || 0;
   return (
-    <div className="rounded-xl p-4 flex flex-col" style={{ background: C.panel, border: `1px solid ${C.line}`, borderTop: `3px solid ${C.navy}` }}>
-      <div className="text-xs font-semibold" style={{ color: C.sub }}>Receita por canal</div>
-      <div className="mt-1 font-semibold" style={{ fontSize: 30, lineHeight: 1.1, color: soma ? C.text : C.sub }}>
+    <div className="py-3 flex flex-col">
+      <div className="font-semibold" style={{ fontSize: 24, lineHeight: 1.1, color: soma ? C.text : C.sub }}>
         {!soma ? "—" : master ? compacto(soma, "R$") : "•••••"}
       </div>
 
@@ -479,7 +548,7 @@ function CardReceitaCanais({ canais, total, master, money }) {
           </div>
         </>
       ) : (
-        <div className="text-xs mt-3" style={{ color: C.sub }}>Sem receita lançada neste mês.</div>
+        <div className="text-xs mt-3" style={{ color: C.sub }}>Sem receita no período: ela vem da DRE quando o extrato é importado.</div>
       )}
     </div>
   );

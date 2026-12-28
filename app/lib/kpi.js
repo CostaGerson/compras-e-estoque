@@ -402,10 +402,10 @@ export async function painel(ano, mes) {
       semNota: l.faturamento.semNota,
     },
     {
-      auto: l.receita.fonte === "DRE", chave: "receitaValor", rotulo: "Receita", unidade: "R$",
+      auto: l.receita.fonte === "DRE", fontes: serie((x) => x.receita.fonte), chave: "receitaValor", rotulo: "Receita", unidade: "R$",
       valor: l.receita.total, meta: metaMes(l.metaReceitaValor, r.metas.receita),
       serie: serie((x) => x.receita.total), metaSerie: serie((x) => metaMes(x.metaReceitaValor, r.metas.receita)),
-      fonte: l.receita.fonte === "MANUAL" ? "Lançamento manual (mês ainda sem DRE)" : "DRE da análise financeira (contas do grupo Receita)",
+      fonte: l.receita.fonte === "MANUAL" ? "Lançamento manual (mês ainda sem DRE)" : l.receita.fonte == null ? "Vem sozinha da DRE quando o extrato do mês for importado" : "DRE da análise financeira (contas do grupo Receita)",
     },
   ];
 
@@ -431,6 +431,7 @@ export async function painel(ano, mes) {
 
   return {
     ano, mes, nomeMes: MESES_NOME[mes - 1], kpis, canais,
+    canaisMeses: r.linhas.map((x) => x.receita.segmentos || {}),   // v1776 — por canal também no "Ano até aqui"
     receitaMes: l.receita.total,
     anuais: {
       ticketMedio: r.ticketMedio,

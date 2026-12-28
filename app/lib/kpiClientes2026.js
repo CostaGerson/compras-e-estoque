@@ -178,10 +178,10 @@ export const VENDAS_CLIENTES_2026 = [
   [9, "UNICAP RECAPAGEM LTDA", 214, 8240.6],
 ];
 
-// v1775 — vendas de OUT/2026 feitas no KM que nunca viraram pedido aqui: já estavam faturadas quando a integração começou (22/10), e ela não criava pedido sem saldo.
-//   [nº do pedido no KM, cliente, CNPJ, peças, valor] — pelas NFs: 2016 + 2019 · 2013 · 2017. FONTESLOG (26100020/36/37/39) é remessa e fica fora.
+// v1775/v1776 — venda de OUT/2026 feita no KM que nunca virou pedido aqui: já estava faturada quando a integração começou (22/10), e ela não criava pedido sem saldo.
+//   [nº do pedido no KM, cliente, CNPJ, peças, valor] — LOTE 07 da Pedireito, NFs 2016 + 2019 (itens diferentes dos lotes 06, 08 e 09).
+//   Conferidos pelos itens das NFs e FORA por não serem venda nova: 26100028 (NF 2013: reposição dos lotes 03 e 04, já vendidos),
+//   26100038 (NF 2017: simples remessa de amostras da INB) e FONTESLOG 26100020/36/37/39 (remessa).
 export const VENDAS_KM_OUT_2026 = [
   ["26100021", "PEDIREITO LTDA", "64531945000112", 1200, 29880.0],
-  ["26100028", "PEDIREITO LTDA", "64531945000112", 76, 1618.5],
-  ["26100038", "INDUSTRIAS NUCLEARES DO BRASIL CALDAS", null, 24, 1290.3],
 ];
