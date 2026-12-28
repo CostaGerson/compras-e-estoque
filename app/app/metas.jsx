@@ -327,14 +327,14 @@ export default function MetasPagina({ user, anoInicial, freelaInicial, irCapacid
         <div className="text-xs flex-1" style={{ color: C.sub }}>
           Você define a meta de <b>faturamento (R$)</b> e o <b>ticket médio</b>; peças, vendas e receita saem daí. Meses já fechados no KPI entram com o realizado e ficam travados. Mude a meta do ano e os meses se ajustam (ou use a distribuição histórica); mês alterado à mão fica fixo e os outros recebem a sugestão.
         </div>
-        {vend && <button onClick={salvar} disabled={salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: salvando ? 0.6 : 1 }}>
+        {vend && <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: salvando ? 0.6 : 1 }}>
           {salvando ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Salvar metas
         </button>}
       </div>
       {erro && <div className="p-3 rounded mb-4 text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       {sim && <div className="p-3 rounded mb-4 text-sm flex flex-wrap items-center gap-3 anim-entrar" style={{ background: C.greenSoft, border: `1px solid ${C.green}` }}>
         <span className="flex-1" style={{ color: C.text }}>Criada na Matriz: <b>{sim.nome}</b>{sim.contratados ? ` · ${sim.contratados} contratação(ões) hipotética(s)` : ""} — com as metas desta tela.</span>
-        {irMatriz && <button onClick={() => irMatriz(sim.id)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.green }}>Abrir na Matriz <ArrowRight size={14} /></button>}
+        {irMatriz && <button onClick={() => irMatriz(sim.id)} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.green }}>Abrir na Matriz <ArrowRight size={14} /></button>}
         <button onClick={() => setSim(null)} className="text-xs underline" style={{ color: C.sub }}>fechar</button>
       </div>}
       {aviso && <div className="p-3 rounded mb-4 text-sm" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}

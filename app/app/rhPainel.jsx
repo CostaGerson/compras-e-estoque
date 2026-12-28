@@ -322,7 +322,7 @@ export function FiltroPeriodo({ p, setP }) {
       <input type="date" value={p.ate} onChange={(e) => e.target.value && setP({ ...p, ate: e.target.value })} className="rounded-lg px-2 py-1 text-xs outline-none" style={{ border: `1px solid ${C.line}` }} />
       {at.map(([t, v]) => (
         <button key={t} onClick={() => setP(v)} className="px-2 py-1 rounded-lg text-[11px] font-semibold"
-          style={p.de === v.de && p.ate === v.ate ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+          style={p.de === v.de && p.ate === v.ate ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
       ))}
     </div>
   );
@@ -400,7 +400,7 @@ export function MedalhasModal({ user, lista, onClose, onSalvo }) {
       rodape={<>
         <span className="text-xs mr-auto" style={{ color: st.startsWith("Salv") ? C.sub : C.red }}>{st}</span>
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={salvar} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+        <button onClick={salvar} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
       </>}>
       <div className="text-xs mb-3" style={{ color: C.sub }}>Cada marco aparece como medalha no card do carômetro, e o painel avisa 30 dias antes de alguém completar o marco. Defina a premiação de cada um.</div>
       <table className="w-full text-sm">
@@ -503,7 +503,7 @@ export function PontoTela({ user, p, comp, setComp, recarregar }) {
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <Soltar onArquivos={(fs) => setImp([...fs])} dica="Solte os cartões">
-          <button onClick={() => setImp([])} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={15} /> Importar cartões de ponto</button>
+          <button onClick={() => setImp([])} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={15} /> Importar cartões de ponto</button>
         </Soltar>
         <button onClick={() => setJorn(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Clock size={15} style={{ color: C.accent }} /> Jornadas de trabalho</button>
         <div className="text-xs flex-1" style={{ color: C.sub, minWidth: 260 }}>PDF "Cartão de Ponto Calculado" do iPonto, um ou vários funcionários. O sistema confere o período e aponta os dias sem registro.</div>
@@ -523,7 +523,7 @@ export function PontoTela({ user, p, comp, setComp, recarregar }) {
           <ShieldAlert size={16} style={{ color: abertas.length ? C.red : C.green }} />
           <div className="text-sm font-bold" style={{ color: C.navy }}>Crítica do ponto · {nomeComp(comp, true)}</div>
           <span className="text-xs" style={{ color: C.sub }}>{abertas.length} sem justificativa · {pend.length - abertas.length} justificada(s)</span>
-          {sel.size > 0 && <button onClick={() => setJust({ chaves: [...sel] })} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Justificar {sel.size} selecionada(s)</button>}
+          {sel.size > 0 && <button onClick={() => setJust({ chaves: [...sel] })} className="ce-bt ce-bt-p ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Justificar {sel.size} selecionada(s)</button>}
         </div>
         {!pend.length && <div className="p-6 text-center text-sm flex items-center justify-center gap-1" style={{ color: C.green }}><CheckCircle2 size={15} /> Nenhum dia sem registro neste mês.</div>}
         {pend.length > 0 && (
@@ -643,7 +643,7 @@ export function ImportarPonto({ user, iniciais, onClose, onFim }) {
       rodape={<>
         <span className="text-xs mr-auto" style={{ color: C.sub }}>{arquivos.length ? `${arquivos.length} arquivo(s) · ${kb(arquivos.reduce((a, f) => a + f.size, 0))}` : "nenhum arquivo"}</span>
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={ler} disabled={!arquivos.length || !!st} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: !arquivos.length || st ? 0.5 : 1 }}>
+        <button onClick={ler} disabled={!arquivos.length || !!st} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: !arquivos.length || st ? 0.5 : 1 }}>
           {st && <Loader2 size={14} className="animate-spin" />} {st || `Ler ${arquivos.length || ""} cartão(ões)`}
         </button>
       </>}>
@@ -688,7 +688,7 @@ export function ImportarPonto({ user, iniciais, onClose, onFim }) {
         <button onClick={() => { setR(null); setErro(""); }} disabled={!!st} className="text-xs font-semibold flex items-center gap-1" style={{ color: C.blue }}><Plus size={13} /> adicionar mais arquivos</button>
         <span className="text-xs mr-auto" style={{ color: C.sub }}>{validos.length ? `${prontos.length} de ${validos.length} cartão(ões) com funcionário escolhido` : ""}</span>
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={gravar} disabled={!prontos.length || !!st} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: !prontos.length || st ? 0.5 : 1 }}>
+        <button onClick={gravar} disabled={!prontos.length || !!st} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: !prontos.length || st ? 0.5 : 1 }}>
           {st === "Gravando…" && <Loader2 size={14} className="animate-spin" />} Importar
         </button>
       </>}>
@@ -743,13 +743,13 @@ function JustificarModal({ user, chaves, motivos, onClose, onFim }) {
     <Modal titulo={`Justificar ${chaves.length} pendência(s)`} icone={ShieldAlert} onClose={onClose} largura={520}
       rodape={<>
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={salvar} disabled={!motivo || st || (motivo === "OUTRO" && !texto.trim())} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: !motivo || st ? 0.5 : 1 }}>Justificar</button>
+        <button onClick={salvar} disabled={!motivo || st || (motivo === "OUTRO" && !texto.trim())} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: !motivo || st ? 0.5 : 1 }}>Justificar</button>
       </>}>
       <div className="text-xs mb-2" style={{ color: C.sub }}>Motivo</div>
       <div className="flex flex-wrap gap-2 mb-3">
         {motivos.map((m) => (
           <button key={m} onClick={() => setMotivo(m)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={motivo === m ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}>{m}</button>
+            style={motivo === m ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{m}</button>
         ))}
       </div>
       <div className="text-[11px] mb-3" style={{ color: C.sub }}>
@@ -789,7 +789,7 @@ function JornadasModal({ user, onClose, onFim }) {
       rodape={<>
         {erro && <span className="text-xs mr-auto" style={{ color: C.red }}>{erro}</span>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={salvar} disabled={!j} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+        <button onClick={salvar} disabled={!j} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
       </>}>
       {!j && !erro && <Loader2 size={16} className="animate-spin" style={{ color: C.sub }} />}
       {j && <>

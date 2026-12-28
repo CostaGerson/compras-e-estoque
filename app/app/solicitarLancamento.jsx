@@ -66,7 +66,7 @@ export default function SolicitarLancamento({ user, onClose, nort = false }) {
         {feito ? <div className="p-6 text-sm text-center">
             <div className="font-semibold mb-1" style={{ color: C.green }}>Solicitação enviada para {nome(leandro)}.</div>
             <div style={{ color: C.sub }}>Virou uma tarefa na agenda dele para hoje, atribuída por você{arqs.length ? `, com ${arqs.length} anexo(s)` : ""}. Acompanhe em Tarefas.</div>
-            <button onClick={onClose} className="mt-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Fechar</button>
+            <button onClick={onClose} className="ce-bt ce-bt-p mt-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Fechar</button>
           </div>
           : <div className="p-5 overflow-auto space-y-3">
             <div>
@@ -100,7 +100,7 @@ export default function SolicitarLancamento({ user, onClose, nort = false }) {
             </div>
             <div className="flex justify-end gap-2">
               <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}>Cancelar</button>
-              <button onClick={enviar} disabled={enviando || !leandro} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: enviando || !leandro ? 0.6 : 1 }}>
+              <button onClick={enviar} disabled={enviando || !leandro} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: enviando || !leandro ? 0.6 : 1 }}>
                 {enviando ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Enviar ao PCP</button>
             </div>
           </div>}

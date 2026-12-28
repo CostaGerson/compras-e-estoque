@@ -162,9 +162,9 @@ export function LocalTarefa({ user, local, hora, prazo, onChange }) {
             <div className="text-xs mt-3 mb-1 font-semibold" style={{ color: C.text }}>De onde você vai sair?</div>
             <div className="flex flex-wrap gap-1.5">
               {favs.map((f) => { const on = l.origem?.favoritoId === f.id; return (
-                <button key={f.id} type="button" onClick={() => escolherOrigem({ endereco: f.endereco, complemento: f.complemento || null, lat: f.lat, lng: f.lng }, f)} className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1" style={on ? { background: C.navy, color: "#fff" } : { background: "#fff", color: C.text, border: `1px solid ${C.line}` }}>
+                <button key={f.id} type="button" onClick={() => escolherOrigem({ endereco: f.endereco, complemento: f.complemento || null, lat: f.lat, lng: f.lng }, f)} className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1" style={on ? { background: "#E9EDF3", color: "#001E41" } : { background: "#fff", color: C.text, border: `1px solid ${C.line}` }}>
                   <Star size={12} /> {f.nome}</button>); })}
-              <button type="button" onClick={() => setOutra(true)} className="px-3 py-2 rounded-lg text-xs font-semibold" style={l.origem && !l.origem.favoritoId ? { background: C.navy, color: "#fff" } : { background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>
+              <button type="button" onClick={() => setOutra(true)} className="px-3 py-2 rounded-lg text-xs font-semibold" style={l.origem && !l.origem.favoritoId ? { background: "#E9EDF3", color: "#001E41" } : { background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>
                 {l.origem && !l.origem.favoritoId ? "Outro endereço ✓" : "Outro endereço"}</button>
             </div>
             {l.origem && !l.origem.favoritoId && !outra && <div className="text-[11px] mt-1" style={{ color: C.sub }}>Saindo de {l.origem.endereco}</div>}
@@ -185,7 +185,7 @@ export function LocalTarefa({ user, local, hora, prazo, onChange }) {
               ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs rounded-lg px-3 py-2" style={{ background: C.greenSoft, color: C.green }}>
                 <Check size={14} /> <b>Saída às {saida}</b> — aviso no celular na hora de sair.
                 <button type="button" onClick={() => set({ aceito: false })} className="underline ml-auto" style={{ color: C.sub }}>desfazer</button></div>
-              : <button type="button" onClick={() => set({ aceito: true })} className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold" style={{ background: C.accent, color: "#fff", minHeight: 44 }}>
+              : <button type="button" onClick={() => set({ aceito: true })} className="ce-bt ce-bt-p mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold" style={{ background: C.accent, color: "#fff", minHeight: 44 }}>
                 <Check size={15} /> Aceitar saída às {saida} (aviso no celular)</button>)}
           </>}
       </>}
@@ -229,7 +229,7 @@ export default function EnderecosParticulares({ user }) {
     <div className="max-w-2xl">
       <div className="flex items-center justify-between mb-1">
         <h2 className="text-lg font-bold" style={{ color: C.text }}>Endereços particulares</h2>
-        <button onClick={() => setEd({ nome: "", endereco: "", lat: null, lng: null })} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo</button>
+        <button onClick={() => setEd({ nome: "", endereco: "", lat: null, lng: null })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo</button>
       </div>
       <p className="text-sm mb-4" style={{ color: C.sub }}>Seus pontos de saída (casa, fábrica…), usados nas tarefas com endereço para calcular a hora de sair. Só você vê.</p>
       {ed && <div className="rounded-lg p-3 mb-4" style={{ background: "#fff", border: `1px solid ${C.line}` }}>
@@ -239,7 +239,7 @@ export default function EnderecosParticulares({ user }) {
         <input value={ed.complemento || ""} onChange={(e) => setEd({ ...ed, complemento: e.target.value.slice(0, 80) })} placeholder="Complemento (sala, apto, bloco…) — opcional" className={`${inp} mt-2`} style={{ ...inpS, minHeight: 40 }} />
         <div className="flex justify-end gap-2 mt-3">
           <button onClick={() => setEd(null)} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={salvar} disabled={st || !ed.lat || !ed.nome.trim()} className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.navy, color: "#fff" }}>{st ? "Salvando…" : "Salvar"}</button>
+          <button onClick={salvar} disabled={st || !ed.lat || !ed.nome.trim()} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.navy, color: "#fff" }}>{st ? "Salvando…" : "Salvar"}</button>
         </div>
       </div>}
       {!l ? <Loader2 className="animate-spin" size={18} style={{ color: C.sub }} />

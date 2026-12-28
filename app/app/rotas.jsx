@@ -176,11 +176,11 @@ export default function Rotas({ user, nova }) {
         <IcoRota size={22} style={{ color: C.accent }} />
         <div className="text-xl font-bold mr-2" style={{ color: C.navy }}>Rotas</div>
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
-          {[["semana", "Semana"], ["mes", "Mês"]].map(([k, t]) => <button key={k} onClick={() => setModo(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: modo === k ? C.navy : C.panel, color: modo === k ? "#fff" : C.sub }}>{t}</button>)}
+          {[["semana", "Semana"], ["mes", "Mês"]].map(([k, t]) => <button key={k} onClick={() => setModo(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: modo === k ? "#E9EDF3" : C.panel, color: modo === k ? "#001E41" : C.sub }}>{t}</button>)}
         </div>
         <button onClick={() => mover(-1)} className="p-1.5 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}><ChevronLeft size={15} /></button>
         {modo === "semana" && <button onClick={() => { setRef(passado ? FOCO : somaDia(FOCO, -7)); setDia(passado ? FOCO : somaDia(FOCO, -1)); }} title="Dias passados e as rotas concluídas"
-          className="px-3 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${passado ? C.accent : C.line}`, background: passado ? C.accentSoft : C.panel, color: passado ? C.accent : C.text }}>Passado</button>}
+          className="px-3 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${passado ? "#C5CDD8" : C.line}`, background: passado ? "#E9EDF3" : C.panel, color: passado ? "#001E41" : C.text }}>Passado</button>}
         <button onClick={() => { setRef(FOCO); setDia(FOCO); }} className="px-3 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, background: C.panel }}>Hoje</button>
         <button onClick={() => mover(1)} className="p-1.5 rounded" style={{ border: `1px solid ${C.line}`, background: C.panel }}><ChevronRight size={15} /></button>
         <div className="text-sm font-semibold" style={{ color: C.text }}>{titulo}</div>
@@ -188,8 +188,8 @@ export default function Rotas({ user, nova }) {
           {pode && <button onClick={async () => { try { setLinkDia(await api("/api/rotas", "POST", { usuarioId: user.id, acao: "linkAcomp", dia })); } catch (e) { alerta(e.message); } }} title="Link de acompanhamento do dia para o grupo do WhatsApp" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-xs" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Link2 size={13} /> Link do dia</button>}
           <button onClick={() => setVeic(true)} title="Km, checklist de manutenção e abastecimentos do veículo" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-xs" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Car size={13} /> Veículo</button>
           {pode && <button onClick={() => setCfgFab(true)} title="Endereço da fábrica (saída e retorno das rotas)" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-xs" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Settings size={13} /> Fábrica</button>}
-          {pode && <button onClick={() => setEscolher(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><IcoRota size={15} /> Montar rota</button>}
-          <button onClick={() => novaNoDia(dia)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Demanda de rota</button>
+          {pode && <button onClick={() => setEscolher(true)} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><IcoRota size={15} /> Montar rota</button>}
+          <button onClick={() => novaNoDia(dia)} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Demanda de rota</button>
         </div>
       </div>
       {d?.erro && <div className="text-sm" style={{ color: C.red }}>{d.erro}</div>}
@@ -583,7 +583,7 @@ const postRotas = (user, body) => (user?.token ? api(`/api/acompanhar/${user.tok
 function Seg({ v, opts, on }) {
   return (
     <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
-      {opts.map(([k, t]) => <button key={k} type="button" onClick={() => on(k)} className="flex-1 px-2 py-1.5 text-xs font-semibold" style={{ background: v === k ? C.accent : "#fff", color: v === k ? "#fff" : C.sub }}>{t}</button>)}
+      {opts.map(([k, t]) => <button key={k} type="button" onClick={() => on(k)} className="flex-1 px-2 py-1.5 text-xs font-semibold" style={{ background: v === k ? "#E9EDF3" : "#fff", color: v === k ? "#001E41" : C.sub }}>{t}</button>)}
     </div>
   );
 }
@@ -765,10 +765,10 @@ export function DemandaForm({ user, inicial, motoristas, onClose, onOk }) {
         <div className="flex items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           {inicial.status === "CONCLUIDA" && <button onClick={reativar} className="text-xs flex items-center gap-1 font-semibold" style={{ color: C.accent }}><Undo2 size={13} /> Reativar demanda</button>}
           {!novo && inicial.status !== "CONCLUIDA" && <button onClick={cancelar} className="text-xs flex items-center gap-1" style={{ color: C.red }}><X size={13} /> Cancelar demanda</button>}
-          {!novo && inicial.pendente && !trava && <button onClick={confirmarDem} className="text-xs flex items-center gap-1 font-semibold px-2.5 py-1.5 rounded-md" style={{ background: C.green, color: "#fff" }} title="A demanda estimada passa a poder entrar numa rota"><CheckCircle2 size={13} /> Confirmar demanda</button>}
+          {!novo && inicial.pendente && !trava && <button onClick={confirmarDem} className="ce-bt ce-bt-p text-xs flex items-center gap-1 font-semibold px-2.5 py-1.5 rounded-md" style={{ background: C.green, color: "#fff" }} title="A demanda estimada passa a poder entrar numa rota"><CheckCircle2 size={13} /> Confirmar demanda</button>}
           <div className="flex-1" />
           <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Fechar</button>
-          {!trava && <button onClick={salvar} disabled={salv} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{salv && <Loader2 size={14} className="animate-spin" />} Salvar</button>}
+          {!trava && <button onClick={salvar} disabled={salv} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{salv && <Loader2 size={14} className="animate-spin" />} Salvar</button>}
         </div>
       </div>
     </div>
@@ -847,7 +847,7 @@ function EscolherDemandas({ user, onConfirmou, dia, hoje, lista: lista0, onClose
                     <div className="text-[11px] truncate" style={{ color: C.sub }}>{x.endereco}</div>
                     <div className="text-[11px]" style={{ color: C.sub }}>{sc(x.horario)}{x.motoristaNome ? ` · ${sc(x.motoristaNome)}` : ""}{x.lat == null ? " · sem localização" : ""}</div>
                   </div>
-                  {x.pendente && <button type="button" onClick={(e) => { e.preventDefault(); confirmarLinha(x); }} className="shrink-0 self-center text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={12} /> Confirmar</button>}
+                  {x.pendente && <button type="button" onClick={(e) => { e.preventDefault(); confirmarLinha(x); }} className="ce-bt shrink-0 self-center text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={12} /> Confirmar</button>}
                 </label>
               );
             })}
@@ -855,7 +855,7 @@ function EscolherDemandas({ user, onConfirmou, dia, hoje, lista: lista0, onClose
         )}
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-          <button disabled={!m.size} onClick={() => onOk(ordenar(lista).filter((x) => m.has(x.id)).map((x) => x.id))} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: m.size ? 1 : 0.5 }}>Calcular rota ({m.size})</button>
+          <button disabled={!m.size} onClick={() => onOk(ordenar(lista).filter((x) => m.has(x.id)).map((x) => x.id))} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: m.size ? 1 : 0.5 }}>Calcular rota ({m.size})</button>
         </div>
       </div>
     </div>
@@ -970,7 +970,7 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
             {(desp.bloco.links || []).map((l, i) => <a key={i} href={l} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm" style={{ color: C.blue }}><ExternalLink size={13} /> Abrir no Google Maps{desp.bloco.links.length > 1 ? ` (parte ${i + 1})` : ""}</a>)}
             <textarea readOnly value={desp.texto} rows={8} className="w-full px-2 py-1.5 rounded text-xs" style={{ border: `1px solid ${C.line}`, color: C.sub }} />
             {desp.acomp && <LinkAcomp a={desp.acomp} />}
-            <div className="flex justify-end"><button onClick={onOk} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Concluir</button></div>
+            <div className="flex justify-end"><button onClick={onOk} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Concluir</button></div>
           </div>
         ) : (
           <div className="p-5 space-y-3">
@@ -987,7 +987,7 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
                 </label>
               <label className="block"><div className="text-xs mb-1" style={{ color: C.sub }}>Veículo</div>
                 <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
-                  {[["CARRO", Car], ["MOTO", Bike]].map(([k, I]) => <button key={k} onClick={() => setVeic(k)} className="flex-1 py-1.5 flex justify-center" style={{ background: veic === k ? C.accent : "#fff", color: veic === k ? "#fff" : C.sub }}><I size={15} /></button>)}
+                  {[["CARRO", Car], ["MOTO", Bike]].map(([k, I]) => <button key={k} onClick={() => setVeic(k)} className="flex-1 py-1.5 flex justify-center" style={{ background: veic === k ? "#E9EDF3" : "#fff", color: veic === k ? "#001E41" : C.sub }}><I size={15} /></button>)}
                 </div></label>
               <label className="block"><div className="text-xs mb-1" style={{ color: C.sub }}>Saída</div><input type="time" value={saida} onChange={(e) => setSaida(e.target.value)} className="w-full px-2 py-1.5 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
             </div>}
@@ -1025,9 +1025,9 @@ function MontarRota({ user, podeLiberar, onRecarregar, ids, bloco, canceladas, d
             {!alt && <div className="text-[11px]" style={{ color: C.sub }}>A ordem sugerida busca a menor distância respeitando o horário de cada demanda ({av?.porRuas ? "distância e tempo por ruas com o trânsito previsto para o dia e a hora de saída, Google Maps" : "distância estimada em linha reta"} + o tempo previsto em cada local). Use as setas para ajustar.{av?.avisoRuas ? <span style={{ color: C.yellow }}> Google indisponível: {av.avisoRuas}</span> : null}</div>}
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={fechar} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-              {alt ? <button onClick={enviarAlterada} disabled={ocup || !ordem.length} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar rota alterada</button> : <>
-              <button onClick={() => salvar(false)} disabled={ocup} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Salvar rota</button>
-              <button onClick={() => salvar(true)} disabled={ocup} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Send size={14} /> Despachar</button></>}
+              {alt ? <button onClick={enviarAlterada} disabled={ocup || !ordem.length} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar rota alterada</button> : <>
+              <button onClick={() => salvar(false)} disabled={ocup} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Salvar rota</button>
+              <button onClick={() => salvar(true)} disabled={ocup} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Send size={14} /> Despachar</button></>}
             </div>
           </div>
         )}
@@ -1057,7 +1057,7 @@ function MensagemRota({ user, id, onClose }) {
               : <div className="text-xs px-3 py-2 rounded" style={{ background: C.yellowSoft, color: C.yellow }}>{sc(m.bloco.motoristaNome)} não tem telefone cadastrado. Copie a mensagem abaixo.</div>}
             <textarea readOnly value={m.texto} rows={10} className="w-full px-2 py-1.5 rounded text-xs" style={{ border: `1px solid ${C.line}`, color: C.sub }} />
             <div className="flex justify-end gap-2">
-              <button onClick={copiar} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Copy size={14} /> {copiou ? "Copiada!" : "Copiar mensagem"}</button>
+              <button onClick={copiar} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Copy size={14} /> {copiou ? "Copiada!" : "Copiar mensagem"}</button>
               <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Fechar</button>
             </div>
           </div>
@@ -1082,7 +1082,7 @@ function LinkAcomp({ a }) {
       <div className="text-[11px] mb-2" style={{ color: C.sub }}>Cole no grupo do WhatsApp: quem abrir vê todas as rotas do dia ao vivo, as demandas e pode lançar novas demandas de rota. O link é o mesmo para o dia inteiro.</div>
       <input readOnly value={a.url} onFocus={(e) => e.target.select()} className="w-full rounded px-2 py-1.5 text-xs mb-2" style={{ border: `1px solid ${C.line}`, background: "#fff" }} />
       <div className="flex flex-wrap gap-2 items-center">
-        <button onClick={() => copiar(a.texto, "mensagem copiada")} className="text-xs px-3 py-1.5 rounded font-semibold" style={{ background: "#25D366", color: "#fff" }}>Copiar mensagem para o grupo</button>
+        <button onClick={() => copiar(a.texto, "mensagem copiada")} className="ce-bt ce-bt-p text-xs px-3 py-1.5 rounded font-semibold" style={{ background: "#25D366", color: "#fff" }}>Copiar mensagem para o grupo</button>
         <button onClick={() => copiar(a.url, "link copiado")} className="text-xs px-3 py-1.5 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text, background: "#fff" }}>Copiar só o link</button>
         <a href={a.url} target="_blank" rel="noreferrer" className="text-xs" style={{ color: C.blue }}>abrir</a>
         {ok && <span className="text-xs font-semibold" style={{ color: C.green }}>{ok}</span>}
@@ -1133,17 +1133,17 @@ function BlocoCard({ b, demandas, pode, meu, user, onMudou, onEditar }) {
             if (m.whatsapp && w) w.location.href = m.whatsapp;
             else { w?.close(); if (m.whatsapp) window.open(m.whatsapp, "_blank"); else { alerta(`${sc(b.motoristaNome)} não tem telefone cadastrado. Use Mensagem para copiar o texto.`); } }
           } catch (e) { w?.close(); alerta(e.message); }
-        }} className="text-xs flex items-center gap-1 px-2.5 py-1 rounded font-semibold" style={{ background: "#25D366", color: "#fff" }}><Send size={12} /> WhatsApp</button>}
+        }} className="ce-bt text-xs flex items-center gap-1 px-2.5 py-1 rounded font-semibold" style={{ background: "#25D366", color: "#fff" }}><Send size={12} /> WhatsApp</button>}
         {msg && <MensagemRota user={user} id={b.id} onClose={() => setMsg(false)} />}
         {pode && b.status !== "CANCELADO" && <button onClick={async () => { try { const a = await api("/api/rotas", "POST", { usuarioId: user.id, acao: "linkAcomp", id: b.id }); setAcomp(a); } catch (e) { alerta(e.message); } }}
           className="text-xs flex items-center gap-1 px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.text }}><Link2 size={12} /> Link do dia</button>}
         {acomp && <div className="w-full"><LinkAcomp a={acomp} /></div>}
         {b.status === "MONTAGEM" && pode && <>
           <button onClick={() => acao({ acao: "desfazerBloco", id: b.id }, `Desfazer a rota R${b.numDia ?? b.id}? As demandas voltam a ficar abertas.`)} className="text-xs flex items-center gap-1" style={{ color: C.red }}><Undo2 size={12} /> Desfazer</button>
-          <button onClick={onEditar} className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir / despachar</button>
+          <button onClick={onEditar} className="ce-bt text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir / despachar</button>
         </>}
         {b.status === "EM_EXECUCAO" && pode && <button onClick={() => setInserir(true)} title="Inserir uma demanda aberta nesta rota, entre duas paradas — o motorista é avisado na hora"
-          className="text-xs px-2.5 py-1 rounded font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Plus size={12} /> Inserir parada</button>}
+          className="ce-bt text-xs px-2.5 py-1 rounded font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Plus size={12} /> Inserir parada</button>}
         {inserir && <InserirParada user={user} bloco={b} paradas={l} onClose={() => setInserir(false)} onMudou={onMudou} />}
         {b.status === "EM_EXECUCAO" && (pode || meu) && feitas < l.length && !l.find((x) => x.status !== "CONCLUIDA" && x.objetivo === "RETORNO") && <BotaoRetornoMeio user={user} bloco={b} justificar={!pode} onMudou={onMudou} />}
         {b.status === "EM_EXECUCAO" && (pode || meu) && <button disabled={feitas < l.length} onClick={() => acao({ acao: "retorno", id: b.id }, `Registrar o retorno de ${sc(b.motoristaNome)} à fábrica? A rota fecha e ele fica disponível para outra.`)}
@@ -1219,7 +1219,7 @@ function InserirParada({ user, bloco, paradas, onClose, onMudou }) {
             </div>
             <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
               <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ color: C.sub }}>Cancelar</button>
-              <button onClick={enviar} disabled={oc || !sel} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: oc || !sel ? 0.6 : 1 }}>{oc ? "Inserindo…" : "Inserir e avisar o motorista"}</button>
+              <button onClick={enviar} disabled={oc || !sel} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: oc || !sel ? 0.6 : 1 }}>{oc ? "Inserindo…" : "Inserir e avisar o motorista"}</button>
             </div>
           </>
         )}
@@ -1240,7 +1240,7 @@ function BotaoRetornoMeio({ user, bloco, justificar, escuro, onMudou }) {
     try { await api("/api/rotas", "POST", { usuarioId: user.id, acao: "retornoNaRota", blocoId: bloco.id, justificativa: txt }); setAbre(false); setTxt(""); onMudou?.(); } catch (e) { alerta(e.message); }
     setOc(false);
   };
-  if (!justificar) return <button onClick={enviar} disabled={oc} className="text-xs px-2.5 py-1 rounded font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Home size={12} /> Retorno no meio</button>;
+  if (!justificar) return <button onClick={enviar} disabled={oc} className="ce-bt text-xs px-2.5 py-1 rounded font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Home size={12} /> Retorno no meio</button>;
   if (!abre) return <button onClick={() => setAbre(true)} className={escuro ? "w-full py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2" : "text-xs px-2.5 py-1 rounded font-semibold flex items-center gap-1"}
     style={escuro ? { background: "rgba(255,255,255,.12)", color: "#fff", border: "1px solid rgba(255,255,255,.35)" } : { border: `1px solid ${C.accent}`, color: C.accent }}><Home size={escuro ? 15 : 12} /> Voltar à fábrica agora (no meio da rota)</button>;
   return (
@@ -1248,7 +1248,7 @@ function BotaoRetornoMeio({ user, bloco, justificar, escuro, onMudou }) {
       <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={2} autoFocus placeholder="Justificativa (por que precisa voltar à fábrica agora?)" className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, color: C.text, background: "#fff" }} />
       <div className="flex justify-end gap-2">
         <button onClick={() => setAbre(false)} className="px-3 py-1 rounded text-xs" style={{ color: escuro ? "#fff" : C.sub }}>Cancelar</button>
-        <button onClick={enviar} disabled={oc} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{oc ? "Enviando…" : "Confirmar retorno"}</button>
+        <button onClick={enviar} disabled={oc} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{oc ? "Enviando…" : "Confirmar retorno"}</button>
       </div>
     </div>
   );
@@ -1397,7 +1397,7 @@ function FabricaModal({ user, atual, onClose, onOk }) {
         <EnderecoGoogle user={user} autoFocus value={e} onChange={setE} onGeo={setGeo} />
         <div className="flex justify-end gap-2 mt-4">
           <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-          <button onClick={salvar} disabled={ocup || !e.trim()} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+          <button onClick={salvar} disabled={ocup || !e.trim()} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar</button>
         </div>
       </div>
     </div>
@@ -1425,7 +1425,7 @@ export function Destinatarios({ user }) {
         </div>
         <BuscaLista value={q} onChange={setQ} placeholder="Nome, endereço, contato…" rotulo="" className="w-64" />   {/* v994 */}
         <div className="flex-1" />
-        <button onClick={() => setEd({})} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo</button>
+        <button onClick={() => setEd({})} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo</button>
       </div>
       {/* v994 — tabela no padrão das listas: título alinhado à coluna e ordenação ao clicar no título */}
       <div className="rounded-xl overflow-x-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -1485,7 +1485,7 @@ function DestinatarioForm({ user, inicial, onClose, onOk }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-          <button onClick={salvar} disabled={ocup || !f.nome.trim() || !String(f.endereco || "").trim()} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+          <button onClick={salvar} disabled={ocup || !f.nome.trim() || !String(f.endereco || "").trim()} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar</button>
         </div>
       </div>
     </div>
@@ -1508,7 +1508,7 @@ function VeiculoModal({ user, pode, onClose }) {
       <div className="rounded-xl w-full max-w-3xl p-5 overflow-y-auto" style={{ background: "#F5F6F8", maxHeight: "90vh" }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 mb-3">
           <div className="text-lg font-bold flex-1" style={{ color: C.navy }}>Veículo</div>
-          {[["CARRO", "Carro"], ["MOTO", "Moto"]].map(([k, t]) => <button key={k} onClick={() => setV(k)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: v === k ? C.navy : C.panel, color: v === k ? "#fff" : C.sub, border: `1px solid ${C.line}` }}>{t}</button>)}
+          {[["CARRO", "Carro"], ["MOTO", "Moto"]].map(([k, t]) => <button key={k} onClick={() => setV(k)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: v === k ? "#E9EDF3" : C.panel, color: v === k ? "#001E41" : C.sub, border: `1px solid ${C.line}` }}>{t}</button>)}
           <button onClick={onClose} style={{ color: C.sub }}><X size={18} /></button>
         </div>
         {!d && <Loader2 size={16} className="animate-spin" style={{ color: C.sub }} />}
@@ -1537,7 +1537,7 @@ function VeiculoModal({ user, pode, onClose }) {
             <div className="col-span-5 flex gap-2 justify-end">
               {ed.id && <button onClick={() => confirmar(`Tirar ${ed.item} do checklist?`).then((ok) => ok && salvar({ ...ed, excluir: true }))} className="px-3 py-1 rounded" style={{ color: C.red }}>Excluir</button>}
               <button onClick={() => setEd(null)} className="px-3 py-1 rounded" style={{ color: C.sub }}>Cancelar</button>
-              <button onClick={() => salvar(ed)} className="px-3 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+              <button onClick={() => salvar(ed)} className="ce-bt px-3 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
             </div>
           </div>}
           <div className="rounded-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>

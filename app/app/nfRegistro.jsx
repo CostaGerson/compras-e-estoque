@@ -110,7 +110,7 @@ export default function NfRegistro({ user }) {
         <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className={sel} style={selS} />
         {[["Mês", hojeISO().slice(0, 8) + "01", fimMesDe(hojeISO())], ["Ano", `${ano}-01-01`, `${ano}-12-31`], ["Tudo", "", ""]].map(([t, a, b]) => (
           <button key={t} onClick={() => periodo(a, b)} className="px-3 py-1 rounded-full text-xs font-semibold"
-            style={{ background: de === a && ate === b ? C.navy : C.panel2, color: de === a && ate === b ? "#fff" : C.sub }}>{t}</button>
+            style={{ background: de === a && ate === b ? "#E9EDF3" : C.panel2, color: de === a && ate === b ? "#001E41" : C.sub }}>{t}</button>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -225,8 +225,8 @@ export async function acaoCritica(user, n, acao, onFeito) {
 export function BotoesCritica({ user, n, onFeito, C }) {
   return (
     <span className="inline-flex gap-1 ml-1 align-middle" onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => acaoCritica(user, n, "lancar", onFeito)} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Lançar contas</button>
-      <button onClick={() => acaoCritica(user, n, "vistar", onFeito)} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: "#fff" }}>Vistar</button>
+      <button onClick={() => acaoCritica(user, n, "lancar", onFeito)} className="ce-bt px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Lançar contas</button>
+      <button onClick={() => acaoCritica(user, n, "vistar", onFeito)} className="ce-bt px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: "#fff" }}>Vistar</button>
     </span>
   );
 }

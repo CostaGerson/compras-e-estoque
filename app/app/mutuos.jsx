@@ -21,7 +21,7 @@ function situacao(c) {
   return ["EM DIA", C.green, C.greenSoft, 4, min];
 }
 const Selo = ({ cor, bg, children, title }) => <span title={title} className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ color: cor, background: bg }}>{children}</span>;
-const Btn = ({ cor = C.navy, cheio, children, ...p }) => <button {...p} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50" style={cheio ? { background: cor, color: "#fff", border: `1px solid ${cor}` } : { border: `1px solid ${C.line}`, color: cor, background: "#fff" }}>{children}</button>;
+const Btn = ({ cor = C.navy, cheio, children, ...p }) => <button {...p} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50" style={cheio ? { background: cor, color: "#fff", border: `1px solid ${cor}` } : { border: `1px solid ${C.line}`, color: cor, background: "#fff" }}>{children}</button>;
 const Campo = ({ l, children }) => <label className="block text-xs mb-3"><span className="block mb-1 font-semibold" style={{ color: C.sub }}>{l}</span>{children}</label>;
 function Janela({ titulo, onClose, children, largura = 560 }) {
   return (
@@ -69,7 +69,7 @@ export default function Mutuos({ user }) {
         {quit > 0 && <Btn cor={C.sub} onClick={() => setVerQuit(!verQuit)}>{verQuit ? "Ocultar" : "Mostrar"} quitados ({quit})</Btn>}
         <Btn cor={C.sub} onClick={() => setVerGerais(!verGerais)}>Modelos e controle ({d.gerais.length})</Btn>
         <Btn cor={C.sub} onClick={drive} disabled={!!st}>{st === "drive" ? <Loader2 size={13} className="animate-spin" /> : <FolderDown size={13} />} {st === "drive" ? "Importando…" : "Importar do Drive"}</Btn>
-        {minutas.length > 0 && <a href={`/api/fin/mutuos?u=${user.id}&zip=aditivos`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Download size={13} /> Baixar os {minutas.length} aditivos</a>}
+        {minutas.length > 0 && <a href={`/api/fin/mutuos?u=${user.id}&zip=aditivos`} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Download size={13} /> Baixar os {minutas.length} aditivos</a>}
         <Btn cor={C.navy} onClick={() => setModal({ t: "quitacao" })}>Programar quitação</Btn>
       </div>
       {verGerais && <div className="rounded-xl p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}><Docs l={d.gerais} {...{ d, user, post, setModal }} /></div>}
@@ -80,7 +80,7 @@ export default function Mutuos({ user }) {
             <Fragment key={c.id}>
               <tr style={{ borderTop: `1px solid ${C.line}`, background: on ? C.panel2 : undefined }}>
                 <td className="px-3 py-2 font-semibold whitespace-nowrap"><button onClick={() => setAberto(on ? null : c.id)} aria-expanded={on} className="inline-flex items-center gap-1 hover:underline" style={{ color: C.navy }}>{on ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {c.nome}</button><div className="flex flex-col items-start gap-1 mt-1 ml-4"><Selo cor={cor} bg={bg}>{t}</Selo>{min && <Selo cor={C.yellow} bg={C.yellowSoft}>ADITIVO ATÉ {dBR(min.novoVencimento)} SEM ASSINATURA</Selo>}{c.semContrato && <Selo cor={C.red} bg={C.redSoft} title="Nenhum contrato assinado arquivado nesta operação">FALTA CONTRATO ASSINADO</Selo>}</div><div className="flex flex-wrap gap-1.5 mt-2 ml-4">
-                  {min && <a href={`/api/fin/mutuos?u=${user.id}&doc=${min.id}&pdf=1`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={13} /> Abrir aditivo</a>}
+                  {min && <a href={`/api/fin/mutuos?u=${user.id}&doc=${min.id}&pdf=1`} target="_blank" rel="noopener" className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><FileText size={13} /> Abrir aditivo</a>}
                   {min && <Btn cor={C.green} onClick={() => setModal({ t: "assinado", x: min })}><Upload size={13} /> Anexar assinado</Btn>}
                   {!min && !c.quitado && !c.quitacao && !c.socio && <Btn cor={C.accent} onClick={() => setModal({ t: "aditivo", c })}><FileSignature size={13} /> Gerar aditivo</Btn>}
                   {c.quitacao && c.docs.filter((x) => x.tipo === "QUITACAO" && x.situacao === "MINUTA").map((x) => <a key={x.id} href={`/api/fin/mutuos?u=${user.id}&doc=${x.id}&pdf=1`} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy, background: "#fff" }}><FileText size={13} /> Abrir termo de quitação</a>)}</div></td>

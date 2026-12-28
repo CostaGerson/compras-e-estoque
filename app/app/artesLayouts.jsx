@@ -66,7 +66,7 @@ export default function ArtesLayouts({ user }) {
             <span>· {R.ENVIADO || 0} no Drive · {R.PENDENTE || 0} aguardando{R.ERRO ? ` · ${R.ERRO} com erro` : ""}{R.LOCAL ? ` · ${R.LOCAL} grandes no servidor` : ""}</span>
           </div>
         </div>
-        <button onClick={sincronizar} disabled={!!ocup} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, background: C.panel, color: C.accent }}>
+        <button onClick={sincronizar} disabled={!!ocup} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, background: C.panel, color: C.accent }}>
           {ocup === "sinc" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Enviar pendentes agora</button>
       </div>
 
@@ -80,7 +80,7 @@ export default function ArtesLayouts({ user }) {
         <label className="text-xs" style={{ color: C.sub }}>Pedido (opcional)<input value={novo.pedidoNumero} onChange={(e) => setNovo({ ...novo, pedidoNumero: e.target.value })} placeholder="26115041" className="block mt-1 px-2 py-1.5 rounded text-sm outline-none w-32" style={SEL_BRANCO} /></label>
         <label className="text-xs" style={{ color: C.sub }}>Cliente (opcional)<input value={novo.cliente} onChange={(e) => setNovo({ ...novo, cliente: e.target.value })} className="block mt-1 px-2 py-1.5 rounded text-sm outline-none w-56" style={SEL_BRANCO} /></label>
         <label className="text-xs flex-1 min-w-[160px]" style={{ color: C.sub }}>Descrição (opcional)<input value={novo.item} onChange={(e) => setNovo({ ...novo, item: e.target.value })} placeholder="ex.: camisa polo — frente" className="block mt-1 px-2 py-1.5 rounded text-sm outline-none w-full" style={SEL_BRANCO} /></label>
-        <label className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer" style={{ background: C.accent, color: "#fff" }}>
+        <label className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer" style={{ background: C.accent, color: "#fff" }}>
           {ocup === "env" ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {ocup === "env" ? "Enviando…" : "Enviar artes"}
           <input type="file" multiple className="hidden" disabled={!!ocup} onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; enviar(fs); }} /></label>
         <span className="text-[11px] w-full" style={{ color: C.sub }}>ou arraste os arquivos aqui · até 35 MB por arquivo</span>
@@ -161,7 +161,7 @@ function ConfigDrive({ K, post, onSalvo }) {
       <div className="text-[11px] mt-1" style={{ color: C.sub }}>O código já leva a pasta da empresa e uma senha própria deste sistema — não compartilhe o código nem o URL.</div>
       <div className="flex items-center gap-2 mt-2 flex-wrap">
         <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/…/exec" className="flex-1 min-w-[300px] px-2 py-1.5 rounded text-sm outline-none" style={SEL_BRANCO} />
-        <button onClick={salvarTestar} disabled={ocup || !url.trim()} className="flex items-center gap-1 px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: ocup || !url.trim() ? 0.6 : 1 }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
+        <button onClick={salvarTestar} disabled={ocup || !url.trim()} className="ce-bt ce-bt-p flex items-center gap-1 px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: ocup || !url.trim() ? 0.6 : 1 }}>{ocup && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
       </div>
       {msg && <div className="text-xs mt-2 font-semibold" style={{ color: msg.ok ? C.green : C.red }}>{msg.t}</div>}
     </div>

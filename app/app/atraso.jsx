@@ -101,9 +101,9 @@ function Janela({ titulo, onClose, children, rodape, largura = 560 }) {
 }
 const Campo = ({ l, children }) => <label className="block text-xs" style={{ color: C.sub }}>{l}<div className="mt-1">{children}</div></label>;
 // v807 — botões de ação discretos: fundo branco, ícone na cor da ação
-const BtnA = ({ children, cor = C.navy, ...p }) => <button {...p} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.text, border: `1px solid ${C.line}`, opacity: p.disabled ? 0.45 : 1, cursor: p.disabled ? "default" : "pointer" }}>
+const BtnA = ({ children, cor = C.navy, ...p }) => <button {...p} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.text, border: `1px solid ${C.line}`, opacity: p.disabled ? 0.45 : 1, cursor: p.disabled ? "default" : "pointer" }}>
   {React.Children.map(children, (c) => (React.isValidElement(c) ? React.cloneElement(c, { style: { color: cor } }) : c))}</button>;
-const BtnP = ({ children, cor = C.accent, ...p }) => <button {...p} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: cor, opacity: p.disabled ? 0.5 : 1 }}>{children}</button>;
+const BtnP = ({ children, cor = C.accent, ...p }) => <button {...p} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: cor, opacity: p.disabled ? 0.5 : 1 }}>{children}</button>;
 
 /* ============================================================ */
 export default function AtrasoReceber({ user, aba, setAba, onEditar, contasPorId = {} }) {
@@ -199,7 +199,7 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
           <thead><tr className="text-left" style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
             <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todas} onChange={(e) => lista.forEach((t) => marcar(t.id, e.target.checked))} /></th>
             <Th col="vencimento">Vencimento</Th><Th col="titulo">Título</Th><Th col="parceiro">Cliente</Th><th className="px-3 py-2 font-semibold">Rateio (conta-caixa)</th>
-            <Th col="diasAtraso" direita>Atraso</Th><Th col="valor" direita>Valor</Th><th className="px-3 py-2 font-semibold">Situação</th><th className="px-3 py-2 font-semibold">Ações</th><th></th>
+            <Th col="diasAtraso" direita>Atraso</Th><Th col="valor" direita>Valor</Th><th className="px-3 py-2 font-semibold">Situação</th><th className="px-3 py-2 font-semibold">Ações</th>
           </tr></thead>
           <tbody>
             {lista.map((t) => (
@@ -218,11 +218,10 @@ function Atrasadas({ user, d, ok, setErro, irExecucao, onEditar, contasPorId = {
                   ? <div title={tAnt}><span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.redSoft, color: C.red }}>ANTECIPADO · CLIENTE NÃO PAGOU</span>
                       <div className="text-[10px] mt-0.5 whitespace-nowrap" style={{ color: C.sub }}>{t.antecipado.recompra ? `recompra ${moeda(t.antecipado.recompra.valor)} · ${t.antecipado.recompra.status === "PAGO" ? "paga" : `vence ${dBR(t.antecipado.recompra.vencimento)}`}` : "sem recompra ainda"}</div></div>
                   : <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap" style={{ background: C.yellowSoft, color: C.yellow }}>EM COBRANÇA</span>}</td>
-                <td className="px-3 py-2 whitespace-nowrap"><button onClick={() => abrirBaixa([t])} title="Baixar esta conta como recebida" className="p-1 rounded" style={{ color: C.green }}><CheckCircle2 size={14} /></button>{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}</td>
-                <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
+                <td className="px-3 py-2 whitespace-nowrap"><button onClick={() => abrirBaixa([t])} title="Baixar esta conta como recebida" className="p-1 rounded" style={{ color: C.green }}><CheckCircle2 size={14} /></button>{onEditar && <button onClick={() => onEditar(t)} title="Editar conta" className="p-1 rounded" style={{ color: C.blue }}><Pencil size={14} /></button>}<span className="inline-flex align-middle ml-2"><InfoOcorrencias t={t} /></span></td>
               </tr>
             ))}
-            {!lista.length && <tr><td colSpan={10} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhuma conta a receber atrasada.</td></tr>}
+            {!lista.length && <tr><td colSpan={9} className="px-3 py-6 text-center" style={{ color: C.sub }}>Nenhuma conta a receber atrasada.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -261,7 +260,7 @@ function MoverExecucao({ user, contas, execucoes, execucaoFixa, onClose, onFeito
         <div className="flex gap-2 mb-3">
           {[["EXISTENTE", "Juntar a uma execução", !execucoes.length], ["NOVA", "Abrir nova execução", false]].map(([k, t, off]) => (
             <button key={k} disabled={off} onClick={() => setModo(k)} className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-              style={{ background: modo === k ? C.navy : C.panel, color: modo === k ? "#fff" : off ? C.line : C.sub, border: `1px solid ${modo === k ? C.navy : C.line}` }}>{t}</button>
+              style={{ background: modo === k ? "#E9EDF3" : C.panel, color: modo === k ? "#001E41" : off ? C.line : C.sub, border: `1px solid ${modo === k ? "#C5CDD8" : C.line}` }}>{t}</button>
           ))}
         </div>
       )}
@@ -367,7 +366,7 @@ function Execucoes({ d, abrir }) {
     <div>
       <div className="flex gap-1.5 mb-3">
         {[["ATIVA", "Ativas"], ["ENCERRADA", "Encerradas"], ["TODAS", "Todas"]].map(([k, t]) => (
-          <button key={k} onClick={() => setVer(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: ver === k ? C.navy : C.panel2, color: ver === k ? "#fff" : C.sub }}>{t}</button>
+          <button key={k} onClick={() => setVer(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: ver === k ? "#E9EDF3" : C.panel2, color: ver === k ? "#001E41" : C.sub }}>{t}</button>
         ))}
       </div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>

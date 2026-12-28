@@ -51,7 +51,7 @@ export default function PlanoFerias({ user, onMudou }) {
           <span className="px-2 font-bold" style={{ color: C.navy }}>{ano}</span>
           <button onClick={() => setAno(ano + 1)} className="px-2 py-1.5" style={{ color: C.sub }}><ChevronRight size={16} /></button>
         </div>
-        <button onClick={() => setModal({})} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Lançar férias</button>
+        <button onClick={() => setModal({})} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Lançar férias</button>
         <button onClick={() => setModal({ coletiva: true })} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Users2 size={15} /> Férias coletivas</button>
         <button onClick={() => setModal({ importar: true })} title="Recibos de férias e relatórios de médias da contabilidade (PDF): registra as férias e cria a conta a pagar" className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Upload size={15} /> Recibos e médias de férias</button>
         <div className="text-xs flex-1" style={{ color: C.sub, minWidth: 240 }}>Os dias de férias saem da assiduidade, da pontualidade e da crítica do ponto. Alerta quando mais de {d?.limiteSetor || 30}% de um setor sai junto.</div>
@@ -189,7 +189,7 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
       rodape={<>
         {ferias && <button onClick={excluir} className="mr-auto text-xs flex items-center gap-1" style={{ color: C.red }}><Trash2 size={13} /> Excluir</button>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={salvar} disabled={st || !f.inicio || (coletiva && !ferias ? !sel.size : !f.pessoaId)} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: st || !f.inicio ? 0.5 : 1 }}>Salvar</button>
+        <button onClick={salvar} disabled={st || !f.inicio || (coletiva && !ferias ? !sel.size : !f.pessoaId)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: st || !f.inicio ? 0.5 : 1 }}>Salvar</button>
       </>}>
       {!coletiva || ferias ? (
         <label className="block text-xs mb-3" style={{ color: C.sub }}>Funcionário
@@ -204,9 +204,9 @@ function FeriasModal({ user, d, coletiva: novaColetiva, ferias, pessoaId: pInici
             <Upload size={14} style={{ color: C.accent }} /> Já tem os <b>recibos de férias e os relatórios de médias</b>? Suba os PDFs: o sistema lança as férias de cada um e a conta a pagar.</button>}
           <div className="text-xs mb-1" style={{ color: C.sub }}>Quem entra ({sel.size})</div>
           <div className="flex flex-wrap gap-1 mb-2">
-            <button onClick={() => marcar(d.pessoas.map((p) => p.id), sel.size < d.pessoas.length)} className="px-2 py-1 rounded text-[11px] font-semibold" style={{ background: C.navy, color: "#fff" }}>{sel.size < d.pessoas.length ? "Todos" : "Nenhum"}</button>
+            <button onClick={() => marcar(d.pessoas.map((p) => p.id), sel.size < d.pessoas.length)} className="ce-bt px-2 py-1 rounded text-[11px] font-semibold" style={{ background: C.navy, color: "#fff" }}>{sel.size < d.pessoas.length ? "Todos" : "Nenhum"}</button>
             {deptos.map((dp) => { const ids = d.pessoas.filter((p) => p.depto === dp).map((p) => p.id); const tudo = ids.every((i) => sel.has(i));
-              return <button key={dp} onClick={() => marcar(ids, !tudo)} className="px-2 py-1 rounded text-[11px] font-semibold" style={tudo ? { background: C.accent, color: "#fff" } : { background: C.panel2, color: C.text }}>{nomeDepto(dp)}</button>; })}
+              return <button key={dp} onClick={() => marcar(ids, !tudo)} className="px-2 py-1 rounded text-[11px] font-semibold" style={tudo ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{nomeDepto(dp)}</button>; })}
           </div>
           <div className="grid gap-1 rounded-lg p-2" style={{ gridTemplateColumns: "repeat(3, 1fr)", border: `1px solid ${C.line}`, maxHeight: 180, overflowY: "auto" }}>
             {d.pessoas.map((p) => <label key={p.id} className="flex items-center gap-1.5 text-xs truncate"><input type="checkbox" checked={sel.has(p.id)} onChange={(e) => marcar([p.id], e.target.checked)} /> {p.nome}</label>)}
@@ -297,7 +297,7 @@ function ImportarFerias({ user, d, onClose, onOk }) {
       rodape={<>
         {res && <label className="mr-auto flex items-center gap-2 text-xs" style={{ color: C.text }}><input type="checkbox" checked={coletiva} onChange={(e) => setColetiva(e.target.checked)} /> Férias coletivas da empresa</label>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={lancar} disabled={st || !sel.length} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: st || !sel.length ? 0.5 : 1 }}>Lançar {sel.length} · {brl(total)}</button>
+        <button onClick={lancar} disabled={st || !sel.length} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: st || !sel.length ? 0.5 : 1 }}>Lançar {sel.length} · {brl(total)}</button>
       </>}>
       <div className="rounded-lg p-4 mb-3 text-center text-xs" style={{ border: `1px dashed ${C.line}`, background: C.panel2, color: C.sub }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); analisar(e.dataTransfer.files); }}>
         {st ? <Loader2 size={16} className="animate-spin inline" /> : <Upload size={16} className="inline" style={{ color: C.accent }} />} Arraste os <b>recibos de férias</b> e os <b>relatórios de médias</b> (PDF) ou{" "}

@@ -174,15 +174,15 @@ export default function Capacidade({ user, usarNaMeta, irMatriz, metasTela, volt
                 {sim.escaladas?.length ? <> Despesas por pessoa ajustadas ao novo quadro: {sim.escaladas.map((e) => e.natureza).join(", ")}.</> : null}
                 {" "}A oficial e as metas não mudaram.
               </div>
-              {irMatriz && <button onClick={() => irMatriz(sim.id)} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Abrir na Matriz</button>}
-              {usarNaMeta && <button onClick={() => usarNaMeta(sim.pct)} className="px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Levar % para Metas (sem salvar)</button>}
+              {irMatriz && <button onClick={() => irMatriz(sim.id)} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Abrir na Matriz</button>}
+              {usarNaMeta && <button onClick={() => usarNaMeta(sim.pct)} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Levar % para Metas (sem salvar)</button>}
             </div>
           )}
           {/* por setor */}
           <div className="rounded-xl overflow-x-auto mb-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
             <div className="px-4 pt-3 pb-1 flex items-center gap-3">
               <div className="font-bold text-sm flex-1" style={{ color: C.navy }}>Por setor <span className="text-xs font-normal" style={{ color: C.sub }}>· mês médio do período em aberto ({int(Number(alvo) || 0)} peças/mês) — o mês a mês fica no quadro abaixo</span></div>
-              {mexeu && <button onClick={salvarDiarias} disabled={salvando} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
+              {mexeu && <button onClick={salvarDiarias} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
                 {salvando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Salvar diárias/salários e recalcular</button>}
             </div>
             <table className="w-full text-xs">

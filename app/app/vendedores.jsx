@@ -63,7 +63,7 @@ export function VendedorModal({ user, vendedor, pixTipos = [], onClose, onSalvo 
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-          <button onClick={salvar} disabled={st} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+          <button onClick={salvar} disabled={st} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
         </div>
       </div>
     </div>
@@ -87,7 +87,7 @@ export default function Vendedores({ user }) {
         <span className="text-sm" style={{ color: C.sub }}>comissionados · a comissão vai para o contas a pagar (conta 2119000 · Comissão de vendas)</span>
         <div className="relative"><Search size={14} className="absolute left-2 top-2.5" style={{ color: C.sub }} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar" className="pl-7 pr-2 py-1.5 rounded-lg text-sm outline-none" style={inpS} /></div>
         <div className="flex-1" />
-        <button onClick={() => setEd({})} className="px-3 py-1.5 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><Plus size={15} /> Vendedor</button>
+        <button onClick={() => setEd({})} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><Plus size={15} /> Vendedor</button>
       </div>
       {!lista.length ? <div className="text-sm py-8 text-center" style={{ color: C.sub }}>Nenhum vendedor cadastrado.</div> : (
         <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>

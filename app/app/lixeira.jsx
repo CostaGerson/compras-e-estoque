@@ -67,14 +67,14 @@ export default function Lixeira({ user, onMudou }) {
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar título, fornecedor/cliente…" className="rounded-lg pl-8 pr-3 py-2 text-sm outline-none" style={{ border: `1px solid ${C.line}`, width: 260 }} />
         </div>
         {[["TODOS", "Todas"], ["PAGAR", "A pagar"], ["RECEBER", "A receber"]].map(([k, t]) => (
-          <button key={k} onClick={() => setTipo(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: tipo === k ? C.navy : C.panel2, color: tipo === k ? "#fff" : C.sub }}>{t}</button>
+          <button key={k} onClick={() => setTipo(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: tipo === k ? "#E9EDF3" : C.panel2, color: tipo === k ? "#001E41" : C.sub }}>{t}</button>
         ))}
         <div className="flex-1" />
         {marcados.length > 0 && <span className="text-xs" style={{ color: C.sub }}>{marcados.length} marcada(s)</span>}
-        <button onClick={() => fazer("reativar", marcados)} disabled={!marcados.length || !!st} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.green, opacity: marcados.length ? 1 : 0.5 }}>
+        <button onClick={() => fazer("reativar", marcados)} disabled={!marcados.length || !!st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.green, opacity: marcados.length ? 1 : 0.5 }}>
           {st === "reativar" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />} Reativar
         </button>
-        <button onClick={() => fazer("excluir", marcados)} disabled={!marcados.length || !!st} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.red, opacity: marcados.length ? 1 : 0.5 }}>
+        <button onClick={() => fazer("excluir", marcados)} disabled={!marcados.length || !!st} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.red, opacity: marcados.length ? 1 : 0.5 }}>
           {st === "excluir" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir definitivamente
         </button>
       </div>

@@ -222,3 +222,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   [style*="minmax(380px"], [style*="minmax(420px"], [style*="minmax(440px"], [style*="minmax(450px"], [style*="minmax(480px"], [style*="minmax(500px"], [style*="minmax(520px"], [style*="minmax(560px"], [style*="minmax(600px"] { grid-template-columns: minmax(0, 1fr) !important; }
   .ce-conteudo [style*="minmax(44px"] { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }   /* grade de tamanhos: 5 por linha */
 }
+
+/* v1771 — botões sóbrios no sistema todo (padrão "Estratégia 2027" da Gestão): fundo branco, borda cinza, texto azul-marinho, ícone discreto.
+   ce-bt = cor · ce-bt-p = tamanho pequeno (só no computador; no celular o botão continua grande para o toque) · ce-bt-r = excluir / ação de risco */
+.ce-bt { background: #fff !important; color: #001E41 !important; border: 1px solid #D5DAE1 !important; font-weight: 500 !important; box-shadow: none !important; }
+.ce-bt:hover:not(:disabled) { background: #F1F3F5 !important; }
+.ce-bt:disabled { opacity: .5 !important; cursor: default; }
+.ce-bt > svg { color: #667085 !important; }
+.ce-bt-r, .ce-bt-r > svg { color: #B42318 !important; }
+/* dentro das janelas, a borda azul-marinho separa a ação principal do "Cancelar" */
+.fixed.inset-0 .ce-bt-p:not(.ce-bt-r) { border-color: #001E41 !important; }
+@media (min-width: 768px) {
+  .ce-bt-p { font-size: 12px !important; line-height: 16px !important; padding: 4px 9px !important; border-radius: 6px !important; }
+  .ce-bt-p > svg { width: 13px; height: 13px; }
+  .ce-conteudo input[type="date"]:not(.fixed.inset-0 *), .ce-conteudo input[type="month"]:not(.fixed.inset-0 *) { font-size: 12px !important; line-height: 16px !important; padding-top: 5px !important; padding-bottom: 5px !important; color: #344054 !important; }
+}

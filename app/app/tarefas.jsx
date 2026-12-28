@@ -85,7 +85,7 @@ function Janela({ titulo, icone: Ico = Flag, onClose, children, rodape, largura 
     </div>
   );
 }
-const Btn = ({ cor = C.accent, fundo, children, ...p }) => <button {...p} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${p.className || ""}`} style={{ background: fundo || cor, color: fundo ? cor : "#fff", opacity: p.disabled ? 0.5 : 1, ...(p.style || {}) }}>{children}</button>;
+const Btn = ({ cor = C.accent, fundo, children, ...p }) => <button {...p} className={`ce-bt ce-bt-p ${cor === C.red ? "ce-bt-r " : ""}px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${p.className || ""}`} style={{ background: fundo || cor, color: fundo ? cor : "#fff", opacity: p.disabled ? 0.5 : 1, ...(p.style || {}) }}>{children}</button>;
 function ChipTipo({ tipo }) { const [t, c, bg] = TIPO[tipo] || TIPO.PADRAO; return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: bg, color: c }}>{t.toUpperCase()}</span>; }
 export function Bolinha({ status, size = 9 }) { const c = (STATUS_P[status] || STATUS_P.INATIVO)[1]; return <span className="inline-block rounded-full shrink-0" style={{ width: size, height: size, background: c, boxShadow: "0 0 0 2px #fff" }} />; }
 
@@ -209,15 +209,15 @@ export default function Tarefas({ user, natureza = "GERAL", projetoId = null, em
       {d && <EquipeAgora equipe={d.equipe} onAbrir={(id) => setAbrir(id)} />}
       <div className="flex flex-wrap gap-2 mb-3">
         {[["TODOS", "Todos os setores"], ...SETORES_TAREFA].map(([k, t]) => (
-          <button key={k} onClick={() => setSetor(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={setor === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
+          <button key={k} onClick={() => setSetor(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={setor === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
             {t} {d && <span style={{ opacity: 0.7 }}>{(d.tarefas || []).filter((x) => (k === "TODOS" || x.setor === k) && x.status !== "CONCLUIDA" && x.prazo <= somaDia(H, 30)).length}</span>}
           </button>
         ))}
       </div>
       <div className="flex flex-wrap gap-2 mb-4">
-        {[["todas", "Visíveis para mim"], ["minhas", "Para mim"], ["criadas", "Que eu pedi"]].map(([k, t]) => <button key={k} onClick={() => setEscopo(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold" style={escopo === k ? { background: C.accent, color: "#fff" } : { background: C.panel2, color: C.text }}>{t}</button>)}
+        {[["todas", "Visíveis para mim"], ["minhas", "Para mim"], ["criadas", "Que eu pedi"]].map(([k, t]) => <button key={k} onClick={() => setEscopo(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold" style={escopo === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{t}</button>)}
         <span className="w-3" />
-        {[["ABERTAS", "Em aberto"], ["CONCLUIDAS", "Concluídas"], ["TODAS", "Todas"], ["LIXEIRA", "Lixeira"]].map(([k, t]) => <button key={k} onClick={() => setVer(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold" style={ver === k ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}>{t}</button>)}
+        {[["ABERTAS", "Em aberto"], ["CONCLUIDAS", "Concluídas"], ["TODAS", "Todas"], ["LIXEIRA", "Lixeira"]].map(([k, t]) => <button key={k} onClick={() => setVer(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold" style={ver === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{t}</button>)}
       </div>
       {erro && <div className="p-3 rounded-lg mb-3 text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Carregando…</div>}
@@ -440,9 +440,9 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
         {ed && !onRascunho && inicial?.status !== "CONCLUIDA" && !inicial?.modelo && !inicial?.decisao && !inicial?.reuniao && !inicial?.aprovacao && <button disabled={st} onClick={async () => {   // v1442 — #113: concluir direto do Editar demanda
           if (!(await confirmar("Concluir esta demanda?"))) return;
           setSt(true); try { await api(`/api/tarefas/${inicial.id}`, "PATCH", { usuarioId: user.id, acao: "concluir", retorno: "" }); onOk(); } catch (e) { setSt(false); setErro(e.message); } }}
-          className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.green, color: "#fff", opacity: st ? 0.5 : 1 }}><CheckCircle2 size={14} /> Concluir</button>}
+          className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.green, color: "#fff", opacity: st ? 0.5 : 1 }}><CheckCircle2 size={14} /> Concluir</button>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>Cancelar</button>
-        <button onClick={salvar} disabled={st || faltando.length > 0} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: st || !f.titulo.trim() || !f.responsavelId ? 0.5 : 1 }}>
+        <button onClick={salvar} disabled={st || faltando.length > 0} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff", opacity: st || !f.titulo.trim() || !f.responsavelId ? 0.5 : 1 }}>
           {st && <Loader2 size={14} className="animate-spin" />} {onRascunho ? "Guardar na reunião" : ed ? "Salvar" : "Criar demanda"}
         </button>
       </>}>
@@ -497,7 +497,7 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
       {f.hora && !f.local?.aceito && <AvisoPrevio valor={f.lembreteMin} onChange={(v) => set("lembreteMin", v)} />}
       {!inicial.layout && !inicial.reuniao && <LocalTarefa user={user} local={f.local} hora={f.hora} prazo={f.prazo} onChange={(v) => set("local", v)} />}
       {!f.hora && <div className="flex items-center gap-1 mb-3 text-xs" style={{ color: C.sub }}>Período (sem horário):
-        {[["", "—"], ["MANHA", "Manhã"], ["TARDE", "Tarde"]].map(([k, t]) => <button key={k} onClick={() => set("periodo", k)} className="px-2.5 py-1 rounded-lg font-semibold" style={f.periodo === k ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}>{t}</button>)}
+        {[["", "—"], ["MANHA", "Manhã"], ["TARDE", "Tarde"]].map(([k, t]) => <button key={k} onClick={() => set("periodo", k)} className="px-2.5 py-1 rounded-lg font-semibold" style={f.periodo === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{t}</button>)}
       </div>}
       {/* v655 — decisão: situação na descrição, envolvidos e opções para marcar */}
       {!f.evento && !inicial.reuniao && <div className="rounded-lg p-3 mb-3" style={{ background: C.panel2, border: f.decisao ? "1px solid #9E47FF" : "1px solid transparent" }}>
@@ -593,8 +593,8 @@ export function TarefaForm({ user, inicial, usuarios, projetos = [], onClose, on
         </div>
         {!pessoal && <div className="text-xs" style={{ color: C.sub }}>Visibilidade
           <div className="flex gap-1 mt-1">
-            <button disabled={atribuida || pessoal} onClick={() => set("publica", true)} className="flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1" style={publicaFinal ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}><Globe size={12} /> Pública</button>
-            <button disabled={atribuida || pessoal} onClick={() => set("publica", false)} className="flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1" style={!publicaFinal ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}><Lock size={12} /> Privada</button>
+            <button disabled={atribuida || pessoal} onClick={() => set("publica", true)} className="flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1" style={publicaFinal ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}><Globe size={12} /> Pública</button>
+            <button disabled={atribuida || pessoal} onClick={() => set("publica", false)} className="flex-1 px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1" style={!publicaFinal ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}><Lock size={12} /> Privada</button>
           </div>
         </div>}
       </div>
@@ -1016,7 +1016,7 @@ function ReuniaoPainel({ t, user, acao }) {
     <div className="mb-3 rounded-xl p-3" style={{ border: `2px solid ${C.navy || "#001E41"}`, background: "#F2F5FA" }}>
       <div className="flex items-center gap-2 mb-2"><Landmark size={16} style={{ color: "#001E41" }} /><span className="text-sm font-bold" style={{ color: "#001E41" }}>Reunião de gestão · pautas</span><span className="text-xs" style={{ color: C.sub }}>{P.length}</span>
         {/* v785 — mesma reunião em Gestão › Reuniões: apresentação do mês com os números e estas pautas na lateral */}
-        <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "reuniao", mes: t.reuniao?.mes || null } }))} className="ml-auto text-xs font-semibold px-2 py-1 rounded" style={{ background: "#001E41", color: "#fff" }}>Abrir apresentação ↗</button></div>
+        <button onClick={() => window.dispatchEvent(new CustomEvent("ce:ir", { detail: { v: "reuniao", mes: t.reuniao?.mes || null } }))} className="ce-bt ml-auto text-xs font-semibold px-2 py-1 rounded" style={{ background: "#001E41", color: "#fff" }}>Abrir apresentação ↗</button></div>
       <ol className="flex flex-col gap-1">
         {P.map((p, k) => <li key={p.id} className="flex items-center gap-2 text-sm leading-5 rounded-lg px-3 py-1.5" style={{ background: "#fff", border: `1px solid ${C.line}` }}>
           <span className="text-sm font-bold tabular-nums leading-5" style={{ color: C.sub, minWidth: 18 }}>{k + 1}.</span>   {/* v684 — número alinhado com o texto */}
@@ -1339,7 +1339,7 @@ function PopupConvites({ user, onMudou }) {
             <div className="text-xs mb-1" style={{ color: A.sub }}>{quando(x)} · convite de {x.criadoPorNome}</div>
             {x.descricao && <div className="text-xs mb-2 whitespace-pre-wrap" style={{ color: A.texto }}>{x.descricao}</div>}
             <div className="flex gap-1.5">
-              <button onClick={() => responder(x, "CONFIRMAR")} className="flex-1 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: "#3F8A5F" }}>Confirmar</button>
+              <button onClick={() => responder(x, "CONFIRMAR")} className="ce-bt ce-bt-p flex-1 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: "#3F8A5F" }}>Confirmar</button>
               <button onClick={() => responder(x, "RECUSAR")} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: C.redSoft, color: C.red }}>Recusar</button>
               <button onClick={() => responder(x, "DEPOIS")} className="flex-1 py-2 rounded-lg text-sm font-semibold" style={{ background: "#FCEFC7", color: "#8A5A00" }}>Decidir depois</button>
             </div>
@@ -2202,8 +2202,8 @@ function AutFatPainel({ t, user, onMudou }) {
           {d.pode ? <>
             <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} placeholder="Obs. (obrigatória para negar — aparece no chip AAF do pedido)" className="w-full rounded-lg px-3 py-2 text-sm outline-none" style={{ background: "#fff", border: `1px solid ${C.line}` }} />
             <div className="flex gap-2 mt-2 justify-end">
-              {d.status !== "NEGADO" && <button disabled={ocup} onClick={() => decidir("negar")} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Negar faturamento</button>}
-              <button disabled={ocup} onClick={() => decidir("autorizar")} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>{ocup ? "…" : `Autorizar faturamento ${d.tipo === "PARCIAL" ? "parcial" : "total"}`}</button>
+              {d.status !== "NEGADO" && <button disabled={ocup} onClick={() => decidir("negar")} className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Negar faturamento</button>}
+              <button disabled={ocup} onClick={() => decidir("autorizar")} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>{ocup ? "…" : `Autorizar faturamento ${d.tipo === "PARCIAL" ? "parcial" : "total"}`}</button>
             </div></> : <div className="text-xs" style={{ color: C.sub }}>Só o vendedor do pedido ou o master decidem.</div>}
         </div>}
     </div>
@@ -2251,8 +2251,8 @@ function DescontoPainel({ t, user, onMudou }) {
       {pend ? <div className="mt-3">
         <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} placeholder="Motivo (obrigatório para reprovar)" className="w-full rounded-lg px-3 py-2 text-sm outline-none" style={{ background: "#fff", border: `1px solid ${C.line}` }} />
         <div className="flex gap-2 mt-2 justify-end">
-          <button disabled={ocup} onClick={() => decidir(false)} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Reprovar</button>
-          <button disabled={ocup} onClick={() => decidir(true)} className="px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>{ocup ? "…" : "Aprovar desconto"}</button>
+          <button disabled={ocup} onClick={() => decidir(false)} className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded-md text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Reprovar</button>
+          <button disabled={ocup} onClick={() => decidir(true)} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>{ocup ? "…" : "Aprovar desconto"}</button>
         </div></div>
         : <div className="mt-2 text-xs font-semibold" style={{ color: A.status === "APROVADO" ? C.green : C.red }}>{A.status === "APROVADO" ? `Aprovado por ${A.por || ""}` : A.status === "REPROVADO" ? `Reprovado por ${A.por || ""}: ${A.motivo || ""}` : "Sem aprovação pendente."}</div>}
     </div>

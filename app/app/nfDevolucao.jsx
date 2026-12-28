@@ -87,7 +87,7 @@ export default function NfDevolucaoModal({ id, user, onClose }) {
 
         {compra && <Sec t="Uso do material comprado (define o CFOP)">
           <div className="flex flex-wrap gap-1.5">{d.usos.map((u) => <button key={u.k} onClick={() => trocaUso(u.k)} className="px-3 py-1 rounded-lg font-semibold"
-            style={d.uso === u.k ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.text }}>{u.nome} · {fora ? u.fora : u.dentro}</button>)}</div>
+            style={d.uso === u.k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.text }}>{u.nome} · {fora ? u.fora : u.dentro}</button>)}</div>
         </Sec>}
 
         <Sec t={`Itens a devolver · ${pecas} un. · ${brl(total)}`}>
@@ -157,7 +157,7 @@ export default function NfDevolucaoModal({ id, user, onClose }) {
         <div className="flex items-center gap-2 pt-1">
           {st && <span className="flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={14} className="animate-spin" /> {st}</span>}
           <button onClick={onClose} className="ml-auto px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Fechar</button>
-          <button onClick={emitir} disabled={!!st} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e de devolução</button>
+          <button onClick={emitir} disabled={!!st} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> Emitir NF-e de devolução</button>
         </div>
       </div>
     </Moldura>

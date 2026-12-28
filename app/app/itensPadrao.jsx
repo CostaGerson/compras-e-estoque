@@ -134,11 +134,11 @@ export default function ItensPadrao({ user, componentes = {} }) {
         </select>
         <div className="flex rounded overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
           {[["lista", "Lista", List], ["cliente", "Por cliente", Users]].map(([k, t, I]) => (
-            <button key={k} onClick={() => setModo(k)} className="px-3 py-1.5 text-sm flex items-center gap-1" style={{ background: modo === k ? C.accentSoft : C.panel, color: modo === k ? C.accent : C.sub }}><I size={14} /> {t}</button>
+            <button key={k} onClick={() => setModo(k)} className="px-3 py-1.5 text-sm flex items-center gap-1" style={{ background: modo === k ? "#E9EDF3" : C.panel, color: modo === k ? "#001E41" : C.sub }}><I size={14} /> {t}</button>
           ))}
         </div>
         <button onClick={() => setVerPadrao(true)} className="px-3 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.text }} title="Siglas por tipo e variações dos códigos">Padrão de códigos</button>
-        <button onClick={() => setAbrir({})} className="px-4 py-1.5 rounded font-semibold flex items-center gap-1 text-sm" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo item padrão</button>
+        <button onClick={() => setAbrir({})} className="ce-bt ce-bt-p px-4 py-1.5 rounded font-semibold flex items-center gap-1 text-sm" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo item padrão</button>
       </div>
       <div className="text-xs mb-2" style={{ color: C.sub }}>
         {lista.length} de {(l || []).length} item(ns) · clique na linha para editar, no título para ordenar
@@ -376,7 +376,7 @@ export function ItemPadraoModal({ id, user, componentes, clientes: clientes0, on
           {(tipoPad?.variacoes || []).map((v) => <option key={v.n} value={v.n}>{String(v.n).padStart(3, "0")} · {v.nome}</option>)}
           {varAtual && !(tipoPad?.variacoes || []).some((v) => v.n === varAtual) && <option value={varAtual}>{String(varAtual).padStart(3, "0")} · (sem nome no padrão)</option>}
         </select></Campo>
-        <button type="button" onClick={() => sugerirPadrao(f, true)} disabled={!f.tipoPecaNome} className="px-3 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>sugerir</button>
+        <button type="button" onClick={() => sugerirPadrao(f, true)} disabled={!f.tipoPecaNome} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>sugerir</button>
         <span className="text-[11px] pb-2" style={{ color: C.sub }}>sugerido pelo tipo de peça e pelo código do KM · a sequência é a próxima livre · dá para alterar</span>
       </div>
       <div className="grid grid-cols-4 gap-3 mb-3">
@@ -449,7 +449,7 @@ export function ItemPadraoModal({ id, user, componentes, clientes: clientes0, on
         {f.atualizadoPorNome && <span className="text-[11px]" style={{ color: C.sub }}>atualizado por {f.atualizadoPorNome}</span>}
         <span className="flex-1" />
         <button onClick={onClose} className="px-3 py-1.5 rounded text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salv} className="px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Salvando…" : "Salvar"}</button>
+        <button onClick={salvar} disabled={salv} className="ce-bt ce-bt-p px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Salvando…" : "Salvar"}</button>
       </div>
     </Moldura>
   );
@@ -512,7 +512,7 @@ function PadraoCodigosModal({ onClose, tiposPeca }) {
       )}
       <div className="flex justify-end gap-2 mt-4">
         <button onClick={onClose} className="px-3 py-1.5 rounded text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salv || !t} className="px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Salvando…" : "Salvar padrão"}</button>
+        <button onClick={salvar} disabled={salv || !t} className="ce-bt ce-bt-p px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salv ? 0.6 : 1 }}>{salv ? "Salvando…" : "Salvar padrão"}</button>
       </div>
     </Moldura>
   );

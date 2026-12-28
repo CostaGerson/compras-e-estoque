@@ -22,7 +22,7 @@ import {
   AlertTriangle, FileCode2, Hand, FileSpreadsheet, TrendingDown, TrendingUp, Ban, CalendarClock, Inbox, EyeOff, Grid3x3,
   Link2, ChevronDown, Wand2, Paperclip, FileText, Download, CheckSquare, Gavel, Clock, BadgePercent,
   Info as InfoI, Handshake, Landmark, ExternalLink,
-  Copy as CopyIco, Check as CheckIco, Smartphone, Send, QrCode, Building2,
+  Copy as CopyIco, Check as CheckIco, Smartphone, Send, QrCode, Building2, Mail,
 } from "lucide-react";
 import { alerta, confirmar, perguntar } from "./dialogo";   // v424 — popups do sistema
 const ABAS_ATRASO = ["ATRASADAS", "EXECUCOES", "PERDAS"];
@@ -234,9 +234,9 @@ function BotaoProtesto({ t, user, onFeito }) {
         <div className="text-xs font-semibold mb-1" style={{ color: C.sub }}>Tabelionato de Protesto de Títulos de BH</div>
         <div className="grid grid-cols-4 gap-2 mb-3">
           {[1, 2, 3, 4].map((n) => <button key={n} type="button" onClick={() => setF({ ...f, cartorio: n })} className="py-2 rounded-lg text-sm font-bold"
-            style={f.cartorio === n ? { background: C.navy, color: "#fff" } : { border: `1px solid ${C.line}`, color: C.text, background: "#fff" }}>{n}º</button>)}
+            style={f.cartorio === n ? { background: "#E9EDF3", color: "#001E41" } : { border: `1px solid ${C.line}`, color: C.text, background: "#fff" }}>{n}º</button>)}
           <button type="button" onClick={() => setF({ ...f, cartorio: "DIGITAL" })} className="col-span-4 py-2 rounded-lg text-sm font-bold"
-            style={f.cartorio === "DIGITAL" ? { background: C.navy, color: "#fff" } : { border: `1px solid ${C.line}`, color: C.text, background: "#fff" }}>Protesto digital</button>
+            style={f.cartorio === "DIGITAL" ? { background: "#E9EDF3", color: "#001E41" } : { border: `1px solid ${C.line}`, color: C.text, background: "#fff" }}>Protesto digital</button>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs" style={{ color: C.sub }}>Data máxima de pagamento<input type="date" value={f.prazo} onChange={(e) => setF({ ...f, prazo: e.target.value })} className="block w-full mt-1 px-2 py-1.5 rounded-lg text-sm" style={{ border: `1px solid ${C.line}` }} /></label>
@@ -252,11 +252,11 @@ function BotaoProtesto({ t, user, onFeito }) {
     </>
   );
 }
-const BtnP = ({ onClick, children, disabled }) => (
-  <button onClick={onClick} disabled={disabled} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: disabled ? 0.5 : 1 }}>{children}</button>
+const BtnP = ({ onClick, children, disabled, title }) => (
+  <button onClick={onClick} title={title} disabled={disabled} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: disabled ? 0.5 : 1 }}>{children}</button>
 );
-const BtnS = ({ onClick, children, cor }) => (
-  <button onClick={onClick} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: cor || C.text, background: C.panel }}>{children}</button>
+const BtnS = ({ onClick, children, cor, title }) => (
+  <button onClick={onClick} title={title} className={`ce-bt ce-bt-p ${cor === C.red ? "ce-bt-r " : ""}flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold`} style={{ border: `1px solid ${C.line}`, color: cor || C.text, background: C.panel }}>{children}</button>
 );
 
 /* ---------- rateio (contas-caixa) ---------- */
@@ -397,7 +397,7 @@ function CobrancaSemanalModal({ user, onClose }) {
           {st && <div className="text-sm mb-2" style={{ color: C.text }}>{st}</div>}
           <div className="flex justify-end gap-2">
             <button onClick={onClose} className="px-3 py-1.5 rounded text-sm" style={{ color: C.sub }}>Fechar</button>
-            {d.clientes.some((c) => c.emails.length) && <button onClick={enviar} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Enviar agora</button>}
+            {d.clientes.some((c) => c.emails.length) && <button onClick={enviar} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Enviar agora</button>}
           </div>
         </>}
       </div>
@@ -621,7 +621,7 @@ function ContasMeridian({ user, inicial = null }) {
           );
         })}
         {/* v779 — #33: cobrança semanal por e-mail (prévia e envio manual) */}
-        {tipo === "RECEBER" && user?.isMaster && <button onClick={() => setCobSem(true)} className="ml-auto self-center px-3 py-1 rounded text-xs font-semibold" style={{ color: C.accent, border: `1px solid ${C.accent}` }} title="E-mail toda sexta às 17h para cada cliente com os boletos emitidos na semana">📧 Cobrança semanal</button>}
+        {tipo === "RECEBER" && user?.isMaster && <button onClick={() => setCobSem(true)} className="ce-bt ml-auto self-center shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold" style={{ color: C.accent, border: `1px solid ${C.accent}` }} title="E-mail toda sexta às 17h para cada cliente com os boletos emitidos na semana"><Mail size={13} /> Cobrança semanal</button>}
       </div>
       {cobSem && <CobrancaSemanalModal user={user} onClose={() => setCobSem(false)} />}
 
@@ -692,9 +692,9 @@ function ContasMeridian({ user, inicial = null }) {
       {/* período + ações */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="flex items-center rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <button onClick={() => irMes(somaMes(mes, -1))} className="px-2 py-2" style={{ color: C.sub }}><ChevronLeft size={16} /></button>
-          <div className="px-2 text-sm font-bold text-center" style={{ color: C.navy, minWidth: 130 }}>{nomeMes(mes)}</div>
-          <button onClick={() => irMes(somaMes(mes, 1))} className="px-2 py-2" style={{ color: C.sub }}><ChevronRight size={16} /></button>
+          <button onClick={() => irMes(somaMes(mes, -1))} className="p-1" style={{ color: C.sub }}><ChevronLeft size={14} /></button>
+          <div className="px-1 text-xs font-medium text-center" style={{ color: C.navy, minWidth: 104 }}>{nomeMes(mes)}</div>
+          <button onClick={() => irMes(somaMes(mes, 1))} className="p-1" style={{ color: C.sub }}><ChevronRight size={14} /></button>
         </div>
         {(mes !== mesAtual() || dIni !== hojeISO() || dFim !== hojeISO()) && <button onClick={irHoje} className="text-xs underline" style={{ color: C.blue }}>hoje</button>}
         <div className="flex-1" />
@@ -706,10 +706,10 @@ function ContasMeridian({ user, inicial = null }) {
             `contas-a-${P ? "pagar" : "receber"}_${dIni}_a_${dFim < dIni ? dIni : dFim}.xlsx`);
         }} />}
         {!P && <BtnS onClick={() => setModal({ t: "boletos" })} cor={C.navy}><FileCode2 size={15} /> Boletos{marcados.length ? ` (${marcados.length})` : ""}</BtnS>}
-        <BtnS onClick={() => setModal({ t: "ia" })} cor={C.roxo}><Wand2 size={15} /> Analisar com IA</BtnS>
+        <BtnS onClick={() => setModal({ t: "ia" })} title="Analisar com IA"><Wand2 size={15} /> IA</BtnS>
         {/* v171 — importações saíram daqui: tudo entra pela Transmissão de arquivos · v1657 — atalho para ela aqui também */}
-        <BtnS onClick={() => setModal({ t: "transmissao" })} cor={C.accent}><Upload size={15} /> Transmissão</BtnS>
-        <BtnP onClick={() => setModal({ t: "titulo", item: null })}><Plus size={15} /> Nova conta</BtnP>
+        <BtnS onClick={() => setModal({ t: "transmissao" })} title="Transmissão de arquivos"><Upload size={15} /> Transmissão</BtnS>
+        <BtnP onClick={() => setModal({ t: "titulo", item: null })} title={P ? "Nova conta a pagar" : "Nova conta a receber"}><Plus size={15} /> Nova</BtnP>
       </div>
       {aviso && <div className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}
       {erro && <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
@@ -747,15 +747,15 @@ function ContasMeridian({ user, inicial = null }) {
                 <button onClick={async () => {
                   if (!(await confirmar(`Vistar as ${lista.length} crítica(s) listada(s)? As contas continuam em vermelho na lista, mas saem do botão Críticas.`))) return;
                   try { const r = await api("/api/fin/titulos/lote", "POST", { usuarioId: user.id, acao: "vistarCritica", ids: lista.map((t) => t.id) }); setFSit("TODOS"); ok(`${r.feitos} crítica(s) vistada(s).`); } catch (e) { setErro(e.message); }
-                }} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={13} /> Vistar críticas</button>
+                }} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={13} /> Vistar críticas</button>
               )}
               <button onClick={() => setFSit("TODOS")} className="text-xs underline" style={{ color: C.blue }}>voltar à lista do período</button>
             </div>
           ) : (
           <div className="flex flex-wrap items-end gap-2 mb-3">
             <div className="relative">
-              <Search size={14} className="absolute left-2.5 top-2.5" style={{ color: C.sub }} />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar título, fornecedor, nº da NF ou valor…" className="rounded-lg pl-8 pr-3 py-2 text-sm outline-none" style={{ ...inpS, width: 230 }} />
+              <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar título, fornecedor, nº da NF ou valor…" className="rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none" style={{ ...inpS, width: 230 }} />
             </div>
             <label className="text-xs" style={{ color: C.sub }}>De
               <input type="date" value={dIni} onChange={(e) => e.target.value && setDIni(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} />
@@ -766,11 +766,11 @@ function ContasMeridian({ user, inicial = null }) {
             <div className="flex flex-wrap gap-1 pb-0.5">
               <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />   {/* v1567 */}
               {[["Semana atual", segundaDaSemana(hojeISO()), somaDias(segundaDaSemana(hojeISO()), 4)], ["Mês até hoje", `${mesAtual()}-01`, hojeISO()], ["Mês atual", `${mesAtual()}-01`, fimDoMes(mesAtual())], ["Próximo mês", `${somaMes(mesAtual(), 1)}-01`, fimDoMes(somaMes(mesAtual(), 1))], ["Mês anterior", `${somaMes(mesAtual(), -1)}-01`, fimDoMes(somaMes(mesAtual(), -1))]].map(([t, a, b]) => (
-                <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
-                  style={dIni === a && dFim === b ? { background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+                <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2 py-1.5 rounded-md text-xs font-medium"
+                  style={dIni === a && dFim === b ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
               ))}
             </div>
-            <select value={fSit} onChange={(e) => setFSit(e.target.value)} className="rounded-lg px-2 py-2 text-sm outline-none" style={inpS}>
+            <select value={fSit} onChange={(e) => setFSit(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
               <option value="TODOS">Todas as situações</option><option value="ABERTOS">{P ? "Em aberto (inclui previsões)" : "Em aberto (inclui antecipados e previsões)"}</option>
               {!P && <option value="REAL">Em aberto real (sem antecipados)</option>}<option value="VENC">Vencidos</option>
               <option value="PREV">Previsões</option><option value="PAGO">{P ? "Pagos" : "Recebidos"}</option>
@@ -778,26 +778,26 @@ function ContasMeridian({ user, inicial = null }) {
               <option value="SEMCONTA">Sem conta-caixa (todas)</option>
             </select>
             {(d?.comCritica || []).length > 0 && <button onClick={() => setFSit("CRITICA")} title="Contas com crítica a conferir (qualquer data)"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
+              className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold"
               style={(d?.comCritica || []).length ? { background: C.redSoft, color: C.red, border: `1px solid ${C.red}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
               <AlertTriangle size={14} /> Críticas · {(d?.comCritica || []).length}
             </button>}
             <button onClick={() => setSoRec((v) => !v)} title="Só as contas recorrentes (da Matriz / recorrências) — os demais filtros continuam valendo"
-              className="flex items-center justify-center px-2.5 py-2 rounded-lg text-xs font-bold"
-              style={soRec ? { background: C.roxo, color: "#fff", border: `1px solid ${C.roxo}` } : { background: C.panel, color: C.roxo, border: `1px solid ${C.line}` }}>
+              className="flex items-center justify-center px-2 py-1.5 rounded-md text-xs font-bold"
+              style={soRec ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.roxo, border: `1px solid ${C.line}` }}>
               R{soRec ? " ✓" : ""}
             </button>
             {P && (
               <button onClick={() => setSoCompra((v) => !v)} title="Só as contas a pagar que vieram de importação de NF de compra (XML)"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
-                style={soCompra ? { background: C.navy, color: "#fff", border: `1px solid ${C.navy}` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold"
+                style={soCompra ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
                 <FileCode2 size={14} /> Entrada por compra{soCompra ? " ✓" : ""}
               </button>
             )}
             {/* v823 — conferir as cobranças em aberto do banco (print/PDF) com o contas a receber */}
             {!P && (
               <button onClick={() => setConfBanco(true)} title="Envie o print ou o PDF das cobranças em aberto do banco e confira com o contas a receber"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}>
+                className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}>
                 <Landmark size={14} /> Conferir com o banco
               </button>
             )}
@@ -817,9 +817,9 @@ function ContasMeridian({ user, inicial = null }) {
               {itensFora.length > 0 && <span className="text-xs" style={{ opacity: 0.8 }} title={itensFora.map((x) => `${x.nome} · ${moeda(x.valor)}`).join("\n")}>({itensFora.length} de dentro de terceirizados/freelancers)</span>}
               <div className="flex-1" />
               {marcados.length > 0 && <>
-              <button onClick={() => setLote("baixar")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {P ? "Baixar" : "Receber"}</button>
+              <button onClick={() => setLote("baixar")} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {P ? "Baixar" : "Receber"}</button>
               {!P && <BotaoNfs user={user} ids={marcados.map((t) => t.id)} estilo={{ background: "#fff", color: C.navy }} />}   {/* v903 */}
-              <button onClick={() => setLote("excluir")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>
+              <button onClick={() => setLote("excluir")} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>
               {/* v1137 — R: relatório dos títulos selecionados (copiar como imagem ou baixar em PDF) */}
               <button onClick={() => setRelSel(true)} title="Relatório dos títulos selecionados" className="flex items-center justify-center rounded-lg text-xs font-black" style={{ width: 30, height: 30, background: "#fff", color: C.navy }}>R</button>
               </>}
@@ -960,7 +960,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
           <table className="w-full text-xs">
             <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
               {sel && <th className="pl-3 py-2 w-6"><input type="checkbox" checked={todos} disabled={!abertos.length} onChange={(e) => marcar(abertos, e.target.checked)} title="Selecionar todas em aberto" /></th>}
-              {[["venc", "Vencimento"], ["titulo", "Título"], ["parceiro", P ? "Fornecedor" : "Cliente"], ["rateio", "Rateio (conta-caixa)"], ["valor", "Valor"], ["fpgto", "Forma pgto"], ["situacao", "Situação"], ["origem", "Origem"], [null, "Ações"], [null, ""]].map(([col, h], i) => (
+              {[["venc", "Vencimento"], ["titulo", "Título"], ["parceiro", P ? "Fornecedor" : "Cliente"], ["rateio", "Rateio (conta-caixa)"], ["valor", "Valor"], ["fpgto", "Forma pgto"], ["situacao", "Situação"], ["origem", "Origem"], [null, "Ações"]].map(([col, h], i) => (
                 <th key={i} className={`px-3 py-2 font-semibold ${col === "valor" ? "text-right" : "text-left"} ${OCULTA_COL[col] || ""}`}>
                   {col ? (
                     <button onClick={() => clicarCol(col)} title="Ordenar" className={`inline-flex items-center gap-0.5 ${col === "valor" ? "flex-row-reverse" : ""}`} style={{ color: ordem?.col === col ? C.accent : C.sub }}>
@@ -1015,7 +1015,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                       : null}
                       {/* v1364 — recebível da NORT (cliente NORT SPORTS) → acerto Meridian × NORT */}
                       {!P && t.status === "ABERTO" && !/^NORT - /.test(t.titulo || "") && /NORT SPORTS/i.test(`${t.parceiro || ""} ${t.titulo || ""}`) && <button onClick={async () => { if (!(await confirmar(`Enviar "${t.titulo}" (${brl(t.valor)}) ao acerto Meridian × NORT?\n\nSai do contas a receber e passa a constar na guia NORT.`))) return; await onAcao(t, "acertoNort", {}); }}
-                        className="block mt-0.5 text-[10px] font-semibold px-1.5 rounded" style={{ background: C.navySoft || "#EEF3FB", color: C.navy }} title="Baixa daqui e passa a constar no acerto da guia NORT">→ acerto NORT</button>}
+                        className="ce-bt block mt-0.5 text-[10px] font-semibold px-1.5 rounded" style={{ background: C.navySoft || "#EEF3FB", color: C.navy }} title="Baixa daqui e passa a constar no acerto da guia NORT">→ acerto NORT</button>}
                       {/* v830 — conta da NORT paga: quem pagou (clique troca) */}
                       {P && t.status === "PAGO" && /^NORT - /.test(t.titulo || "") && <button onClick={async () => { const novo = t.pagoPor === "NORT" ? "MERIDIAN" : "NORT"; if (!(await confirmar(novo === "NORT" ? "Marcar como paga pela NORT? Sai da guia NORT (não é empréstimo)." : "Marcar como paga pela Meridian? Vira empréstimo à NORT na guia NORT."))) return; await onAcao(t, "pagoPor", { pagoPor: novo }); }}
                         className="block mt-0.5 text-[10px] font-semibold px-1.5 rounded" style={{ background: t.pagoPor === "NORT" ? C.panel2 : C.navySoft || "#EEF3FB", color: C.navy }} title="Clique para trocar quem pagou">
@@ -1051,8 +1051,8 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                     {t.status === "CANCELADO" ? <button onClick={() => onAcao(t, "reabrir")} title="Reabrir" className="mr-2" style={{ color: C.sub }}><Undo2 size={15} /></button>
                       : <button onClick={() => onEditar(t)} title="Editar" className="mr-2" style={{ color: C.sub }}><Pencil size={14} /></button>}
                     {t.status !== "PAGO" && t.status !== "CANCELADO" && <button onClick={() => onExcluir(t)} title={t.recorrenciaId ? "Cancelar este mês" : "Excluir"} style={{ color: C.sub }}>{t.recorrenciaId ? <Ban size={14} /> : <Trash2 size={14} />}</button>}
+                    <span className="inline-flex align-middle ml-2"><InfoOcorrencias t={t} /></span>
                   </div></td>
-                  <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
                 </tr>
               );
             })}</tbody>
@@ -1200,7 +1200,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
           {/* v1633 — mais arquivos depois da primeira leitura (ex.: folha + resumo de líquidos do 13º) */}
           <Soltar onArquivos={ler} className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs" style={{ border: `1px dashed ${C.line}`, color: C.sub }}>
             <FileText size={14} style={{ color: C.accent }} /><span className="flex-1">{arqs.length} arquivo(s) lidos: {arqs.map((a) => a.nome).join(", ")}</span>
-            <button onClick={() => ref.current?.click()} disabled={!!st} className="flex items-center gap-1 font-semibold px-2.5 py-1 rounded-lg" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>{st ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Adicionar arquivos</button>
+            <button onClick={() => ref.current?.click()} disabled={!!st} className="ce-bt flex items-center gap-1 font-semibold px-2.5 py-1 rounded-lg" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>{st ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Adicionar arquivos</button>
           </Soltar>
           {r.naoReconhecidos?.length > 0 && (
             <div className="text-xs p-2.5 rounded-lg" style={{ background: C.yellowSoft, color: C.text }}>
@@ -1346,7 +1346,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
                         </div>
                       ))}
                       <div className="flex items-center gap-2 mt-2">
-                        <button onClick={() => corrigirMatriz(it)} disabled={!!m.st} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>
+                        <button onClick={() => corrigirMatriz(it)} disabled={!!m.st} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>
                           {m.st ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />} {m.st || "Corrigir a Matriz agora"}
                         </button>
                         <span className="text-[11px]" style={{ color: C.sub }}>Entra na Matriz oficial (com histórico de versão) com o salário e a função da folha; as contas de pessoal são recalculadas.</span>
@@ -1480,7 +1480,7 @@ export function PosicaoModal({ user, contas, onClose, onSalvo, iniciais }) {
           <div className="flex flex-wrap gap-1.5 mb-3">
             {[["TODOS", "Todos", l.length], ...Object.keys(SIT_POS).filter((k) => a.resumo[k]).map((k) => [k, SIT_POS[k][0], a.resumo[k].qtd]), ...(semConta ? [["SEM_CONTA", "Sem conta-caixa", semConta]] : [])].map(([k, t, q]) => (
               <button key={k} onClick={() => setFiltro(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                style={filtro === k ? { background: C.navy, color: "#fff" } : { background: (SIT_POS[k] || [])[2] || C.panel2, color: (SIT_POS[k] || [])[1] || C.text }}>{t} · {q}</button>
+                style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: (SIT_POS[k] || [])[2] || C.panel2, color: (SIT_POS[k] || [])[1] || C.text }}>{t} · {q}</button>
             ))}
           </div>
           <div className="overflow-auto rounded-lg" style={{ maxHeight: "58vh", border: `1px solid ${C.line}` }}>
@@ -1987,7 +1987,7 @@ export function RetornoModal({ user, onClose, onSalvo, iniciais }) {
               ...(itens.some((x) => x.situacao === "SEM_CONTA") ? [["SEM_CONTA", "Sem conta", itens.filter((x) => x.situacao === "SEM_CONTA").length]] : []),
               ...(itens.some((x) => x.situacao === "CRIAR") ? [["CRIAR", "Criar conta", itens.filter((x) => x.situacao === "CRIAR").length]] : [])].map(([k, t, q]) => (
               <button key={k} onClick={() => setFiltro(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                style={filtro === k ? { background: C.navy, color: "#fff" } : { background: (ACAO_RET[k] || [])[2] || C.panel2, color: (ACAO_RET[k] || [])[1] || C.text }}>{t} · {q}</button>
+                style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: (ACAO_RET[k] || [])[2] || C.panel2, color: (ACAO_RET[k] || [])[1] || C.text }}>{t} · {q}</button>
             ))}
           </div>
           <div className="overflow-auto rounded-lg" style={{ maxHeight: "58vh", border: `1px solid ${C.line}` }}>
@@ -2095,7 +2095,7 @@ export function RemessaModal({ user, onClose, onSalvo, iniciais }) {
           <div className="flex flex-wrap gap-1.5 mb-3">
             {[["TODOS", "Todos", itens.length], ...Object.keys(SIT_REM).filter((k) => conta(k)).map((k) => [k, SIT_REM[k][0], conta(k)])].map(([k, t, q]) => (
               <button key={k} onClick={() => setFiltro(k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                style={filtro === k ? { background: C.navy, color: "#fff" } : { background: (SIT_REM[k] || [])[2] || C.panel2, color: (SIT_REM[k] || [])[1] || C.text }}>{t} · {q}</button>
+                style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: (SIT_REM[k] || [])[2] || C.panel2, color: (SIT_REM[k] || [])[1] || C.text }}>{t} · {q}</button>
             ))}
           </div>
           <div className="overflow-auto rounded-lg" style={{ maxHeight: "58vh", border: `1px solid ${C.line}` }}>
@@ -2211,7 +2211,7 @@ function RelatorioTitulos({ P, itens, onClose }) {
     <Modal titulo={`Relatório · ${itens.length} título(s) selecionado(s)`} icone={FileText} onClose={onClose} largura={900}
       rodape={<>
         {msg && <span className="mr-auto text-xs font-semibold" style={{ color: /✓/.test(msg) ? C.green : C.sub }}>{msg}</span>}
-        <button onClick={copiar} disabled={!img} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><CopyIco size={15} /> Copiar imagem</button>
+        <button onClick={copiar} disabled={!img} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><CopyIco size={15} /> Copiar imagem</button>
         <BtnP onClick={pdf} disabled={!img}><Download size={15} /> Baixar PDF</BtnP>
       </>}>
       {img ? <img src={img} alt="Relatório dos títulos" className="w-full rounded-lg" style={{ border: `1px solid ${C.line}` }} />
@@ -2443,7 +2443,7 @@ function ComprovantesSemConta({ user, d, itens: itens0, onClose, onMudou }) {
       rodape={<>
         <span className="mr-auto text-xs" style={{ color: C.sub }}>{msg}</span>
         <button onClick={reconferir} disabled={ocupado} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Casa de novo com as contas a pagar (contas lançadas depois) e com o extrato">{ocupado ? "Conferindo…" : "Reconferir"}</button>
-        <button onClick={() => setFila(marcados)} disabled={!marcados.length} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: marcados.length ? C.accent : C.line, color: "#fff" }}>
+        <button onClick={() => setFila(marcados)} disabled={!marcados.length} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold text-sm" style={{ background: marcados.length ? C.accent : C.line, color: "#fff" }}>
           <Plus size={14} /> Criar conta{marcados.length > 1 ? `s (${marcados.length})` : ""}</button>
       </>}>
       <div className="text-xs mb-2" style={{ color: C.sub }}>Pagamentos do relatório de comprovantes que não acharam conta a pagar. Selecione e clique em <b>Criar conta</b>: a conta vem preenchida (valor, vencimento, beneficiário do cadastro de fornecedores e conta-caixa pelo histórico) e é baixada com o comprovante. O lançamento do extrato (PAGTO ELETRON COBRANCA) de mesmo valor e data é identificado junto.</div>
@@ -2467,7 +2467,7 @@ function ComprovantesSemConta({ user, d, itens: itens0, onClose, onMudou }) {
               <td className="px-2 py-1.5" style={{ color: x.prefill?.rateio?.[0]?.contaId ? C.text : C.sub }}>{x.prefill?.contaFonte || "sem histórico — escolha na conta"}</td>
               <td className="px-2 py-1.5 whitespace-nowrap text-right">
                 <a href={`/api/fin/comprovantes-banco?u=${user.id}&arquivo=${x.arquivoId}&pagina=${x.pagina}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2 py-1 rounded-md mr-1" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Ver o comprovante"><FileText size={12} /></a>
-                {x.sugestao && <button onClick={async () => { try { await baixar(x, x.sugestao.id); } catch (e) { setMsg(e.message); } }} className="px-2 py-1 rounded-md font-semibold mr-1" style={{ background: C.green, color: "#fff" }} title="Baixar a conta sugerida com este comprovante">Baixar nesta</button>}
+                {x.sugestao && <button onClick={async () => { try { await baixar(x, x.sugestao.id); } catch (e) { setMsg(e.message); } }} className="ce-bt px-2 py-1 rounded-md font-semibold mr-1" style={{ background: C.green, color: "#fff" }} title="Baixar a conta sugerida com este comprovante">Baixar nesta</button>}
                 <button onClick={() => dispensar(x)} className="px-2 py-1 rounded-md" style={{ border: `1px solid ${C.line}`, color: C.sub }} title="Não é conta a pagar (sai da crítica)">Dispensar</button>
               </td>
             </tr>))}
@@ -2614,7 +2614,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
           if (!(await confirmar("Lançar esta conta por colaborador?\n\nCada setor do rateio é dividido entre os colaboradores CLT ativos do setor, na proporção do salário da Matriz. Os valores são estimados: confira e ajuste cada um na conta."))) return;
           try { const r = await api("/api/fin/semana", "POST", { usuarioId: user.id, acao: "detalharPessoal", tituloId: item.id }); await alerta(`${r.colaboradores} lançamento(s) por colaborador, total ${brl(r.total)}. A conta abre agora por pessoa.`); onSalvo && onSalvo(); }
           catch (e) { alerta(e.message); }
-        }} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Lançar por colaborador</button></div>)}
+        }} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Lançar por colaborador</button></div>)}
       {/* v191 — o que não cabe na linha da lista aparece aqui */}
       {!novo && (
         <div className="mb-3 p-2.5 rounded-lg text-xs grid gap-x-4 gap-y-1" style={{ background: C.panel2, color: C.text, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
@@ -2646,7 +2646,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
           <span className="flex-1"><b>Crítica:</b> {item.critica}</span>
           {item.criticaVista !== item.critica
             ? <button onClick={async () => { try { await api("/api/fin/titulos/lote", "POST", { usuarioId: user.id, acao: "vistarCritica", ids: [item.id] }); onSalvo("Crítica vistada — a conta continua em vermelho na lista."); } catch (e) { setErro(e.message); } }}
-                title="Sai do botão Críticas, mas a linha continua em vermelho" className="px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap" style={{ background: C.green, color: "#fff" }}>vistar</button>
+                title="Sai do botão Críticas, mas a linha continua em vermelho" className="ce-bt px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap" style={{ background: C.green, color: "#fff" }}>vistar</button>
             : <span className="whitespace-nowrap font-semibold" style={{ color: C.green }}>✓ vistada</span>}
           <label className="flex items-center gap-1 whitespace-nowrap font-semibold cursor-pointer"><input type="checkbox" checked={f.critica === null} onChange={(e) => s("critica", e.target.checked ? null : item.critica)} /> conferida</label>
         </div>
@@ -2660,7 +2660,7 @@ function TituloModal({ user, tipo, item, d, onClose, onSalvo, recorrenteInicial 
               {[["", "Conta comum"], ["FREELANCER", "Freelancer"], ["TERCEIRIZADO", "Terceirizado"]].map(([k, n]) => (
                 <button key={k || "COMUM"} onClick={() => escolherNat(k)} disabled={abrindo}
                   className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-                  style={nat === k ? { background: C.accent, color: "#fff", border: `1px solid ${C.accent}` } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel }}>
+                  style={nat === k ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel }}>
                   {n}
                 </button>
               ))}
@@ -2787,7 +2787,7 @@ function BaixaModal({ t, P, onClose, onOk }) {
         <div className="text-[11px] font-semibold mb-1.5" style={{ color: C.sub }}>Pago por</div>
         <div className="grid grid-cols-2 gap-2">
           {[["MERIDIAN", "Meridian", "vira empréstimo à NORT na guia NORT"], ["NORT", "NORT", "só baixa a conta, sem impacto na guia NORT"]].map(([k, n, d]) => (
-            <button key={k} type="button" onClick={() => setPagoPor(k)} className="rounded-lg p-2.5 text-left" style={pagoPor === k ? { background: C.navy, color: "#fff", border: `1px solid ${C.navy}` } : { background: "#fff", color: C.text, border: `1px solid ${C.line}` }}>
+            <button key={k} type="button" onClick={() => setPagoPor(k)} className="rounded-lg p-2.5 text-left" style={pagoPor === k ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: "#fff", color: C.text, border: `1px solid ${C.line}` }}>
               <div className="text-sm font-bold">{n}</div><div className="text-[11px]" style={{ opacity: 0.8 }}>{d}</div></button>
           ))}
         </div>
@@ -2815,7 +2815,7 @@ function JustificarExtra({ it, user, onSalvo }) {
           setS(true); setErro("");
           try { onSalvo(await api("/api/fin/semana", "POST", { usuarioId: user.id, acao: "justificar", id: it.id, justificativa: txt })); }
           catch (e) { setErro(e.message); } finally { setS(false); }
-        }} className="px-2 py-1 rounded text-[11px] font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+        }} className="ce-bt px-2 py-1 rounded text-[11px] font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
       </div>
       {erro && <div style={{ color: C.red }}>{erro}</div>}
     </div>
@@ -2977,13 +2977,13 @@ function SemanaModal({ user, tituloId, onClose, onMudou, selItens = null, marcar
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {d.grupos.map((g) => (
-          <button key={g} onClick={() => setEdit({ grupo: g })} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold"
+          <button key={g} onClick={() => setEdit({ grupo: g })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold"
             style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>
             <Plus size={14} /> {rotGrupo(d, g)}
           </button>
         ))}
         {d.tipo === "FREELANCER" && <ExcelFreelancers user={user} tituloId={tituloId} onFeito={(j) => { setD(j); onMudou && onMudou(); }} onErro={setErro} />}
-        {d.itens.some((it) => !ehPrevisao(it)) && <button onClick={limparTodos} disabled={limpando} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: C.panel }} title="Apaga todos os lançamentos desta semana">
+        {d.itens.some((it) => !ehPrevisao(it)) && <button onClick={limparTodos} disabled={limpando} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: C.panel }} title="Apaga todos os lançamentos desta semana">
           {limpando ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Limpar todos</button>}
         <div className="flex-1" />
         {d.grupos.map((g) => d.porGrupo[g] ? (
@@ -3113,11 +3113,11 @@ function ExcelFreelancers({ user, tituloId, onFeito, onErro }) {
   };
   return (
     <>
-      <button onClick={baixar} disabled={!!st} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: C.panel }}
+      <button onClick={baixar} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: C.panel }}
         title="Planilha com os freelancers cadastrados (diária e transporte do cadastro): preencha os DIAS e importe">
         {st === "modelo" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Modelo Excel
       </button>
-      <button onClick={() => ref.current?.click()} disabled={!!st} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.green }}>
+      <button onClick={() => ref.current?.click()} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.green }}>
         {st === "importar" ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Importar Excel
       </button>
       <input ref={ref} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { importar(e.target.files?.[0]); e.target.value = ""; }} />
@@ -3484,7 +3484,7 @@ function ConferirModal({ user, itens, recorrencias = [], contasPorId, onClose })
               <td className="px-2 py-2">{t.feito ? <b>{moeda(t.novo)}</b> : <Valor value={t.novo} onChange={(v) => setL((x) => x.map((y) => (y.id === t.id ? { ...y, novo: v } : y)))} />}</td>
               <td className="px-2 py-2">{!t.feito && mudou && t.rec && <span className="whitespace-nowrap" style={{ color: C.sub }}>só esta conta</span>}</td>
               <td className="px-2 py-2 text-right">{t.feito ? <span style={{ color: C.green }} className="font-semibold">✓ conferido</span>
-                : <button onClick={() => confirmar(t)} className="px-3 py-1 rounded-lg font-semibold text-white whitespace-nowrap" style={{ background: C.accent }}>
+                : <button onClick={() => confirmar(t)} className="ce-bt px-3 py-1 rounded-lg font-semibold text-white whitespace-nowrap" style={{ background: C.accent }}>
                     {mudou ? "Salvar nesta conta" : "Confirmar"}
                   </button>}</td>
             </tr>
@@ -3512,7 +3512,7 @@ function OrigemConta({ user, id }) {
   };
   return (
     <div className="mb-3 -mt-1">
-      <button type="button" onClick={abrir} disabled={st} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.navy, border: `1px solid ${C.navy}` }}>
+      <button type="button" onClick={abrir} disabled={st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "#fff", color: C.navy, border: `1px solid ${C.navy}` }}>
         {st ? <Loader2 size={13} className="animate-spin" /> : <ExternalLink size={13} />} Conferir origem
       </button>
       {ops && <div className="mt-2 rounded-lg p-2 text-xs" style={{ background: C.panel2 }}>
@@ -3778,7 +3778,7 @@ function NfsComprasModal({ user, onClose, onLancar }) {
       </> : <><span className="mr-auto text-xs" style={{ color: C.sub }}>{sel.size} selecionada(s)</span><BtnP onClick={() => acao("reativar")} disabled={!sel.size}>Voltar para pendentes</BtnP></>}>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {[["pendentes", "Pendentes"], ["ignoradas", "Marcadas para não lançar"]].map(([k, t]) => (
-          <button key={k} onClick={() => setVer(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={ver === k ? { background: C.navy, color: "#fff" } : { border: `1px solid ${C.line}`, color: C.sub }}>{t}</button>
+          <button key={k} onClick={() => setVer(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={ver === k ? { background: "#E9EDF3", color: "#001E41" } : { border: `1px solid ${C.line}`, color: C.sub }}>{t}</button>
         ))}
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar fornecedor, nº, CNPJ…" className="rounded-lg px-3 py-1.5 text-xs outline-none" style={{ ...inpS, width: 220 }} />
         <div className="flex-1" />
@@ -3880,7 +3880,7 @@ function RecorrenciasModal({ user, d, contasPorId, onClose }) {
                 <td className="px-2 py-1.5 whitespace-nowrap">{e ? <input type="month" value={r.fim} onChange={(ev) => alt(r.id, "fim", ev.target.value)} className="rounded px-2 py-1" style={inpS} /> : r.fim ? nomeMes(r.fim) : "sem fim"}</td>
                 <td className="px-2 py-1.5" style={{ minWidth: 170 }}><SituacaoRec r={r} onRecriar={() => recriar(r)} /></td>
                 <td className="px-2 py-1.5 whitespace-nowrap text-right">
-                  {e ? <><button onClick={() => salvar(r)} className="px-2 py-1 rounded font-semibold text-white mr-1" style={{ background: C.accent }}>Salvar</button>
+                  {e ? <><button onClick={() => salvar(r)} className="ce-bt px-2 py-1 rounded font-semibold text-white mr-1" style={{ background: C.accent }}>Salvar</button>
                     <button onClick={() => { setEdit(null); setL(d.recorrencias.map((x) => ({ ...x, fim: x.fim || "" }))); }} className="px-2 py-1" style={{ color: C.sub }}>Cancelar</button></>
                     : <><button onClick={() => setEdit(r.id)} className="mr-2" style={{ color: C.sub }} title="Editar"><Pencil size={14} /></button>
                       <button onClick={() => encerrar(r)} style={{ color: C.red }} title="Encerrar"><Ban size={14} /></button></>}
@@ -4000,7 +4000,7 @@ function Recorrentes({ user, contasPorId, dCtx }) {
         </div>
         <div className="flex-1" />
         {["PAGAR", "RECEBER"].map((tp) => (
-          <button key={tp} onClick={() => setNova(tp)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.roxoSoft, color: C.roxo }}>
+          <button key={tp} onClick={() => setNova(tp)} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.roxoSoft, color: C.roxo }}>
             <Plus size={13} /> Nova recorrente a {tp === "PAGAR" ? "pagar" : "receber"}
           </button>
         ))}
@@ -4051,7 +4051,7 @@ function Recorrentes({ user, contasPorId, dCtx }) {
                         <button onClick={() => resolver(r, "usarMatriz")} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.yellowSoft, color: C.yellow }}>
                           usar a Matriz
                         </button>
-                        <button onClick={() => setVistando(r)} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.green, color: "#fff" }}>
+                        <button onClick={() => setVistando(r)} className="ce-bt px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.green, color: "#fff" }}>
                           vistar conta
                         </button>
                       </div>
@@ -4160,14 +4160,14 @@ function RecorrenteModal({ user, r, onClose, onSalvo, onExcluir }) {
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       <div className="flex items-center gap-2 mt-5">
         {onExcluir && (
-          <button onClick={() => { onClose(); onExcluir(r); }} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold"
+          <button onClick={() => { onClose(); onExcluir(r); }} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold"
             style={{ color: C.red, border: `1px solid ${C.red}44` }}>
             <Trash2 size={14} /> Excluir
           </button>
         )}
         <div className="flex-1" />
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salvando} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
+        <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           {salvando ? "Salvando…" : "Salvar"}
         </button>
       </div>
@@ -4362,7 +4362,7 @@ function BaixasModal({ user, competencia, arquivoId, onClose }) {
 
               <div className="flex justify-between gap-2 mt-5">
                 <button onClick={pular} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Pular</button>
-                <button onClick={autorizar} disabled={ocupado} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+                <button onClick={autorizar} disabled={ocupado} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
                   style={{ background: C.green, color: "#fff", opacity: ocupado ? 0.6 : 1 }}>
                   <CheckCircle2 size={15} /> Autorizar a baixa
                 </button>
@@ -4375,7 +4375,7 @@ function BaixasModal({ user, competencia, arquivoId, onClose }) {
               <div className="text-sm mt-1" style={{ color: C.sub }}>
                 {feitos.length} conta(s) baixada(s){pulados.length ? ` · ${pulados.length} pulada(s), continuam em aberto` : ""}.
               </div>
-              <button onClick={fechar} className="mt-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Fechar</button>
+              <button onClick={fechar} className="ce-bt ce-bt-p mt-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Fechar</button>
             </div>
           )}
         </>
@@ -4502,7 +4502,7 @@ export function AnaliseTitulosModal({ user, tipo, dIni, dFim, contas, contasPorI
                     <div className="font-bold whitespace-nowrap">{moeda(t.valor)}</div>
                     {manter ? <span className="px-2 py-1 rounded text-[10px] font-bold" style={{ background: C.greenSoft, color: C.green }}>MANTER</span>
                       : fz ? <span className="text-[10px] font-bold" style={{ color: C.sub }}>{fz.toUpperCase()}</span>
-                      : t.status === "ABERTO" ? <button onClick={() => excluir(g, t)} className="px-2 py-1 rounded text-[11px] font-semibold" style={{ border: `1px solid ${C.red}55`, color: C.red }}>{t.recorrenciaId ? "Cancelar" : "Excluir"}</button>
+                      : t.status === "ABERTO" ? <button onClick={() => excluir(g, t)} className="ce-bt ce-bt-r px-2 py-1 rounded text-[11px] font-semibold" style={{ border: `1px solid ${C.red}55`, color: C.red }}>{t.recorrenciaId ? "Cancelar" : "Excluir"}</button>
                       : <span className="text-[10px]" style={{ color: C.sub }}>já paga</span>}
                   </div>
                 );
@@ -4532,7 +4532,7 @@ export function AnaliseTitulosModal({ user, tipo, dIni, dFim, contas, contasPorI
                         <input type="checkbox" checked={!!regra[c.k]} onChange={(e) => setRegra((x) => ({ ...x, [c.k]: e.target.checked }))} /> usar como regra ({c.termo})
                       </label>
                     )}
-                    <button onClick={() => aplicar(c)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Aplicar</button>
+                    <button onClick={() => aplicar(c)} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Aplicar</button>
                     <button onClick={() => ignorar(c.k)} className="px-2 py-1.5 text-xs underline" style={{ color: C.sub }} title="A conta-caixa atual está certa — não mostrar de novo nesta análise">ignorar</button>
                   </>
                 )}
@@ -4699,7 +4699,7 @@ function CartaoPendenteCel({ user, p, onFeito }) {
             </label>))}
           <div className="flex items-center gap-2 mt-1.5">
             <span className="text-[11px] flex-1" style={{ color: Math.abs(difG) > 1 ? C.red : C.sub }}>Marcadas R$ {brl(somaG)} · comprovante R$ {brl(dd.valor || 0)}{Math.abs(difG) >= 0.005 ? ` · diferença R$ ${brl(difG)}${Math.abs(difG) <= 1 ? " (fica anotada)" : " — passa de R$ 1,00"}` : " · bate"}</span>
-            <button disabled={ocupado || !marcG.size || Math.abs(difG) > 1} onClick={confirmarG} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green, opacity: ocupado || !marcG.size || Math.abs(difG) > 1 ? 0.5 : 1 }}>
+            <button disabled={ocupado || !marcG.size || Math.abs(difG) > 1} onClick={confirmarG} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green, opacity: ocupado || !marcG.size || Math.abs(difG) > 1 ? 0.5 : 1 }}>
               {ocupado ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Baixar {marcG.size} conta(s)</button>
           </div>
         </div>
@@ -4725,8 +4725,8 @@ function CartaoPendenteCel({ user, p, onFeito }) {
       )}
       {erro && <div className="text-xs mt-1.5" style={{ color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-2.5">
-        <button disabled={ocupado} onClick={rejeitarC} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}66` }}><X size={14} /> Rejeitar</button>
-        <button disabled={ocupado || !alvo} onClick={confirmarC} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green, opacity: ocupado || !alvo ? 0.5 : 1 }}>
+        <button disabled={ocupado} onClick={rejeitarC} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}66` }}><X size={14} /> Rejeitar</button>
+        <button disabled={ocupado || !alvo} onClick={confirmarC} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green, opacity: ocupado || !alvo ? 0.5 : 1 }}>
           {ocupado ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Confirmar e baixar</button>
       </div>
     </div>
@@ -4848,7 +4848,7 @@ function WhatsConexao({ user, estado, onMudou }) {
             : !estado ? "Conferindo a conexão…" : <>WhatsApp da empresa <b>não conectado</b>.</>}
         </span>
         {conectado ? <button disabled={ocupado} onClick={desconectar} className="text-[11px] underline" style={{ color: C.sub }}>desconectar</button>
-          : estado && !qr && <button disabled={ocupado} onClick={conectar} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green }}>
+          : estado && !qr && <button disabled={ocupado} onClick={conectar} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.green }}>
             {ocupado ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />} Conectar</button>}
       </div>
       {qr && (
@@ -4929,9 +4929,9 @@ export function WhatsModal({ user, onClose, embutido }) {
       </label>
       {env ? <>
         <span className="text-xs flex items-center gap-1.5" style={{ color: C.text }}><Loader2 size={14} className="animate-spin" /> Enviando {env.feitos + 1} de {env.total}: {env.atual}</span>
-        <button onClick={() => { parar.current = true; }} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ color: C.red, border: `1px solid ${C.red}66`, background: C.panel }}>Parar</button>
+        <button onClick={() => { parar.current = true; }} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ color: C.red, border: `1px solid ${C.red}66`, background: C.panel }}>Parar</button>
       </> : (
-        <button disabled={!conectado || !escolhidos.length} onClick={enviarTodos} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+        <button disabled={!conectado || !escolhidos.length} onClick={enviarTodos} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
           style={{ background: C.green, opacity: !conectado || !escolhidos.length ? 0.5 : 1 }}><Send size={15} /> Enviar {escolhidos.length || ""} comprovante(s)</button>
       )}
     </>

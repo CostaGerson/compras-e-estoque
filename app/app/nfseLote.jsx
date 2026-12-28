@@ -98,7 +98,7 @@ export default function NfseLoteModal({ numeros, user, onClose }) {
       rodape={<>
         <span className="text-sm mr-auto" style={{ color: C.sub }}>{alvo.length} nota(s) · <b style={{ color: C.navy }}>{brl(total)}</b></span>
         <button onClick={onClose} disabled={rodando} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}>Fechar</button>
-        <button onClick={emitir} disabled={rodando || !alvo.length} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: ambiente === "PRODUCAO" ? C.accent : C.navy, color: "#fff", opacity: rodando || !alvo.length ? 0.6 : 1 }}>
+        <button onClick={emitir} disabled={rodando || !alvo.length} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: ambiente === "PRODUCAO" ? C.accent : C.navy, color: "#fff", opacity: rodando || !alvo.length ? 0.6 : 1 }}>
           {rodando ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Emitir {alvo.length} NFS-e{ambiente === "PRODUCAO" ? "" : " de teste"}</button>
       </>}>
       {(d.pedidos || []).filter((p) => p.erro).map((p) => <div key={p.numero} className="text-sm mb-2" style={{ color: C.red }}>{p.numero}: {p.erro}</div>)}

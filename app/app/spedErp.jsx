@@ -45,13 +45,13 @@ export default function SpedErp({ user, comp }) {
       <div className="flex items-center gap-2 flex-wrap">
         <FileCode2 size={17} style={{ color: C.accent }} />
         <div className="font-bold text-sm flex-1" style={{ color: C.navy }}>SPED Fiscal (EFD ICMS/IPI) gerado pelo ERP</div>
-        <button disabled={carregando} onClick={gerar} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>
+        <button disabled={carregando} onClick={gerar} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>
           {carregando ? <Loader2 size={13} className="animate-spin" /> : <GitCompare size={13} />} {d ? "Gerar de novo" : "Gerar prévia"}</button>
         <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&xmlsFaltantes=1`} title="XMLs das entradas do mês que não estão no SPED guardado (o do KM), para mandar à contabilidade"
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Download size={13} /> XMLs fora do SPED do KM</a>
         <label className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: sim ? C.accent : C.sub }} title="Inclui as NF-e de teste (homologação) emitidas pelo ERP no mês e o estoque do ERP no Bloco K. Só para conferência: não transmita.">
           <input type="checkbox" checked={sim} onChange={(e) => { setSim(e.target.checked); setD(null); }} /> Simulação (notas de teste + estoque)</label>
-        <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1${q}`} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
+        <a href={`/api/fin/sped?u=${user.id}&competencia=${comp}&baixar=1${q}`} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Download size={13} /> Baixar TXT</a>
       </div>
       <div className="text-[11px] mt-1" style={{ color: C.sub }}>
         Gerado dos XMLs do Movimento fiscal: notas de entrada e saída e CT-e do mês. Blocos 0, C, D, E (apuração normal), 1 (sub-apuração do RET) e 9. O estoque escriturado (Bloco K) entra na próxima etapa.

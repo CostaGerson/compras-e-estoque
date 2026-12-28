@@ -121,7 +121,7 @@ function Dividas({ user, master, d, fatias, onMudou, abrirNovo, abrirEditar, abr
         <div className="flex-1" />
         {master && (
           <>
-            <button onClick={abrirNovo} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+            <button onClick={abrirNovo} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
               style={{ background: C.accent, color: "#fff" }}>
               <Plus size={15} /> Novo contrato
             </button>
@@ -512,7 +512,7 @@ function Credito({ user, master, d, onMudou, abrirNovo }) {
         <div className="text-xs" style={{ color: C.sub }}>Posição em {dBR(d.hoje)}</div>
         <div className="flex-1" />
         {master && (
-          <button onClick={abrirNovo} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+          <button onClick={abrirNovo} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
             style={{ background: C.accent, color: "#fff" }}>
             <Plus size={15} /> Novo limite
           </button>
@@ -760,7 +760,7 @@ function ContratoModal({ user, catalogos, contrato, onClose, onSalvo }) {
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={() => salvar()} disabled={salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+        <button onClick={() => salvar()} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           <Save size={15} /> {salvando ? "Salvando…" : edicao ? "Salvar alterações" : "Criar contrato"}
         </button>
@@ -791,7 +791,7 @@ function LimiteModal({ user, onClose, onSalvo }) {
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+        <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           <Save size={15} /> {salvando ? "Salvando…" : "Salvar"}
         </button>
@@ -845,7 +845,7 @@ function PagamentoExtraModal({ user, contrato, onClose, onAplicado }) {
       </div>
       {modo && (
         <button onClick={() => aplicar(modo)} disabled={!!aplicando}
-          className="mt-3 w-full py-2 rounded-lg text-sm font-semibold"
+          className="ce-bt ce-bt-p mt-3 w-full py-2 rounded-lg text-sm font-semibold"
           style={{ background: destaque ? C.accent : C.panel2, color: destaque ? "#fff" : C.navy, opacity: aplicando ? 0.6 : 1 }}>
           {aplicando === modo ? "Aplicando…" : "Escolher esta"}
         </button>
@@ -864,7 +864,7 @@ function PagamentoExtraModal({ user, contrato, onClose, onAplicado }) {
         <Campo rotulo="Valor do pagamento (R$)" valor={valor} onChange={setValor} tipo="tel" />
         <Campo rotulo="Data do pagamento" valor={data} onChange={setData} tipo="date" />
         <button onClick={simular} disabled={calculando || !valor}
-          className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+          className="ce-bt ce-bt-p flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ border: `1px solid ${C.accent}`, color: C.accent, opacity: calculando || !valor ? 0.5 : 1 }}>
           {calculando ? <Loader2 size={15} className="animate-spin" /> : <Banknote size={15} />} Calcular
         </button>
@@ -918,7 +918,7 @@ function PagamentoExtraModal({ user, contrato, onClose, onAplicado }) {
           <div className="font-semibold" style={{ color: C.green }}>Esse valor quita o contrato</div>
           <div className="text-xs mt-1" style={{ color: C.text }}>{sim.nota} Economia de juros: <b>R$ {brl(sim.economia)}</b>.</div>
           <button onClick={() => aplicar("QUITA")} disabled={!!aplicando}
-            className="mt-3 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff", opacity: aplicando ? 0.6 : 1 }}>
+            className="ce-bt ce-bt-p mt-3 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff", opacity: aplicando ? 0.6 : 1 }}>
             {aplicando ? "Aplicando…" : "Marcar como quitado"}
           </button>
         </div>

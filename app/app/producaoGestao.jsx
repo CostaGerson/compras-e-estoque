@@ -163,7 +163,7 @@ const ChipAaf = ({ p, user, onMudou }) => {
       {ab && <div className="fixed z-50 p-3 rounded-lg shadow-xl text-left text-xs" style={{ top: pos.top, left: pos.left, width: 260, background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="font-semibold mb-1" style={{ color: C.navy }}>Faturamento {A.tipo === "PARCIAL" ? "parcial" : "total"} · pedido {p.numero}</div>
         <div className="mb-2" style={{ color: C.sub }}>{tit}</div>
-        <button disabled={ocup} onClick={autorizar} className="w-full px-3 py-1.5 rounded-md font-semibold text-white" style={{ background: C.green }}>{ocup ? "…" : "Autorizar faturamento"}</button>
+        <button disabled={ocup} onClick={autorizar} className="ce-bt ce-bt-p w-full px-3 py-1.5 rounded-md font-semibold text-white" style={{ background: C.green }}>{ocup ? "…" : "Autorizar faturamento"}</button>
         <div className="mt-1 text-[10px]" style={{ color: C.sub }}>Só o vendedor do pedido ou o master.</div>
       </div>}
     </span>
@@ -281,7 +281,7 @@ const FpdCartao = ({ p, user, veVal, onMontar, solto = false }) => {
           </div>
           {l.length > 0 && <div className="flex items-center gap-3 px-5 py-3 text-white" style={{ background: C.navy }}><span className="text-xs font-semibold flex-1">TOTAL DISPONÍVEL · {pc} peça(s)</span>{val && <span className="text-base font-bold">{rs(tot)}</span>}</div>}
           <div className="flex justify-end gap-2 px-5 py-3"><button onClick={() => setAb(false)} className="px-3 py-1.5 rounded-lg text-xs" style={{ color: C.sub, border: `1px solid ${C.line}` }}>Fechar</button>
-            <button onClick={() => { setAb(false); onMontar(); }} disabled={!r || !!r.error || (!!r.conferencia && !l.length)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ background: C.green }}>Montar a NF</button></div>
+            <button onClick={() => { setAb(false); onMontar(); }} disabled={!r || !!r.error || (!!r.conferencia && !l.length)} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ background: C.green }}>Montar a NF</button></div>
         </div>
       </div>}
     </>
@@ -474,7 +474,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
         <div className="font-semibold mb-1 flex items-center gap-1" style={{ color: C.yellow }}><AlertTriangle size={14} /> Pedido(s) do portal liberado(s) que não entraram sozinhos — confira e efetive</div>
         {portalPend.map((p) => <div key={p.id} className="flex items-center gap-3 py-1" style={{ color: C.text }}>
           <span className="flex-1">Portal nº {String(p.portalNumero || "").padStart(4, "0")} · {p.clienteNome} · {p._count?.itens ?? 0} item(ns)</span>
-          <button onClick={() => editarPp(p.id)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir e efetivar</button></div>)}
+          <button onClick={() => editarPp(p.id)} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Abrir e efetivar</button></div>)}
       </div>}
       {/* v777 — #62: rascunhos — número reservado, fora do fluxo e dos indicadores até gerar o pedido */}
       {podeLancar && !comercial && rascunhos.filter((p) => p.status !== "AGUARDANDO_ENTRADA").length > 0 && <div className="rounded-lg px-4 py-3 mb-4 text-sm" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -485,7 +485,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             : <span className="text-[10px] px-2 py-0.5 rounded font-bold" style={{ background: C.yellowSoft, color: C.yellow }}>RASCUNHO{p.descontoAprov?.status === "REPROVADO" ? " · DESCONTO REPROVADO" : ""}</span>}
           <span className="font-semibold">{p.numero || "—"}</span>
           <span className="flex-1 truncate">{p.clienteNome || "(sem cliente)"} · {p._count?.itens ?? 0} item(ns){p.vendedor ? ` · ${p.vendedor}` : ""}{p.dtDespacho ? ` · despacho ${p.dtDespacho}` : ""}</span>
-          {podeLancar && <button onClick={() => editarPp(p.id)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Continuar</button>}</div>)}
+          {podeLancar && <button onClick={() => editarPp(p.id)} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Continuar</button>}</div>)}
       </div>}
       {/* v618 — atalhos em cards grandes, acima dos indicadores */}
       {/* v618 — atalhos em cards grandes, acima dos indicadores · v927 — todos em branco; ao lado de Compras, o PCP do Maycon (abre em outra guia) */}
@@ -549,11 +549,11 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             {comercial && gerCom && <AutoCampo valor={fVend || ""} setValor={setFVend} opcoes={vendedores} placeholder="VENDEDOR" largura={190} />}
             <div className="text-sm font-semibold flex-1 ml-1" style={{ color: C.navy }}>{lista.length} pedido(s){fFase.length ? ` · status PCP: ${fFase.map((x) => x === "FPD" ? "FPD" : FASE_TXT[x]).join(", ")}` : ""}{fStatus.length ? ` · posição comercial: ${fStatus.map((x) => STATUS_OPC.find((o) => o[0] === x)?.[1]).join(", ")}` : ""}{fEnt.length ? ` · entrega: ${fEnt.map((x) => ENT_OPC.find((o) => o[0] === x)?.[1] || "sem entrega").join(", ")}` : ""}{filtro ? ` · ${{ emDia: "em dia", atrasados: "atrasados", semana: "entrega na semana", faturar: "a faturar", criticas: "com crítica" }[filtro]}` : ""}</div>
             {/* v1242 — NFS-e em lote: todos os selecionados são pedidos de serviço */}
-            {marcados.length > 0 && !comercial && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
+            {marcados.length > 0 && !comercial && (gerencial(user) || /ADM|FINANCEIRO/.test(String(user?.setor || ""))) && (d?.pedidos || []).filter((p) => marcados.includes(p.numero)).every((p) => p.tipoPedido === "SERVIÇO" && !comNf(p)) && <button onClick={() => setNfseLote([...marcados])} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><FileCode2 size={14} /> Emitir NFS-e de {marcados.length}</button>}
             {(() => { const ps = (d?.pedidos || []).filter((p) => marcados.includes(p.numero)); return ps.some(comNf) ? <>
               {/* v1289 — cancelamento de NF só pelo Movimento fiscal */}
               {ps.some((p) => !comNf(p)) && <span className="text-xs" style={{ color: C.sub }}>a seleção tem pedido sem NF: exclusão só separada</span>}</> : null; })()}
-            {marcados.length > 0 && !comercial && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
+            {marcados.length > 0 && !comercial && !(d?.pedidos || []).filter((p) => marcados.includes(p.numero)).some(comNf) && <button onClick={excluirVarios} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-2.5 py-1.5 rounded text-sm font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir {marcados.length} selecionado(s)</button>}
             {marcados.length > 0 && <button onClick={() => setCardCopia(true)} title="Card com os pedidos selecionados para copiar (imagem ou texto)" className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}><Copy size={13} /> Card para copiar</button>}   {/* v1345 */}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
             {!comercial && <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>}
@@ -608,7 +608,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
           </div>
           <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
             <button onClick={() => setProntosDe(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Agora não</button>
-            <button onClick={() => { setNfAuto({ numero: prontosDe.numero, itens: prontosDe.prontos }); setAberto(prontosDe.numero); setProntosDe(null); }} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Sim, criar monta notas</button>
+            <button onClick={() => { setNfAuto({ numero: prontosDe.numero, itens: prontosDe.prontos }); setAberto(prontosDe.numero); setProntosDe(null); }} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Sim, criar monta notas</button>
           </div>
         </div>
       </div>}
@@ -718,7 +718,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
                 </tr>))}</tbody>
             </table>
             <div className="flex items-center gap-3 mt-2">
-              <button onClick={() => setLinhas((ls) => [...ls, { valor: "", venc: ls[ls.length - 1]?.venc || "", obs: "" }])} className="text-xs font-semibold px-2 py-1 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>+ parcela</button>
+              <button onClick={() => setLinhas((ls) => [...ls, { valor: "", venc: ls[ls.length - 1]?.venc || "", obs: "" }])} className="ce-bt text-xs font-semibold px-2 py-1 rounded" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>+ parcela</button>
               {(() => { const ja = (d.jaLanc || []).reduce((a, x) => a + (Number(x.valor) || 0), 0), falta = Math.round((d.aFaturar - ja) * 100) / 100, dif = soma - falta;   // v1541 — desconta o que já está lançado (entrada)
                 return <span className="ml-auto text-xs" style={{ color: Math.abs(dif) > 0.01 ? C.red : C.green }}>Soma {brl(soma)}{ja > 0 ? ` + já lançado ${brl(ja)}` : ""} {Math.abs(dif) > 0.01 ? `· diferença ${brl(dif)}` : "· confere com o a faturar"}</span>; })()}
             </div>
@@ -728,7 +728,7 @@ function SemNfModal({ numero, user, onClose, onFim }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={gravar} disabled={!d || salv} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} {semContas ? "Faturar sem NF (sem contas)" : coberto && !linhas.length ? "Faturar sem NF" : "Lançar contas e faturar sem NF"}</button>
+          <button onClick={gravar} disabled={!d || salv} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: !d || salv ? 0.6 : 1 }}>{salv && <Loader2 size={14} className="animate-spin" />} {semContas ? "Faturar sem NF (sem contas)" : coberto && !linhas.length ? "Faturar sem NF" : "Lançar contas e faturar sem NF"}</button>
         </div>
       </div>
     </div>
@@ -828,7 +828,7 @@ function EntregaModal({ numero, user, onClose, onFeito }) {
             <label className="block text-xs" style={{ color: C.sub }}>NF escaneada com o recebido (PDF ou fotos) — pode escolher vários arquivos · sem anexo, explique na observação<input type="file" multiple accept="application/pdf,image/*" onChange={(x) => { const fs = [...(x.target.files || [])]; x.target.value = ""; setConf((c) => ({ ...c, arqs: [...c.arqs, ...fs] })); }} className="block mt-0.5 text-xs" /></label>
             {conf.arqs.length > 0 && <div className="space-y-0.5">{conf.arqs.map((a, k) => <div key={k} className="flex items-center gap-2 text-xs" style={{ color: C.navy }}><span className="truncate">{a.name}</span><button type="button" onClick={() => setConf((c) => ({ ...c, arqs: c.arqs.filter((_, j) => j !== k) }))} style={{ color: C.red }}>remover</button></div>)}</div>}
             <label className="block text-xs" style={{ color: C.sub }}>Observação<input value={conf.obs} onChange={(x) => setConf({ ...conf, obs: x.target.value })} className="block w-full mt-0.5 px-2 py-1.5 rounded text-sm" style={inpS} /></label>
-            <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmarEnt} className="px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
+            <div className="flex items-center gap-2 pt-1"><button disabled={busy} onClick={confirmarEnt} className="ce-bt ce-bt-p px-3 py-1.5 rounded font-semibold text-white" style={{ background: C.green }}>{busy ? "salvando…" : "Confirmar entrega"}</button>
               <button onClick={() => setTrocar(true)} className="text-xs" style={{ color: C.sub }}>trocar a forma de entrega</button></div>
           </div>}
           {["EM_ROTA", "AGENDAR_COLETA"].includes(e?.etapa) && !trocar && <div className="text-xs" style={{ color: C.sub }}>{e.etapa === "EM_ROTA" ? "Quando o motorista concluir a parada, a Brenda recebe a tarefa de confirmar a entrega subindo a NF assinada (CR)." : "Quando a demanda ADM de agendamento for concluída, o pedido passa para \"Confirmar entrega\"."}
@@ -1103,7 +1103,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                 if (v == null) return;
                 const vol = Math.max(1, Math.min(50, Math.round(Number(String(v).replace(",", "."))) || 1));
                 if (!abrirEtiqueta({ dest, pedido: numero, pedidoPortal: p.portal.numero, cliente: String(p.cliente || "").split(" - ")[0], rastreio: p.portal.rastreio, volumes: vol, pecas: p.pecas })) alerta("O navegador bloqueou a janela da etiqueta: libere pop-ups para este site.");
-              }} title="Etiqueta de envio 10 × 15 cm (padrão Correios)" className="text-xs px-2 py-0.5 rounded-full font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.navy}`, color: C.navy, background: "#fff" }}><Printer size={12} /> Etiqueta</button>}
+              }} title="Etiqueta de envio 10 × 15 cm (padrão Correios)" className="ce-bt text-xs px-2 py-0.5 rounded-full font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.navy}`, color: C.navy, background: "#fff" }}><Printer size={12} /> Etiqueta</button>}
             </div>
             {p && <div className="text-sm" style={{ color: C.text }}>{p.cliente}</div>}
             {/* v1077 — custos adicionais lançados no portal (acesso interno): somam no CMV */}
@@ -1170,7 +1170,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
               <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
                 <div className="flex items-center gap-2 mb-3">
                   <div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Faturamento</div>
-                  <button onClick={() => setCasarNf(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Link2 size={13} /> Casar NF</button>
+                  <button onClick={() => setCasarNf(true)} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Link2 size={13} /> Casar NF</button>
                 </div>
                 <div className="grid gap-3 mb-3 text-sm" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
                   {[["Faturado", brl(p.faturamento.faturado), C.green], ["A entregar (valor)", brl(p.faturamento.valorPendente), C.accent], ["Peças do pedido", p.faturamento.pecasTotal ?? "—"],
@@ -1267,7 +1267,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
                 <div className="mt-3">
                   <div className="text-xs mb-1" style={{ color: C.sub }}>Observação</div>
                   <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className="w-full px-2 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}` }} />
-                  {obs !== (p.obs || "") && <button onClick={salvarObs} disabled={salvObs} className="mt-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{salvObs ? "Salvando…" : "Salvar observação"}</button>}
+                  {obs !== (p.obs || "") && <button onClick={salvarObs} disabled={salvObs} className="ce-bt mt-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{salvObs ? "Salvando…" : "Salvar observação"}</button>}
                 </div>
                 {p.nfObs && <div className="mt-2"><div className="text-xs mb-0.5" style={{ color: C.sub }}>Observação da NF</div><div className="text-xs" style={{ color: C.text }}>{p.nfObs}</div></div>}
               </div>
@@ -1521,7 +1521,7 @@ function Comentarios({ numero, user, lista, onNovo }) {
         )}
         <div className="flex items-center justify-between mt-1">
           <span className="text-[11px]" style={{ color: C.sub }}>Quem for marcado recebe uma mensagem.</span>
-          <button onClick={enviar} disabled={env || !txt.trim()} className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: txt.trim() ? 1 : 0.5 }}><Send size={12} /> Comentar</button>
+          <button onClick={enviar} disabled={env || !txt.trim()} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: txt.trim() ? 1 : 0.5 }}><Send size={12} /> Comentar</button>
         </div>
       </div>
     </div>

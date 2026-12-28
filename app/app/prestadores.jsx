@@ -158,7 +158,7 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
                 const on = f.servicos.includes(k);
                 return (
                   <button key={k} type="button" onClick={() => marcar(k)} className="px-2.5 py-1 rounded-lg text-xs font-semibold"
-                    style={{ background: on ? C.accent : C.panel, color: on ? "#fff" : C.sub, border: `1px solid ${on ? C.accent : C.line}` }}>
+                    style={{ background: on ? "#E9EDF3" : C.panel, color: on ? "#001E41" : C.sub, border: `1px solid ${on ? "#C5CDD8" : C.line}` }}>
                     {c.n}
                   </button>
                 );
@@ -183,7 +183,7 @@ export function PrestadorModal({ user, tipo, prestador, catalogo, nomeSugerido, 
 
         <div className="flex justify-end gap-2 px-5 py-4" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={() => salvar()} disabled={salvando} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+          <button onClick={() => salvar()} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white"
             style={{ background: C.accent, opacity: salvando ? 0.6 : 1 }}>
             {salvando && <Loader2 size={14} className="animate-spin" />} Salvar
           </button>
@@ -246,7 +246,7 @@ export default function Prestadores({ user, tipo = "FREELANCER" }) {
         </div>
         <div className="text-xs" style={{ color: C.sub }}>{lista.length} de {d.prestadores.length}</div>
         <div className="flex-1" />
-        <button onClick={() => setModal({})} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
+        <button onClick={() => setModal({})} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
           <Plus size={15} /> {free ? "Novo freelancer" : "Novo terceirizado"}
         </button>
       </div>

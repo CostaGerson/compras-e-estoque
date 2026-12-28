@@ -47,7 +47,7 @@ export default function MultipagModal({ user, iniciais, onClose, onSalvo }) {
       rodape={<>
         <span className="mr-auto text-xs" style={{ color: C.sub }}>{res ? resumo() : ""}</span>
         <button onClick={() => (feito ? onSalvo(resumo()) : onClose())} className="px-4 py-2 text-sm" style={{ color: C.sub }}>{feito ? "Concluir" : "Fechar"}</button>
-        {!feito && <button onClick={() => rodar(true)} disabled={!!st || !nAplicar} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: nAplicar ? C.accent : C.sub }}>
+        {!feito && <button onClick={() => rodar(true)} disabled={!!st || !nAplicar} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: nAplicar ? C.accent : C.sub }}>
           {st && <Loader2 size={14} className="animate-spin" />} Confirmar {nAplicar} pagamento(s)
         </button>}
       </>}>

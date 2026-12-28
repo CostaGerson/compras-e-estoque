@@ -88,7 +88,7 @@ export default function Devolucoes({ user }) {
       {marcados.length > 0 && <div className="flex items-center gap-3 sticky bottom-0 py-3 px-3 rounded-lg mb-5" style={{ background: "#F7F8FA", border: `1px solid ${C.line}` }}>
         <span className="text-sm flex-1" style={{ color: C.text }}><b>{marcados.length}</b> item(ns) de <b>{marcados[0].fornecedor}</b> · crédito <b style={{ color: C.green }}>{brl(totSel)}</b></span>
         <button onClick={() => setSel(new Set())} className="text-xs" style={{ color: C.sub }}>limpar</button>
-        <button disabled={oc} onClick={gerarOd} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff" }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} Gerar OD</button>
+        <button disabled={oc} onClick={gerarOd} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{ background: C.accent, color: "#fff" }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} Gerar OD</button>
       </div>}
 
       <div className="text-xs font-bold uppercase tracking-wide mb-2 mt-3" style={{ color: C.sub }}>Ordens de devolução · {d.ods.length}</div>
@@ -138,7 +138,7 @@ function UsarCredito({ c, user, onClose, onOk }) {
         <div className="flex flex-wrap items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <span className="text-sm mr-auto">Usar <b>{brl(soma)}</b></span>
           <button onClick={onClose} className="px-4 py-2 rounded text-sm" style={{ border: `1px solid ${C.line}` }}>Guardar para novas compras</button>
-          <button disabled={oc || !soma || soma > c.saldo + 0.004} onClick={usar} className="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5" style={{ background: C.green, color: "#fff", opacity: oc || !soma || soma > c.saldo + 0.004 ? 0.5 : 1 }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Usar nos boletos</button>
+          <button disabled={oc || !soma || soma > c.saldo + 0.004} onClick={usar} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5" style={{ background: C.green, color: "#fff", opacity: oc || !soma || soma > c.saldo + 0.004 ? 0.5 : 1 }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Usar nos boletos</button>
         </div>
       </div>
     </div>

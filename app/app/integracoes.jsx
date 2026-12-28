@@ -60,8 +60,8 @@ function IntegracaoPcp({ user }) {
         <div className="flex items-center gap-2 flex-wrap">
           <code className="flex-1 min-w-[260px] px-3 py-2 rounded text-sm break-all" style={{ background: C.panel2, color: C.text }}>{ver ? d.token : "•".repeat(24) + String(d.token).slice(-4)}</code>
           <button onClick={() => setVer((x) => !x)} className="px-3 py-2 rounded text-sm flex items-center gap-1" style={{ border: `1px solid ${C.line}`, color: C.sub }}>{ver ? <EyeOff size={14} /> : <Eye size={14} />} {ver ? "Ocultar" : "Mostrar"}</button>
-          <button onClick={() => copiar(d.token, "tk")} className="px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{copiado === "tk" ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copiado === "tk" ? "Copiado" : "Copiar token"}</button>
-          {!d.fixoNoServidor && <button disabled={oc} onClick={renovar} className="px-3 py-2 rounded text-sm flex items-center gap-1" style={{ border: `1px solid ${C.red}`, color: C.red }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Gerar novo</button>}
+          <button onClick={() => copiar(d.token, "tk")} className="ce-bt ce-bt-p px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{copiado === "tk" ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copiado === "tk" ? "Copiado" : "Copiar token"}</button>
+          {!d.fixoNoServidor && <button disabled={oc} onClick={renovar} className="ce-bt ce-bt-p ce-bt-r px-3 py-2 rounded text-sm flex items-center gap-1" style={{ border: `1px solid ${C.red}`, color: C.red }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Gerar novo</button>}
         </div>
         {d.fixoNoServidor && <div className="text-xs mt-2" style={{ color: C.sub }}>Token fixo no servidor (COMPRAS_EXT_TOKEN no .env): para trocar, mude no .env da VPS.</div>}
         <div className="text-xs mt-2" style={{ color: C.sub }}>No PCP: Config → Integração com o ERP. Endereço base: <b>{origem}</b></div>

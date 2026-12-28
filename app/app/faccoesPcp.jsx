@@ -96,11 +96,11 @@ export default function FaccoesPcp({ user }) {
         <button onClick={carregar} className="p-2 rounded-md" style={{ border: `1px solid ${C.line}`, background: C.panel }}><RefreshCw size={14} style={{ color: C.sub }} /></button>
       </div>
       <div className="flex gap-2 mb-3">
-        {[["abertas", `A lançar (${pend.length})`], ["lancadas", `Lançadas (${lanc.length})`], ["todas", "Todas"]].map(([k, t]) => <button key={k} onClick={() => setVer(k)} className="px-3 py-1.5 rounded-md text-sm font-medium" style={{ background: ver === k ? C.accent : C.panel, color: ver === k ? "#fff" : C.sub, border: `1px solid ${ver === k ? C.accent : C.line}` }}>{t}</button>)}
+        {[["abertas", `A lançar (${pend.length})`], ["lancadas", `Lançadas (${lanc.length})`], ["todas", "Todas"]].map(([k, t]) => <button key={k} onClick={() => setVer(k)} className="px-3 py-1.5 rounded-md text-sm font-medium" style={{ background: ver === k ? "#E9EDF3" : C.panel, color: ver === k ? "#001E41" : C.sub, border: `1px solid ${ver === k ? "#C5CDD8" : C.line}` }}>{t}</button>)}
       </div>
       {antigas.length > 0 && <div className="mb-3 p-3 rounded-lg text-sm flex flex-wrap items-center gap-2" style={{ background: C.yellowSoft, color: C.yellow }}><AlertTriangle size={15} />
         <span className="flex-1">{antigas.length} conta(s) lançada(s) como <b>1 × total</b> (OS {antigas.map((c) => c.lancamento).join(", ")}). Dá para regravar com uma linha por item e as datas do PCP.</span>
-        <button disabled={oc} onClick={regravar} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: C.yellow, color: "#fff" }}>Corrigir lançadas</button></div>}
+        <button disabled={oc} onClick={regravar} className="ce-bt ce-bt-p px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: C.yellow, color: "#fff" }}>Corrigir lançadas</button></div>}
       {!d && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Lendo o Cronograma…</div>}
       {d?.erro && <div className="p-3 rounded-lg text-sm flex items-center gap-2" style={{ background: C.yellowSoft, color: C.yellow }}><AlertTriangle size={15} /> {d.erro}</div>}
       {d && !d.erro && !contas.length && <div className="text-sm py-8 text-center rounded-lg" style={{ color: C.sub, background: C.panel, border: `1px solid ${C.line}` }}>Nenhuma OS {ver === "abertas" ? "fechada a lançar" : "aqui"}.</div>}
@@ -167,14 +167,14 @@ export default function FaccoesPcp({ user }) {
       {ver === "lancadas" && marcL.size > 0 && (
         <div className="flex items-center gap-3 sticky bottom-0 py-3" style={{ background: "#F7F8FA" }}>
           <span className="text-sm" style={{ color: C.sub }}>{marcL.size} lançamento(s) marcado(s)</span>
-          <button disabled={oc} onClick={() => estornar(lanc.filter((c) => marcL.has(c.lancamento)))} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-2" style={{ background: C.red, color: "#fff" }}><Undo2 size={14} /> Estornar marcados</button>
+          <button disabled={oc} onClick={() => estornar(lanc.filter((c) => marcL.has(c.lancamento)))} className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-2" style={{ background: C.red, color: "#fff" }}><Undo2 size={14} /> Estornar marcados</button>
         </div>
       )}
       {pend.length > 0 && ver !== "lancadas" && (
         <div className="flex items-center gap-3 sticky bottom-0 py-3" style={{ background: "#F7F8FA" }}>
           {marc.size > 0 && <button disabled={oc} onClick={() => descartar(pend.filter((c) => marc.has(c.lancamento)))} className="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Ban size={13} /> Descartar marcadas</button>}
           <span className="text-sm" style={{ color: C.sub }}>{marc.size} OS marcada(s) · <b style={{ color: C.navy }}>{brl(tot)}</b></span>
-          <button disabled={oc || !marc.size} onClick={lancar} className="px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-2" style={{ background: C.accent, color: "#fff", opacity: marc.size ? 1 : 0.5 }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Lançar no contas a pagar</button>
+          <button disabled={oc || !marc.size} onClick={lancar} className="ce-bt ce-bt-p px-4 py-2 rounded-md text-sm font-semibold flex items-center gap-2" style={{ background: C.accent, color: "#fff", opacity: marc.size ? 1 : 0.5 }}>{oc ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Lançar no contas a pagar</button>
         </div>
       )}
     </div>

@@ -121,7 +121,7 @@ export default function CapacidadeSimulacao({ user, dados, matrizId, sujo, onClo
               </span>
               <span className="flex-1" />
               {mexeu && <button onClick={() => setAj({})} className="flex items-center gap-1 px-2 py-1 rounded-lg" style={{ background: C.panel2, color: C.text }}><RotateCcw size={13} /> Voltar ao cenário {cen === "ATUAL" ? "de hoje" : cen}</button>}
-              {matrizId && <button onClick={salvar} disabled={salvando} className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent }}>
+              {matrizId && <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent }}>
                 {salvando ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Salvar na simulação</button>}
             </div>
             <CapacidadeMensal user={user} ano={ano} cap={d} pecasMes={pecasMes} fechados={fech} nota="Mês a mês do período em aberto com as peças desta simulação." />

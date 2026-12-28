@@ -68,7 +68,7 @@ export default function BoletosModal({ user, marcados = [], onClose }) {
                   <label>Instrução<select value={acao} onChange={(e) => setAcao(e.target.value)} className="block mt-0.5 px-2 py-1.5 rounded-md" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>{ACOES.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></label>
                   {acao === "VENCIMENTO" && <label>Novo vencimento<input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} className="block mt-0.5 px-2 py-1 rounded-md" style={{ background: C.panel2, border: `1px solid ${C.line}` }} /></label>}
                   {["VALOR", "ABATIMENTO"].includes(acao) && <label>{acao === "VALOR" ? "Novo valor" : "Abatimento"} (R$)<input value={valor} onChange={(e) => setValor(e.target.value)} className="block mt-0.5 px-2 py-1 rounded-md" style={{ width: 120, background: C.panel2, border: `1px solid ${C.line}` }} /></label>}
-                  <button onClick={aplicar} disabled={!!st} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent }}>Aplicar às marcadas</button>
+                  <button onClick={aplicar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent }}>Aplicar às marcadas</button>
                   {comBoleto.length > 0 && <a href={`/api/fin/boletos?u=${user.id}&boletos=${comBoleto.map((t) => t.id).join(",")}`} target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}><Printer size={14} /> Imprimir boletos ({comBoleto.length})</a>}
                 </div>
                 <div className="mt-2" style={{ color: C.sub }}>A conta já muda no sistema (vencimento, valor). O banco recebe a instrução pela remessa, e o retorno confirma ou rejeita.</div>
@@ -85,7 +85,7 @@ export default function BoletosModal({ user, marcados = [], onClose }) {
                   <td className="text-right">{i.status === "PENDENTE" && <button onClick={async () => { const r = await post({ acao: "cancelar", id: i.id }); if (r.error) alerta(r.error); else { if (r.aviso) alerta(r.aviso); carregar(); } }} title="desfazer"><Trash2 size={13} style={{ color: C.sub }} /></button>}</td>
                 </tr>))}</tbody></table>)}
             <div className="flex items-center gap-2 mt-2">
-              <button onClick={gerar} disabled={!!st} className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}><Download size={14} /> Gerar remessa</button>
+              <button onClick={gerar} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}><Download size={14} /> Gerar remessa</button>
               {st && <span style={{ color: C.sub }}><Loader2 size={13} className="inline animate-spin" /> {st}</span>}
               <span className="ml-auto" style={{ color: C.sub }}>O retorno do banco entra pela Transmissão de arquivos (como hoje) e confirma cada instrução.</span>
             </div>
@@ -139,7 +139,7 @@ function ApiBradesco({ user }) {
           <label>Client secret<input type="password" value={f.clientSecret} placeholder={d.temSecret ? "•••••• (guardado)" : ""} onChange={(e) => setF({ ...f, clientSecret: e.target.value })} className="block mt-0.5 px-2 py-1 rounded-md" style={{ ...inp, width: 200 }} /></label>
           <label>Endereço do token<input value={f.tokenPath} onChange={(e) => setF({ ...f, tokenPath: e.target.value })} className="block mt-0.5 px-2 py-1 rounded-md" style={{ ...inp, width: 220 }} /></label>
           <button onClick={() => salvar()} disabled={!!st} className="px-3 py-1.5 rounded-lg font-semibold" style={{ background: C.panel2 }}>Salvar</button>
-          <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Testar conexão</button>
+          <button onClick={testar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Testar conexão</button>
           {st && <span style={{ color: C.sub }}><Loader2 size={13} className="inline animate-spin" /> {st}</span>}
         </div>
         <div style={{ color: C.sub }}>Servidor: {d.baseAtual}. O certificado usado no TLS com o banco é o mesmo da NF-e. Webhook (para o banco avisar pagamentos — precisa de domínio com HTTPS): <code>https://SEU-DOMINIO{d.webhookPath}</code></div>
@@ -227,7 +227,7 @@ export function RemessaBradesco({ user }) {
           <div className="text-xs" style={{ color: C.sub }}>próxima remessa nº {d.config?.proxRemessa}{d.config?.ultimaKm ? ` (última do KM importada: nº ${d.config.ultimaKm.n})` : ""} · boletos emitidos nas NFs e alterações de contas com boleto entram aqui</div>
           <div className="ml-auto flex items-center gap-2">
             {sel.length > 0 && <span className="text-sm"><b>{sel.length}</b> selecionada(s){total ? ` · ${brl(total)}` : ""}</span>}
-            <button onClick={gerar} disabled={!sel.length || !!st} className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold text-white" style={{ background: sel.length ? C.accent : "#F7B58F" }}>{st ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {st || "Gerar remessa"}</button>
+            <button onClick={gerar} disabled={!sel.length || !!st} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold text-white" style={{ background: sel.length ? C.accent : "#F7B58F" }}>{st ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {st || "Gerar remessa"}</button>
           </div>
         </div>
         {!pend.length ? <div className="text-sm py-6 text-center" style={{ color: C.sub }}>Nenhuma cobrança esperando remessa.</div> :

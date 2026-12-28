@@ -44,7 +44,7 @@ export default function PecasProntas({ user, veVal = false }) {   // v1701 — c
   const tot = { pecas: est.reduce((s, i) => s + i.total, 0), sede: est.reduce((s, i) => s + i.sede, 0), loja: est.reduce((s, i) => s + i.loja, 0), ml: est.reduce((s, i) => s + (i.ml || 0), 0),
     custo: est.reduce((s, i) => s + (i.custoTotal || 0), 0), semCusto: est.filter((i) => i.custoUnit == null).length, minimo: est.filter((i) => i.abaixoMinimo).length };
   const Kpi = ({ r, v, cor }) => <div className="rounded-lg px-4 py-3" style={{ background: C.panel, border: `1px solid ${C.line}` }}><div className="text-[11px] font-semibold uppercase" style={{ color: C.sub }}>{r}</div><div className="text-lg font-bold" style={{ color: cor || C.navy }}>{v}</div></div>;
-  const Chip = ({ k, t, n }) => <button onClick={() => setFiltro(filtro === k ? "" : k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={filtro === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{t}{n != null ? ` (${n})` : ""}</button>;
+  const Chip = ({ k, t, n }) => <button onClick={() => setFiltro(filtro === k ? "" : k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{t}{n != null ? ` (${n})` : ""}</button>;
   return (
     <div>
       {fme && <FmeModal itens={(d.itens || []).filter((i) => i.sede > 0)} user={user} onClose={() => setFme(false)} onFeito={() => { setFme(false); ler(); }} />}   {/* v1364 */}
@@ -156,7 +156,7 @@ export function IntegracaoNort({ user }) {
         <div className="grid gap-2 mb-2" style={{ gridTemplateColumns: "2fr 1.5fr auto" }}>
           <input value={lf.url} onChange={(e) => setLf({ ...lf, url: e.target.value })} placeholder="https://producao.nortsports.com.br" className="px-2 py-1.5 rounded text-sm outline-none" style={{ border: `1px solid ${C.line}` }} />
           <input value={lf.token} onChange={(e) => setLf({ ...lf, token: e.target.value })} placeholder={d.leitura?.temToken ? "token salvo (deixe em branco para manter)" : "token do sistema da loja"} type="password" autoComplete="new-password" className="px-2 py-1.5 rounded text-sm outline-none" style={{ border: `1px solid ${C.line}` }} />
-          <button onClick={() => postL("leituraCfg", lf)} disabled={!!lendo} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{lendo === "leituraCfg" ? "Salvando…" : "Salvar"}</button>
+          <button onClick={() => postL("leituraCfg", lf)} disabled={!!lendo} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{lendo === "leituraCfg" ? "Salvando…" : "Salvar"}</button>
         </div>
         <div className="flex items-center gap-3 text-xs flex-wrap" style={{ color: C.sub }}>
           {["pedidos", "estoque"].map((k) => { const x = d.leitura?.status?.[k]; return <span key={k}><b style={{ color: C.text }}>{k === "pedidos" ? "Pedidos" : "Estoque"}:</b> {x ? `${x.ok ? "ok" : `erro — ${x.erro}`} · ${new Date(x.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}${k === "pedidos" && x.ok ? ` · ${x.lidos ?? 0} recebido(s) da loja · ${x.novos} novo(s)${x.desde ? ` · desde ${new Date(new Date(x.desde).getTime() - 3600e3).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}` : ""}${k === "estoque" && x.ok ? ` · ${x.itens} item(ns)` : ""}` : "ainda não leu"}</span>; })}
@@ -171,8 +171,8 @@ export function IntegracaoNort({ user }) {
         <div className="flex items-center gap-2 flex-wrap">
           <code className="flex-1 min-w-[260px] px-3 py-2 rounded text-sm break-all" style={{ background: C.panel2 }}>{ver ? d.token : "•".repeat(24) + String(d.token).slice(-4)}</code>
           <button onClick={() => setVer((x) => !x)} className="px-3 py-2 rounded text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>{ver ? "Ocultar" : "Ver"}</button>
-          <button onClick={() => { navigator.clipboard?.writeText(d.token); }} className="px-3 py-2 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Copiar</button>
-          {!d.fixoNoServidor && <button onClick={renovar} className="px-3 py-2 rounded text-sm" style={{ border: `1px solid ${C.red}`, color: C.red }}>Renovar</button>}
+          <button onClick={() => { navigator.clipboard?.writeText(d.token); }} className="ce-bt ce-bt-p px-3 py-2 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Copiar</button>
+          {!d.fixoNoServidor && <button onClick={renovar} className="ce-bt ce-bt-p ce-bt-r px-3 py-2 rounded text-sm" style={{ border: `1px solid ${C.red}`, color: C.red }}>Renovar</button>}
         </div>
         <div className="text-xs mt-2" style={{ color: C.sub }}>Endereço base: <b>{origem}</b></div>
       </div>
@@ -220,7 +220,7 @@ function FmeModal({ itens, user, onClose, onFeito }) {
         </div>
         <div className="flex items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <span className="text-sm" style={{ color: C.sub }}>{sel.length} item(ns) · {total} peça(s)</span>
-          <button onClick={registrar} disabled={busy || !total} className="ml-auto px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy || !total ? 0.6 : 1 }}>{busy ? "Registrando…" : "Registrar FME"}</button>
+          <button onClick={registrar} disabled={busy || !total} className="ce-bt ce-bt-p ml-auto px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy || !total ? 0.6 : 1 }}>{busy ? "Registrando…" : "Registrar FME"}</button>
         </div>
       </div>
     </div>

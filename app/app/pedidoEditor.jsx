@@ -178,21 +178,21 @@ function Restricao({ r, onChange }) {
         <div className="absolute z-30 top-full left-0 mt-1 p-3 rounded-lg shadow-lg text-xs" style={{ background: C.panel, border: `1px solid ${C.line}`, width: 300 }}>
           <div className="flex gap-1 mb-2">
             {[["DIA_MES", "Dia do mês"], ["DIA_SEMANA", "Dia da semana"], ["NESIMO", "Sequencial"]].map(([k, l]) => (
-              <button key={k} type="button" onClick={() => up({ tipo: k })} className="flex-1 px-2 py-1 rounded font-semibold" style={{ background: t.tipo === k ? C.accent : C.panel2, color: t.tipo === k ? "#fff" : C.sub }}>{l}</button>))}
+              <button key={k} type="button" onClick={() => up({ tipo: k })} className="flex-1 px-2 py-1 rounded font-semibold" style={{ background: t.tipo === k ? "#E9EDF3" : C.panel2, color: t.tipo === k ? "#001E41" : C.sub }}>{l}</button>))}
           </div>
           {t.tipo === "DIA_MES" && <>
             <div className="mb-1" style={{ color: C.sub }}>Dias do mês em que o cliente paga:</div>
             <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(7, 1fr)" }}>
               {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => { const sel = (t.dias || []).includes(d); return (
                 <button key={d} type="button" onClick={() => up({ dias: sel ? t.dias.filter((x) => x !== d) : [...(t.dias || []), d].sort((a, b) => a - b) })}
-                  className="py-1 rounded" style={{ background: sel ? C.accent : C.panel2, color: sel ? "#fff" : C.text }}>{d}</button>); })}
+                  className="py-1 rounded" style={{ background: sel ? "#E9EDF3" : C.panel2, color: sel ? "#001E41" : C.text }}>{d}</button>); })}
             </div>
           </>}
           {t.tipo === "DIA_SEMANA" && <>
             <div className="mb-1" style={{ color: C.sub }}>Dias da semana em que o cliente paga:</div>
             <div className="flex gap-1">{DOWS.map((n, d) => { const sel = (t.dows || []).includes(d); return (
               <button key={d} type="button" onClick={() => up({ dows: sel ? t.dows.filter((x) => x !== d) : [...(t.dows || []), d].sort() })}
-                className="flex-1 py-1 rounded" style={{ background: sel ? C.accent : C.panel2, color: sel ? "#fff" : C.text }}>{n}</button>); })}</div>
+                className="flex-1 py-1 rounded" style={{ background: sel ? "#E9EDF3" : C.panel2, color: sel ? "#001E41" : C.text }}>{n}</button>); })}</div>
           </>}
           {t.tipo === "NESIMO" && <div className="flex items-center gap-1">
             <select value={t.n} onChange={(e) => up({ n: Number(e.target.value) })} className="px-1 py-1 rounded" style={inp}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 5 ? "última" : `${n}ª`}</option>)}</select>
@@ -282,7 +282,7 @@ export function GradeEditor({ grade, tamanhos, onChange, personalizada = null, o
                     className="w-full bg-transparent outline-none text-center text-base font-bold leading-6" style={{ color: num(g.qtd) ? C.text : "#98A2B3", caretColor: "transparent" }} />
                   <div className="flex justify-between gap-0.5">
                     <button type="button" onClick={() => passo(g, -1)} className="flex-1 flex items-center justify-center rounded text-sm font-bold leading-none select-none" style={{ height: 22, color: "#001E41", background: "#fff", border: "1px solid #001E4155" }}>–</button>
-                    <button type="button" onClick={() => passo(g, 1)} className="flex-1 flex items-center justify-center rounded text-sm font-bold leading-none select-none" style={{ height: 22, color: "#fff", background: "#001E41" }}>+</button>
+                    <button type="button" onClick={() => passo(g, 1)} className="ce-bt flex-1 flex items-center justify-center rounded text-sm font-bold leading-none select-none" style={{ height: 22, color: "#fff", background: "#001E41" }}>+</button>
                   </div>
                   {codigos && <input value={g.cod || ""} onChange={(e) => up(g.tam, { cod: e.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 60) })} disabled={travado} placeholder="código"
                     title={`Código especial do cliente para o tamanho ${rotTam(g.tam)}: sai na NF no lugar do código do produto`}
@@ -1012,10 +1012,10 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           }} title="Limpa tudo e começa o pedido de novo" className="px-3 py-2 rounded flex items-center gap-1 text-sm" style={{ background: C.panel, color: C.red, border: `1px solid ${C.line}` }}><RotateCcw size={14} /> Resetar pedido</button>}
           {podeLancar && !efetivado && <button onClick={salvarRascunho} disabled={salvando} title="Salva com o número reservado, fora da produção e dos indicadores" className="px-4 py-2 rounded font-semibold text-sm" style={{ background: C.panel, color: C.yellow, border: `1px solid ${C.yellow}`, opacity: salvando ? 0.6 : 1 }}>
             Salvar rascunho</button>}
-          {podeLancar && !faturado && <button onClick={cancelarPedido} disabled={salvando} title="Cancela o pedido/rascunho: vai para a lixeira de pedidos" className="px-4 py-2 rounded font-semibold text-sm flex items-center gap-1" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}` }}><X size={14} /> {efetivado ? "Cancelar pedido" : "Cancelar rascunho"}</button>}
-          {podeLancar && <button onClick={efetivar} disabled={salvando} className="px-4 py-2 rounded font-semibold text-sm" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
+          {podeLancar && !faturado && <button onClick={cancelarPedido} disabled={salvando} title="Cancela o pedido/rascunho: vai para a lixeira de pedidos" className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded font-semibold text-sm flex items-center gap-1" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}` }}><X size={14} /> {efetivado ? "Cancelar pedido" : "Cancelar rascunho"}</button>}
+          {podeLancar && <button onClick={efetivar} disabled={salvando} className="ce-bt ce-bt-p px-4 py-2 rounded font-semibold text-sm" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
             {salvando ? "Salvando…" : efetivado ? "Salvar alterações" : "Gerar pedido"}</button>}
-          {podeLancar && efetivado && !faturado && !f.interno && !somenteServico && <button onClick={() => setFat({ nf: "", emissaoNf: hojeISO(), entrega: despacho || "", pedirEntrega: false })} className="px-4 py-2 rounded font-semibold text-sm" style={{ background: C.blue, color: "#fff" }}>Faturar</button>}
+          {podeLancar && efetivado && !faturado && !f.interno && !somenteServico && <button onClick={() => setFat({ nf: "", emissaoNf: hojeISO(), entrega: despacho || "", pedirEntrega: false })} className="ce-bt ce-bt-p px-4 py-2 rounded font-semibold text-sm" style={{ background: C.blue, color: "#fff" }}>Faturar</button>}
         </div>
       </div>
 
@@ -1100,12 +1100,12 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                 {[["CLIENTE", "Produto (cliente)"], ["SERVICO", "Serviço DTF/sublim."], ["ESTOQUE", "Estoque da loja"]].map(([v, t]) => { const atual = f.servico ? "SERVICO" : nortEstoque ? "ESTOQUE" : "CLIENTE"; const bloq = efetivado && atual !== v; return (
                   <button key={v} type="button" disabled={bloq} title={bloq ? "Pedido já gerado: não muda o tipo" : v === "SERVICO" ? "A NORT presta impressão DTF e impressão de sublimação: vai para o sistema de produção NORT" : v === "ESTOQUE" ? "Só itens de Peças prontas; entram no estoque da SEDE ao faturar" : "Produção para cliente da NORT"}
                     onClick={() => { if (v === "SERVICO") { if (!f.servico) trocarServicoNort(true); } else { if (f.servico) trocarServicoNort(false); setNortEstoque(v === "ESTOQUE"); } }}
-                    className="flex-1 px-2 py-1.5 whitespace-nowrap" style={{ background: atual === v ? C.accent : C.panel2, color: atual === v ? "#fff" : C.sub, fontWeight: atual === v ? 600 : 400, opacity: bloq ? 0.5 : 1 }}>{t}</button>); })}
+                    className="flex-1 px-2 py-1.5 whitespace-nowrap" style={{ background: atual === v ? "#E9EDF3" : C.panel2, color: atual === v ? "#001E41" : C.sub, fontWeight: atual === v ? 600 : 400, opacity: bloq ? 0.5 : 1 }}>{t}</button>); })}
               </div>
             ) : <div className="flex rounded overflow-hidden text-sm" style={{ border: `1px solid ${C.line}` }}>
               {[["VENDA", "Venda normal"], ["INTERNO", "Interno"], ["SERVICO", "Serviço"]].filter(([v]) => !somenteServico || v === "SERVICO").map(([v, t]) => { const atual = f.servico ? "SERVICO" : f.interno ? "INTERNO" : "VENDA"; return (
                 <button key={t} type="button" disabled={efetivado && (v === "SERVICO") !== f.servico} title={efetivado && (v === "SERVICO") !== f.servico ? "Pedido já efetivado: não muda entre produto e serviço" : ""}
-                  onClick={() => trocarTipo(v)} className="flex-1 px-2 py-1.5" style={{ background: atual === v ? C.accent : C.panel2, color: atual === v ? "#fff" : C.sub, fontWeight: atual === v ? 600 : 400 }}>{t}</button>
+                  onClick={() => trocarTipo(v)} className="flex-1 px-2 py-1.5" style={{ background: atual === v ? "#E9EDF3" : C.panel2, color: atual === v ? "#001E41" : C.sub, fontWeight: atual === v ? 600 : 400 }}>{t}</button>
               ); })}
             </div>}
           </Campo>
@@ -1211,9 +1211,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           </div>
         ))}
         {podeLancar && <div className="flex items-center gap-2 mt-1">
-          <button type="button" onClick={() => setItens((arr) => [...arr, novoServico()])} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Adicionar serviço</button>
+          <button type="button" onClick={() => setItens((arr) => [...arr, novoServico()])} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Adicionar serviço</button>
           {itens.length > 1 && <button type="button" onClick={vincularPeca} disabled={selPeca.length < 2} title="Os serviços marcados são executados na mesma peça, na ordem da lista: o seguinte só começa quando o anterior terminar"
-            className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: selPeca.length >= 2 ? "#fff" : C.sub, background: selPeca.length >= 2 ? C.accent : "transparent", border: `1px solid ${selPeca.length >= 2 ? C.accent : C.line}` }}>
+            className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: selPeca.length >= 2 ? "#fff" : C.sub, background: selPeca.length >= 2 ? C.accent : "transparent", border: `1px solid ${selPeca.length >= 2 ? C.accent : C.line}` }}>
             <Link2 size={14} /> Vincular à mesma peça{selPeca.length ? ` (${selPeca.length})` : ""}</button>}
           {itens.length > 1 && !selPeca.length && <span className="text-[11px]" style={{ color: C.sub }}>marque os serviços na 1ª coluna para vincular</span>}
         </div>}
@@ -1223,9 +1223,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           <div className="flex items-center gap-2 mb-2"><Search size={16} style={{ color: C.accent }} /><span className="font-bold text-sm" style={{ color: C.accent }}>Buscar item cadastrado{padroes.length ? ` · ${padroes.length} de ${f.clienteNome || "este cliente"}` : ""}</span>
             <span className="text-xs" style={{ color: C.sub }}>· código, descrição, nome interno, cliente ou FPP: os dados entram preenchidos (nome da NF, preço, parâmetros, layout e FPP)</span>
             <span className="ml-auto flex items-center gap-1">   {/* v1442 — #92: ler a OS/OC do cliente */}
-              <label title="Lê o PDF da OS/OC do cliente e já inclui os itens cadastrados com os códigos dele — falta só a grade" className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap" style={{ background: C.accent, color: "#fff" }}>
+              <label title="Lê o PDF da OS/OC do cliente e já inclui os itens cadastrados com os códigos dele — falta só a grade" className="ce-bt px-2.5 py-1 rounded text-xs font-semibold cursor-pointer whitespace-nowrap" style={{ background: C.accent, color: "#fff" }}>
                 {lendoOs ? "Lendo a OS…" : "Ler OS do cliente (PDF)"}<input type="file" accept="application/pdf" className="hidden" disabled={lendoOs} onChange={async (e) => { const a = e.target.files?.[0]; e.target.value = ""; if (a) lerOs({ pdfBase64: await readB64(a) }); }} /></label>
-              <button type="button" disabled={lendoOs} onClick={async () => { const t = await perguntar("Cole o texto da OS/OC do cliente (os códigos dos produtos):", ""); if (t) lerOs({ texto: t }); }} className="px-2 py-1 rounded text-xs font-semibold whitespace-nowrap" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>colar texto</button>
+              <button type="button" disabled={lendoOs} onClick={async () => { const t = await perguntar("Cole o texto da OS/OC do cliente (os códigos dos produtos):", ""); if (t) lerOs({ texto: t }); }} className="ce-bt px-2 py-1 rounded text-xs font-semibold whitespace-nowrap" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>colar texto</button>
             </span></div>
           <div style={{ position: "relative" }}>
             <input value={buscaPadrao} onChange={(e) => setBuscaPadrao(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (opPadrao[0] || opFpp[0])) { e.preventDefault(); opPadrao[0] ? usarPadrao(opPadrao[0]) : usarFppBusca(opFpp[0]); } }}
@@ -1316,7 +1316,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                 </span>}
               </> : <>
                 <span style={{ color: C.accent }}>Sem FPP — artigo e rendimento vêm da FPP indexada.</span>
-                {podeLancar && <button type="button" onClick={() => setFppModal(i)} className="ml-auto px-3 py-1 rounded text-xs font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Search size={13} /> Indexar FPP</button>}
+                {podeLancar && <button type="button" onClick={() => setFppModal(i)} className="ce-bt ml-auto px-3 py-1 rounded text-xs font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}><Search size={13} /> Indexar FPP</button>}
               </>}
             </div>
 
@@ -1389,7 +1389,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           </Card>
         );
       })}
-      {podeLancar && !f.servico && <button type="button" onClick={() => setItens((arr) => [...arr, novoItem()])} className="px-4 py-2 rounded font-medium flex items-center gap-1 mb-4" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}>
+      {podeLancar && !f.servico && <button type="button" onClick={() => setItens((arr) => [...arr, novoItem()])} className="ce-bt ce-bt-p px-4 py-2 rounded font-medium flex items-center gap-1 mb-4" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}>
         <Plus size={16} /> Adicionar item
       </button>}
 
@@ -1399,7 +1399,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
         <div className="flex gap-2 mb-3">
           {Object.entries(MODOS_ENTREGA).map(([v, t]) => (
             <button key={v} type="button" onClick={() => { set("entregaModo", v); if (v !== "UNICA" && !f.entregas.length) setF((s) => ({ ...s, entregaModo: v, entregas: [{ endereco: "", local: "", responsavel: "", contato: "", documento: v === "TERCEIROS" ? "" : "VENDA", grade: {} }] })); }}
-              className="px-3 py-1.5 rounded text-sm" style={{ background: f.entregaModo === v ? C.accent : C.panel2, color: f.entregaModo === v ? "#fff" : C.sub, fontWeight: f.entregaModo === v ? 600 : 400 }}>{t}</button>
+              className="px-3 py-1.5 rounded text-sm" style={{ background: f.entregaModo === v ? "#E9EDF3" : C.panel2, color: f.entregaModo === v ? "#001E41" : C.sub, fontWeight: f.entregaModo === v ? 600 : 400 }}>{t}</button>
           ))}
         </div>
         {f.entregaModo === "UNICA" ? <div>
@@ -1453,7 +1453,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             </div>
           ))}
           <div className="flex items-center gap-3">
-            <button type="button" onClick={novaEntrega} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Local de entrega</button>
+            <button type="button" onClick={novaEntrega} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Local de entrega</button>
             {confEnt.ok ? <span className="text-sm font-semibold" style={{ color: C.green }}>✓ A soma das entregas bate com o pedido ({totalPecas} pç)</span>
               : <span className="text-sm" style={{ color: C.red }}>✗ {confEnt.semLocais ? "Cadastre os locais de entrega." : confEnt.itens.map((x) => `item ${x.idx + 1}: ${Object.entries(x.dif).map(([t, d]) => `${t} ${d > 0 ? "falta " + d : "sobra " + -d}`).join(", ")}`).join(" · ")}</span>}
           </div>
@@ -1478,9 +1478,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             <div className="flex items-center gap-2 mb-3 text-sm flex-wrap p-2 rounded" style={{ background: C.panel2, border: `1px solid ${C.line}` }}>
               {f.pagamento?.fechamento
                 ? <><b style={{ color: C.navy }}>Condição: FECHAMENTO MENSAL</b><span className="text-xs" style={{ color: C.sub }}>{cliFech?.ativo ? `período dia ${cliFech.diaIni} a dia ${cliFech.diaFim}` : "cliente sem fechamento no cadastro"} · sem contas no lançamento: entra no fechamento do cliente (Operação › Fechamentos)</span>
-                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ entrada: null, parcelas: [] }))} className="ml-auto px-3 py-1 rounded text-xs font-semibold" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>Pedido excepcional (prazo próprio)</button></>
+                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ entrada: null, parcelas: [] }))} className="ce-bt ml-auto px-3 py-1 rounded text-xs font-semibold" style={{ color: C.accent, border: `1px solid ${C.accent}` }}>Pedido excepcional (prazo próprio)</button></>
                 : <><span style={{ color: C.sub }}>Este cliente tem fechamento mensal.</span>
-                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ fechamento: true, forma: cliFech?.pagamento?.forma || null, entrada: null, parcelas: [] }))} className="px-3 py-1 rounded text-xs font-semibold" style={{ color: "#fff", background: "#001E41" }}>Fechamento</button>
+                    <button type="button" disabled={!podeLancar} onClick={() => setPag(() => ({ fechamento: true, forma: cliFech?.pagamento?.forma || null, entrada: null, parcelas: [] }))} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ color: "#fff", background: "#001E41" }}>Fechamento</button>
                     <span className="text-xs" style={{ color: C.sub }}>sem selecionar, o pedido fica de fora do fechamento e corre como pedido normal</span></>}
             </div>
           )}
@@ -1498,9 +1498,9 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
             {!(f.pagamento?.parcelas || []).some((x) => x.unico) && <button type="button" onClick={async () => {
               if ((f.pagamento?.entrada || (f.pagamento?.parcelas || []).length) && !(await confirmar("Trocar a entrada e as parcelas por um pagamento único?"))) return;
               setPag(() => ({ entrada: null, parcelas: [{ dias: "30", tipo: "CORRIDOS", base: "NF", valor: "", unico: true }] }));
-            }} className="px-3 py-1.5 rounded text-sm flex items-center gap-1 font-semibold" style={{ color: "#fff", background: "#001E41", border: "1px solid #001E41" }}><Plus size={14} /> Pagamento único</button>}
-            {!f.pagamento?.entrada && <button type="button" onClick={() => setPag((p) => ({ ...p, parcelas: (p.parcelas || []).map(({ unico, ...y }) => y), entrada: { data: f.emissao, valor: "" } }))} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Inserir entrada</button>}
-            <button type="button" onClick={() => setPag((p) => ({ ...p, parcelas: [...(p.parcelas || []).map(({ unico, ...y }) => y), { dias: "30", tipo: "CORRIDOS", base: "NF", valor: "" }] }))} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Inserir parcela</button>
+            }} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1 font-semibold" style={{ color: "#fff", background: "#001E41", border: "1px solid #001E41" }}><Plus size={14} /> Pagamento único</button>}
+            {!f.pagamento?.entrada && <button type="button" onClick={() => setPag((p) => ({ ...p, parcelas: (p.parcelas || []).map(({ unico, ...y }) => y), entrada: { data: f.emissao, valor: "" } }))} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Inserir entrada</button>}
+            <button type="button" onClick={() => setPag((p) => ({ ...p, parcelas: [...(p.parcelas || []).map(({ unico, ...y }) => y), { dias: "30", tipo: "CORRIDOS", base: "NF", valor: "" }] }))} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Inserir parcela</button>
           </div>
           {f.pagamento?.entrada && (
             <div className="flex items-center gap-2 mb-2 text-sm">
@@ -1577,7 +1577,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           </div>
           {precisaEntrega && <div className="text-xs mb-3" style={{ color: C.sub }}>Há parcelas contadas da data de entrega: elas vencem a partir desta previsão.</div>}
           <div className="text-xs mb-3" style={{ color: C.sub }}>Lança no contas a receber as parcelas contadas da NF e da entrega. Obs. da NF: <b>{obsNf}</b></div>
-          <div className="flex justify-end"><button type="button" onClick={faturar} disabled={salvando || !fat.nf} className="px-4 py-2 rounded font-semibold text-sm" style={{ background: C.blue, color: "#fff", opacity: salvando || !fat.nf ? 0.5 : 1 }}>Faturar e lançar parcelas</button></div>
+          <div className="flex justify-end"><button type="button" onClick={faturar} disabled={salvando || !fat.nf} className="ce-bt ce-bt-p px-4 py-2 rounded font-semibold text-sm" style={{ background: C.blue, color: "#fff", opacity: salvando || !fat.nf ? 0.5 : 1 }}>Faturar e lançar parcelas</button></div>
         </Modal>
       )}
       {resultado && (
@@ -1591,15 +1591,15 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
                 {(() => { const n = resultado.pendentesSinc != null ? resultado.pendentesSinc : itens.length - (resultado.compras || []).length; return n > 0 ? <>⚠ {n} item(ns) sem FPP ficam na <b>Sincronização de pedidos</b> para indexar a FPP.</> : resultado.pendentesSinc === 0 && !(resultado.compras || []).length ? <>✓ Compras seguem como estavam.</> : null; })()}</div>}
           {resultado.nfObs && <div className="text-sm mb-2"><span className="text-xs" style={{ color: C.sub }}>Obs. da NF: </span><b>{resultado.nfObs}</b></div>}
           {(resultado.avisos || []).map((e, k) => <div key={k} className="text-xs mb-1" style={{ color: C.yellow }}>⚠ {e}</div>)}
-          <div className="flex justify-end mt-3"><button type="button" onClick={() => setResultado(null)} className="px-4 py-2 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>OK</button></div>
+          <div className="flex justify-end mt-3"><button type="button" onClick={() => setResultado(null)} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>OK</button></div>
         </Modal>
       )}
       {/* v815 — salvar rascunho e gerar pedido também no fim da página (canto inferior direito) */}
       {podeLancar && <div className="flex justify-end gap-2 mt-2 mb-6">
         {!efetivado && <button onClick={salvarRascunho} disabled={salvando} title="Salva com o número reservado, fora da produção e dos indicadores" className="px-5 py-2.5 rounded font-semibold text-sm" style={{ background: C.panel, color: C.yellow, border: `1px solid ${C.yellow}`, opacity: salvando ? 0.6 : 1 }}>
           Salvar rascunho</button>}
-        {!faturado && <button onClick={cancelarPedido} disabled={salvando} title="Cancela o pedido/rascunho: vai para a lixeira de pedidos" className="px-5 py-2.5 rounded font-semibold text-sm flex items-center gap-1" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}` }}><X size={14} /> {efetivado ? "Cancelar pedido" : "Cancelar rascunho"}</button>}
-        <button onClick={efetivar} disabled={salvando} className="px-5 py-2.5 rounded font-semibold text-sm" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
+        {!faturado && <button onClick={cancelarPedido} disabled={salvando} title="Cancela o pedido/rascunho: vai para a lixeira de pedidos" className="ce-bt ce-bt-p ce-bt-r px-5 py-2.5 rounded font-semibold text-sm flex items-center gap-1" style={{ background: C.panel, color: C.red, border: `1px solid ${C.red}` }}><X size={14} /> {efetivado ? "Cancelar pedido" : "Cancelar rascunho"}</button>}
+        <button onClick={efetivar} disabled={salvando} className="ce-bt ce-bt-p px-5 py-2.5 rounded font-semibold text-sm" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           {salvando ? "Salvando…" : efetivado ? "Salvar alterações" : "Gerar pedido"}</button>
       </div>}
     </div>
@@ -1745,7 +1745,7 @@ function DestinatarioTerceiro({ d, onChange }) {
       <div className="text-xs mb-1" style={{ color: C.text }}><b>Destinatário do documento fiscal</b> <span style={{ color: C.sub }}>· CNPJ/CPF ou nome · busca em clientes, fornecedores e terceirizados (CNPJ fora do cadastro vai na Receita)</span></div>
       <div className="flex gap-2">
         <input value={q} onChange={(x) => setQ(x.target.value)} onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); buscar(); } }} placeholder="00.000.000/0000-00 ou nome" className="flex-1 px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, background: "#fff" }} />
-        <button type="button" onClick={buscar} disabled={busy} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy ? 0.6 : 1 }}>{busy ? "Buscando…" : "Buscar"}</button>
+        <button type="button" onClick={buscar} disabled={busy} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy ? 0.6 : 1 }}>{busy ? "Buscando…" : "Buscar"}</button>
       </div>
       {aviso && <div className="text-xs mt-1" style={{ color: C.sub }}>{aviso}</div>}
       {l?.length > 0 && <div className="mt-1 rounded" style={{ border: `1px solid ${C.line}` }}>

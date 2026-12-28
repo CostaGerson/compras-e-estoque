@@ -38,12 +38,12 @@ export default function Portais({ user, abrirOnvio }) {
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="text-sm flex-1" style={{ color: C.sub, minWidth: 220 }}>Portais onde ficam as contas do mês. As senhas são criptografadas; só o master vê, e cada consulta fica registrada.</div>
-        {m && <button onClick={() => { setErro(""); setF({ ...VAZIO }); }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo portal</button>}
+        {m && <button onClick={() => { setErro(""); setF({ ...VAZIO }); }} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Novo portal</button>}
       </div>
       {d.master && !chave && (
         <form onSubmit={abrir} className="rounded-xl p-4 mb-4 flex flex-wrap items-end gap-3" style={cx}>
           <div><label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pt-erp">Sua senha do ERP, para ver e editar os acessos</label><input id="pt-erp" type="password" autoComplete="current-password" value={dig} onChange={(e) => setDig(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={{ ...inp, width: 240 }} /></div>
-          <button type="submit" disabled={st || !dig} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Abrir</button>
+          <button type="submit" disabled={st || !dig} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Abrir</button>
         </form>
       )}
       {f && (
@@ -60,7 +60,7 @@ export default function Portais({ user, abrirOnvio }) {
             <Campo rot="Observação" id="pt-o" largo><input id="pt-o" value={f.observacao || ""} onChange={set("observacao")} placeholder="Ex.: pede código no celular do Igor" className="w-full px-3 py-2 rounded-lg text-sm" style={inp} /></Campo>
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-4">
-            <button type="submit" disabled={st || !f.nome.trim()} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+            <button type="submit" disabled={st || !f.nome.trim()} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-60" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ativo !== false} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
           </div>
         </form>
@@ -81,7 +81,7 @@ export default function Portais({ user, abrirOnvio }) {
                 <td className="px-3 py-2.5">{p.conta || "—"}</td>
                 <td className="px-3 py-2.5">{!p.onvio ? <Chip t="Só registrado" cor={C.sub} /> : d.onvio.situacao === "OK" ? <Chip t="Diária" cor={C.green} /> : <Chip t={d.onvio.temSenha ? "Conferir acesso" : "Falta o acesso"} cor={C.yellow} />}</td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                  {p.onvio ? <button onClick={abrirOnvio} className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><RefreshCw size={12} /> Abrir</button>
+                  {p.onvio ? <button onClick={abrirOnvio} className="ce-bt ce-bt-p inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><RefreshCw size={12} /> Abrir</button>
                     : m && <><button onClick={() => { setErro(""); setF({ ...VAZIO, ...p, senha: "" }); }} title="Editar" className={ic} style={{ color: C.sub }}><Pencil size={14} /></button>
                       <button onClick={async () => { if (await confirmar(`Excluir o portal "${p.nome}" e a senha salva?`)) chamar({ acao: "EXCLUIR", id: p.id }); }} title="Excluir" className={ic} style={{ color: C.sub }}><Trash2 size={14} /></button></>}
                 </td>

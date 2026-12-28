@@ -33,7 +33,7 @@ export default function ClientesNort({ user }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou CPF/CNPJ" className="pl-7 pr-2 py-1.5 rounded-lg text-sm outline-none" style={{ background: C.panel2, border: `1px solid ${C.line}`, width: 240 }} />
           </div>
           <label className="text-xs flex items-center gap-1" style={{ color: C.sub }}><input type="checkbox" checked={inativos} onChange={(e) => setInativos(e.target.checked)} /> inativos</label>
-          <button onClick={() => setEdit({ dados: vazioClienteFinal() })} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={14} /> Novo cliente</button>
+          <button onClick={() => setEdit({ dados: vazioClienteFinal() })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={14} /> Novo cliente</button>
         </div>
       </div>
       {erro && <div className="p-2 rounded mb-3 text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
@@ -87,7 +87,7 @@ function Editar({ user, edit, onClose, onSalvo }) {
         {erro && <div className="p-2 rounded mt-3 text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
         <div className="flex justify-end gap-2 mt-4">
           <button onClick={onClose} className="px-3 py-1.5 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button disabled={salvando} onClick={salvar} className="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.navy, color: "#fff" }}>{salvando && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+          <button disabled={salvando} onClick={salvar} className="ce-bt ce-bt-p px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.navy, color: "#fff" }}>{salvando && <Loader2 size={14} className="animate-spin" />} Salvar</button>
         </div>
       </div>
     </div>

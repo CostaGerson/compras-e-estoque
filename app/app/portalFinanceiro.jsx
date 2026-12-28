@@ -40,7 +40,7 @@ function Janela({ titulo, onClose, children, rodape, largura = 560 }) {
 }
 const Campo = ({ t, children, span }) => <label className={`block min-w-0 ${span ? "sm:col-span-2" : ""}`}><div className="text-xs mb-1" style={{ color: C.sub }}>{t}</div>{children}</label>;
 const Btn = ({ children, onClick, cor = C.accent, contorno, disabled, title }) => (
-  <button type="button" onClick={onClick} disabled={disabled} title={title} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5"
+  <button type="button" onClick={onClick} disabled={disabled} title={title} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5"
     style={contorno ? { border: `1px solid ${C.line}`, color: C.text, background: C.panel, opacity: disabled ? 0.5 : 1 } : { background: cor, color: "#fff", opacity: disabled ? 0.5 : 1 }}>{children}</button>
 );
 
@@ -123,7 +123,7 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, r
   ) : (
     <div className="flex items-center gap-1 justify-end">
       {t.status === "ABERTO"
-        ? <button onClick={() => setBaixa(t)} className="text-xs px-2 py-1 rounded-md font-semibold flex items-center gap-1" style={{ background: C.green, color: "#fff" }} title={pagar ? "Registrar pagamento" : "Registrar recebimento"}><CheckCircle2 size={13} /> Baixar</button>
+        ? <button onClick={() => setBaixa(t)} className="ce-bt text-xs px-2 py-1 rounded-md font-semibold flex items-center gap-1" style={{ background: C.green, color: "#fff" }} title={pagar ? "Registrar pagamento" : "Registrar recebimento"}><CheckCircle2 size={13} /> Baixar</button>
         : <button onClick={() => acao(t, "estornar", `Estornar a baixa de "${t.descricao}"? Ela volta a ficar em aberto.`)} className="p-1.5 rounded" title="Estornar a baixa"><Undo2 size={14} style={{ color: C.sub }} /></button>}
       <button onClick={() => setForm(t)} className="p-1.5 rounded" title="Editar"><Pencil size={14} style={{ color: C.sub }} /></button>
       <button onClick={() => acao(t, "excluir", `Excluir "${t.descricao}" (${money(t.valor)})? Não dá para desfazer.`)} className="p-1.5 rounded" title="Excluir"><Trash2 size={14} style={{ color: C.red }} /></button>
@@ -151,7 +151,7 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, r
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         {[["TODAS", "Todas"], ["ABERTAS", "Em aberto"], ["VENCIDAS", "Vencidas"], ["PAGAS", pagar ? "Pagas" : "Recebidas"]].map(([k, t]) => (
-          <button key={k} onClick={() => setFiltro(k)} className="text-xs px-3 py-1.5 rounded-full font-semibold" style={filtro === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+          <button key={k} onClick={() => setFiltro(k)} className="text-xs px-3 py-1.5 rounded-full font-semibold" style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
         ))}
         <div className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 ml-auto" style={{ ...inpS, minWidth: mobile ? "100%" : 220 }}>
           <Search size={14} style={{ color: C.sub }} /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar descrição, fornecedor, nº…" className="bg-transparent outline-none text-sm flex-1" />
@@ -163,8 +163,8 @@ export function Titulos({ tipo, api, mobile, contas, simples = false, onMudou, r
           <b>{marcados.length} selecionada(s)</b>
           <span style={{ opacity: 0.8 }}>· {money(somaSel)}</span>
           <div className="flex-1" />
-          {paraBaixar.length > 0 && <button onClick={() => setLote("baixar")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {pagar ? "Baixar" : "Receber"}{paraBaixar.length < marcados.length ? ` (${paraBaixar.length})` : ""}</button>}
-          {paraExcluir.length > 0 && <button onClick={() => setLote("excluir")} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>}
+          {paraBaixar.length > 0 && <button onClick={() => setLote("baixar")} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> {pagar ? "Baixar" : "Receber"}{paraBaixar.length < marcados.length ? ` (${paraBaixar.length})` : ""}</button>}
+          {paraExcluir.length > 0 && <button onClick={() => setLote("excluir")} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}><Trash2 size={14} /> Excluir</button>}
           <button onClick={() => setRel(true)} title="Relatório dos lançamentos selecionados" className="flex items-center justify-center rounded-lg text-xs font-black" style={{ width: 30, height: 30, background: "#fff", color: C.navy }}>R</button>
           <button onClick={() => setSel(new Set())} className="px-2 py-1.5 text-xs underline" style={{ color: "#fff" }}>limpar</button>
         </div>
@@ -299,7 +299,7 @@ function RelatorioSel({ itens, pagar, rotulo, onClose }) {
     <Janela titulo={`Relatório · ${ord.length} lançamento(s) selecionado(s)`} onClose={onClose} largura={900}
       rodape={<>
         {msg && <span className="mr-auto text-xs font-semibold" style={{ color: /✓/.test(msg) ? C.green : C.sub }}>{msg}</span>}
-        <button onClick={copiar} disabled={!img} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><CopyIco size={15} /> Copiar imagem</button>
+        <button onClick={copiar} disabled={!img} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><CopyIco size={15} /> Copiar imagem</button>
         <Btn onClick={pdf} disabled={!img}><Download size={15} /> Baixar PDF</Btn>
       </>}>
       {img ? <img src={img} alt="Relatório dos lançamentos" className="w-full rounded-lg" style={{ border: `1px solid ${C.line}` }} />
@@ -462,7 +462,7 @@ function Analise({ api, mobile }) {
         </div>
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
           {[["REALIZADO", "Realizado"], ["PREVISTO", "Previsto"]].map(([k, t]) => (
-            <button key={k} onClick={() => setRegime(k)} className="px-3 py-2 text-sm font-semibold" style={regime === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub }}>{t}</button>
+            <button key={k} onClick={() => setRegime(k)} className="px-3 py-2 text-sm font-semibold" style={regime === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub }}>{t}</button>
           ))}
         </div>
         <div className="text-xs" style={{ color: C.sub }}>{regime === "REALIZADO" ? "O que foi pago e recebido, pela data do pagamento." : "O realizado mais o que está em aberto, pelo vencimento."}</div>

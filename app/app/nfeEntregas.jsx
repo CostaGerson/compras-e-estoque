@@ -76,7 +76,7 @@ export function EntregasTerceiros({ numero, user, onClose }) {
                     <b>{pe.destinatario?.nome || pe.nome}</b> <span style={{ color: C.sub }}>· {DOC[pe.documento] || pe.documento} · {pe.destinatario?.doc ? `CNPJ/CPF ${pe.destinatario.doc}` : <span style={{ color: C.red }}>sem CNPJ/CPF</span>} · {pe.pecas} pç · {brl(pe.valor)}</span>
                     <div style={{ color: C.sub }}>{pe.itens.map((i) => `${i.codigo}${i.tam ? ` ${i.tam}` : ""}: ${i.qtd}`).join(" · ")}</div>
                   </div>
-                  <button onClick={() => emitir(v, pe)} disabled={!!busy || v.venda.status !== "AUTORIZADA"} className="px-3 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy ? 0.6 : 1 }}>{busy === `${v.venda.id}|${pe.local}` ? "Emitindo…" : "Emitir nota de entrega"}</button>
+                  <button onClick={() => emitir(v, pe)} disabled={!!busy || v.venda.status !== "AUTORIZADA"} className="ce-bt px-3 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff", opacity: busy ? 0.6 : 1 }}>{busy === `${v.venda.id}|${pe.local}` ? "Emitindo…" : "Emitir nota de entrega"}</button>
                 </div>))}
               {!v.pendentes.length && v.semLocal.length > 0 && <div className="text-xs py-1" style={{ color: C.red }}>Itens desta venda sem local de entrega na grade do pedido: {v.semLocal.map((i) => `${i.codigo}${i.tam ? ` ${i.tam}` : ""}: ${i.qtd}`).join(" · ")}</div>}
               {!v.pendentes.length && !v.semLocal.length && <div className="text-xs pt-1" style={{ color: C.green }}>Todas as entregas desta venda emitidas.</div>}

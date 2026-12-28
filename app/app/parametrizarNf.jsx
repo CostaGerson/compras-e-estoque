@@ -52,7 +52,7 @@ function CatalogoItem({ user, it, v, onUsar }) {
       <div className="flex gap-1.5 mt-2 items-center">
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="buscar outro item do catálogo" className="flex-1 px-2 py-1 rounded-lg text-xs outline-none" style={{ background: "#fff", border: `1px solid ${C.line}` }} />
         <label className="text-[11px] flex items-center gap-1" style={{ color: C.sub }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> todos os fornecedores</label>
-        <button type="button" onClick={buscar} disabled={st} className="px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.blue, color: "#fff" }}>{st ? "…" : "Buscar"}</button>
+        <button type="button" onClick={buscar} disabled={st} className="ce-bt px-2.5 py-1 rounded-lg text-xs font-semibold" style={{ background: C.blue, color: "#fff" }}>{st ? "…" : "Buscar"}</button>
       </div>
     </div>
   );
@@ -115,7 +115,7 @@ export default function ParametrizarNf({ user, id, onFim }) {
         {editando && d.itens.length > 1 && <div className="flex gap-1 px-5 py-2 overflow-x-auto" style={{ borderBottom: `1px solid ${C.line}`, background: "#F7F8FA" }}>
           {d.itens.map((x, i) => { const ok = !faltasItem(x.dados).length;
             return <button key={x.idx} onClick={() => setPos(i)} title={x.xProd} className="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold"
-              style={i === pos ? { background: C.navy, color: "#fff" } : { background: ok ? C.greenSoft : "#fff", color: ok ? C.green : C.sub, border: `1px solid ${ok ? C.green + "55" : C.line}` }}>{ok ? "✓ " : ""}{i + 1}</button>; })}
+              style={i === pos ? { background: "#E9EDF3", color: "#001E41" } : { background: ok ? C.greenSoft : "#fff", color: ok ? C.green : C.sub, border: `1px solid ${ok ? C.green + "55" : C.line}` }}>{ok ? "✓ " : ""}{i + 1}</button>; })}
         </div>}
         <div className="flex-1 overflow-y-auto p-5">
           {erro && <div className="text-sm" style={{ color: C.red }}>{erro}</div>}
@@ -155,7 +155,7 @@ export default function ParametrizarNf({ user, id, onFim }) {
               <MCampo t="Fornecedor" obrig larg>
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0"><FornecedorBusca forns={forns} valor={v.fornecedorId} onEscolher={(x) => set(pos, "fornecedorId", x)} onCriado={(x) => setForns((l) => [...l, x])} /></div>
-                  <button type="button" onClick={() => window.open("/?v=fornecedores", "_blank")} title="Abrir o cadastro de fornecedores em outra guia" className="flex items-center gap-1 px-3 rounded-lg text-xs font-semibold shrink-0" style={{ height: 36, border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><ExternalLink size={13} /> Cadastro</button>
+                  <button type="button" onClick={() => window.open("/?v=fornecedores", "_blank")} title="Abrir o cadastro de fornecedores em outra guia" className="ce-bt flex items-center gap-1 px-3 rounded-lg text-xs font-semibold shrink-0" style={{ height: 36, border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><ExternalLink size={13} /> Cadastro</button>
                 </div>
               </MCampo>
               {(malha || tecido) && <MCampo t="Largura (m)"><Inp value={v.largura || ""} onChange={(e) => set(pos, "largura", e.target.value)} inputMode="decimal" placeholder="ex.: 1,60" /></MCampo>}
@@ -172,14 +172,14 @@ export default function ParametrizarNf({ user, id, onFim }) {
         </div>
         <div className="flex items-center gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           {fim ? <><span className="flex-1" /><button onClick={() => onFim(fim)} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Fechar</button>
-            {!fim.jaNoEstoque && <button onClick={() => setVols(true)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Identificar volumes e imprimir etiquetas</button>}</> : <>
+            {!fim.jaNoEstoque && <button onClick={() => setVols(true)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Identificar volumes e imprimir etiquetas</button>}</> : <>
             <button onClick={() => onFim(null)} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Depois</button>
             <span className="flex-1" />
             {editando && d.itens.length > 1 && <>
               <button disabled={pos === 0} onClick={() => setPos((p) => p - 1)} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub, border: `1px solid ${C.line}`, opacity: pos === 0 ? 0.4 : 1 }}>‹ Anterior</button>
-              {pos < d.itens.length - 1 && <button onClick={() => setPos((p) => p + 1)} className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ color: C.navy, border: `1px solid ${C.navy}` }}>Próximo ›</button>}
+              {pos < d.itens.length - 1 && <button onClick={() => setPos((p) => p + 1)} className="ce-bt ce-bt-p px-3 py-2 rounded-lg text-sm font-semibold" style={{ color: C.navy, border: `1px solid ${C.navy}` }}>Próximo ›</button>}
             </>}
-            <button disabled={!editando || st} onClick={enviar} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st || !editando ? 0.6 : 1 }}>
+            <button disabled={!editando || st} onClick={enviar} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st || !editando ? 0.6 : 1 }}>
               {st && <Loader2 size={14} className="animate-spin" />} Concluir e dar entrada</button>
           </>}
         </div>
@@ -249,7 +249,7 @@ export function VolumesNf({ user, id, onFim }) {
                   </div>
                   <div className="text-right text-xs" style={{ color: C.sub }}>total <b style={{ color: C.text }}>{fmt(it.quantidade)} {String(it.unidade).toLowerCase()}</b>
                     <div style={{ color: Math.abs(dif) < 0.001 ? C.green : C.accent }}>{minhas.length ? (Math.abs(dif) < 0.001 ? "✓ etiquetado" : dif > 0 ? `faltam ${fmt(dif)}` : `sobra ${fmt(-dif)}`) : "sem etiqueta"}</div></div>
-                  <button onClick={() => mais(it)} title="Adicionar etiqueta (um volume)" className="flex items-center justify-center rounded-lg text-white font-bold" style={{ width: 34, height: 34, background: C.accent, fontSize: 20 }}>+</button>
+                  <button onClick={() => mais(it)} title="Adicionar etiqueta (um volume)" className="ce-bt flex items-center justify-center rounded-lg text-white font-bold" style={{ width: 34, height: 34, background: C.accent, fontSize: 20 }}>+</button>
                 </div>
                 {minhas.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
                   {minhas.map(([e, k], j) => <div key={e.id || e.tmp} className="flex items-center gap-1 rounded-lg px-2 py-1" style={{ border: `1px dashed ${C.line}`, background: C.panel2 }}>
@@ -268,7 +268,7 @@ export function VolumesNf({ user, id, onFim }) {
             <select value={tam} onChange={(e) => setTam(e.target.value)} className="px-2 py-1 rounded-lg text-sm outline-none" style={iS}>{["100x85", "50x50"].map((t) => <option key={t} value={t}>{t.replace("x", " × ")} mm</option>)}</select></label>
           <span className="flex-1" />
           <button onClick={() => onFim()} className="px-3 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Fechar</button>
-          <button disabled={!d || st} onClick={imprimir} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}>
+          <button disabled={!d || st} onClick={imprimir} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}>
             {st && <Loader2 size={14} className="animate-spin" />} Salvar e imprimir {ets.length || ""} etiqueta(s)</button>
         </div>
       </div>

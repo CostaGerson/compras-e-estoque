@@ -140,7 +140,7 @@ function DetalheKm({ codigo, user, onClose, onEditar }) {
           <div className="flex items-center gap-2">
             <span className="text-[11px]" style={{ color: C.sub }}>Atualizado do KM em {dh(p.kmSyncEm)} · "Editar item" abre a mesma edição dos itens padrão (com código, parâmetros, NCM e preço do KM)</span>
             <span className="flex-1" />
-            <button onClick={criarPadrao} disabled={criando} className="px-4 py-1.5 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: criando ? 0.6 : 1 }}><Plus size={14} /> Editar item</button>
+            <button onClick={criarPadrao} disabled={criando} className="ce-bt ce-bt-p px-4 py-1.5 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: criando ? 0.6 : 1 }}><Plus size={14} /> Editar item</button>
           </div>
         </>}
       </div>

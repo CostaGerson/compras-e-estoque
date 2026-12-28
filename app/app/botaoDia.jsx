@@ -33,14 +33,14 @@ export default function BotaoDia({ ini, fim, onDia }) {
   const ativo = !!sel;
   return (
     <div ref={box} className="relative inline-block">
-      <button type="button" onClick={() => setAb(!ab)} title="Dia único: De e Até no mesmo dia" className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
-        style={ativo ? { background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
+      <button type="button" onClick={() => setAb(!ab)} title="Dia único: De e Até no mesmo dia" className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
+        style={ativo ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
         <CalendarDays size={13} /> {ativo ? `Dia ${dBR(sel).slice(0, 5)}` : "Dia"}
       </button>
       {ab && (
         <div className="absolute z-40 mt-1 left-0 rounded-xl shadow-xl p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, width: 248 }}>
           <button type="button" onClick={() => escolher(h)} className="w-full mb-2 px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between"
-            style={sel === h ? { background: C.accent, color: "#fff" } : { background: C.accentSoft, color: C.accent }}>
+            style={sel === h ? { background: "#E9EDF3", color: C.navy } : { background: C.panel2, color: C.navy }}>
             <span>HOJE</span><span className="font-semibold">{dBR(h)}</span>
           </button>
           <div className="flex items-center justify-between mb-1">
@@ -52,7 +52,7 @@ export default function BotaoDia({ ini, fim, onDia }) {
             {["D", "S", "T", "Q", "Q", "S", "S"].map((x, i) => <div key={i} className="text-[10px] font-semibold py-1" style={{ color: C.sub }}>{x}</div>)}
             {cel.map((d, i) => !d ? <div key={i} /> : (
               <button type="button" key={d} onClick={() => escolher(d)} className="text-xs py-1.5 rounded-md hover:bg-gray-100"
-                style={d === sel ? { background: C.accent, color: "#fff", fontWeight: 700 } : d === h ? { color: C.accent, fontWeight: 700, boxShadow: `inset 0 0 0 1px ${C.accent}66` } : { color: C.text }}>{Number(d.slice(8))}</button>))}
+                style={d === sel ? { background: C.navy, color: "#fff", fontWeight: 700 } : d === h ? { color: C.navy, fontWeight: 700, boxShadow: `inset 0 0 0 1px ${C.navy}55` } : { color: C.text }}>{Number(d.slice(8))}</button>))}
           </div>
         </div>
       )}

@@ -171,7 +171,7 @@ function BotaoPortais({ ir }) {
 function BotaoTransmissao({ ir }) {
   return (
     <button onClick={() => ir({ v: "transmissao" })} title="Enviar documentos: o sistema identifica e leva cada um para o lugar certo"
-      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md"
+      className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md"
       style={{ background: C.accent, color: "#fff" }}>
       <Upload size={14} /> Transmissão
     </button>
@@ -570,7 +570,7 @@ function AnaliseMensal({ user, ano, setAno, abrir, abrirGrupo, abrirAlav, abrirI
           <button onClick={() => setAno(ano + 1)} disabled={ano >= new Date().getFullYear()} className="px-3 py-2 font-bold" style={{ color: C.sub, opacity: ano >= new Date().getFullYear() ? 0.3 : 1 }}>›</button>
         </div>
         {abrirIdent && <button onClick={() => abrirIdent(ano)} title={`Identificação de todos os lançamentos de ${ano} (dá para mudar as datas além do ano)`}
-          className="flex items-center justify-center rounded-lg font-bold text-lg" style={{ width: 42, height: 42, background: C.navy, color: "#fff" }}>I</button>}
+          className="ce-bt flex items-center justify-center rounded-lg font-bold text-lg" style={{ width: 42, height: 42, background: C.navy, color: "#fff" }}>I</button>}
         {abrirConferencia && <button onClick={() => abrirConferencia(ano)} title="Conferência de integração: o mesmo número em telas diferentes (Gestão, Matriz, Recebimentos, DRE, Alavancagem…)"
           className="flex items-center gap-1.5 px-3 rounded-lg text-sm font-semibold" style={{ height: 42, border: `1px solid ${C.line}`, background: C.panel, color: C.navy }}><ShieldCheck size={15} /> Conferência</button>}
         <div className="text-sm flex-1" style={{ color: C.sub }}>Clique no mês para abrir a DRE, a importação e a identificação.</div>
@@ -748,11 +748,11 @@ export function ImportarHistorico({ user, fechar, iniciais }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ background: C.panel2, borderTop: `1px solid ${C.line}`, borderRadius: "0 0 12px 12px" }}>
           {fim ? (
-            <button onClick={() => fechar(true)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Concluir</button>
+            <button onClick={() => fechar(true)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Concluir</button>
           ) : (
             <>
               <button onClick={() => fechar(false)} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-              <button disabled={!validos.length || !!st} onClick={() => enviar(false)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white"
+              <button disabled={!validos.length || !!st} onClick={() => enviar(false)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white"
                 style={{ background: C.accent, opacity: !validos.length || st ? 0.5 : 1 }}>
                 Importar {validos.reduce((s, m) => s + m.n, 0).toLocaleString("pt-BR")} lançamentos ({validos.length} {validos.length === 1 ? "mês" : "meses"})
               </button>
@@ -882,7 +882,7 @@ function DreMes({ user, comp, setComp, abrirConta, semSeletor }) {
               <div className="text-sm font-bold" style={{ color: C.navy }}>Concentração por conta-caixa</div>
               <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
                 {[["D", "Despesas"], ["C", "Receitas"]].map(([k, t]) => (
-                  <button key={k} onClick={() => { setLado(k); setSel(null); }} className="px-3 py-1.5 text-sm" style={{ background: lado === k ? C.navy : C.panel, color: lado === k ? "#fff" : C.sub }}>{t}</button>
+                  <button key={k} onClick={() => { setLado(k); setSel(null); }} className="px-3 py-1.5 text-sm" style={{ background: lado === k ? "#E9EDF3" : C.panel, color: lado === k ? "#001E41" : C.sub }}>{t}</button>
                 ))}
               </div>
             </div>
@@ -909,7 +909,7 @@ function DreMes({ user, comp, setComp, abrirConta, semSeletor }) {
               <div className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
                 <span style={{ width: 12, height: 12, borderRadius: 3, background: fSel.cor }} />
                 <div className="flex-1 font-bold text-sm">{fSel.codigo} {fSel.rotulo} · {itensSel.length} lançamento(s) · {moeda(fSel.valor)}</div>
-                <button onClick={() => abrirConta(sel === "sem" ? "_sem" : sel)} className="flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>
+                <button onClick={() => abrirConta(sel === "sem" ? "_sem" : sel)} className="ce-bt flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>
                   <Tag size={12} /> Abrir na identificação
                 </button>
                 <button onClick={() => setSel(null)} style={{ color: C.sub }}><X size={16} /></button>
@@ -1064,7 +1064,7 @@ function DreGerencial({ user, comp, setComp, abrirConta }) {
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
           {[["dre", "DRE gerencial"], ["concentracao", "Concentração"], ["depara", "De–para das contas"]].map(([k, t]) => (
             <button key={k} onClick={() => setVista(k)} className="px-3 py-1.5 text-sm"
-              style={{ background: vista === k ? C.navy : C.panel, color: vista === k ? "#fff" : C.sub }}>{t}</button>
+              style={{ background: vista === k ? "#E9EDF3" : C.panel, color: vista === k ? "#001E41" : C.sub }}>{t}</button>
           ))}
         </div>
         {salvando && <Loader2 size={15} className="animate-spin" style={{ color: C.accent }} />}
@@ -1332,7 +1332,7 @@ function PedidosPainelModal({ titulo, k, lista, mes, onClose }) {
   return (
     <Modal titulo={titulo} icone={Search} onClose={onClose} largura={980}>
       <div className="flex justify-end mb-2">
-        <button onClick={baixar} disabled={gerando} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60" style={{ background: "#E7F6EE", color: "#12A150", border: "1px solid #12A15055" }}>
+        <button onClick={baixar} disabled={gerando} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60" style={{ background: "#E7F6EE", color: "#12A150", border: "1px solid #12A15055" }}>
           {gerando ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Baixar Excel
         </button>
       </div>
@@ -1520,11 +1520,11 @@ function PainelPrevisao({ user, comp, setComp }) {
         {/* v385 — painéis salvos ficam só ao lado de Informações relevantes; previsto × realizado na guia da Análise financeira */}
         {ok && <span className="text-xs font-semibold" style={{ color: C.green }}>{ok}</span>}
         <button disabled={atualizando || salvando} onClick={atualizar} title="Puxa os valores mais recentes: contas a pagar e a receber e pedidos do PCP"
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.blue}`, color: C.blue, background: C.panel, opacity: atualizando ? 0.6 : 1 }}>
+          className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.blue}`, color: C.blue, background: C.panel, opacity: atualizando ? 0.6 : 1 }}>
           <RefreshCw size={15} className={atualizando ? "animate-spin" : ""} /> {atualizando ? "Atualizando…" : "Atualizar"}
         </button>
         <button disabled={salvando} onClick={() => salvar(true)} title="Grava e guarda este painel com a data de hoje"
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: salvando ? 0.45 : 1 }}>
+          className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: salvando ? 0.45 : 1 }}>
           {salvando ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Salvar painel
         </button>
       </div>
@@ -1772,7 +1772,7 @@ function PainelPrevisao({ user, comp, setComp }) {
       {/* v356 — listas que compõem os valores do card de atrasados e prioridades */}
       {modal?.tipo === "listaPrior" && (
         <Modal titulo={`Prioridade do mês · ${brl(calc.tP)}`} icone={AlertTriangle} onClose={() => setModal(null)} largura={760}>
-          <div className="flex justify-end mb-2"><button onClick={() => setModal({ tipo: "prioridade" })} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Selecionar</button></div>
+          <div className="flex justify-end mb-2"><button onClick={() => setModal({ tipo: "prioridade" })} className="ce-bt flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Selecionar</button></div>
           <ListaTitulos itens={calc.prior} vazio="Nenhuma conta escolhida. Use Selecionar para marcar as atrasadas que serão pagas no mês." />
         </Modal>
       )}
@@ -1788,7 +1788,7 @@ function PainelPrevisao({ user, comp, setComp }) {
       )}
       {modal?.tipo === "listaQuit" && (
         <Modal titulo={`Quitação provável · ${brl(calc.tQ)}`} icone={Search} onClose={() => setModal(null)} largura={760}>
-          <div className="flex justify-end mb-2"><button onClick={() => setModal({ tipo: "receberAtrasados" })} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Selecionar</button></div>
+          <div className="flex justify-end mb-2"><button onClick={() => setModal({ tipo: "receberAtrasados" })} className="ce-bt flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Selecionar</button></div>
           <ListaTitulos itens={calc.quit} vazio="Nenhum atrasado escolhido. Use Selecionar para marcar os que devem entrar no mês." />
         </Modal>
       )}
@@ -2267,7 +2267,7 @@ function CardDoc({ c, user, comp, onArquivos, onExcluir, onMudou, onOfx, onExclu
               </div>
               {alterado && (
                 <button onClick={salvarJust} disabled={salvando}
-                  className="flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold"
+                  className="ce-bt flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold"
                   style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
                   <Save size={12} /> {texto.trim() ? "Salvar" : "Remover"}
                 </button>
@@ -2309,7 +2309,7 @@ function SenhaModal({ info, onClose, onEnviar }) {
         )}
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2, color: C.text }}>Cancelar</button>
-          <button disabled={!senha} onClick={() => onEnviar(senha, salvar, rotulo)} className="px-4 py-2 rounded-lg text-sm font-semibold"
+          <button disabled={!senha} onClick={() => onEnviar(senha, salvar, rotulo)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold"
             style={{ background: C.accent, color: "#fff", opacity: senha ? 1 : 0.5 }}>Abrir e enviar</button>
         </div>
       </div>
@@ -2373,7 +2373,7 @@ function LoteModal({ itens, tipos, comp, onReenviar, onClose }) {
                     <input type="password" placeholder="Senha do PDF" value={senhas[i] || ""} onChange={(e) => setSenhas((s) => ({ ...s, [i]: e.target.value }))}
                       className="flex-1 px-2 py-1 text-xs rounded" style={{ border: `1px solid ${C.line}` }} />
                     <button disabled={!senhas[i]} onClick={() => onReenviar(i, { senha: senhas[i], salvarSenha: true, rotuloSenha: "" })}
-                      className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: senhas[i] ? 1 : 0.5 }}>
+                      className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: senhas[i] ? 1 : 0.5 }}>
                       Abrir e salvar senha
                     </button>
                   </div>
@@ -2386,7 +2386,7 @@ function LoteModal({ itens, tipos, comp, onReenviar, onClose }) {
                       {tipos.map((t) => <option key={t.id} value={t.id}>{t.banco} · {t.documento}</option>)}
                     </select>
                     <button disabled={!escolha[i]} onClick={() => onReenviar(i, { tipoId: Number(escolha[i]) })}
-                      className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: escolha[i] ? 1 : 0.5 }}>
+                      className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: escolha[i] ? 1 : 0.5 }}>
                       Enviar
                     </button>
                   </div>
@@ -2396,7 +2396,7 @@ function LoteModal({ itens, tipos, comp, onReenviar, onClose }) {
           })}
         </div>
         <div className="px-5 py-3 flex justify-end" style={{ borderTop: `1px solid ${C.line}` }}>
-          <button onClick={onClose} disabled={processando} className="px-4 py-2 rounded-lg text-sm font-semibold"
+          <button onClick={onClose} disabled={processando} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold"
             style={{ background: C.accent, color: "#fff", opacity: processando ? 0.5 : 1 }}>Concluir</button>
         </div>
       </div>
@@ -2446,7 +2446,7 @@ function Senhas({ user }) {
           <div className="text-xs mb-1" style={{ color: C.sub }}>Senha</div>
           <input value={senha} onChange={(e) => setSenha(e.target.value)} type="password" className="w-full px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}` }} />
         </div>
-        <button onClick={add} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+        <button onClick={add} className="ce-bt ce-bt-p flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
           <Plus size={15} /> Adicionar
         </button>
         {erro && <div className="w-full text-xs" style={{ color: C.red }}>{erro}</div>}
@@ -2664,11 +2664,11 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
           ? <div className="px-3 py-2 rounded-lg font-semibold" style={{ border: `1px solid ${C.line}`, background: C.panel }}>Ano {ano}</div>
           : <SeletorMes comp={comp} setComp={setComp} />}
         {dados?.arquivosPendentes > 0 && (
-          <button onClick={lerPendentes} disabled={lendo} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>
+          <button onClick={lerPendentes} disabled={lendo} className="ce-bt ce-bt-p flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>
             {lendo ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Ler {dados.arquivosPendentes} arquivo(s) pendente(s)
           </button>
         )}
-        <button onClick={() => setModal({ tipo: "novo" })} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>
+        <button onClick={() => setModal({ tipo: "novo" })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: C.panel }}>
           <Plus size={15} /> Lançamento
         </button>
         {tot.pend > 0 && (
@@ -2677,7 +2677,7 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
           </button>
         )}
         {dados && (
-          <button onClick={() => setModal({ tipo: "ia" })} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>
+          <button onClick={() => setModal({ tipo: "ia" })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>
             <Sparkles size={15} style={{ color: C.accent }} /> Análise profunda
           </button>
         )}
@@ -2736,7 +2736,7 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
             Veio de <b>{nomeGrupoDre || grupoDre}</b> da DRE — as contas-caixa desse grupo estão no topo da lista.
           </span>
           <button onClick={() => setSoGrupo((v) => !v)} className="ml-auto px-3 py-1 rounded text-xs font-semibold"
-            style={{ background: soGrupo ? C.accent : C.panel, color: soGrupo ? "#fff" : C.accent, border: `1px solid ${C.accent}` }}>
+            style={{ background: soGrupo ? "#E9EDF3" : C.panel, color: C.navy, border: `1px solid ${C.accent}` }}>
             {soGrupo ? "Mostrando só este grupo" : "Mostrar só este grupo"}
           </button>
         </div>
@@ -2800,7 +2800,7 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
         })()}
         <div className={`flex rounded-lg overflow-hidden ${(dados?.contas || []).some((c) => String(c.id) === fConta && c.codigo === "3000000") ? "" : "ml-auto"}`} style={{ border: `1px solid ${C.line}` }}>
           {[["banco", "Por banco"], ["conta", "Por conta-caixa"]].map(([k, t]) => (
-            <button key={k} onClick={() => setAgrupar(k)} className="px-3 py-1.5 text-sm" style={{ background: agrupar === k ? C.navy : C.panel, color: agrupar === k ? "#fff" : C.sub }}>{t}</button>
+            <button key={k} onClick={() => setAgrupar(k)} className="px-3 py-1.5 text-sm" style={{ background: agrupar === k ? "#E9EDF3" : C.panel, color: agrupar === k ? "#001E41" : C.sub }}>{t}</button>
           ))}
         </div>
       </div>
@@ -2808,7 +2808,7 @@ function Identificacao({ user, comp, setComp, contaInicial, ano, grupoDre, nomeG
       {sel.size > 0 && (
         <div className="flex items-center gap-3 px-4 py-2 mb-3 rounded-lg sticky top-0 z-10" style={{ background: C.navy, color: "#fff" }}>
           <div className="text-sm font-semibold">{sel.size} selecionado(s) · R$ {brl(somaSel)}</div>
-          <button onClick={() => setModal({ tipo: "identificar", itens: visiveis.filter((l) => sel.has(l.id)) })} className="flex items-center gap-1 px-3 py-1 rounded text-sm font-semibold" style={{ background: C.green }}>
+          <button onClick={() => setModal({ tipo: "identificar", itens: visiveis.filter((l) => sel.has(l.id)) })} className="ce-bt flex items-center gap-1 px-3 py-1 rounded text-sm font-semibold" style={{ background: C.green }}>
             <Tag size={14} /> Identificar
           </button>
           {visiveis.some((l) => sel.has(l.id) && l.contaId) && (
@@ -3092,7 +3092,7 @@ function VinculoModal({ grupo, porId, lancamentos, onClose, onConfirmar }) {
       )}
       <div className="flex justify-end gap-2 mt-4">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Cancelar</button>
-        <button disabled={!sel.size} onClick={() => onConfirmar([...sel])} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: sel.size ? 1 : 0.5 }}>Vincular</button>
+        <button disabled={!sel.size} onClick={() => onConfirmar([...sel])} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: sel.size ? 1 : 0.5 }}>Vincular</button>
       </div>
     </Modal>
   );
@@ -3256,10 +3256,10 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
           <div className="flex items-center justify-between mb-3">
             <div className="text-sm" style={{ color: C.sub }}>{lista.length ? "Análises salvas deste mês. Abra uma anterior (sem custo) ou faça uma nova." : "Nenhuma análise salva neste mês."}</div>
             <div className="flex gap-2">
-              <button onClick={() => rodar()} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
+              <button onClick={() => rodar()} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
                 <Sparkles size={15} /> Nova análise profunda
               </button>
-              <button onClick={() => rodar({ ia: true })} title="Use só se a análise profunda não resolver (tem custo)" className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}>
+              <button onClick={() => rodar({ ia: true })} title="Use só se a análise profunda não resolver (tem custo)" className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}>
                 <Wand2 size={15} /> Analisar com IA
               </button>
             </div>
@@ -3271,7 +3271,7 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
                 <div className="font-semibold">{dataHora(a.createdAt)}{i === 0 && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.accentSoft, color: C.accent }}>mais recente</span>}</div>
                 <div className="text-xs" style={{ color: C.sub }}>{a.usuarioNome || "—"} · {a.nSugestoes} sugestão(ões) · {a.nIncong} incongruência(s) · {a.ia ? "com IA" : "análise profunda"}</div>
               </div>
-              <button onClick={() => abrir(a.id)} className="px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Abrir</button>
+              <button onClick={() => abrir(a.id)} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Abrir</button>
               <button onClick={() => excluir(a.id)} title="Apagar" style={{ color: C.sub }}><Trash2 size={15} /></button>
             </div>
           ))}
@@ -3285,8 +3285,8 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
               {d.salva && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: C.blueSoft, color: C.blue }}>salva{d.resolvidas ? ` · ${d.resolvidas} já resolvida(s)` : ""}</span>}
             </div>
             <button onClick={listar} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.text }}>Análises anteriores</button>
-            <button onClick={() => rodar()} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Sparkles size={13} /> Nova análise profunda</button>
-            <button onClick={() => rodar({ ia: true })} title="Use só se a análise profunda não resolver (tem custo)" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}><Wand2 size={13} /> Analisar com IA</button>
+            <button onClick={() => rodar()} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}><Sparkles size={13} /> Nova análise profunda</button>
+            <button onClick={() => rodar({ ia: true })} title="Use só se a análise profunda não resolver (tem custo)" className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}><Wand2 size={13} /> Analisar com IA</button>
           </div>
           <div className="text-xs mb-3 flex flex-wrap gap-3" style={{ color: C.sub }}>
             <span>Base: <b>{d.historico.toLocaleString("pt-BR")}</b> identificações de outros meses</span>
@@ -3353,7 +3353,7 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
                 </table>
               </div>
               <div className="flex justify-end mt-4">
-                <button onClick={aplicar} disabled={!marcados.length || salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+                <button onClick={aplicar} disabled={!marcados.length || salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
                   style={{ background: C.accent, opacity: !marcados.length || salvando ? 0.5 : 1 }}>
                   {salvando ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                   Identificar {marcados.reduce((n, s) => n + s.qtd, 0)} lançamento(s)
@@ -3377,7 +3377,7 @@ function AnaliseIAModal({ user, comp, contas, todas, onClose }) {
                     <td className="px-2 py-1.5" style={{ minWidth: 220 }}><ContaPicker contas={contas} value={it.contaSugeridaId} onChange={(id) => setInc((l) => l.map((x) => (x.i === it.i ? { ...x, contaSugeridaId: id } : x)))} /></td>
                     <td className="px-2 py-1.5" style={{ color: C.sub, maxWidth: 260 }}>{it.motivo}<div className="text-[9px] mt-0.5">{it.fonte}</div></td>
                     <td className="px-2 py-1.5 whitespace-nowrap">
-                      <button onClick={() => trocar(it)} disabled={!it.contaSugeridaId} className="px-2 py-1 rounded font-semibold text-white mr-1" style={{ background: C.accent, opacity: it.contaSugeridaId ? 1 : 0.4 }}>Trocar</button>
+                      <button onClick={() => trocar(it)} disabled={!it.contaSugeridaId} className="ce-bt px-2 py-1 rounded font-semibold text-white mr-1" style={{ background: C.accent, opacity: it.contaSugeridaId ? 1 : 0.4 }}>Trocar</button>
                       <button onClick={() => ignorar(it)} className="px-2 py-1 rounded" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Ignorar</button>
                     </td>
                   </tr>
@@ -3493,7 +3493,7 @@ function IdentificarModal({ user, itens, contas, onClose, onSalvo }) {
       {erro && <div className="text-xs mt-3" style={{ color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Cancelar</button>
-        <button onClick={salvar} disabled={salvando} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
+        <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           {salvando ? "Salvando…" : criarRegra && marcadas.length ? `Identificar e salvar ${marcadas.length} palavra(s)-chave` : "Identificar"}
         </button>
       </div>
@@ -3556,7 +3556,7 @@ function EditarLancModal({ user, comp, lanc, bancos, contas, onClose, onSalvo })
       {erro && <div className="text-xs mt-3" style={{ color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Cancelar</button>
-        <button onClick={salvar} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+        <button onClick={salvar} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
       </div>
     </Modal>
   );
@@ -3601,7 +3601,7 @@ function DesmembrarModal({ user, lanc, contas, onClose, onSalvo }) {
       {erro && <div className="text-xs mt-3" style={{ color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Cancelar</button>
-        <button onClick={salvar} disabled={Math.abs(resto) >= 0.005} className="px-4 py-2 rounded-lg text-sm font-semibold"
+        <button onClick={salvar} disabled={Math.abs(resto) >= 0.005} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.accent, color: "#fff", opacity: Math.abs(resto) >= 0.005 ? 0.5 : 1 }}>Desmembrar</button>
       </div>
     </Modal>
@@ -3640,7 +3640,7 @@ function PlanoContas({ user }) {
           <div className="text-xs mb-1" style={{ color: C.sub }}>Nome</div>
           <input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} className="w-full px-3 py-2 rounded-lg text-sm uppercase" style={{ border: `1px solid ${C.line}` }} />
         </div>
-        <button onClick={add} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Adicionar</button>
+        <button onClick={add} className="ce-bt ce-bt-p flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Adicionar</button>
         {erro && <div className="w-full text-xs" style={{ color: C.red }}>{erro}</div>}
       </div>
       <BuscaLista value={busca} onChange={setBusca} placeholder="Buscar conta…" rotulo="" className="w-72 mb-3" />   {/* v994 */}
@@ -3660,7 +3660,7 @@ function PlanoContas({ user }) {
                 <td colSpan={5} className="px-4 py-2"><div className="flex items-center gap-3">
                   <input value={e.codigo} onChange={(ev) => setEdit({ ...edit, [c.id]: { ...e, codigo: ev.target.value } })} className="px-2 py-1 rounded text-sm" style={{ border: `1px solid ${C.line}`, width: 100 }} />
                   <input value={e.nome} onChange={(ev) => setEdit({ ...edit, [c.id]: { ...e, nome: ev.target.value } })} className="flex-1 px-2 py-1 rounded text-sm uppercase" style={{ border: `1px solid ${C.line}` }} />
-                  <button onClick={() => salvar(c, e)} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+                  <button onClick={() => salvar(c, e)} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
                   <button onClick={() => setEdit((x) => { const n = { ...x }; delete n[c.id]; return n; })} style={{ color: C.sub }}><X size={15} /></button>
                 </div></td>
               ) : (
@@ -3725,7 +3725,7 @@ function Regras({ user, comp }) {
         Por isso as mais específicas (nome de fornecedor) devem ficar acima das genéricas (TARIFA, JUROS…). Identificações feitas à mão nunca são alteradas.
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <button onClick={() => setModal({})} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+        <button onClick={() => setModal({})} className="ce-bt ce-bt-p flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
           <Plus size={15} /> Nova palavra-chave
         </button>
         <div className="flex items-center rounded-lg px-2" style={sel2}>
@@ -3868,7 +3868,7 @@ function RegraModal({ user, comp, regra, contas, onClose, onSalvo }) {
       <div className="mt-4 rounded-lg p-3" style={{ border: `1px dashed ${C.line}` }}>
         <div className="flex items-center justify-between">
           <div className="text-xs" style={{ color: C.sub }}>Veja quais lançamentos de {nomeComp(comp)} esta palavra-chave pegaria.</div>
-          <button onClick={testar} className="flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}><FlaskConical size={13} /> Testar</button>
+          <button onClick={testar} className="ce-bt flex items-center gap-1 px-3 py-1 rounded text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}><FlaskConical size={13} /> Testar</button>
         </div>
         {teste && (
           <div className="mt-2">
@@ -3890,7 +3890,7 @@ function RegraModal({ user, comp, regra, contas, onClose, onSalvo }) {
       {erro && <div className="text-xs mt-3" style={{ color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Cancelar</button>
-        <button onClick={salvar} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
+        <button onClick={salvar} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>
       </div>
     </Modal>
   );
@@ -4091,7 +4091,7 @@ function Contabilidade({ user, comp, setComp, irRecebimentos }) {
                 <Download size={15} /> Baixar ZIP
               </a>
               <button onClick={enviar} disabled={enviando || !docs.length || !d.emailPronto}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+                className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
                 style={{ background: C.accent, color: "#fff", opacity: enviando || !docs.length || !d.emailPronto ? 0.5 : 1 }}>
                 {enviando ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />} {enviando ? "Enviando…" : "Enviar por e-mail"}
               </button>
@@ -4371,7 +4371,7 @@ function SugestoesNf({ linha, user, onClose, onAplicado }) {
                 <span style={{ color: C.sub }}> · {s.motivo}{s.cliente ? "" : " · outro cliente"}</span>
                 <div className={s.desconto ? "" : "truncate"} style={{ color: C.sub }}>{s.nfs.map((x) => `${x.numero ? `NF ${x.numero}` : "conta"}: R$ ${brl(x.valor)}${x.valorNf && x.valorNf !== x.valor ? ` de R$ ${brl(x.valorNf)}` : ""}${x.emissao ? ` · emitida ${dBR(x.emissao)}` : ""}${x.tipo ? ` · ${x.tipo}` : ""}`).join(" | ")}</div>
               </div>
-              <button disabled={ap} onClick={() => aplicar(s.nfs, s.desconto)} className="px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
+              <button disabled={ap} onClick={() => aplicar(s.nfs, s.desconto)} className="ce-bt px-2 py-1 rounded-md font-semibold text-white" style={{ background: C.accent }}>{s.nfs.length > 1 ? `Usar (divide em ${s.nfs.length})` : "Usar"}</button>
             </div>))}
           <div className="font-bold mt-3 mb-1" style={{ color: C.navy }}>NFs {r.grupo ? `do grupo ${r.grupo}` : "do cliente"} com saldo a receber ({r.abertas.length})</div>
           {!r.abertas.length ? <div style={{ color: C.sub }}>Nenhuma NF em aberto encontrada para este cliente{!r.cnpj ? " (sem CNPJ/nome reconhecido — preencha o CNPJ da linha)" : ""}.</div> : (
@@ -4442,7 +4442,7 @@ function LixeiraRecebimentos({ user, comp, onClose, onRestaurou }) {
                   <td className="px-1">{x.excluidoPor || "—"}</td>
                   <td className="px-1">{x.diasRestantes} dia(s)</td>
                   <td className="px-1 text-right">
-                    <button onClick={() => restaurar(x)} disabled={rest === x.id} className="flex items-center gap-1 px-2 py-1 rounded-lg font-semibold text-white" style={{ background: C.navy }}>
+                    <button onClick={() => restaurar(x)} disabled={rest === x.id} className="ce-bt flex items-center gap-1 px-2 py-1 rounded-lg font-semibold text-white" style={{ background: C.navy }}>
                       {rest === x.id ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />} Restaurar</button>
                   </td>
                 </tr>))}
@@ -4632,7 +4632,7 @@ function Recebimentos({ user, comp, setComp }) {
           {semCnpj > 0 && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${semCnpj} sem CNPJ`} />}
           {(d.linhas || []).some((l) => l.nfSugerida) && <Pilula cor={C.yellow} bg={C.yellowSoft} txt={`${d.linhas.filter((l) => l.nfSugerida).length} NF(s) sugerida(s) em amarelo — confira`} />}
           {sel.size > 0 && (
-            <button onClick={excluirSel} className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>
+            <button onClick={excluirSel} className="ce-bt ce-bt-r flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>
               <Trash2 size={12} /> Excluir {sel.size} selecionada(s)
             </button>
           )}
@@ -4823,7 +4823,7 @@ function CruzarIAModal({ user, dados, onClose, onAplicado }) {
       <div className="flex justify-end gap-2 mt-4">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
         <button onClick={aplicar} disabled={salvando || !marcados.size}
-          className="px-4 py-2 rounded-lg text-sm font-semibold"
+          className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.accent, color: "#fff", opacity: salvando || !marcados.size ? 0.5 : 1 }}>
           {salvando ? "Aplicando…" : `Aplicar ${marcados.size} linha(s)`}
         </button>

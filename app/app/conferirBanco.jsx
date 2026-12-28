@@ -62,7 +62,7 @@ export default function ConferirBanco({ user, onClose, onEditar }) {
           {arqs.length > 0 && <div className="flex flex-wrap gap-2 mt-2">{arqs.map((a, k) => (
             <span key={k} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-xs" style={{ border: `1px solid ${C.line}` }}>{a.nome}
               <button onClick={() => setArqs((l) => l.filter((_, j) => j !== k))} style={{ color: C.red }}><X size={12} /></button></span>))}
-            <button onClick={conferir} disabled={lendo} className="ml-auto flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: lendo ? 0.6 : 1 }}>
+            <button onClick={conferir} disabled={lendo} className="ce-bt ce-bt-p ml-auto flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: lendo ? 0.6 : 1 }}>
               {lendo ? <><Loader2 size={14} className="animate-spin" /> Lendo e conferindo…</> : "Conferir"}</button>
           </div>}
           {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}

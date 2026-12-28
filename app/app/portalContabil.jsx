@@ -73,7 +73,7 @@ export default function PortalContabil({ user }) {
               <label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-e">Sua senha do ERP (para confirmar)</label>
               <input id="pc-e" type="password" value={senhaErp} onChange={(e) => setSenhaErp(e.target.value)} autoComplete="current-password" className="w-full px-3 py-2 rounded-lg text-sm mb-3" style={inp} />
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={!!st || !senhaErp || (!usuario.trim() && !d.usuario) || (!senha && !d.temSenha)} className={btn} style={{ background: C.accent, color: "#fff" }}>{st === "SALVAR" && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
+                <button type="submit" disabled={!!st || !senhaErp || (!usuario.trim() && !d.usuario) || (!senha && !d.temSenha)} className={`ce-bt ce-bt-p ${btn}`} style={{ background: C.accent, color: "#fff" }}>{st === "SALVAR" && <Loader2 size={14} className="animate-spin" />} Salvar e testar</button>
                 {d.temSenha && <button type="button" disabled={!!st || !senhaErp} onClick={async () => { if (await confirmar("Apagar o acesso ao portal? A leitura diária para.")) acao("APAGAR", { senhaErp }); }} className={btn} style={{ border: `1px solid ${C.line}`, color: C.red }}><Trash2 size={14} /> Apagar</button>}
               </div>
               <div className="text-xs mt-3" style={{ color: C.sub }}>A senha fica criptografada e não aparece mais na tela.{d.salvoEm ? ` Salva em ${hora(d.salvoEm)} por ${d.salvoPor || "—"}.` : ""}</div>
@@ -90,11 +90,11 @@ export default function PortalContabil({ user }) {
             <form className="flex flex-wrap gap-2 mb-3 items-end" onSubmit={(e) => { e.preventDefault(); acao("LER", { codigo }); }}>
               <div><label className="block text-xs mb-1" style={{ color: C.sub }} htmlFor="pc-c">Código de verificação</label>
                 <input id="pc-c" value={codigo} onChange={(e) => setCodigo(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className="px-3 py-2 rounded-lg text-sm" style={{ ...inp, width: 150 }} /></div>
-              <button type="submit" disabled={!!st || codigo.length < 4} className={btn} style={{ background: C.accent, color: "#fff" }}>Confirmar código</button>
+              <button type="submit" disabled={!!st || codigo.length < 4} className={`ce-bt ce-bt-p ${btn}`} style={{ background: C.accent, color: "#fff" }}>Confirmar código</button>
             </form>
           )}
           <div className="flex flex-wrap gap-2">
-            {d.podeAcesso && d.temSenha && <button disabled={!!st} onClick={() => acao("LER")} className={btn} style={{ border: `1px solid ${C.accent}`, color: C.accent }}>{st === "LER" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {st === "LER" ? "Lendo o portal…" : "Ler agora"}</button>}
+            {d.podeAcesso && d.temSenha && <button disabled={!!st} onClick={() => acao("LER")} className={`ce-bt ce-bt-p ${btn}`} style={{ border: `1px solid ${C.accent}`, color: C.accent }}>{st === "LER" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {st === "LER" ? "Lendo o portal…" : "Ler agora"}</button>}
             <button disabled={!!st} onClick={() => arq.current?.click()} className={btn} style={{ border: `1px solid ${C.line}`, color: C.text }}>{st === "ENVIAR" ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Enviar guias em PDF</button>
             <input ref={arq} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => enviar(e.target.files)} />
           </div>
@@ -110,7 +110,7 @@ export default function PortalContabil({ user }) {
             <li>Logado em contato@meridianpro.com.br, abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer" className="underline" style={{ color: C.blue }}>um projeto novo do Apps Script</a>, apague o que estiver lá e cole.</li>
             <li>Salve, escolha a função <b>instalar</b>, clique em Executar e autorize.</li>
           </ol>}
-          <button disabled={!!st || !senhaErp} onClick={copiarScript} className={btn} style={{ border: `1px solid ${C.accent}`, color: C.accent }}>{copiado ? "Copiado" : "Copiar script"}</button>
+          <button disabled={!!st || !senhaErp} onClick={copiarScript} className={`ce-bt ce-bt-p ${btn}`} style={{ border: `1px solid ${C.accent}`, color: C.accent }}>{copiado ? "Copiado" : "Copiar script"}</button>
           <div className="text-xs mt-2" style={{ color: C.sub }}>O script só procura a mensagem da Thomson Reuters quando há login esperando, e envia apenas os 6 dígitos. O ERP não guarda a senha do e-mail.</div>
         </div>
       )}

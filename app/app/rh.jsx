@@ -76,7 +76,7 @@ export default function Rh({ user }) {
       {tela === "inicio" && (
         <div className="flex justify-end mb-3">
           <button onClick={() => setTela("transmissao")} title="Enviar documentos (TRCT, cartões de ponto, folha, guias…): o sistema identifica e leva cada um para o lugar certo"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md" style={{ background: C.accent, color: "#fff" }}>
+            className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-shadow hover:shadow-md" style={{ background: C.accent, color: "#fff" }}>
             <Upload size={14} /> Transmissão
           </button>
         </div>
@@ -180,7 +180,7 @@ function Calendario({ user, cal, onAnexar, onMudou }) {
           {!ver.anexos.length && <div className="text-xs" style={{ color: C.sub }}>Nenhum arquivo.</div>}
         </div>
         <div className="flex justify-end mt-3">
-          <button onClick={() => { setVer(null); onAnexar?.(null); }} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={13} /> Enviar outro documento</button>
+          <button onClick={() => { setVer(null); onAnexar?.(null); }} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={13} /> Enviar outro documento</button>
         </div>
       </Modal>}
     </div>
@@ -200,7 +200,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {EMPRESAS.map(([k, t]) => (
           <button key={k} onClick={() => setEmp(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={emp === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+            style={emp === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
         ))}
         <select value={mostrar} onChange={(e) => setMostrar(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
           <option value="ATIVOS">Ativos</option><option value="DESLIGADOS">Desligados</option>
@@ -211,7 +211,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
         </div>
         <div className="flex-1" />
         <button onClick={() => setEdit({ novo: true, pessoa: { nome: "", cargo: "", depto: emp === "NORT" ? "NORT" : "COS", regime: "CLT", salario: 0, bonus: 0, vt: 287.5, descontaVt: true, vr: 100, ps: 54.9, assPct: 0.05, saldoLivre: 0, rFerias: 0, adiantamento: false, admissao: new Date().toISOString().slice(0, 10), obs: "" } })}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><UserPlus size={15} /> Admitir funcionário</button>
+          className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><UserPlus size={15} /> Admitir funcionário</button>
       </div>
       <div className="text-[11px] mb-2" style={{ color: C.sub }}>
         É a mesma Matriz de custos do financeiro (última alteração: {d.atualizadaPor || "—"}). Toda mudança atualiza as contas de pessoal e avisa o financeiro e a operação.
@@ -282,7 +282,7 @@ function PessoaModal({ user, pessoa, novo, onClose, onSalvo }) {
         {!novo && p.ativo !== false && <button onClick={() => setDeslig({ demissao: new Date().toISOString().slice(0, 10), obs: p.obs || "" })} className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.red }}><UserMinus size={15} /> Desligar</button>}
         {!novo && p.ativo === false && <button onClick={() => enviar("REATIVAR")} className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.blue }}><Undo2 size={15} /> Reativar</button>}
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={() => enviar(novo ? "ADMITIR" : "EDITAR")} disabled={!!st} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+        <button onClick={() => enviar(novo ? "ADMITIR" : "EDITAR")} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
           {st && <Loader2 size={14} className="animate-spin" />} {novo ? "Admitir" : "Salvar"}
         </button>
       </>}>
@@ -324,7 +324,7 @@ function PessoaModal({ user, pessoa, novo, onClose, onSalvo }) {
             <label className="text-xs" style={{ color: C.sub }}>Motivo / observação<input value={deslig.obs} onChange={(e) => setDeslig((x) => ({ ...x, obs: e.target.value.toUpperCase() }))} className={inp} style={inpS} /></label>
           </div>
           <div className="flex gap-2 mt-2">
-            <button onClick={() => enviar("DESLIGAR", deslig)} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
+            <button onClick={() => enviar("DESLIGAR", deslig)} disabled={!!st} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
             <button onClick={() => setDeslig(null)} className="px-3 py-1.5 text-xs" style={{ color: C.sub }}>Cancelar</button>
           </div>
           <div className="text-[11px] mt-1" style={{ color: C.sub }}>Sai da Matriz ativa (fica no histórico), as contas de pessoal são recalculadas e o termo de rescisão pode ser anexado no carômetro.</div>
@@ -376,7 +376,7 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
       <div className="flex flex-wrap items-center gap-2 mb-4">
         {EMPRESAS.map(([k, t]) => (
           <button key={k} onClick={() => setEmp(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={emp === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+            style={emp === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
         ))}
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
@@ -384,7 +384,7 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
         </div>
         <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={desl} onChange={(e) => setDesl(e.target.checked)} /> desligados</label>
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
-          {[["cards", "Todos"], ["setor", "Por setor"]].map(([k, t]) => <button key={k} onClick={() => setVisao(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: visao === k ? C.navy : C.panel, color: visao === k ? "#fff" : C.sub }}>{t}</button>)}
+          {[["cards", "Todos"], ["setor", "Por setor"]].map(([k, t]) => <button key={k} onClick={() => setVisao(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: visao === k ? "#E9EDF3" : C.panel, color: visao === k ? "#001E41" : C.sub }}>{t}</button>)}
         </div>
         <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}>Ordenar por
           <select value={ordem} onChange={(e) => setOrdem(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
@@ -498,7 +498,7 @@ function FichaModal({ user, pessoa, onClose }) {
         {situacao === "DESLIGADO" && <button onClick={() => desligar("REATIVAR")} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.blue }}><Undo2 size={15} /> Reativar</button>}
         <span className="text-xs mr-auto" style={{ color: C.green }}>{msg}</span>
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Fechar</button>
-        <button onClick={salvar} disabled={!!st || !f} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar dados</button>
+        <button onClick={salvar} disabled={!!st || !f} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar dados</button>
       </>}>
       {!f ? <Loader2 size={16} className="animate-spin" /> : (
         <div className="flex gap-5">
@@ -523,7 +523,7 @@ function FichaModal({ user, pessoa, onClose }) {
                   <label className="text-xs" style={{ color: C.sub }}>Motivo / observação<input value={deslig.obs} onChange={(e) => setDeslig((x) => ({ ...x, obs: e.target.value.toUpperCase() }))} className={inp} style={inpS} /></label>
                 </div>
                 <div className="flex gap-2 mt-2">
-                  <button onClick={() => desligar("DESLIGAR")} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
+                  <button onClick={() => desligar("DESLIGAR")} disabled={!!st} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
                   <button onClick={() => setDeslig(null)} className="px-3 py-1.5 text-xs" style={{ color: C.sub }}>Cancelar</button>
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: C.sub }}>A Matriz e as contas de pessoal são atualizadas e o financeiro e a operação recebem o aviso. Anexe o termo de rescisão aqui na ficha.</div>
@@ -534,7 +534,7 @@ function FichaModal({ user, pessoa, onClose }) {
             <label className="text-xs block mb-2" style={{ color: C.sub }}>Link da pasta do funcionário
               <div className="flex gap-2">
                 <input value={dados.pastaLink || ""} onChange={(e) => setDados((x) => ({ ...x, pastaLink: e.target.value.trim() }))} placeholder="https://drive.google.com/…" className={inp} style={inpS} />
-                {/^https?:\/\//i.test(dados.pastaLink || "") && <a href={dados.pastaLink} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap self-end" style={{ background: C.accent, color: "#fff" }}>Abrir pasta</a>}
+                {/^https?:\/\//i.test(dados.pastaLink || "") && <a href={dados.pastaLink} target="_blank" rel="noreferrer" className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap self-end" style={{ background: C.accent, color: "#fff" }}>Abrir pasta</a>}
               </div>
             </label>
             <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
@@ -598,7 +598,7 @@ function FinanceiroRH({ user, d, onSalvo, onAnexar }) {
       {/* ações no topo */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <Soltar onArquivos={(fs) => onAnexar(fs)} dica="Solte">
-          <button onClick={() => setImp(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={15} /> Enviar documentos</button>
+          <button onClick={() => setImp(true)} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={15} /> Enviar documentos</button>
         </Soltar>
         <button onClick={() => setConta(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.line}` }}><Receipt size={15} /> Lançar conta a pagar</button>
         <div className="text-xs ml-2 flex-1" style={{ color: C.sub, minWidth: 260 }}>
@@ -663,7 +663,7 @@ function IfoodModal({ user, onClose, onSalvo }) {
       rodape={<>
         {falta && <span className="text-xs mr-auto" style={{ color: C.sub }}>{falta}</span>}
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={enviar} disabled={!!st || !!falta} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: falta ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Enviar</button>
+        <button onClick={enviar} disabled={!!st || !!falta} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: falta ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Enviar</button>
       </>}>
       <div className="text-xs mb-3" style={{ color: C.sub }}>Até o dia 25 de cada mês: o relatório de recargas sempre acompanhado do boleto (PDF) ou do PIX copia e cola, com a data de vencimento. A conta do iFood do mês é atualizada e o financeiro recebe uma mensagem.</div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
@@ -702,7 +702,7 @@ function ContaRHModal({ user, onClose, onSalvo }) {
       rodape={<>
         {falta && <span className="text-xs mr-auto" style={{ color: C.sub }}>{falta}</span>}
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={enviar} disabled={!!st || !!falta} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: falta ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Lançar</button>
+        <button onClick={enviar} disabled={!!st || !!falta} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: falta ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Lançar</button>
       </>}>
       <div className="text-xs mb-3" style={{ color: C.sub }}>A conta entra no contas a pagar sem conta-caixa — o financeiro preenche o rateio e recebe uma mensagem a cada conta lançada.</div>
       <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 2fr" }}>
@@ -759,7 +759,7 @@ function HorarioTrabalho({ user, h, onChange }) {
       <Clock size={15} style={{ color: C.yellow }} />
       <div className="text-xs flex-1" style={{ color: C.text }}><b>Horário de trabalho não cadastrado.</b> Sem ele, a pontualidade usa a jornada geral da empresa.</div>
       <button onClick={() => onChange({ desde: "", dias: [1, 2, 3, 4, 5], entrada: sugestao?.entrada || "07:00", saida: sugestao?.saida || "16:48", pausas: [{ nome: "ALMOÇO", ini: "12:00", fim: "13:00" }] })}
-        className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Cadastrar horário</button>
+        className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>Cadastrar horário</button>
     </div>
   );
   return (
@@ -775,7 +775,7 @@ function HorarioTrabalho({ user, h, onChange }) {
         vigente desde <input type="date" value={h.desde || ""} onChange={(ev) => set("desde", ev.target.value)} className={inpt} style={inpS} />
         <span className="flex gap-1 ml-1">{DIAS_CURTOS.map((t, i) => (
           <button key={i} onClick={() => set("dias", dias.includes(i) ? dias.filter((x) => x !== i) : [...dias, i].sort())} className="px-1.5 py-0.5 rounded text-[11px] font-semibold"
-            style={dias.includes(i) ? { background: C.navy, color: "#fff" } : { background: C.panel2, color: C.sub }}>{t}</button>
+            style={dias.includes(i) ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel2, color: C.sub }}>{t}</button>
         ))}</span>
       </div>
       <div className="text-[11px] font-semibold mb-1" style={{ color: C.sub }}>Pausas</div>

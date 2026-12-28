@@ -171,7 +171,7 @@ export default function PedidosAndamento({ user }) {
         </div>
         <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> mostrar faturados e cancelados</label>
         <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar pedido, cliente, grupo, vendedor…" className="px-3 py-1.5 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, minWidth: 240 }} />
-        <button onClick={exportar} disabled={!lista.length} title="Baixa em Excel o que a lista está mostrando (filtro, busca e ordem)" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold"
+        <button onClick={exportar} disabled={!lista.length} title="Baixa em Excel o que a lista está mostrando (filtro, busca e ordem)" className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold"
           style={{ color: C.green, border: `1px solid ${C.green}`, background: C.panel, opacity: lista.length ? 1 : 0.4 }}><Download size={14} /> Excel{lista.length ? ` (${lista.length})` : ""}</button>
         <div className="flex-1" />
       </div>
@@ -182,7 +182,7 @@ export default function PedidosAndamento({ user }) {
           <b style={{ color: C.navy }}>Conexão com o Cronograma</b>
           <label>Endereço <input value={conex.url} onChange={(e) => setConex({ ...conex, url: e.target.value })} placeholder="http://147.93.35.189:8124" className="w-full px-2 py-1 rounded mt-0.5" style={{ border: `1px solid ${C.line}` }} /></label>
           <label>Token (X-Api-Key){CR?.temToken ? ` — atual termina em …${CR.tokenFim}; deixe vazio para manter` : ""} <input type="password" value={conex.token} onChange={(e) => setConex({ ...conex, token: e.target.value })} className="w-full px-2 py-1 rounded mt-0.5" style={{ border: `1px solid ${C.line}` }} /></label>
-          <div className="flex gap-2"><button onClick={salvarConexao} className="px-3 py-1 rounded font-semibold text-white" style={{ background: C.accent }}>Salvar e ler</button><button onClick={() => setConex(null)} style={{ color: C.sub }}>cancelar</button></div>
+          <div className="flex gap-2"><button onClick={salvarConexao} className="ce-bt px-3 py-1 rounded font-semibold text-white" style={{ background: C.accent }}>Salvar e ler</button><button onClick={() => setConex(null)} style={{ color: C.sub }}>cancelar</button></div>
         </div>
       )}
       {conf && <ConferenciaPcp conf={conf} onFechar={() => setConf(null)} />}

@@ -98,7 +98,7 @@ export default function Fechamentos({ user }) {
               </div>
               {!fechado ? <>
                 <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> enviar e-mail ao cliente</label>
-                <button disabled={fechando} onClick={fechar} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: fechando ? 0.6 : 1 }}>{fechando ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} Fechar</button>
+                <button disabled={fechando} onClick={fechar} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: fechando ? 0.6 : 1 }}>{fechando ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} Fechar</button>
               </> : <button onClick={reabrir} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}><Unlock size={14} /> Reabrir</button>}
             </div>
           )}
@@ -123,7 +123,7 @@ function Grupo({ g, user, fechado, onEmitir }) {
         <span className="text-xs" style={{ color: C.sub }}>{g.nota ? "" : g.modelo === "NFSE" ? "NFS-e consolidada" : "NF-e consolidada"}</span>
         <span className="ml-auto flex items-center gap-2">
           {n ? <><Chip cor={C.green}>{n.numero}</Chip>{linkNf}</>
-            : !fechado && <button onClick={onEmitir} className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={13} /> Emitir {g.modelo === "NFSE" ? "NFS-e" : "NF-e"} {g.empresa}</button>}
+            : !fechado && <button onClick={onEmitir} className="ce-bt flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={13} /> Emitir {g.modelo === "NFSE" ? "NFS-e" : "NF-e"} {g.empresa}</button>}
           <b className="text-sm">{brl(g.total)}</b>
         </span>
       </div>
@@ -190,7 +190,7 @@ function EmitirModal({ d, chave, user, post, onClose }) {
               {res.boletos?.erros?.length > 0 && <div style={{ color: C.red }}>Boletos: {res.boletos.erros.join(" · ")}</div>}
               {res.email && <div style={{ color: res.email.ok ? C.green : C.amber }}>{res.email.ok ? "NF enviada ao e-mail do cliente." : `E-mail da NF: ${res.email.erro || "não enviado"}`}</div>}
               {res.titulos?.length > 0 && <div style={{ color: C.sub }}>Contas no financeiro NORT: {res.titulos.map((t) => `${br(t.venc)} ${brl(t.valor)}`).join(" · ")}</div>}
-              <button onClick={() => onClose(true)} className="px-4 py-2 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff" }}>OK</button>
+              <button onClick={() => onClose(true)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff" }}>OK</button>
             </div>
           ) : n && (
             <>
@@ -227,7 +227,7 @@ function EmitirModal({ d, chave, user, post, onClose }) {
               <div className="flex items-center gap-3 pt-2" style={{ borderTop: `1px solid ${C.line}` }}>
                 <label className="flex items-center gap-2"><span style={{ color: C.sub }}>Ambiente</span>
                   <select value={n.ambiente} onChange={(e) => up("ambiente", e.target.value)} className="px-2 py-1.5 rounded outline-none" style={iS}><option value="PRODUCAO">Produção</option><option value="HOMOLOGACAO">Homologação (teste)</option></select></label>
-                <button disabled={env} onClick={emitirJa} className="ml-auto flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff", opacity: env ? 0.6 : 1 }}>{env ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} Emitir</button>
+                <button disabled={env} onClick={emitirJa} className="ce-bt ce-bt-p ml-auto flex items-center gap-1.5 px-4 py-2 rounded-lg font-semibold" style={{ background: C.accent, color: "#fff", opacity: env ? 0.6 : 1 }}>{env ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} Emitir</button>
               </div>
             </>
           )}
@@ -282,10 +282,10 @@ function CardWhatsapp({ d }) {
       <div className="flex-1 min-w-[260px] space-y-2">
         <div className="font-bold flex items-center gap-1.5" style={{ color: C.navy }}><MessageCircle size={16} style={{ color: C.green }} /> Envio pelo WhatsApp</div>
         <div className="flex gap-2 flex-wrap">
-          <button onClick={copiarImg} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Copy size={13} /> Copiar imagem</button>
-          <button onClick={baixar} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Download size={13} /> Baixar imagem</button>
-          <button onClick={async () => { try { await navigator.clipboard.writeText(texto); alerta("Texto copiado."); } catch { alerta("Não consegui copiar."); } }} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Copy size={13} /> Copiar texto</button>
-          <a href={wa} target="_blank" rel="noopener" className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><MessageCircle size={13} /> Abrir WhatsApp</a>
+          <button onClick={copiarImg} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Copy size={13} /> Copiar imagem</button>
+          <button onClick={baixar} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Download size={13} /> Baixar imagem</button>
+          <button onClick={async () => { try { await navigator.clipboard.writeText(texto); alerta("Texto copiado."); } catch { alerta("Não consegui copiar."); } }} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.panel, color: C.navy, border: `1px solid ${C.navy}` }}><Copy size={13} /> Copiar texto</button>
+          <a href={wa} target="_blank" rel="noopener" className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><MessageCircle size={13} /> Abrir WhatsApp</a>
         </div>
         <pre className="text-xs p-3 rounded whitespace-pre-wrap" style={{ background: C.panel2, color: C.text, maxHeight: 320, overflowY: "auto" }}>{texto}</pre>
       </div>

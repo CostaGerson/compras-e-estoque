@@ -78,7 +78,7 @@ export default function FinAndamento({ user }) {
           Mesmos pedidos da Operação (só Meridian){d?.sync?.em ? ` · PCP lido ${new Date(d.sync.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}
           <button onClick={() => carregar(comp)} title="Atualizar" className="p-1 rounded" style={{ color: C.sub }}>{lendo ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}</button>
         </div>
-        {d && <button onClick={excel} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: C.panel }}><Download size={13} /> Excel ({lista.length})</button>}
+        {d && <button onClick={excel} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: C.panel }}><Download size={13} /> Excel ({lista.length})</button>}
       </div>
       {erro && <div className="text-sm mb-3" style={{ color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={15} className="animate-spin" /> Lendo a Operação…</div>}

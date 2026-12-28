@@ -101,7 +101,7 @@ export default function OsKmModal({ user, arquivos: files, onClose, onSalvo }) {
                           <option value="">— escolha —</option>
                           {d.prestadores.map((q) => <option key={q.id} value={q.id}>{q.nome}{q.nomeKm ? ` (KM ${q.nomeKm})` : ""}</option>)}
                         </select>
-                        <button type="button" onClick={() => setNovo(x)} title="Cadastrar terceirizado novo" className="shrink-0 flex items-center justify-center rounded"
+                        <button type="button" onClick={() => setNovo(x)} title="Cadastrar terceirizado novo" className="ce-bt shrink-0 flex items-center justify-center rounded"
                           style={{ width: 26, height: 26, background: C.accent, color: "#fff" }}><Plus size={14} /></button>
                       </div>
                       {x.prestadorId && !String(p?.chavePix || "").trim() && <input value={x.chavePix} onChange={(e) => alt(i, "chavePix", e.target.value)} placeholder="CHAVE PIX (vai para o cadastro)" className={`${inp} mt-1`} style={{ ...inpS, borderColor: x.chavePix ? C.line : C.yellow }} />}

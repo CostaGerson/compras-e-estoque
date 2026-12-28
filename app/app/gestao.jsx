@@ -81,9 +81,9 @@ export default function Gestao({ user, master, money, irMatriz, telaInicial }) {
 // v1716 — botão do topo da Gestão
 function BotaoTopo({ Ico, onClick, title, children }) {
   return (
-    <button onClick={onClick} title={title} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors bg-white hover:bg-slate-100"
+    <button onClick={onClick} title={title} className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors bg-white hover:bg-slate-100"
       style={{ border: `1px solid ${C.line}`, color: C.navy }}>
-      <Ico size={15} style={{ color: C.sub }} /> {children}
+      <Ico size={13} style={{ color: C.sub }} /> {children}
     </button>
   );
 }
@@ -127,20 +127,20 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
     <div>
       {/* período */}
       <div className="flex flex-wrap items-center gap-3 mb-5">
-        <div className="flex items-center gap-1 rounded-lg px-1 py-0.5" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-          <button onClick={() => andar(-1)} className="p-1.5" style={{ color: C.sub }} title="Mês anterior"><ChevronLeft size={16} /></button>
-          <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className="font-semibold outline-none bg-transparent" style={{ color: C.navy }}>
+        <div className="flex items-center gap-0.5 rounded-md text-xs" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
+          <button onClick={() => andar(-1)} className="p-1" style={{ color: C.sub }} title="Mês anterior"><ChevronLeft size={14} /></button>
+          <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className="font-medium outline-none bg-transparent" style={{ color: C.navy }}>
             {MESES_LONGO.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
           </select>
-          <select value={ano} onChange={(e) => setAno(Number(e.target.value))} className="font-semibold outline-none bg-transparent" style={{ color: C.navy }}>
+          <select value={ano} onChange={(e) => setAno(Number(e.target.value))} className="font-medium outline-none bg-transparent" style={{ color: C.navy }}>
             {anosLista.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-          <button onClick={() => andar(1)} className="p-1.5" style={{ color: C.sub }} title="Próximo mês"><ChevronRight size={16} /></button>
+          <button onClick={() => andar(1)} className="p-1" style={{ color: C.sub }} title="Próximo mês"><ChevronRight size={14} /></button>
         </div>
         {/* v329 — alterna entre o mês e o acumulado do ano até o mês */}
-        <div className="flex rounded-lg overflow-hidden text-sm font-semibold" style={{ border: `1px solid ${C.line}` }}>
+        <div className="flex rounded-md overflow-hidden text-xs font-medium" style={{ border: `1px solid ${C.line}` }}>
           {[["mes", "Mês"], ["ano", "Ano até aqui"]].map(([v, t]) => (
-            <button key={v} onClick={() => setVista(v)} className="px-3 py-1.5" style={{ background: vista === v ? C.navy : C.panel, color: vista === v ? "#fff" : C.sub }}>{t}</button>
+            <button key={v} onClick={() => setVista(v)} className="px-2 py-1" style={{ background: vista === v ? "#E9EDF3" : C.panel, color: vista === v ? "#001E41" : C.sub }}>{t}</button>
           ))}
         </div>
         {d && (
@@ -154,14 +154,14 @@ function Painel({ user, master, money, abrirRelatorio, abrirMetas, irMatriz, abr
         {/* v1764 — botão pequeno: quadro de desdobramento estratégico 2027 (master e diretoria) */}
         {gerencial(user) && abrirEstrategia && (
           <button onClick={abrirEstrategia} title="Desdobramento estratégico 2027 por segmento" className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-white hover:bg-slate-100"
-            style={{ border: `1px solid ${C.line}`, color: C.navy }}><Compass size={13} style={{ color: C.accent }} /> Estratégia 2027</button>
+            style={{ border: `1px solid ${C.line}`, color: C.navy }}><Compass size={13} style={{ color: C.sub }} /> Estratégia 2027</button>
         )}
         {/* v1716 — botões do topo num padrão só, sóbrio: fundo branco, borda cinza, ícone discreto */}
-        {d?.podeEditar && <BotaoTopo Ico={Target} onClick={() => abrirMetas(ano)}>Metas de {ano}</BotaoTopo>}
+        {d?.podeEditar && <BotaoTopo Ico={Target} onClick={() => abrirMetas(ano)}>Metas {ano}</BotaoTopo>}
         {abrirReunioes && <BotaoTopo Ico={Users} onClick={abrirReunioes} title="Reuniões realizadas: ata e material utilizado">Reuniões</BotaoTopo>}
         {d?.podeEditar && abrirCapacidade && <BotaoTopo Ico={Factory} onClick={abrirCapacidade} title="Capacidade × freelancer: quanto gastar e quantos contratar para a meta">Capacidade</BotaoTopo>}
-        {irMatriz && <BotaoTopo Ico={Grid3x3} onClick={irMatriz} title="Abre a Matriz de custos (Financeiro)">Matriz de custos</BotaoTopo>}
-        {abrirRelatorio && <BotaoTopo Ico={BarChart3} onClick={() => abrirRelatorio(ano)} title="Relatório de KPIs do ano">KPIs de {ano}</BotaoTopo>}
+        {irMatriz && <BotaoTopo Ico={Grid3x3} onClick={irMatriz} title="Abre a Matriz de custos (Financeiro)">Matriz</BotaoTopo>}
+        {abrirRelatorio && <BotaoTopo Ico={BarChart3} onClick={() => abrirRelatorio(ano)} title="Relatório de KPIs do ano">KPIs {ano}</BotaoTopo>}
       </div>
 
       {erro && <div className="p-3 rounded mb-4" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
@@ -571,7 +571,7 @@ function Relatorio({ user, master, money, anoInicial, abrirMetas }) {
               style={{ background: C.panel2, color: C.navy, opacity: importando ? 0.5 : 1 }}>
               {importando ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />} Importar Excel
             </button>
-            <button onClick={() => abrirMetas(ano)} className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
+            <button onClick={() => abrirMetas(ano)} className="ce-bt ce-bt-p flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold"
               style={{ border: `1px solid ${C.accent}`, color: C.accent }}>
               <Target size={15} /> Metas do ano
             </button>
@@ -952,7 +952,7 @@ function LancamentoModal({ user, d, mes, onClose, onSalvo }) {
       {erro && <div className="mt-3 p-2 rounded text-sm" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
       <div className="flex justify-end gap-2 mt-5">
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
+        <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
           style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
           <Save size={15} /> {salvando ? "Salvando…" : "Salvar"}
         </button>

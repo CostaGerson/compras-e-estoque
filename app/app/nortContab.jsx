@@ -102,7 +102,7 @@ export default function NortContabilidade({ user }) {
             <div className="font-bold text-sm mb-2" style={{ color: C.navy }}>Contato da contabilidade da NORT</div>
             {[["nome", "Nome / escritório"], ["email", "E-mail (pode separar vários por ;)"], ["telefone", "Telefone / WhatsApp"], ["obs", "Observação"]].map(([k, p]) => (
               <input key={k} value={contato[k] || ""} onChange={(e) => setContato((c) => ({ ...c, [k]: e.target.value }))} placeholder={p} className="w-full rounded px-2 py-1.5 text-xs mb-1.5 outline-none" style={{ border: `1px solid ${C.line}` }} />))}
-            <button onClick={salvarContato} className="px-3 py-1 rounded text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Salvar contato</button>
+            <button onClick={salvarContato} className="ce-bt px-3 py-1 rounded text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Salvar contato</button>
           </div>
         </div>
         <div className="rounded-xl p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -118,7 +118,7 @@ export default function NortContabilidade({ user }) {
           <div className="font-bold text-sm mb-2" style={{ color: C.navy }}>Enviar para a contabilidade</div>
           <textarea value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Mensagem (opcional)" rows={2} className="w-full rounded px-2 py-1.5 text-xs mb-2 outline-none" style={{ border: `1px solid ${C.line}` }} />
           <div className="flex items-center gap-3">
-            <button onClick={enviar} disabled={!!st} className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}><Send size={14} /> Enviar pacote do mês</button>
+            <button onClick={enviar} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}><Send size={14} /> Enviar pacote do mês</button>
             <span className="text-xs" style={{ color: C.sub }}>{contato.email ? `para ${contato.email} · NORT em cópia` : "preencha o e-mail da contabilidade acima"}</span>
           </div>
           {(d.envios || []).length > 0 && <div className="mt-2 text-[11px]" style={{ color: C.sub }}>{d.envios.map((e, i) => <div key={i}>Enviado em {new Date(e.em).toLocaleString("pt-BR")} para {e.para.join(", ")} · {e.arquivos} arquivo(s){e.por ? ` · ${e.por}` : ""}</div>)}</div>}

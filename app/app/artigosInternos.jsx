@@ -68,7 +68,7 @@ export function ArtigosInternosPane() {
             <div key={cat} className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
               <div className="flex items-center px-4 py-2.5" style={{ borderBottom: `1px solid ${C.line}` }}>
                 <span className="font-semibold flex-1" style={{ color: C.navy }}>{rot} <span className="text-xs font-normal" style={{ color: C.sub }}>· {ls.length}</span></span>
-                <button onClick={() => novo(cat)} className="px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1 text-white" style={{ background: C.accent }}><Plus size={13} /> Novo</button>
+                <button onClick={() => novo(cat)} className="ce-bt px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1 text-white" style={{ background: C.accent }}><Plus size={13} /> Novo</button>
               </div>
               {ls.map((t) => (
                 <div key={t.id} className="group flex items-center px-4 py-1.5 text-sm" style={{ borderBottom: `1px solid ${C.panel2}` }}>

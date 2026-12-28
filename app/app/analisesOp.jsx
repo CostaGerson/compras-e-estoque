@@ -249,12 +249,12 @@ export default function AnaliseCorte({ user, setor = "CORTE" }) {
         <div className="flex-1" />
         {!T.manual && <>
           <input ref={inpRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { importar(e.target.files); e.target.value = ""; }} />
-          <button onClick={() => inpRef.current?.click()} disabled={!!st} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
+          <button onClick={() => inpRef.current?.click()} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
             {st ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {T.imp}
           </button>
         </>}
         {T.manual && st && <Loader2 size={16} className="animate-spin" style={{ color: C.accent }} />}
-        {comp && <button onClick={lerPcp} disabled={!!st} title="Grava no PCP o custo do setor no mês e lê as análises do PCP (corte, expedição, silk, bordado e costura). Roda sozinho a cada 15 min: quando o custo do setor muda (lançamentos identificados), grava no PCP e relê as análises." className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, background: C.panel, color: C.accent }}>Ler do PCP</button>}
+        {comp && <button onClick={lerPcp} disabled={!!st} title="Grava no PCP o custo do setor no mês e lê as análises do PCP (corte, expedição, silk, bordado e costura). Roda sozinho a cada 15 min: quando o custo do setor muda (lançamentos identificados), grava no PCP e relê as análises." className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.accent}`, background: C.panel, color: C.accent }}>Ler do PCP</button>}
         {f && <button onClick={salvar} disabled={!!st} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.navy }}><Save size={14} /> Salvar</button>}
       </div>
       <div className="text-[11px] mb-3" style={{ color: C.sub }}>

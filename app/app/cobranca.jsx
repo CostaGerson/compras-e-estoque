@@ -224,7 +224,7 @@ export function CardCobrancaModal({ contas, onClose }) {
             </label>
           </div>
           <div className="flex justify-end mb-3">
-            <button onClick={gerar} disabled={!!st} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>
+            <button onClick={gerar} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>
               {st ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Atualizar cards
             </button>
           </div>
@@ -239,10 +239,10 @@ export function CardCobrancaModal({ contas, onClose }) {
                   <button onClick={() => copiar(g)} disabled={!imgs[g.chave]} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: copiado === g.chave ? C.green : C.navy }}>
                     {copiado === g.chave ? <CheckCircle2 size={13} /> : <Copy size={13} />} {copiado === g.chave ? "Copiado" : "Copiar"}
                   </button>
-<button onClick={() => whats(g)} disabled={!imgs[g.chave]} title={foneWhats(g.contato?.telefones) ? `WhatsApp ${g.contato.telefones}` : "Sem telefone no cadastro do cliente: escolha o contato no WhatsApp"} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: "#25D366" }}>
+<button onClick={() => whats(g)} disabled={!imgs[g.chave]} title={foneWhats(g.contato?.telefones) ? `WhatsApp ${g.contato.telefones}` : "Sem telefone no cadastro do cliente: escolha o contato no WhatsApp"} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: "#25D366" }}>
                     <MessageCircle size={13} /> WhatsApp
                   </button>
-                  <button onClick={() => baixar(g)} disabled={!imgs[g.chave]} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
+                  <button onClick={() => baixar(g)} disabled={!imgs[g.chave]} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
                     <Download size={13} /> Baixar PNG
                   </button>
                 </div>
@@ -325,7 +325,7 @@ export function EmailCobrancaModal({ user, contas, onClose }) {
                   <button onClick={() => copiar(g)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: copiado === g.chave ? C.green : C.navy }}>
                     {copiado === g.chave ? <CheckCircle2 size={13} /> : <Copy size={13} />} {copiado === g.chave ? "Copiado" : "Copiar"}
                   </button>
-                  <button onClick={() => abrir(g)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}><Mail size={13} /> Abrir no e-mail</button>
+                  <button onClick={() => abrir(g)} className="ce-bt ce-bt-p flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}><Mail size={13} /> Abrir no e-mail</button>
                   {(() => { const s = envio[g.chave]; const ok = s && s.ok; return (
                     <button onClick={() => enviar(g)} disabled={s === "enviando" || ok || !e.para} title={e.para ? "Enviar pelo sistema com as NFs em PDF" : "Informe o e-mail"} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: ok ? C.green : C.accent, opacity: s === "enviando" || !e.para ? 0.55 : 1 }}>
                       {s === "enviando" ? <Loader2 size={13} className="animate-spin" /> : ok ? <CheckCircle2 size={13} /> : <Send size={13} />} {s === "enviando" ? "Enviando…" : ok ? "Enviado" : "Enviar"}</button>); })()}
@@ -430,7 +430,7 @@ export function DispararCardModal({ user, contas, onClose }) {
         <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <b className="flex items-center gap-2" style={{ color: C.navy }}><Send size={18} style={{ color: C.accent }} /> Disparar card de cobrança · {grupos.length} cliente(s)</b>
           <div className="flex items-center gap-2">
-            <button onClick={enviarTodos} disabled={!prontos || todos} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: prontos && !todos ? C.accent : C.line }}>
+            <button onClick={enviarTodos} disabled={!prontos || todos} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: prontos && !todos ? C.accent : C.line }}>
               {todos ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Enviar para todos com e-mail</button>
             <button onClick={onClose}><X size={18} style={{ color: C.sub }} /></button>
           </div>

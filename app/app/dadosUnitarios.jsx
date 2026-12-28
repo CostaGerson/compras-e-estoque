@@ -77,7 +77,7 @@ function PreviaLista({ campos, linhas: linhas0, erros, ordem, onConfirmar, onFec
         <div className="flex flex-wrap gap-2">
           {[["MAIUSCULAS", "Sim, tudo em MAIÚSCULAS"], ["MANTER", "Não, manter como foi escrito"]].map(([k, t]) => (
             <button key={k} type="button" onClick={() => setCaixa(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-              style={caixa === k ? { background: C.accent, color: "#fff" } : { background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{t}</button>
+              style={caixa === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.text, border: `1px solid ${C.line}` }}>{t}</button>
           ))}
         </div>
       </div>
@@ -165,7 +165,7 @@ function ListaAmpliada({ campos, linhas, tamsSel, ordem, onChange, onFechar, con
         </div>
         <div className="px-4 py-3 flex flex-wrap items-center gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
           <button type="button" onClick={novaLinha} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.roxo, border: `1px dashed ${C.roxo}` }}><Plus size={14} /> nova linha</button>
-          <button type="button" onClick={onFechar} className="ml-auto px-5 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Concluir</button>
+          <button type="button" onClick={onFechar} className="ce-bt ce-bt-p ml-auto px-5 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Concluir</button>
         </div>
       </div>
     </div>
@@ -293,7 +293,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
           ))}
           <div className="flex flex-wrap gap-2 mb-3">
             <button type="button" onClick={() => set({ campos: [...campos, novoCampo(campos.length)] })} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px dashed ${C.roxo}` }}><Plus size={12} /> outro local</button>
-            {onReplicarItens && <button type="button" onClick={onReplicarItens} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }} title="Os outros itens do pedido passam a ter os mesmos locais"><CopyPlus size={12} /> replicar locais para os outros itens</button>}
+            {onReplicarItens && <button type="button" onClick={onReplicarItens} className="ce-bt text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }} title="Os outros itens do pedido passam a ter os mesmos locais"><CopyPlus size={12} /> replicar locais para os outros itens</button>}
           </div>
 
           {!localOk && <div className="mb-1 p-3 rounded-lg text-sm" style={{ background: C.accentSoft, color: C.text }}>Escolha o <b>local da personalização</b> para inserir a lista ou gerar o link.</div>}
@@ -303,7 +303,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
             <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.sub }}>Lista por peça · {linhas.length} peça(s){linhas.length ? ` — ${resumoTam(contarPorTam(linhas, ordem))}` : ""}</div>
             <div className="flex-1" />
             {linhas.length > 0 && <button type="button" onClick={removerLista} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.red, border: `1px solid ${C.line}`, background: C.panel }}><Trash2 size={12} /> Remover lista</button>}
-            <button type="button" onClick={() => setColar("")} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: C.roxo, color: "#fff" }}><ClipboardPaste size={12} /> Colar lista</button>
+            <button type="button" onClick={() => setColar("")} className="ce-bt text-xs flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: C.roxo, color: "#fff" }}><ClipboardPaste size={12} /> Colar lista</button>
           </div>
           {linhas.length > 0 && (
             // v715 — clique em qualquer lugar da lista abre a visualização ampliada (edição, colunas lado a lado, ordenação)
@@ -327,7 +327,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
           )}
           <div className="flex flex-wrap gap-2 items-center">
             <button type="button" onClick={() => { novaLinha(false); setAmpla(true); }} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px dashed ${C.roxo}` }}><Plus size={12} /> nova linha</button>
-            {linhas.length > 0 && <button type="button" onClick={() => setAmpla(true)} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }}><Maximize2 size={12} /> abrir lista ampliada</button>}
+            {linhas.length > 0 && <button type="button" onClick={() => setAmpla(true)} className="ce-bt text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }}><Maximize2 size={12} /> abrir lista ampliada</button>}
             {!conf.ok && (
               <span className="text-xs flex items-center gap-2" style={{ color: C.red }}>
                 Lista × grade: {Object.entries(conf.dif).map(([t, d]) => `${t} ${d > 0 ? "+" : ""}${d}`).join(", ")}
@@ -344,13 +344,13 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
             ) : !du.linkId ? (
               <>
                 <span style={{ color: C.sub }}>Cada pessoa preenche o próprio tamanho e dado:</span>
-                <button type="button" onClick={gerarLink} disabled={!!st} className="px-2 py-1 rounded-md font-semibold" style={{ background: C.panel, color: C.roxo, border: `1px solid ${C.roxo}` }}>{st || "Gerar link para o cliente"}</button>
+                <button type="button" onClick={gerarLink} disabled={!!st} className="ce-bt px-2 py-1 rounded-md font-semibold" style={{ background: C.panel, color: C.roxo, border: `1px solid ${C.roxo}` }}>{st || "Gerar link para o cliente"}</button>
               </>
             ) : (
               <>
                 <span className="font-mono px-2 py-1 rounded truncate" style={{ background: C.panel, maxWidth: 360 }}>{urlLink}</span>
-                <button type="button" onClick={copiar} className="flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }}><Copy size={12} /> copiar</button>
-                <button type="button" onClick={abrirRespostas} disabled={!!st} className="flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: C.roxo, color: "#fff" }}><Users size={12} /> {st || "respostas / fechar preenchimento"}</button>
+                <button type="button" onClick={copiar} className="ce-bt flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: C.roxo, border: `1px solid ${C.roxo}44` }}><Copy size={12} /> copiar</button>
+                <button type="button" onClick={abrirRespostas} disabled={!!st} className="ce-bt flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: C.roxo, color: "#fff" }}><Users size={12} /> {st || "respostas / fechar preenchimento"}</button>
               </>
             )}
           </div>
@@ -363,7 +363,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
       {novoLink && (
         <Janela titulo="Link para o cliente preencher" onFechar={() => setNovoLink(null)} largura={520}
           rodape={<><button type="button" onClick={() => setNovoLink(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-            <button type="button" onClick={confirmarLink} disabled={!!st} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st || "Gerar link"}</button></>}>
+            <button type="button" onClick={confirmarLink} disabled={!!st} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st || "Gerar link"}</button></>}>
           <div className="text-sm mb-3 p-2.5 rounded-lg" style={{ background: C.yellowSoft, color: C.text }}>Enquanto o link estiver aberto, o pedido fica na fase <b>recebendo detalhes</b> e não vai para a produção. Feche o preenchimento e traga as respostas para a lista para liberar.</div>
           <div className="text-sm mb-3" style={{ color: C.text }}>Cada pessoa escolhe o tamanho e escreve a inscrição de cada local: <b>{campos.map((c) => String(c.local || "").toLowerCase()).join(", ")}</b>. Pode pedir mais de uma peça.</div>
           <label className="text-xs block" style={{ color: C.sub }}>Aceitar preenchimento até (dia e horário)
@@ -375,7 +375,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
       {colar !== null && (
         <Janela titulo="Colar lista de personalização exclusiva" onFechar={() => setColar(null)}
           rodape={<><button type="button" onClick={() => setColar(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-            <button type="button" onClick={ler} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.roxo, color: "#fff" }}>Ler a lista</button></>}>
+            <button type="button" onClick={ler} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.roxo, color: "#fff" }}>Ler a lista</button></>}>
           <div className="text-xs mb-2" style={{ color: C.sub }}>
             Uma peça por linha, com o tamanho (entre parênteses ou solto) e a inscrição. Ex.: <span className="font-mono">5- (M) Eduardo Gomes A+</span>.
             {campos.length > 1 && " O tipo sanguíneo é reconhecido no fim da linha; outros dados, separados por \" - \", \"/\" ou \";\"."} Antes de lançar o sistema mostra a prévia para você confirmar.
@@ -388,7 +388,7 @@ export default function DadosUnitarios({ du, onChange, grade, onGrade, tamanhos 
       {link && (
         <Janela titulo={`Link de preenchimento · ${link.titulo}`} onFechar={() => setLink(null)} largura={820}
           rodape={<>
-            {link.aberto || !link.fechado ? <button type="button" onClick={() => fecharLink(false)} className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.red, color: "#fff" }}><Lock size={14} /> Fechar preenchimento</button>
+            {link.aberto || !link.fechado ? <button type="button" onClick={() => fecharLink(false)} className="ce-bt ce-bt-p ce-bt-r px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: C.red, color: "#fff" }}><Lock size={14} /> Fechar preenchimento</button>
               : <button type="button" onClick={() => fecharLink(true)} className="px-4 py-2 rounded-lg text-sm flex items-center gap-1" style={{ color: C.sub, border: `1px solid ${C.line}` }}><Unlock size={14} /> Reabrir</button>}
             <button type="button" disabled={!selResp?.size} onClick={trazerDoLink} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: selResp?.size ? C.green : C.line, color: "#fff" }}>Trazer {selResp?.size || 0} selecionada(s) para a lista</button>
           </>}>

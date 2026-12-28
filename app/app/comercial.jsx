@@ -777,7 +777,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
           ))}
         </div>
         {aba !== "ficha" && (
-          <button onClick={criarFpp} className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+          <button onClick={criarFpp} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
             <Plus size={15} /> Criar FPP
           </button>
         )}
@@ -827,7 +827,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                   <span className="text-xs font-semibold" style={{ color: modoOverride ? C.accent : C.sub }}>Alterar parâmetros</span>
                   {modoOverride && <span title="Ficha com parâmetros alterados" className="inline-flex items-center justify-center rounded-full text-[11px] font-bold" style={{ width: 18, height: 18, background: C.red, color: "#fff" }}>!</span>}
                   {modoOverride && (
-                    <button onClick={() => setParamsLocaisOpen(true)} className="ml-1 flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold"
+                    <button onClick={() => setParamsLocaisOpen(true)} className="ce-bt ml-1 flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold"
                       style={{ background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}` }}>
                       <SlidersHorizontal size={13} /> Ajustar todos os parâmetros
                       {Object.keys(over).length > 0 && <span className="ml-1 px-1.5 rounded-full" style={{ background: C.accent, color: "#fff" }}>{Object.keys(over).length}</span>}
@@ -871,7 +871,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                     : aberta
                     ? <Inp full label={tipo === "MALHA" ? "Rendimento (pç/kg)" : "Consumo (m/peça)"} value={f.abRend} onChange={(v) => set("abRend", v)} />
                     : <Ref full label={tipo === "MALHA" ? "Rendimento (pç/kg)" : "Consumo (m/peça)"} grupo="PECA" chave={f.item} campo="valor" pget={pget} over={over} setOver={setOver} modo={modoOverride}
-                        acao={<button type="button" onClick={() => setSugCons(true)} title="Sugerir consumo pelo banco de modelagens do PCP" className="shrink-0 flex items-center justify-center rounded"
+                        acao={<button type="button" onClick={() => setSugCons(true)} title="Sugerir consumo pelo banco de modelagens do PCP" className="ce-bt shrink-0 flex items-center justify-center rounded"
                           style={{ width: 30, height: 32, border: `1px solid ${C.accent}`, color: C.accent, background: C.accentSoft }}><Search size={14} /></button>} />}
                   {sugCons && <SugestaoConsumo item={f.item} tipo={tipo} det={f.artigoDet || {}} onFechar={(v) => { const k = `PECA:${f.item}:valor`; setOver((s) => ({ ...s, [k]: v != null ? String(v).replace(".", ",") : "" })); setSugCons(false); }} onSair={() => setSugCons(false)} />}
                   {(tipo === "PLANO" || aberta) && (
@@ -1032,7 +1032,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                 <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
                   {[["PROPRIA", "Própria"], ["TRANSPORTADORA", "Transportadora"], ["FRETEBRAS", "Fretebras"], ["RETIRADA", "Retirada"]].map(([k, t]) => (
                     <button key={k} type="button" onClick={() => set("formaEntrega", f.formaEntrega === k ? "" : k)} className="flex-1 px-2 py-1.5 text-xs font-semibold"
-                      style={{ background: f.formaEntrega === k ? C.accent : "#fff", color: f.formaEntrega === k ? "#fff" : C.sub }}>{t}</button>
+                      style={{ background: f.formaEntrega === k ? "#E9EDF3" : "#fff", color: f.formaEntrega === k ? "#001E41" : C.sub }}>{t}</button>
                   ))}
                 </div>
               </div>
@@ -1056,7 +1056,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
                     <div className="flex rounded-md overflow-hidden ml-2 h-full select-none" style={{ border: `1px solid ${C.line}`, userSelect: "none" }} onMouseDown={(e) => e.preventDefault()}>
                       {[["BANCO", "Banco"], ["FACTORING", "Factoring"]].map(([k, t]) => (
                         <button key={k} type="button" onClick={() => set("opTitulo", k)} className="px-3 text-xs font-semibold"
-                          style={{ background: modoTitulo(f.opTitulo) === k ? C.accent : "#fff", color: modoTitulo(f.opTitulo) === k ? "#fff" : C.sub }}>{t}</button>
+                          style={{ background: modoTitulo(f.opTitulo) === k ? "#E9EDF3" : "#fff", color: modoTitulo(f.opTitulo) === k ? "#001E41" : C.sub }}>{t}</button>
                       ))}
                     </div>
                   )}
@@ -1129,7 +1129,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
               )}
               <div className="text-[11px] mt-3" style={{ color: C.sub }}>Mínimo venda 16% · boa venda 30% · excelente 40%</div>
               {r?.pagFr && !r.pagFr.ok && <div className="text-xs mt-3 font-semibold" style={{ color: C.red }}>Condição de pagamento soma {(Math.round(r.pagFr.soma * 1000) / 10).toString().replace(".", ",")}%: feche 100% para salvar.</div>}
-              <button onClick={salvar} disabled={salvando} className="w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold"
+              <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p w-full mt-3 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold"
                 style={{ background: C.accent, color: "#fff", opacity: salvando || (r?.pagFr && !r.pagFr.ok) ? 0.6 : 1 }}>
                 <Save size={15} /> {salvando ? "Salvando…" : editId ? "Atualizar ficha" : "Salvar ficha"}
               </button>
@@ -1141,7 +1141,7 @@ function Fpp({ user, master, abrirId, abrirVoltar, voltarRef, componentes = {} }
               </button>
               {editId && (
                 <button onClick={() => tornarPadrao(editId, editNum)} title="Cadastra esta FPP como item padrão do cliente (nome, preço, tecido, cliente e anexos vêm da FPP)"
-                  className="w-full mt-2 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold"
+                  className="ce-bt ce-bt-p w-full mt-2 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold"
                   style={{ background: C.panel, color: C.accent, border: `1px solid ${C.accent}` }}>
                   <Star size={15} /> Tornar item padrão do cliente
                 </button>
@@ -1308,7 +1308,7 @@ function ParamsLocaisModal({ params, tipo, f, over, setOver, onClose }) {
 
           <div className="flex justify-between items-center mt-2">
             <button onClick={() => setOver({})} className="text-xs px-3 py-1.5 rounded-md" style={{ color: C.sub, border: `1px solid ${C.line}` }}>Limpar todos os ajustes</button>
-            <button onClick={onClose} className="text-sm px-4 py-1.5 rounded-md font-semibold" style={{ background: C.accent, color: "#fff" }}>Aplicar</button>
+            <button onClick={onClose} className="ce-bt ce-bt-p text-sm px-4 py-1.5 rounded-md font-semibold" style={{ background: C.accent, color: "#fff" }}>Aplicar</button>
           </div>
         </div>
       </div>
@@ -1342,7 +1342,7 @@ function BancoParams({ params, master, user, onReload }) {
       <div className="flex gap-2 mb-3">
         {["MALHA", "PLANO"].map((t) => (
           <button key={t} onClick={() => setTipo(t)} className="px-3 py-1.5 rounded-lg text-sm font-semibold"
-            style={{ background: tipo === t ? C.navy : C.panel, color: tipo === t ? "#fff" : C.sub, border: `1px solid ${tipo === t ? C.navy : C.line}` }}>{sc(t)}</button>
+            style={{ background: tipo === t ? "#E9EDF3" : C.panel, color: tipo === t ? "#001E41" : C.sub, border: `1px solid ${tipo === t ? "#C5CDD8" : C.line}` }}>{sc(t)}</button>
         ))}
       </div>
 
@@ -1421,7 +1421,7 @@ function LinhaParam({ row, campos, os, user, onReload, onHist }) {
         </div>
       ))}
       {os && <button onClick={salvarPadrao} disabled={!mudou || saving} title="Redefinir padrão"
-        className="p-1.5 rounded" style={{ background: mudou ? C.accent : C.panel2, color: mudou ? "#fff" : C.sub }}><RotateCcw size={14} /></button>}
+        className="ce-bt p-1.5 rounded" style={{ background: mudou ? C.accent : C.panel2, color: mudou ? "#fff" : C.sub }}><RotateCcw size={14} /></button>}
       <button onClick={onHist} title="Histórico" className="p-1.5 rounded" style={{ background: C.panel2, color: C.sub }}><History size={14} /></button>
     </div>
   );
@@ -1793,7 +1793,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
               <button onClick={() => { setProposta(dados); setPropNeg(negAtual || null); }} className="text-[11px] underline" style={{ color: C.sub }} title="Gera e envia outra proposta desta negociação">gerar outra</button>
             </span>
           ) : filtro && dados.length > 0 ? (
-            <button onClick={() => { setProposta(dados); setPropNeg(negAtual || null); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
+            <button onClick={() => { setProposta(dados); setPropNeg(negAtual || null); }} className="ce-bt ce-bt-p inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
               <Send size={13} /> Proposta {negAtual ? "da negociação inteira" : `de todas (${dados.length})`}
             </button>
           ) : cards ? `${cards.length} ${g.label.toLowerCase()}(s) · ${q ? `${dados.length} de ` : ""}${lista.length} ficha(s)` : `${q ? dados.length + " de " : ""}${lista.length} ficha(s)`}
@@ -1811,7 +1811,7 @@ function FichasSalvas({ master, onEditar, onClonar, voltarRef, onItemPadrao }) {
                 className="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}`, opacity: imprimindo ? 0.6 : 1 }}>
                 <Printer size={13} /> {imprimindo ? "Gerando…" : `Imprimir FPPs (${selecionadas.length})`}
               </button>
-              <button onClick={gerarPropostaSelecionadas} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>
+              <button onClick={gerarPropostaSelecionadas} className="ce-bt ce-bt-p px-3 py-1.5 rounded-md text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>
                 Gerar proposta ({selecionadas.length})
               </button>
             </>
@@ -2013,7 +2013,7 @@ function FichaDetalhe({ f, master, onClose, onProposta }) {
             <button onClick={() => imprimirFicha(f, master)} className="flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.panel2, color: C.text, border: `1px solid ${C.line}` }}>
               <Printer size={15} /> Imprimir FPP
             </button>
-            <button onClick={onProposta} className="flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+            <button onClick={onProposta} className="ce-bt ce-bt-p flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
               <FileText size={15} /> Gerar proposta
             </button>
           </div>
@@ -2251,7 +2251,7 @@ function ProposalModal({ fichas, onClose, negociacao, onEnviado }) {   // v520 �
             <button onClick={imprimir} disabled={!!gerando} className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-semibold" style={{ background: C.panel, color: C.text, border: `1px solid ${C.line}`, opacity: gerando ? 0.6 : 1 }}>
               <FileText size={15} /> {gerando || "PDF / impressão"}
             </button>
-            <button onClick={enviarCrm} disabled={enviando || !ownerId} className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: enviando ? 0.6 : 1 }}>
+            <button onClick={enviarCrm} disabled={enviando || !ownerId} className="ce-bt ce-bt-p flex items-center gap-2 px-3 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: enviando ? 0.6 : 1 }}>
               <Send size={15} /> {enviando ? "Enviando…" : "Enviar ao CRM"}
             </button>
           </div>
@@ -2373,7 +2373,7 @@ function PersAplicacoes({ lista, onChange, params, qtde, item, fppId, user, subT
           </div>
         );
       })}
-      <button type="button" onClick={add} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>
+      <button type="button" onClick={add} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}>
         <Plus size={13} /> Aplicação
       </button>
     </div>
@@ -2767,7 +2767,7 @@ function ArtigoNomeDet({ label, nome, det, categoria, onNome, onDet, onPick, pod
                     {!fm.todas && <span className="text-[10px] ml-1 px-1.5 rounded" style={{ background: C.panel2, color: C.sub }}>semelhante</span>}
                   </button>
                   {podeVariar && fm.todos.length > 1 && (
-                    <button type="button" onMouseDown={(e) => { e.preventDefault(); setVariar(fm.todos); setOpen(false); }} className="text-[11px] font-semibold whitespace-nowrap px-2 py-0.5 rounded"
+                    <button type="button" onMouseDown={(e) => { e.preventDefault(); setVariar(fm.todos); setOpen(false); }} className="ce-bt text-[11px] font-semibold whitespace-nowrap px-2 py-0.5 rounded"
                       style={{ color: C.accent, border: `1px solid ${C.accent}` }} title="Cria uma FPP para cada cor escolhida ao salvar">Variar cores ({fm.todos.length})</button>
                   )}
                 </div>
@@ -2831,7 +2831,7 @@ function VariarCoresModal({ membros, marcados, onClose, onOk }) {
         </div>
         <div className="flex justify-end gap-2 mt-4">
           <button onClick={onClose} className="px-3 py-1.5 rounded-md text-sm" style={{ border: `1px solid ${C.line}` }}>Cancelar</button>
-          <button onClick={() => onOk(ord.filter((m) => sel.has(m.id)))} disabled={!sel.size} className="px-3 py-1.5 rounded-md text-sm font-semibold text-white" style={{ background: C.accent, opacity: sel.size ? 1 : 0.5 }}>
+          <button onClick={() => onOk(ord.filter((m) => sel.has(m.id)))} disabled={!sel.size} className="ce-bt ce-bt-p px-3 py-1.5 rounded-md text-sm font-semibold text-white" style={{ background: C.accent, opacity: sel.size ? 1 : 0.5 }}>
             Variar {sel.size} cor(es)
           </button>
         </div>
@@ -2973,12 +2973,12 @@ function ArtigoDetModal({ nome, det, categoria, botao, semQtd, onClose, onSalvar
             <div className="col-span-2"><div className="text-xs mb-1" style={{ color: C.sub }}>Tipo da malha</div>
               <div className="flex gap-2">{["RAMADA", "TUBULAR"].map((t) => (
                 <button key={t} type="button" onClick={() => s("tipoMalha", x.tipoMalha === t ? "" : t)} className="flex-1 py-1.5 rounded text-sm font-semibold"
-                  style={{ background: x.tipoMalha === t ? C.accent : C.panel2, color: x.tipoMalha === t ? "#fff" : C.sub, border: `1px solid ${x.tipoMalha === t ? C.accent : C.line}` }}>{t === "RAMADA" ? "Ramada" : "Tubular"}</button>
+                  style={{ background: x.tipoMalha === t ? "#E9EDF3" : C.panel2, color: x.tipoMalha === t ? "#001E41" : C.sub, border: `1px solid ${x.tipoMalha === t ? "#C5CDD8" : C.line}` }}>{t === "RAMADA" ? "Ramada" : "Tubular"}</button>
               ))}</div></div>
           )}
           {campo("Observação", "obs", "info para compras", true)}
           <div className="col-span-2 text-[11px]" style={{ color: C.sub }}>Com nome, fornecedor, cor, largura (e, na malha, rendimento e tipo), o Aplicar oferece criar o artigo no estoque com saldo zero. Campo em branco não separa este artigo de outro com o mesmo nome — compras pode juntar os volumes.</div>
-          <button onClick={salvar} className="col-span-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Aplicar</button>
+          <button onClick={salvar} className="ce-bt ce-bt-p col-span-2 py-2 rounded-md text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Aplicar</button>
         </div>
       </div>
     </div>
@@ -3057,7 +3057,7 @@ function BarraFppCel({ r, f, salvar, salvando, editId }) {
         </div>
         <ChevronDown size={16} style={{ color: "#9FB0C7", flexShrink: 0 }} />
       </button>
-      <button type="button" onClick={salvar} disabled={salvando} className="flex items-center gap-1.5 px-4 rounded-lg text-sm font-bold shrink-0"
+      <button type="button" onClick={salvar} disabled={salvando} className="ce-bt flex items-center gap-1.5 px-4 rounded-lg text-sm font-bold shrink-0"
         style={{ height: 42, background: C.accent, color: "#fff", opacity: bloqueado ? 0.6 : 1 }}>
         <Save size={16} /> {salvando ? "Salvando…" : editId ? "Atualizar" : "Salvar"}
       </button>
@@ -3399,8 +3399,8 @@ function PagamentoFpp({ pag, onChange, total, fr }) {
         );
       })}
       <div className="flex items-center gap-2 flex-wrap">
-        {!p.entrada && <button type="button" onClick={() => setP((q) => ({ ...q, entrada: { valor: "%", ...(primeira ? { forma: primeira } : {}) } }))} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Entrada</button>}
-        <button type="button" onClick={() => setP((q) => ({ ...q, parcelas: [...q.parcelas, { dias: "30", tipo: "CORRIDOS", base: "NF", valor: "%", ...(primeira ? { forma: primeira } : {}) }] }))} className="px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Parcela</button>
+        {!p.entrada && <button type="button" onClick={() => setP((q) => ({ ...q, entrada: { valor: "%", ...(primeira ? { forma: primeira } : {}) } }))} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Entrada</button>}
+        <button type="button" onClick={() => setP((q) => ({ ...q, parcelas: [...q.parcelas, { dias: "30", tipo: "CORRIDOS", base: "NF", valor: "%", ...(primeira ? { forma: primeira } : {}) }] }))} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Parcela</button>
         <span className="ml-auto text-sm"><span style={{ color: C.sub }}>Condição: </span><b style={{ color: C.text }}>{textoPagFpp(p, total)}</b>
           {fr && !fr.ok && <span className="ml-2 text-xs font-semibold" style={{ color: C.red }}>soma {pc(fr.soma)}</span>}</span>
       </div>
@@ -3791,7 +3791,7 @@ function SugestaoConsumo({ item, tipo, det, onFechar, onSair }) {
         </div>
         <div className="px-5 py-3 flex justify-end gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={() => onFechar(null)} className="px-3 py-1.5 rounded text-sm font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
-          <button onClick={() => onFechar(malha ? d.gg?.pcKg : d.gg?.metros)} disabled={!d || d.error || (malha ? d.gg?.pcKg == null : d.gg?.metros == null)} className="px-3 py-1.5 rounded text-sm font-semibold text-white"
+          <button onClick={() => onFechar(malha ? d.gg?.pcKg : d.gg?.metros)} disabled={!d || d.error || (malha ? d.gg?.pcKg == null : d.gg?.metros == null)} className="ce-bt ce-bt-p px-3 py-1.5 rounded text-sm font-semibold text-white"
             style={{ background: C.accent, opacity: !d || d.error || (malha ? d.gg?.pcKg == null : d.gg?.metros == null) ? 0.5 : 1 }}>Adotar esse consumo</button>
         </div>
       </div>
@@ -3831,7 +3831,7 @@ function ConsumoPcpAviso({ fppId, clienteId, item, artigo, artigoForro, tipo, re
           <span><b style={{ color: C.accent }}>{propria ? "Consumo diferente do real" : "Sugestão de consumo real"}</b> · {x.papel === "FORRO" ? "forro" : "tecido principal"}: banco do PCP <b>{nf(valBanco, x.papel === "FORRO" || !malha ? 3 : 2)} {un(x.papel)}</b>
             {" "}({x.modelagem} · {x.tipo} {nf(x.largura, 2)} · {nf(x.mPorPeca)} m/pç com 5%{x.rendimento ? ` · ${nf(x.rendimento, 2)} m/kg` : ""}) — escolhido no levantamento do pedido {x.pedidoNumero}{x.escolhidoPor ? ` por ${x.escolhidoPor}` : ""} para o código {x.codigo}
             {valFpp > 0 ? <> · esta FPP: {nf(valFpp, x.papel === "FORRO" || !malha ? 3 : 2)} {un(x.papel)}{dif != null ? ` (${dif > 0 ? "+" : ""}${dif}%)` : ""}</> : null}</span>
-          <button onClick={() => onUsar(x.papel, Math.round(valBanco * (x.papel === "FORRO" || !malha ? 1000 : 100)) / (x.papel === "FORRO" || !malha ? 1000 : 100))} className="px-2 py-0.5 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Usar o do banco</button>
+          <button onClick={() => onUsar(x.papel, Math.round(valBanco * (x.papel === "FORRO" || !malha ? 1000 : 100)) / (x.papel === "FORRO" || !malha ? 1000 : 100))} className="ce-bt px-2 py-0.5 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Usar o do banco</button>
           {propria && <button onClick={() => { setVisto((v) => ({ ...v, [x.id]: true })); fetch("/api/compras/consumo-pcp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x.id, quem: [user?.nome, user?.sobrenome].filter(Boolean).join(" ") }) }).catch(() => null); }} className="px-2 py-0.5 rounded" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>Manter a FPP</button>}
         </div>))}
     </div>

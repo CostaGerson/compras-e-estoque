@@ -51,7 +51,7 @@ export function CasarNotaModal({ user, fiscalNotaId, onClose, onFeito }) {
                   <div className="text-xs" style={{ color: C.sub }}>saldo {brl(p.saldo)} de {brl(p.total)}{p.valorExato ? " · valor confere" : ""}{p.ocOk ? " · O.C. confere" : ""} · {p.emPcp ? `${p.concluidas} concluída(s) · ${p.faturadas} faturada(s) · ${p.livres} livre(s) para faturar` : "fora do PCP"}</div>
                   {!p.cabe && <div className="text-xs font-semibold" style={{ color: C.red }}>{p.motivo}</div>}
                 </div>
-                <button disabled={!p.cabe || oc} onClick={() => ir(p)} className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: p.cabe ? C.accent : C.panel2, color: p.cabe ? "#fff" : C.sub }}>Casar</button>
+                <button disabled={!p.cabe || oc} onClick={() => ir(p)} className="ce-bt ce-bt-p px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: p.cabe ? C.accent : C.panel2, color: p.cabe ? "#fff" : C.sub }}>Casar</button>
               </div>
             ))}
           </div>
@@ -88,7 +88,7 @@ export function CasarPedidoModal({ user, pedido, onClose, onFeito }) {
                   {!n.cabe && !n.jaNestePedido && <div className="text-xs font-semibold" style={{ color: C.red }}>{n.motivo}</div>}
                 </div>
                 {n.jaNestePedido ? <span className="text-xs font-semibold" style={{ color: C.green }}>casada</span>
-                  : <button disabled={!n.cabe || oc} onClick={() => ir(n)} className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: n.cabe ? C.accent : C.panel2, color: n.cabe ? "#fff" : C.sub }}>Casar</button>}
+                  : <button disabled={!n.cabe || oc} onClick={() => ir(n)} className="ce-bt ce-bt-p px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: n.cabe ? C.accent : C.panel2, color: n.cabe ? "#fff" : C.sub }}>Casar</button>}
               </div>
             ))}
           </div>

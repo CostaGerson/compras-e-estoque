@@ -49,7 +49,7 @@ function Backup({ user }) {
       <button onClick={gerar} disabled={!b || b.gerando} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.text, opacity: !b || b.gerando ? 0.5 : 1 }}>
         {b?.gerando ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Gerar agora
       </button>
-      <a href={b?.existe && !b.gerando ? `/api/backup?u=${user.id}&baixar=1` : undefined} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white"
+      <a href={b?.existe && !b.gerando ? `/api/backup?u=${user.id}&baixar=1` : undefined} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white"
         style={{ background: C.accent, opacity: b?.existe && !b.gerando ? 1 : 0.5, pointerEvents: b?.existe && !b.gerando ? "auto" : "none" }}>
         <Download size={15} /> Baixar backup
       </a>
@@ -157,7 +157,7 @@ export default function Uploads({ user }) {
             </div>
             <div className="flex justify-end gap-2">
               <button onClick={() => setConf(null)} disabled={exc} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-              <button onClick={excluir} disabled={exc} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.red }}>
+              <button onClick={excluir} disabled={exc} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.red }}>
                 {exc && <Loader2 size={14} className="animate-spin" />} Excluir
               </button>
             </div>

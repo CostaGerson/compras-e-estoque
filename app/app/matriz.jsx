@@ -88,7 +88,7 @@ function ComoCalcula({ itens }) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <button onClick={() => setAberto(true)} className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg" style={{ color: C.blue, background: C.blueSoft }}>
+      <button onClick={() => setAberto(true)} className="ce-bt ce-bt-p flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg" style={{ color: C.blue, background: C.blueSoft }}>
         <HelpCircle size={14} /> Como é calculado
       </button>
       {aberto && (
@@ -265,7 +265,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
       {/* v220 — no topo: como é calculado + metas */}
       <div className="flex justify-end items-center gap-2 mb-2">
         <ComoCalcula itens={FORMULAS.painel} />
-        {irMetas && <button onClick={() => irMetas(new Date().getFullYear())} className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg"
+        {irMetas && <button onClick={() => irMetas(new Date().getFullYear())} className="ce-bt ce-bt-p flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg"
           style={{ color: C.accent, border: `1px solid ${C.accent}`, background: "#fff" }}><Target size={14} /> Metas de {new Date().getFullYear()}</button>}
       </div>
       {/* barra da matriz */}
@@ -288,7 +288,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
               <option value="A">A · a necessidade extra vira freelancer</option>
               <option value="B">B · acima de 1 freelancer/dia vira contratação</option>
             </select>
-            <button onClick={ajustarCapacidade} disabled={!!ajustando} className="px-2 py-1 rounded-lg font-semibold text-white" style={{ background: C.blue }}>{ajustando ? "Ajustando…" : "Aplicar"}</button>
+            <button onClick={ajustarCapacidade} disabled={!!ajustando} className="ce-bt px-2 py-1 rounded-lg font-semibold text-white" style={{ background: C.blue }}>{ajustando ? "Ajustando…" : "Aplicar"}</button>
           </span>
         )}
         {!doc.oficial && <BtnSec onClick={resetar} Ico={RotateCcw} t="Resetar p/ oficial" />}
@@ -296,7 +296,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
         {!doc.oficial && <BtnSec onClick={apagar} Ico={Trash2} t="Apagar" cor={C.red} />}
         <BtnSec onClick={() => setModal("versoes")} Ico={History} t="Histórico" />
         {sujo && <BtnSec onClick={descartar} Ico={Undo2} t="Descartar" />}
-        <button onClick={salvar} disabled={!sujo || salvando} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-white"
+        <button onClick={salvar} disabled={!sujo || salvando} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-white"
           style={{ background: sujo ? C.accent : "#C9CED6" }}>
           {salvando ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} Salvar
         </button>
@@ -315,7 +315,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
             </span>
             <button onClick={() => setVerDif((v) => !v)} className="font-semibold underline">{verDif ? "esconder" : "ver"}</button>
             {difOf.parametros.length > 0 && <label className="flex items-center gap-1"><input type="checkbox" checked={comParam} onChange={(e) => setComParam(e.target.checked)} /> parâmetros também</label>}
-            <button onClick={trazer} className="px-2.5 py-1 rounded font-semibold text-white" style={{ background: C.blue }}>Trazer da oficial</button>
+            <button onClick={trazer} className="ce-bt px-2.5 py-1 rounded font-semibold text-white" style={{ background: C.blue }}>Trazer da oficial</button>
           </div>
           {verDif && <div className="mt-2 grid gap-0.5" style={{ color: C.text }}>
             {difOf.faltam.map((f, i) => <div key={`f${i}`}>+ {f.rot}: {f.item.natureza || f.item.nome} {f.item.valor != null ? `· R$ ${brl(f.item.valor)}` : ""}</div>)}
@@ -346,7 +346,7 @@ export default function MatrizCustos({ user, irMetas, abrirId }) {
           setAviso(`Freelancers/dia salvos na simulação · ${(r.pct * 100).toFixed(2).replace(".", ",")}% de freelancer (razão interna ${((1 - r.pct) * 100).toFixed(2).replace(".", ",")}%).`);
         }} />}
       {aba === "painel" && <Painel calc={calc} calcOf={calcOf} ir={setAba} cenario={!doc.oficial} pr={dados.producao} prOf={oficialDados?.producao} mg={doc.oficial ? dados.metasGestao : null}
-        extraAcao={!doc.oficial ? <button type="button" onClick={() => setVerCap(true)} className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ color: C.navy, border: `1px solid ${C.navy}`, background: "#fff" }}>Contratações</button> : null}
+        extraAcao={!doc.oficial ? <button type="button" onClick={() => setVerCap(true)} className="ce-bt text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ color: C.navy, border: `1px solid ${C.navy}`, background: "#fff" }}>Contratações</button> : null}
         setPr={(k, v) => muda("producao", (x) => ({ ...x, [k]: v }))} />}
       {aba === "pessoal" && <Pessoal dados={dados} calc={calc} muda={muda} cenario={!doc.oficial} />}
       {aba === "vidaVegetativa" && <Lista titulo="Vida vegetativa" sub="Custos fixos do imóvel e da estrutura." itens={dados.vidaVegetativa} set={(f) => muda("vidaVegetativa", f)} cdb />}
@@ -574,7 +574,7 @@ export function CardMetasResultado({ calc, calcOf, pr, mg, rotuloRef = "oficial"
   const rotTipo = (t) => (t === "REALIZADO" ? "Realizado" : t === "FECHADO_SEM_DRE" ? "Fechado s/ DRE" : mg?.historico ? "Previsão" : "Meta");
   const corTipo = (t) => (t === "REALIZADO" ? C.navy : t === "FECHADO_SEM_DRE" ? C.yellow : C.accent);
   const MM = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
-  const botaoMetas = P ? <button type="button" onClick={() => setVerMetas(true)} className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ color: C.accent, border: `1px solid ${C.accent}`, background: C.accentSoft || "#FFF0E6" }}>{mg?.historico ? "Meses" : "Metas"}</button> : null;
+  const botaoMetas = P ? <button type="button" onClick={() => setVerMetas(true)} className="ce-bt text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ color: C.accent, border: `1px solid ${C.accent}`, background: C.accentSoft || "#FFF0E6" }}>{mg?.historico ? "Meses" : "Metas"}</button> : null;
   return (
     <Cartao titulo={mg?.historico ? "Histórico e previsão" : "Metas e resultado"} cheio={cheio} acao={extraAcao ? <span className="flex items-center gap-1.5">{extraAcao}{botaoMetas}</span> : botaoMetas}>
       {verMetas && P && (
@@ -748,7 +748,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
         <label className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} /> <Columns3 size={13} /> Todas as colunas</label>
         {deslig > 0 && <label className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={verDeslig} onChange={(e) => setVerDeslig(e.target.checked)} /> Mostrar desligados ({deslig})</label>}
         <ComoCalcula itens={FORMULAS.pessoal} />
-        <button onClick={novo} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}><Plus size={15} /> Funcionário</button>
+        <button onClick={novo} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}><Plus size={15} /> Funcionário</button>
       </div>
       <div className="rounded-xl overflow-x-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-xs">
@@ -839,7 +839,7 @@ function EditarFuncionario({ p: inicial, par, onClose, onSalvar, onExcluir }) {
       rodape={<>
         {onExcluir && <button onClick={onExcluir} className="mr-auto px-3 py-2 rounded-lg text-sm" style={{ color: C.red }}>Excluir</button>}
         <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-        <button onClick={() => onSalvar(p)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Aplicar</button>
+        <button onClick={() => onSalvar(p)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Aplicar</button>
       </>}>
       <div className="grid gap-5" style={{ gridTemplateColumns: "1fr 260px" }}>
         <div className="space-y-4">
@@ -1086,7 +1086,7 @@ function Versoes({ user, doc, sujo, onClose, onRestaurado }) {
             <div className="font-semibold">{dataHora(v.createdAt)} <span className="font-normal text-xs" style={{ color: C.sub }}>· {v.usuarioNome || "—"}</span></div>
             <div className="text-xs" style={{ color: C.sub }}>Versão salva {v.resumo}</div>
           </div>
-          <button onClick={() => restaurar(v)} className="px-3 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Restaurar</button>
+          <button onClick={() => restaurar(v)} className="ce-bt px-3 py-1 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>Restaurar</button>
         </div>
       ))}
     </Modal>

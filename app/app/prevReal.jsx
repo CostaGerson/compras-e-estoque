@@ -97,7 +97,7 @@ function PainelPrevReal({ user, p, onClose }) {
           <span className="text-xs" style={{ color: C.sub }}>painel salvo em {dataHora(p.salvoEm)}{p.por ? ` por ${p.por}` : ""}</span>
           <div className="flex-1" />
           {d && (d.liberado
-            ? <button onClick={analisar} disabled={gerando} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: gerando ? 0.6 : 1 }}>
+            ? <button onClick={analisar} disabled={gerando} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff", opacity: gerando ? 0.6 : 1 }}>
                 {gerando ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} {d.analise ? "Analisar de novo" : "Analisar realizado"}</button>
             : <span className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><Lock size={13} /> realizado a partir de {dBR(d.liberadoEm)}</span>)}
           <button onClick={onClose} className="ml-2" style={{ color: C.sub }}><X size={18} /></button>

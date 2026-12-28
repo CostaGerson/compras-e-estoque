@@ -208,7 +208,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
     <Moldura onClose={onClose} titulo={portal ? `NF-e dos pedidos ${d.pedido.numero} · ${d.pedido.cliente}` : `${remessa ? "NF-e de REMESSA" : "NF-e"} do pedido ${numero} · ${d.pedido.cliente}`}>
       <div className="p-4 space-y-3 text-xs" style={{ color: C.text }}>
         <div className="flex flex-wrap items-center gap-2">
-          {(portal ? ["MERIDIAN"] : ["MERIDIAN", "NORT"]).map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? C.navy : C.panel2, color: emp === e ? "#fff" : C.text }}>{e}</button>)}
+          {(portal ? ["MERIDIAN"] : ["MERIDIAN", "NORT"]).map((e) => <button key={e} onClick={() => trocaEmp(e)} className="px-3 py-1 rounded-lg font-semibold" style={{ background: emp === e ? "#E9EDF3" : C.panel2, color: emp === e ? "#001E41" : C.text }}>{e}</button>)}
           <button type="button" title="Clique para trocar o ambiente desta nota" onClick={async () => { if (hom && !(await confirmar("Emitir esta nota em PRODUÇÃO (vale como nota fiscal)?"))) return; set("ambiente", hom ? "PRODUCAO" : "HOMOLOGACAO"); }} className="px-2 py-1 rounded-md font-bold" style={{ background: hom ? "#FEF0C7" : "#E7F6EE", color: hom ? C.amber : C.green }}>{hom ? "HOMOLOGAÇÃO · sem valor fiscal" : "PRODUÇÃO"} ⇄</button>
           <span className="ml-auto" style={{ color: C.sub }}>Pedido {brl(d.pedido.total)}{d.pedido.condicao ? ` · ${d.pedido.condicao}` : ""}{d.pedido.entrada ? ` · entrada ${brl(d.pedido.entrada)}${d.pedido.entradaRestante < d.pedido.entrada ? ` (falta abater ${brl(d.pedido.entradaRestante)})` : " (abatida das duplicatas)"}` : ""}</span>
         </div>
@@ -216,9 +216,9 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
 
         <Sec t="Destinatário" acao={<span className="flex items-center gap-2">   {/* v1305 — os dois botões lado a lado, fundo claro */}
           <button type="button" onClick={completar} disabled={completando} title="Busca na Receita e na SEFAZ e completa o que falta no cadastro do cliente"
-            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.accent, background: "#fff", border: `1px solid ${C.accent}`, opacity: completando ? 0.6 : 1 }}>{completando && <Loader2 size={12} className="animate-spin" />} Completar cadastro</button>
+            className="ce-bt flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.accent, background: "#fff", border: `1px solid ${C.accent}`, opacity: completando ? 0.6 : 1 }}>{completando && <Loader2 size={12} className="animate-spin" />} Completar cadastro</button>
           <button type="button" onClick={atualizarCad} disabled={atualizando} title="Grava estes dados no cadastro do cliente e nos pedidos dele em andamento"
-            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.navy, background: "#fff", border: `1px solid ${C.navy}`, opacity: atualizando ? 0.6 : 1 }}>{atualizando && <Loader2 size={12} className="animate-spin" />} Atualizar cadastro</button>
+            className="ce-bt flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ color: C.navy, background: "#fff", border: `1px solid ${C.navy}`, opacity: atualizando ? 0.6 : 1 }}>{atualizando && <Loader2 size={12} className="animate-spin" />} Atualizar cadastro</button>
         </span>}>
           <div className="grid grid-cols-6 gap-2">
             <div className="col-span-3"><Campo rot="Razão social">{I(n.dest.nome, (v) => setDest("nome", v))}</Campo></div>
@@ -320,7 +320,7 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
             {res.status === "AUTORIZADA" ? <>✓ NF-e <b>{res.numero}</b> série {res.serie} autorizada · protocolo {res.protocolo}
               {res.ambiente === "PRODUCAO" ? (res.faturamento?.erro ? <div style={{ color: C.red }}>{res.faturamento.erro}</div> : <div>{portal ? "Entrou no movimento fiscal da Meridian." : "Entrou no faturamento do pedido (contas a receber e saldo do pedido atualizados)."}</div>)
                 : <div style={{ color: C.sub }}>Homologação: não mexe no faturamento do pedido nem nas contas.</div>}
-              {res.terceiros && <div className="mt-1"><button onClick={() => setEntregas(true)} className="px-3 py-1 rounded font-semibold text-xs" style={{ background: C.accent, color: "#fff" }}>Emitir as notas de entrega (terceiros)</button></div>}</> : <>NF-e não autorizada: <b>{res.cStat} · {res.xMotivo}</b></>}
+              {res.terceiros && <div className="mt-1"><button onClick={() => setEntregas(true)} className="ce-bt px-3 py-1 rounded font-semibold text-xs" style={{ background: C.accent, color: "#fff" }}>Emitir as notas de entrega (terceiros)</button></div>}</> : <>NF-e não autorizada: <b>{res.cStat} · {res.xMotivo}</b></>}
           </div>
         )}
         {d.emitidas?.length > 0 && (
@@ -338,8 +338,8 @@ export default function NfePedidoModal({ numero, user, onClose, soItens = null, 
           {n?.terceiros && <button onClick={() => setEntregas(true)} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Notas de entrega</button>}
           <button onClick={onClose} className="ml-auto px-4 py-2 rounded-lg text-sm" style={{ background: C.panel2 }}>Fechar</button>
           {entregas && <EntregasTerceiros numero={numero} user={user} onClose={() => setEntregas(false)} />}
-          {emp === "NORT" && n.nortCliente && <button onClick={() => emitir(true)} disabled={!!st || !n.itens.length} title="NFC-e (modelo 65): não precisa dos dados do cliente · só venda dentro de MG" className="px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={15} /> Emitir cupom (NFC-e)</button>}
-          <button onClick={() => emitir()} disabled={!!st || !n.itens.length} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> {remessa ? "Emitir NF de remessa" : "Emitir NF-e"}</button>
+          {emp === "NORT" && n.nortCliente && <button onClick={() => emitir(true)} disabled={!!st || !n.itens.length} title="NFC-e (modelo 65): não precisa dos dados do cliente · só venda dentro de MG" className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}><FileText size={15} /> Emitir cupom (NFC-e)</button>}
+          <button onClick={() => emitir()} disabled={!!st || !n.itens.length} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><FileText size={15} /> {remessa ? "Emitir NF de remessa" : "Emitir NF-e"}</button>
         </div>
       </div>
     </Moldura>

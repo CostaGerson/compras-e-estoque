@@ -79,7 +79,7 @@ export function Acervo({ user, area }) {
         {d?.podeEditar && cf.pastas && <label className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold cursor-pointer" style={{ border: `1px solid ${C.line}`, color: C.text, background: C.panel }} title="Cada pasta do ZIP vira uma pasta aqui">
           {imp ? <Loader2 size={14} className="animate-spin" /> : <FileArchive size={14} />} {imp ? `Importando ${imp.feitos + 1}/${imp.total}…` : "Importar ZIP"}
           <input type="file" accept=".zip" className="hidden" disabled={!!imp} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; importarZip(f); }} /></label>}
-        {d?.podeEditar && <button onClick={() => setEd({ area, titulo: "", categoria: cf.categorias[0], data: cf.reuniao ? hoje : "", validade: "", participantes: "", texto: "" })} className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={14} /> {cf.reuniao ? "Nova reunião" : "Novo documento"}</button>}
+        {d?.podeEditar && <button onClick={() => setEd({ area, titulo: "", categoria: cf.categorias[0], data: cf.reuniao ? hoje : "", validade: "", participantes: "", texto: "" })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={14} /> {cf.reuniao ? "Nova reunião" : "Novo documento"}</button>}
       </div>
       {!d && <Loader2 size={16} className="animate-spin" style={{ color: C.sub }} />}
       {d?.error && <div className="text-sm" style={{ color: C.red }}>{d.error}</div>}
@@ -189,7 +189,7 @@ function DocModal({ user, doc, cf, onClose, onOk, pastas }) {
         </div>
         <div className="flex justify-end gap-2 mt-4">
           <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={salvar} disabled={st || !String(f.titulo || "").trim()} className="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: st || !String(f.titulo || "").trim() ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
+          <button onClick={salvar} disabled={st || !String(f.titulo || "").trim()} className="ce-bt ce-bt-p px-4 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: st || !String(f.titulo || "").trim() ? 0.5 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar</button>
         </div>
       </div>
     </div>
@@ -240,7 +240,7 @@ export function EmpresaMeridian({ user }) {
         <div className="flex items-center mb-3"><div className="text-base font-bold flex-1" style={{ color: C.navy }}>Dados da empresa</div>
           <button onClick={copiarTudo} title="Copia CNPJ, inscrições, razão social, endereço, telefones, e-mail e dados bancários no formato de mensagem" className="px-3 py-1.5 rounded text-sm flex items-center gap-1 mr-2" style={{ border: `1px solid ${C.line}`, color: copiado === "__tudo" ? C.green : C.text }}>{copiado === "__tudo" ? <Check size={14} /> : <Copy size={14} />} Copiar cadastro</button>
           {f.atualizadoPor && <span className="text-[11px] mr-3" style={{ color: C.sub }}>atualizado por {f.atualizadoPor}</span>}
-          {d.podeEditar && <button onClick={salvar} className="px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>}
+          {d.podeEditar && <button onClick={salvar} className="ce-bt ce-bt-p px-4 py-1.5 rounded text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>Salvar</button>}
           {st && <span className="text-xs ml-2" style={{ color: C.sub }}>{st}</span>}</div>
         {/* v898 — botão de copiar ao lado de cada dado (e "Copiar tudo" no topo) */}
         <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
@@ -290,7 +290,7 @@ function Certificados({ user }) {
   return (
     <div className="rounded-xl p-4 mb-5" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
       <div className="flex items-center gap-2 mb-3"><KeyRound size={16} style={{ color: C.accent }} /><div className="text-base font-bold flex-1" style={{ color: C.navy }}>Certificados</div>
-        {d.podeEditar && <label className="flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold cursor-pointer" style={{ background: C.accent, color: "#fff" }}>
+        {d.podeEditar && <label className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded text-sm font-semibold cursor-pointer" style={{ background: C.accent, color: "#fff" }}>
           {ocup === "novo" ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Adicionar certificado
           <input type="file" accept=".pfx,.p12,.cer,.crt,.pem" multiple className="hidden" onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; novo(fs); }} /></label>}</div>
       {!(d.docs || []).length && <div className="text-sm" style={{ color: C.sub }}>Nenhum certificado ainda. Adicione o arquivo .pfx e preencha a senha ao lado.</div>}
@@ -306,7 +306,7 @@ function Certificados({ user }) {
                 <div className="flex items-center gap-1">
                   <input type={ver[x.id] ? "text" : "password"} value={senhas[x.id] ?? ""} onChange={(e) => setSenhas((s) => ({ ...s, [x.id]: e.target.value }))} placeholder="senha do certificado" autoComplete="new-password" className={inp} style={inpS} />
                   <button type="button" onClick={() => setVer((v) => ({ ...v, [x.id]: !v[x.id] }))} style={{ color: C.sub }}>{ver[x.id] ? <EyeOff size={15} /> : <Eye size={15} />}</button>
-                  {(senhas[x.id] ?? "") !== (x.senha || "") && <button type="button" onClick={() => salvar(x)} className="px-2 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{ocup === `s${x.id}` ? "…" : "Salvar"}</button>}
+                  {(senhas[x.id] ?? "") !== (x.senha || "") && <button type="button" onClick={() => salvar(x)} className="ce-bt px-2 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{ocup === `s${x.id}` ? "…" : "Salvar"}</button>}
                 </div></label>
               <label className="text-xs" style={{ color: venc ? C.red : C.sub }}>Validade{venc ? " (vencido)" : ""}
                 <input type="date" defaultValue={x.validade || ""} onBlur={(e) => { if ((e.target.value || null) !== (x.validade || null)) salvar(x, { validade: e.target.value }); }} className={inp} style={inpS} /></label>

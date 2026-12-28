@@ -112,7 +112,7 @@ export function CardFmeModal({ fme, responsavel, onClose }) {
           <b className="flex items-center gap-2 flex-1" style={{ color: C.navy }}><ImageIcon size={18} style={{ color: C.accent }} /> {fme.numero}</b>
           <button onClick={copiar} disabled={!img} className={B} style={{ border: `1px solid ${C.line}`, color: copiado ? C.green : C.navy }}>{copiado ? <CheckCircle2 size={13} /> : <Copy size={13} />} {copiado ? "Copiado" : "Copiar"}</button>
           <button onClick={imprimir} disabled={!img} className={B} style={{ border: `1px solid ${C.line}`, color: C.navy }}><Printer size={13} /> Imprimir</button>
-          <button onClick={baixar} disabled={!img} className={`${B} text-white`} style={{ background: C.accent }}><Download size={13} /> Baixar PNG</button>
+          <button onClick={baixar} disabled={!img} className={`ce-bt ${B} text-white`} style={{ background: C.accent }}><Download size={13} /> Baixar PNG</button>
           <button onClick={onClose} className="ml-1"><X size={18} style={{ color: C.sub }} /></button>
         </div>
         <div className="p-5 overflow-auto">

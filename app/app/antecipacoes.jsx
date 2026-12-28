@@ -42,8 +42,8 @@ export function BotaoExcel({ onClick }) {
   const [x, setX] = useState(false);
   return (
     <button onClick={async () => { setX(true); try { await onClick(); } finally { setX(false); } }} disabled={x} title="Exportar para Excel as contas que estão na tela, com todas as informações de cada lançamento"
-      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-60" style={{ background: "#E7F6EE", color: "#12A150", border: "1px solid #12A15055" }}>
-      {x ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Exportar Excel
+      className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-60" style={{ background: "#E7F6EE", color: "#12A150", border: "1px solid #12A15055" }}>
+      {x ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Excel
     </button>
   );
 }
@@ -95,7 +95,7 @@ function RecompraModal({ t, user, onClose, onOk }) {
   return (
     <Modal titulo="Recomprar título antecipado" onClose={onClose} largura={520}
       rodape={<><button onClick={onClose} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
-        <button onClick={ir} disabled={s} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.red, color: "#fff" }}>{s && <Loader2 size={14} className="animate-spin" />} Criar conta a pagar</button></>}>
+        <button onClick={ir} disabled={s} className="ce-bt ce-bt-p ce-bt-r flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.red, color: "#fff" }}>{s && <Loader2 size={14} className="animate-spin" />} Criar conta a pagar</button></>}>
       <div className="text-sm font-semibold" style={{ color: C.navy }}>{t.titulo} · {t.parceiro}</div>
       <div className="text-xs mb-3" style={{ color: C.sub }}>{moeda(t.valor)} · vence {dBR(t.vencimento)} · {FORMAS_ANT[t.antecipadoForma] || "Bradesco"}</div>
       <div className="text-xs mb-3 px-3 py-2 rounded-lg" style={{ background: C.redSoft, color: C.red }}>Cria uma conta a pagar com os dados deste título, vencendo 2 dias úteis antes do vencimento original. A conta a receber não muda: continua em aberto até o cliente pagar (se a nota foi cancelada, cancele a conta).</div>
@@ -142,7 +142,7 @@ function ObsModal({ t, user, onClose, onFeito }) {
   return (
     <Modal titulo={`OBS · ${t.titulo}`} onClose={onFeito} largura={520}
       rodape={<><button onClick={onFeito} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Fechar</button>
-        <button disabled={s || !texto.trim()} onClick={async () => { if (await enviar("nota", { texto })) onFeito(); }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>{s && <Loader2 size={14} className="animate-spin" />} Salvar OBS</button></>}>
+        <button disabled={s || !texto.trim()} onClick={async () => { if (await enviar("nota", { texto })) onFeito(); }} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>{s && <Loader2 size={14} className="animate-spin" />} Salvar OBS</button></>}>
       <div className="text-xs mb-2" style={{ color: C.sub }}>{t.parceiro} · {moeda(t.valor)} · vence {dBR(t.vencimento)}</div>
       {notas.map((x, i) => (
         <div key={i} className="flex items-start gap-2 px-2 py-1.5 mb-1 rounded-lg text-xs" style={{ background: C.yellowSoft }}>
@@ -204,7 +204,7 @@ export function ContratoAntModal({ user, tituloId, contratoId, onClose }) {
   const c = d?.contrato;
   return (
     <Modal titulo={c ? `Contrato ${c.contrato}` : "Contrato da antecipação"} onClose={onClose}
-      rodape={<>{c?.temArquivo && <button onClick={() => abrirPdf(user, c.id)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><Download size={14} /> Abrir contrato (PDF)</button>}
+      rodape={<>{c?.temArquivo && <button onClick={() => abrirPdf(user, c.id)} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}><Download size={14} /> Abrir contrato (PDF)</button>}
         <button onClick={onClose} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Fechar</button></>}>
       {erro && <div className="text-sm" style={{ color: C.red }}>{erro}</div>}
       {!d && !erro && <div className="flex items-center gap-2 text-sm" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin" /> Carregando…</div>}
@@ -237,7 +237,7 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
       <table className="w-full text-xs">
         <thead><tr style={{ color: C.sub, borderBottom: `1px solid ${C.line}` }}>
           {sel && <th className="pl-3 py-2 w-6" />}
-          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", acoes ? "Ações" : "", ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", "Ações", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}
+          {["Vencimento", "Título", "Cliente", "Valor", "Forma pgto", "Antecipação", "Situação", acoes ? "Ações" : ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${["Título", "Cliente", "Ações", ""].includes(h) ? "text-left" : "text-center"}`}>{h}</th>)}
         </tr></thead>
         <tbody>{itens.map((t) => {
           const s = sitAntecipado(t);
@@ -260,8 +260,7 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
                 <div style={{ color: C.sub }}>{dBR(t.antecipadoEm || t.dataPagamento)}</div>
               </td>
               <td className="px-3 py-2 text-center"><Etq s={s} /></td>
-              <td className="px-3 py-2 whitespace-nowrap">{acoes && acoes(t)}</td>
-              <td className="pr-3 py-2 whitespace-nowrap" style={{ width: 28 }}><InfoOcorrencias t={t} /></td>
+              <td className="px-3 py-2 whitespace-nowrap">{acoes && acoes(t)}<span className="inline-flex align-middle ml-2"><InfoOcorrencias t={t} /></span></td>
             </tr>
           );
         })}</tbody>
@@ -332,7 +331,7 @@ function ManualModal({ user, onClose, onOk }) {
   return (
     <Modal titulo="Registrar antecipação" onClose={onClose} largura={860}
       rodape={<><button onClick={onClose} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
-        <button onClick={salvar} disabled={salvando || !sel.size} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>
+        <button onClick={salvar} disabled={salvando || !sel.size} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50" style={{ background: C.accent, color: "#fff" }}>
           {salvando && <Loader2 size={14} className="animate-spin" />} Antecipar {sel.size} título(s) · {moeda(total)}</button></>}>
       <div className="text-xs mb-3" style={{ color: C.sub }}>Contratos do Bradesco em PDF entram pela Transmissão de arquivos. Aqui: factoring, portal próprio ou Bradesco sem o PDF. Os títulos ficam recebidos na data da antecipação e aguardam o pagamento do cliente.</div>
       <div className="grid gap-3 mb-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
@@ -395,7 +394,7 @@ function LiquidarModal({ itens, onClose, onOk }) {
   return (
     <Modal titulo="Confirmar pagamento do cliente" onClose={onClose} largura={460}
       rodape={<><button onClick={onClose} className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Cancelar</button>
-        <button disabled={salvando} onClick={async () => { setSalvando(true); await onOk(data); }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>
+        <button disabled={salvando} onClick={async () => { setSalvando(true); await onOk(data); }} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.green, color: "#fff" }}>
           {salvando && <Loader2 size={14} className="animate-spin" />} Baixar</button></>}>
       <div className="text-sm mb-3"><b>{itens.length} título(s) antecipado(s)</b> · {moeda(itens.reduce((s, t) => s + t.valor, 0))}. O cliente pagou: a conta a receber fica baixada. Se ele pagou direto à Meridian, o banco ainda vai cobrar, e a recompra entra ou continua no contas a pagar.</div>
       <label className="text-xs" style={{ color: C.sub }}>Data do pagamento do cliente
@@ -480,12 +479,12 @@ export default function Antecipacoes({ user }) {
           <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />   {/* v1567 */}
           {atalhos.map(([t, a, b]) => (
             <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
-              style={dIni === a && dFim === b ? { background: C.accentSoft, color: C.accent, border: `1px solid ${C.accent}55` } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
+              style={dIni === a && dFim === b ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
           ))}
         </div>
         <div className="flex-1" />
         {d && <BotaoExcel onClick={() => exportarExcel(user, lista.map((t) => t.id), `CONTAS A RECEBER › ANTECIPAÇÕES · VENCIMENTO ${dBR(dIni)} A ${dBR(dFim)}${fForma ? ` · ${FORMAS_ANT[fForma]}` : ""}${fSit ? ` · ${fSit}` : ""}${busca ? ` · BUSCA "${busca}"` : ""}`, `antecipacoes_${dIni}_a_${dFim}.xlsx`)} />}
-        <button onClick={() => setModal({ t: "manual" })} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Registrar antecipação</button>
+        <button onClick={() => setModal({ t: "manual" })} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Plus size={15} /> Registrar antecipação</button>
       </div>
       {aviso && <div className="mb-3 px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}
       {erro && <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
@@ -513,7 +512,7 @@ export default function Antecipacoes({ user }) {
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
               {[["TITULO", "Por título"], ["CONTRATO", "Por contrato"]].map(([k, t]) => (
-                <button key={k} onClick={() => setVisao(k)} className="px-3 py-1.5 text-xs font-semibold" style={visao === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub }}>{t}</button>
+                <button key={k} onClick={() => setVisao(k)} className="px-3 py-1.5 text-xs font-semibold" style={visao === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub }}>{t}</button>
               ))}
             </div>
             <div className="relative">
@@ -533,7 +532,7 @@ export default function Antecipacoes({ user }) {
             <div className="flex items-center gap-2 mb-3 px-4 py-2.5 rounded-xl text-sm" style={{ background: C.navy, color: "#fff" }}>
               <b>{marcados.length} selecionado(s)</b><span style={{ opacity: 0.8 }}>· {moeda(marcados.reduce((a, t) => a + t.valor, 0))}</span>
               <div className="flex-1" />
-              <button onClick={() => setModal({ t: "liq", itens: marcados })} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> Cliente pagou — baixar</button>
+              <button onClick={() => setModal({ t: "liq", itens: marcados })} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.green, color: "#fff" }}><CheckCircle2 size={14} /> Cliente pagou — baixar</button>
               <button onClick={() => setSel(new Set())} className="px-2 py-1.5 text-xs underline" style={{ color: "#fff" }}>limpar</button>
             </div>
           )}

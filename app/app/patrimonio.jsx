@@ -62,7 +62,7 @@ export default function Patrimonio({ user }) {
           <div className="text-xs" style={{ color: C.sub }}>Bens da empresa, valor de compra, valor atual estimado e NF de compra.</div>
         </div>
         <div className="flex-1" />
-        <button onClick={() => setEdit({ ...VAZIO })} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
+        <button onClick={() => setEdit({ ...VAZIO })} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
           <Plus size={15} /> Novo bem
         </button>
       </div>
@@ -83,7 +83,7 @@ export default function Patrimonio({ user }) {
         <div className="flex flex-wrap gap-2 mb-4">
           {porCat.map(([k, v]) => (
             <button key={k} onClick={() => setFCat(fCat === k ? "" : k)} className="px-2.5 py-1 rounded-full text-xs font-semibold"
-              style={{ background: fCat === k ? C.accent : C.panel2, color: fCat === k ? "#fff" : C.navy }}>{k} · {v.qtd} · {moeda(v.atual)}</button>
+              style={{ background: fCat === k ? "#E9EDF3" : C.panel2, color: fCat === k ? "#001E41" : C.navy }}>{k} · {v.qtd} · {moeda(v.atual)}</button>
           ))}
         </div>
       )}
@@ -215,7 +215,7 @@ function EditarBem({ user, item, onClose, onSalvo }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.panel2, color: C.sub }}>Cancelar</button>
-          <button onClick={salvar} disabled={salvando} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
+          <button onClick={salvar} disabled={salvando} className="ce-bt ce-bt-p flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.6 : 1 }}>
             {salvando ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar
           </button>
         </div>

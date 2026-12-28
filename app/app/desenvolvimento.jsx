@@ -247,7 +247,7 @@ export default function Desenvolvimento({ user }) {
       <div className="flex flex-wrap gap-2 mb-4">
         {FILTROS.map(([k, t]) => (
           <button key={k} onClick={() => setFiltro(k)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={filtro === k ? { background: C.navy, color: "#fff" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t} ({conta(k)})</button>
+            style={filtro === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t} ({conta(k)})</button>
         ))}
       </div>
       {aviso && <div className="p-3 rounded-lg mb-3 text-sm" style={{ background: C.greenSoft, color: C.green }}>{aviso}</div>}

@@ -54,7 +54,7 @@ export default function CustoImpressao({ user, tipo }) {
           <div className="text-xl font-extrabold tabular-nums" style={{ color: "#fff" }}>{brl(c.total, 4)}</div>
         </div>
         <button onClick={async () => { if (await confirmar("Voltar aos valores das planilhas originais? (só grava ao salvar)")) { const x = padraoDe(tipo); setP(x.params); setLs(x.linhas); setMudou(true); } }} className="text-xs px-3 py-2 rounded-lg flex items-center gap-1" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}><RotateCcw size={13} /> Valores da planilha</button>
-        <button onClick={salvar} disabled={!mudou || salvando} className="text-sm px-4 py-2 rounded-lg font-semibold flex items-center gap-1.5" style={{ background: mudou ? C.accent : C.panel2, color: mudou ? "#fff" : C.sub }}>{salvando ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar</button>
+        <button onClick={salvar} disabled={!mudou || salvando} className="ce-bt ce-bt-p text-sm px-4 py-2 rounded-lg font-semibold flex items-center gap-1.5" style={{ background: mudou ? C.accent : C.panel2, color: mudou ? "#fff" : C.sub }}>{salvando ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salvar</button>
       </div>
       {/* v932 — metro linear em blocos lado a lado, acima da composição: tudo à vista sem rolar */}
       <div className="flex flex-col gap-3">
@@ -113,7 +113,7 @@ export default function CustoImpressao({ user, tipo }) {
             </tbody>
           </table>
           <div className="flex items-center gap-3 px-3 py-2.5" style={{ borderTop: `1px solid ${C.line}` }}>
-            <button onClick={() => { setLs((a) => [...a, { nome: "", mo: "", recorte: "", prensagem: "" }]); setMudou(true); }} className="text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Arte</button>
+            <button onClick={() => { setLs((a) => [...a, { nome: "", mo: "", recorte: "", prensagem: "" }]); setMudou(true); }} className="ce-bt ce-bt-p text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1" style={{ border: `1px solid ${C.accent}`, color: C.accent }}><Plus size={13} /> Arte</button>
             <span className="text-[11px]" style={{ color: C.sub }}>Material = total do metro linear ÷ {tipo === "DTF" ? "estampas" : "unidades"} por metro · Custo total = material + M.O. + recorte + prensagem.</span>
           </div>
         </div>

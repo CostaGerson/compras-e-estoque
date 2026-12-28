@@ -13,7 +13,7 @@ const mesTxt = (m) => { const [a, mm] = m.split("-"); return `${["jan", "fev", "
 const dBR = (s) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "—");
 
 export function BotaoA({ onClick }) {
-  return <button onClick={(e) => { e.stopPropagation(); onClick(); }} title="Analítico do artigo" className="inline-flex items-center justify-center rounded-md text-[11px] font-black"
+  return <button onClick={(e) => { e.stopPropagation(); onClick(); }} title="Analítico do artigo" className="ce-bt inline-flex items-center justify-center rounded-md text-[11px] font-black"
     style={{ width: 22, height: 22, border: `1px solid ${C.navy}`, color: C.navy, background: "#fff" }}>A</button>;
 }
 

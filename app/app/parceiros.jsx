@@ -29,7 +29,7 @@ export default function Parceiros({ user }) {
       <div className="flex items-center gap-2 mb-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar parceiro…" className="px-3 py-2 rounded-lg text-sm" style={{ border: `1px solid ${C.line}`, width: 280 }} />
         <span className="text-xs" style={{ color: C.sub }}>{lista.length} parceiro(s)</span>
-        <button onClick={() => setF({ ...VAZIO })} className="ml-auto flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}><Plus size={16} /> Novo parceiro</button>
+        <button onClick={() => setF({ ...VAZIO })} className="ce-bt ce-bt-p ml-auto flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}><Plus size={16} /> Novo parceiro</button>
       </div>
       <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-sm">
@@ -61,7 +61,7 @@ export default function Parceiros({ user }) {
               <div className="col-span-2">{I("obs", "Observação", "Contrato, fator, condições…")}</div>
               <label className="text-xs flex items-center gap-2" style={{ color: C.sub }}><input type="checkbox" checked={f.ativo !== false} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Ativo</label>
             </div>
-            <div className="flex justify-end gap-2 mt-4"><button onClick={() => setF(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button><button onClick={salvar} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar</button></div>
+            <div className="flex justify-end gap-2 mt-4"><button onClick={() => setF(null)} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button><button onClick={salvar} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar</button></div>
           </div>
         </div>
       )}

@@ -84,7 +84,7 @@ export default function NfHistorico({ usuarioId, onFim }) {
             ) : (
               <>
                 <div className="text-sm mb-3" style={{ color: C.sub }}>Arraste os XMLs (ou o .zip) para cá</div>
-                <button onClick={() => ref.current?.click()} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.navy }}>Selecionar arquivos do histórico</button>
+                <button onClick={() => ref.current?.click()} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.navy }}>Selecionar arquivos do histórico</button>
                 <input ref={ref} type="file" multiple accept=".xml,.zip" className="hidden" onChange={(e) => { importar(e.target.files); e.target.value = ""; }} />
               </>
             )}
@@ -109,7 +109,7 @@ export default function NfHistorico({ usuarioId, onFim }) {
               </div>
               <div className="flex gap-1.5 mb-2">
                 {[["PROBLEMAS", "Recusadas e erros"], ["IMPORTADA", "Importadas"], ["JA_EXISTIA", "Já existiam"], ["TODOS", "Todas"]].map(([k, t]) => (
-                  <button key={k} onClick={() => setFiltro(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: filtro === k ? C.navy : C.panel2, color: filtro === k ? "#fff" : C.sub }}>{t}</button>
+                  <button key={k} onClick={() => setFiltro(k)} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: filtro === k ? "#E9EDF3" : C.panel2, color: filtro === k ? "#001E41" : C.sub }}>{t}</button>
                 ))}
               </div>
               <div className="max-h-80 overflow-auto rounded-lg" style={{ border: `1px solid ${C.line}` }}>

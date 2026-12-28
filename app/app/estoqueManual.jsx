@@ -30,7 +30,7 @@ export function Opcoes({ ops, valor, onChange }) {
     <div className="flex flex-wrap gap-1.5">
       {ops.map(([k, t]) => (
         <button key={k} type="button" onClick={() => onChange(k)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
-          style={valor === k ? { background: C.accent, color: "#fff", border: `1px solid ${C.accent}` } : { background: C.panel2, color: C.text, border: `1px solid ${C.line}` }}>{t}</button>
+          style={valor === k ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel2, color: C.text, border: `1px solid ${C.line}` }}>{t}</button>
       ))}
     </div>
   );
@@ -132,7 +132,7 @@ function Gramaturas({ user, tecidos, gram, onSalvo, onClose }) {
           ))}
         </div>
         <div className="flex justify-end gap-2 mt-4"><button onClick={onClose} className="px-3 py-1.5 text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={salvar} disabled={st} className="px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st ? "Salvando…" : "Salvar"}</button></div>
+          <button onClick={salvar} disabled={st} className="ce-bt ce-bt-p px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st ? "Salvando…" : "Salvar"}</button></div>
       </div>
     </div>
   );
@@ -232,9 +232,9 @@ export default function EntradaManualEstoque({ user, onClose, inicial = null, su
             </div>
             <div className="flex justify-end gap-2 mt-4">
               <button onClick={fechar} className="px-3 py-2 text-sm" style={{ color: C.sub }}>Fechar</button>
-              {!substituir && <button onClick={clonar} title="Lançar outro volume do mesmo artigo: tudo preenchido, só falta o peso" className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}><Copy size={15} /> Clonar</button>}
+              {!substituir && <button onClick={clonar} title="Lançar outro volume do mesmo artigo: tudo preenchido, só falta o peso" className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}><Copy size={15} /> Clonar</button>}
               <button onClick={() => imprimirEtiquetas([etq], { tamanho: tam, navegador: true })} className="px-3 py-2 text-xs" style={{ color: C.sub }}>Imprimir pelo navegador</button>
-              <button onClick={() => imprimirComAviso([etq], tam)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Printer size={15} /> Imprimir</button>
+              <button onClick={() => imprimirComAviso([etq], tam)} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}><Printer size={15} /> Imprimir</button>
             </div>
           </div>
         ) : (
@@ -275,7 +275,7 @@ export default function EntradaManualEstoque({ user, onClose, inicial = null, su
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0"><FornecedorBusca forns={forns} valor={f.fornecedorId} onEscolher={(id) => s("fornecedorId", id)} onCriado={(x) => setForns((l) => [...l, x])} /></div>
                   {/* v1154 — cadastro de fornecedores em outra guia; ao voltar, a lista recarrega */}
-                  <button type="button" onClick={() => window.open("/?v=fornecedores", "_blank")} title="Abrir o cadastro de fornecedores em outra guia" className="flex items-center gap-1 px-3 rounded-lg text-xs font-semibold shrink-0" style={{ height: 36, border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><ExternalLink size={13} /> Cadastro</button>
+                  <button type="button" onClick={() => window.open("/?v=fornecedores", "_blank")} title="Abrir o cadastro de fornecedores em outra guia" className="ce-bt flex items-center gap-1 px-3 rounded-lg text-xs font-semibold shrink-0" style={{ height: 36, border: `1px solid ${C.accent}`, color: C.accent, background: "#fff" }}><ExternalLink size={13} /> Cadastro</button>
                   <button type="button" onClick={() => fetch("/api/fornecedores").then((r) => r.json()).then((l) => setForns(Array.isArray(l) ? l : [])).catch(() => null)} title="Recarregar a lista de fornecedores" className="flex items-center justify-center rounded-lg shrink-0" style={{ width: 36, height: 36, border: `1px solid ${C.line}`, color: C.sub }}><RefreshCw size={14} /></button>
                 </div>
               </Campo>
@@ -301,7 +301,7 @@ export default function EntradaManualEstoque({ user, onClose, inicial = null, su
             <div className="text-[11px] mt-3" style={{ color: C.sub }}>Cada entrada manual é um volume e gera uma etiqueta.</div>
             <div className="flex justify-end gap-2 mt-4">
               <button onClick={() => onClose(false)} className="px-3 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
-              <button onClick={concluir} disabled={salvando} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.7 : 1 }}>{salvando ? "Inserindo…" : substituir ? "Substituir" : "Concluir"}</button>
+              <button onClick={concluir} disabled={salvando} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: salvando ? 0.7 : 1 }}>{salvando ? "Inserindo…" : substituir ? "Substituir" : "Concluir"}</button>
             </div>
           </div>
         )}
@@ -370,7 +370,7 @@ export function EtiquetasArtigo({ user, artigo, onClose }) {
                 <Campo t="OBS"><Inp value={nova.obs} onChange={(e) => setNova((o) => ({ ...o, obs: e.target.value.toUpperCase() }))} maxLength={200} /></Campo>
                 <div className="flex justify-end gap-2" style={{ gridColumn: "1 / -1" }}>
                   {lista.length > 0 && <button onClick={() => setAbrNova(false)} className="px-3 py-1.5 text-sm" style={{ color: C.sub }}>Cancelar</button>}
-                  <button onClick={gerar} disabled={st} className="px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{st ? "Gerando…" : "Gerar etiqueta"}</button>
+                  <button onClick={gerar} disabled={st} className="ce-bt ce-bt-p px-4 py-1.5 rounded-lg text-sm font-semibold" style={{ background: C.navy, color: "#fff" }}>{st ? "Gerando…" : "Gerar etiqueta"}</button>
                 </div>
               </div>
             ) : <button onClick={() => setAbrNova(true)} className="text-xs font-semibold mb-3" style={{ color: C.accent }}>+ Nova etiqueta (outro volume)</button>}
@@ -386,7 +386,7 @@ export function EtiquetasArtigo({ user, artigo, onClose }) {
             <div className="flex justify-end gap-2 mt-4">
               <button onClick={onClose} className="px-3 py-2 text-sm" style={{ color: C.sub }}>Fechar</button>
               {escolhidas.length > 0 && <button onClick={() => imprimirEtiquetas(escolhidas, { tamanho: tam, navegador: true })} className="px-3 py-2 text-xs" style={{ color: C.sub }}>Imprimir pelo navegador</button>}
-              <button onClick={() => imprimirComAviso(escolhidas, tam)} disabled={!escolhidas.length} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: escolhidas.length ? 1 : 0.5 }}>
+              <button onClick={() => imprimirComAviso(escolhidas, tam)} disabled={!escolhidas.length} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff", opacity: escolhidas.length ? 1 : 0.5 }}>
                 <Printer size={15} /> Imprimir{escolhidas.length > 1 ? ` (${escolhidas.length})` : ""}</button>
             </div>
           </div>
@@ -426,7 +426,7 @@ export function LixeiraEstoque({ user, onClose }) {
                   <td><b>{TIPO[l.tipo] || l.tipo}</b><div className="text-xs" style={{ color: C.sub }}>{l.descricao}</div></td>
                   <td className="text-xs" style={{ maxWidth: 200 }}>{(l.etiquetas || []).join(", ") || "—"}</td>
                   <td className="text-xs whitespace-nowrap">{new Date(l.expiraEm).toLocaleDateString("pt-BR")}</td>
-                  <td className="text-right"><button onClick={() => restaurar(l)} className="px-2 py-1 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}>Restaurar</button></td>
+                  <td className="text-right"><button onClick={() => restaurar(l)} className="ce-bt px-2 py-1 rounded-md text-xs font-semibold" style={{ border: `1px solid ${C.navy}`, color: C.navy }}>Restaurar</button></td>
                 </tr>))}</tbody>
             </table>)}
         </div>

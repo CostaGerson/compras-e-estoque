@@ -148,7 +148,7 @@ export default function Transmissao({ user, Historico, onMudou }) {
         </div>
         {itens?.length > 0 && <>
           {pendentes.some((g) => !estado[g.chave]) && (
-            <button onClick={processarTudo} disabled={!!st || !!aberto} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
+            <button onClick={processarTudo} disabled={!!st || !!aberto} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>
               <Play size={14} /> Processar tudo
             </button>
           )}
@@ -208,7 +208,7 @@ export default function Transmissao({ user, Historico, onMudou }) {
                       {!pode ? <span className="text-[11px]" style={{ color: C.sub }}>Seu usuário não tem permissão para este tipo</span>
                         : e?.k === "enviando" ? <span className="text-xs flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> Enviando…</span>
                         : e?.k === "ok" ? null
-                        : <button onClick={() => abrir(g)} disabled={!!aberto} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
+                        : <button onClick={() => abrir(g)} disabled={!!aberto} className="ce-bt ce-bt-p flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>
                             <Send size={13} /> {def.direto ? "Enviar" : e ? "Abrir de novo" : "Processar"}
                           </button>}
                     </div>

@@ -65,7 +65,7 @@ export default function Dialogos() {
           <div className="flex flex-col gap-2 px-5 py-4">
             {(d.opcoes || []).map((o, i) => (
               <button key={i} ref={i === 0 ? ref : null} onClick={() => fechar(o.valor)} className="w-full text-left px-4 py-2.5 rounded-md text-sm font-semibold"
-                style={i === 0 ? { background: C.accent, color: "#fff" } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel }}>
+                style={i === 0 ? { background: "#E9EDF3", color: "#001E41" } : { border: `1px solid ${C.line}`, color: C.text, background: C.panel }}>
                 {o.texto}{o.sub && <div className="text-xs font-normal mt-0.5" style={{ opacity: 0.85 }}>{o.sub}</div>}
               </button>
             ))}

@@ -37,7 +37,7 @@ export default function AvisosPush({ user, C, rotulo = "avisos de nova rota", co
   const caixa = { background: C.yellowSoft, color: C.yellow };
   if (st === "ios") return <div className="rounded-2xl px-4 py-3 text-sm font-semibold" style={caixa}>🔔 Para receber {rotulo} no iPhone: toque em Compartilhar › <b>Adicionar à Tela de Início</b> e abra o sistema pelo ícone.</div>;
   if (st === "negado") return <div className="rounded-2xl px-4 py-3 text-sm font-semibold" style={caixa}>🔕 As notificações estão bloqueadas. Libere em Configurações do celular › Notificações › ERP Meridian (ou do navegador).</div>;
-  if (compacto) return <button type="button" onClick={ligar} className="rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1.5" style={{ background: C.navy, color: "#fff" }}>🔔 {st === "erro" ? "Tentar de novo" : `Ativar ${rotulo}`}</button>;
+  if (compacto) return <button type="button" onClick={ligar} className="ce-bt ce-bt-p rounded-lg px-3 py-2 text-sm font-semibold flex items-center gap-1.5" style={{ background: C.navy, color: "#fff" }}>🔔 {st === "erro" ? "Tentar de novo" : `Ativar ${rotulo}`}</button>;
   return (
     <button type="button" onClick={ligar} className="w-full rounded-2xl font-extrabold flex items-center justify-center gap-2 shadow-md" style={{ background: C.navy, color: "#fff", minHeight: 56, fontSize: 17 }}>
       🔔 {st === "erro" ? `Tentar de novo: ativar ${rotulo}` : `Ativar ${rotulo}`}

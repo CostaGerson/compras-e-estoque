@@ -33,13 +33,13 @@ const u8b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) 
 const inp = "w-full rounded px-2 py-1.5 text-sm outline-none";
 const inpS = { border: `1px solid ${C.line}`, color: C.text, background: "#fff" };
 const BtnP = ({ onClick, children, disabled }) => (
-  <button onClick={onClick} disabled={disabled} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: disabled ? 0.5 : 1 }}>{children}</button>
+  <button onClick={onClick} disabled={disabled} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: disabled ? 0.5 : 1 }}>{children}</button>
 );
 const Campo = ({ t, children }) => (
   <label className="block"><div className="text-[11px] font-semibold mb-1" style={{ color: C.sub }}>{t}</div>{children}</label>
 );
 const Chip = ({ on, onClick, children }) => (
-  <button onClick={onClick} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: on ? C.navy : C.panel2, color: on ? "#fff" : C.sub }}>{children}</button>
+  <button onClick={onClick} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: on ? "#E9EDF3" : C.panel2, color: on ? "#001E41" : C.sub }}>{children}</button>
 );
 const FORMAS_PGTO = { PIX: "PIX", BOLETO: "Boleto", DEBITO_AUTOMATICO: "Débito automático", TED: "TED/DOC", CARTAO: "Cartão", DINHEIRO: "Dinheiro", CHEQUE: "Cheque" };
 const TIPO = {
@@ -358,7 +358,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
       {grupo === "fat" && <div className="rounded-xl" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="flex items-center gap-2 px-4 pt-3">
           <div className="text-sm font-bold flex-1" style={{ color: C.navy }}>Faturamento disponível</div>
-          <button onClick={() => { setGrupo(""); setSub(""); }} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
+          <button onClick={() => { setGrupo(""); setSub(""); }} className="ce-bt inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
         </div>
         <FaturamentoDisponivel user={user} d={fatD} erro={fatErro} recarregar={() => { lerFat(); carregar(); }} componentes={componentes} veVal={veVal} />
       </div>}
@@ -366,7 +366,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="flex-1"><div className="text-sm font-bold" style={{ color: C.navy }}>Faturamento disponível · NORT</div>
             <div className="text-xs" style={{ color: C.sub }}>Pedidos da NORT para cliente com a NF da Meridian para a NORT já emitida · falta a NF da NORT para o cliente final{nortFat?.ambiente === "HOMOLOGACAO" ? " · NORT em HOMOLOGAÇÃO (Dados › Tributário)" : ""}</div></div>
-          <button onClick={() => { setGrupo(""); setSub(""); }} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
+          <button onClick={() => { setGrupo(""); setSub(""); }} className="ce-bt inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>Voltar às notas <X size={12} /></button>
         </div>
         {nortFat?.erro && <div className="mx-4 mt-3 text-xs" style={{ color: C.red }}>{nortFat.erro}</div>}
         <div className="overflow-x-auto"><table className="w-full text-xs">
@@ -386,7 +386,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                   if (r.error) return alerta(r.error);
                   alerta(`Pedido ${p.numero} faturado sem NF.${r.restante?.restante ? ` Restante de ${moeda(r.restante.restante)} lançado no contas a receber da NORT.` : ""}`); lerNortFat();
                 }} className="px-2.5 py-1 rounded-md text-xs font-semibold mr-1" style={{ background: "#fff", color: C.navy, border: `1px solid ${C.line}` }}>Faturar sem NF</button>}
-                <button onClick={() => setNfNort(p.numero)} className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Emitir NF-e da NORT</button></td>
+                <button onClick={() => setNfNort(p.numero)} className="ce-bt px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: "#fff", color: C.accent, border: `1px solid ${C.accent}` }}>Emitir NF-e da NORT</button></td>
             </tr>)}
             {nortFat && !nortFat.pedidos.length && <tr><td colSpan={7} className="px-3 py-8 text-center" style={{ color: C.sub }}>Nenhum pedido aguardando a NF da NORT para o cliente.</td></tr>}
             {!nortFat && <tr><td colSpan={7} className="px-3 py-6 text-center" style={{ color: C.sub }}><Loader2 size={16} className="animate-spin inline" /></td></tr>}
@@ -405,7 +405,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
           <span className="text-xs" style={{ color: C.sub }}>até</span>
           <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="rounded px-2 py-1 text-xs" style={inpS} />
           <Chip onClick={() => atalho("mes")}>Mês</Chip><Chip onClick={() => atalho("ant")}>Mês anterior</Chip><Chip onClick={() => atalho("ano")}>Ano</Chip><Chip onClick={() => { setDe("2025-01-01"); setAte(`${hojeISO().slice(0, 4)}-12-31`); }}>Tudo</Chip>
-          {grupo && <button onClick={() => { setGrupo(""); setSub(""); }} className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>
+          {grupo && <button onClick={() => { setGrupo(""); setSub(""); }} className="ce-bt ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>
             {{ fat: "Faturamento disponível", fatn: "Faturamento disponível", ent: "Entradas", sai: "Saídas", contas: "Contas geradas", reg: "Só registradas" }[grupo]}{sub ? ` · ${sub}` : ""} <X size={12} /></button>}
         </div>
         {msg && <div className="mx-4 mt-3 p-2 rounded text-xs flex items-center gap-2" style={{ background: C.greenSoft, color: C.green }}><CheckCircle2 size={14} /> {msg}<button className="ml-auto" onClick={() => setMsg("")}><X size={13} /></button></div>}
@@ -414,7 +414,7 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
         {selNf.length > 0 && (() => { const ns = (lista || []).filter((n) => selNf.includes(n.id)); const canc = ns.filter((n) => n.erp?.status === "AUTORIZADA" && n.erp.ambiente === "PRODUCAO");
           return <div className="mx-4 mt-2 p-2 rounded text-xs flex items-center gap-3" style={{ background: C.panel2, color: C.text }}>
             <span className="font-semibold">{ns.length} nota(s) selecionada(s) · total <span className="text-sm">{moeda(ns.reduce((a, n) => a + Number(n.valor || 0), 0))}</span></span>
-            {canc.length > 0 && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <button onClick={cancelarVarias} className="flex items-center gap-1 px-2.5 py-1 rounded font-semibold" style={{ background: C.red, color: "#fff" }}><Ban size={13} /> Cancelar {canc.length} nota(s){canc.length < ns.length ? ` emitida(s) pelo ERP` : ""}</button>}
+            {canc.length > 0 && podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <button onClick={cancelarVarias} className="ce-bt ce-bt-r flex items-center gap-1 px-2.5 py-1 rounded font-semibold" style={{ background: C.red, color: "#fff" }}><Ban size={13} /> Cancelar {canc.length} nota(s){canc.length < ns.length ? ` emitida(s) pelo ERP` : ""}</button>}
             <button onClick={() => setSelNf([])} className="ml-auto" style={{ color: C.sub }}>limpar seleção</button>
           </div>; })()}
         {eventoSt && <div className="mx-4 mt-2 p-2 rounded text-xs font-semibold flex items-center gap-2" style={{ background: C.panel2, color: C.text }}><Loader2 size={14} className="animate-spin" /> {eventoSt}</div>}
@@ -456,8 +456,8 @@ export default function MovimentoFiscal({ user, componentes = {}, veVal = false 
                     <td className="px-3 py-2 text-center">
                       {n.km
                         ? <span className="font-semibold" style={{ color: C.red }}>{n.critica}{podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <span className="inline-flex gap-1 ml-1 align-middle">
-                            <button onClick={() => setImportar([])} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar</button>
-                            <button onClick={() => vistarKm(n)} className="px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: "#fff" }}>Vistar</button></span>}</span>
+                            <button onClick={() => setImportar([])} className="ce-bt px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar</button>
+                            <button onClick={() => vistarKm(n)} className="ce-bt px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ border: `1px solid ${C.green}`, color: C.green, background: "#fff" }}>Vistar</button></span>}</span>
                         : n.critica
                         ? <span className="font-semibold" style={{ color: C.red }}>{n.critica}{podeImportar(user, "contasReceber", "faturamento", "nfEntrada") && <BotoesCritica user={user} n={n} onFeito={carregar} C={C} />}</span>
                         : n.acao === "REGISTRADA"
@@ -880,7 +880,7 @@ function NotaConferencia({ n, i, contas, altN, altP, altValor, altVista, onGrava
               style={{ background: n.decisao === k ? (k === "LANCAR" ? C.accent : C.navy) : "#fff", color: n.decisao === k ? "#fff" : C.sub, border: `1px solid ${C.line}` }}>{t}</button>
           ))}
           <button onClick={() => altN(i, "aberta", !n.aberta)} className="px-2 text-[11px]" style={{ color: C.sub }}>{n.aberta ? "fechar" : "abrir"}</button>
-          {!ign && onGravar && <button onClick={onGravar} className="ml-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-white" style={{ background: C.green }} title="Grava só esta nota agora">Gravar esta</button>}
+          {!ign && onGravar && <button onClick={onGravar} className="ce-bt ml-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-white" style={{ background: C.green }} title="Grava só esta nota agora">Gravar esta</button>}
         </div>
       </div>
       {n.aberta && (
@@ -1010,7 +1010,7 @@ export function DemandasAdm({ user, master }) {
         </div>
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
           {[["lista", List, "Lista"], ["quadro", Columns3, "Quadro"]].map(([k, I, t]) => (
-            <button key={k} onClick={() => setModo(k)} className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold" style={{ background: modo === k ? C.navy : C.panel, color: modo === k ? "#fff" : C.sub }}><I size={13} /> {t}</button>
+            <button key={k} onClick={() => setModo(k)} className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold" style={{ background: modo === k ? "#E9EDF3" : C.panel, color: modo === k ? "#001E41" : C.sub }}><I size={13} /> {t}</button>
           ))}
         </div>
         {master && <BtnP onClick={() => setEditar({})}><Plus size={15} /> Nova demanda</BtnP>}
@@ -1127,9 +1127,9 @@ export function AcoesPedido({ user, dm, compacto, onMudou }) {
   const btn = "px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1 whitespace-nowrap";
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${compacto ? "" : "mb-3"}`} onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => irPara({ v: "pedido", numero: dm.pedidoNumero })} className={btn} style={{ background: dm.tipo === "FATURAR" ? C.accent : C.panel2, color: dm.tipo === "FATURAR" ? "#fff" : C.text }}>
+      <button onClick={() => irPara({ v: "pedido", numero: dm.pedidoNumero })} className={btn} style={{ background: dm.tipo === "FATURAR" ? "#E9EDF3" : C.panel2, color: dm.tipo === "FATURAR" ? "#001E41" : C.text }}>
         <FileText size={12} /> {dm.tipo === "FATURAR" && !compacto ? "Abrir pedido · Incluir faturamento" : `Pedido ${dm.pedidoNumero}`}</button>
-      {aberta && dm.tipo === "PROGRAMAR_ENTREGA" && forma === "PROPRIA" && <button disabled={oc} onClick={criarRota} className={btn} style={{ background: C.navy, color: "#fff" }}>Criar demanda de rota</button>}
+      {aberta && dm.tipo === "PROGRAMAR_ENTREGA" && forma === "PROPRIA" && <button disabled={oc} onClick={criarRota} className={`ce-bt ce-bt-p ${btn}`} style={{ background: C.navy, color: "#fff" }}>Criar demanda de rota</button>}
       {aberta && dm.tipo === "PROGRAMAR_ENTREGA" && !forma && !compacto && <>
         <span className="text-xs" style={{ color: C.sub }}>Forma de entrega:</span>
         {FORMAS_ENT.map(([k, t]) => <button key={k} disabled={oc} onClick={() => escolher(k)} className={btn} style={{ border: `1px solid ${C.line}`, color: C.text }}>{t}</button>)}
@@ -1269,8 +1269,8 @@ function NfDevolucaoInfo({ dm }) {
       <Linha r="Número / série" v={`${d.nfNumero || "—"}${d.nfSerie ? ` / ${d.nfSerie}` : ""}`} k="num" />
       <Linha r="Emissão · valor" v={`${d.nfEmissao ? d.nfEmissao.split("-").reverse().join("/") : "—"} · ${brl(d.nfValor)}`} k="em" />
       <div className="flex gap-2 my-2">
-        {d.temXml && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=xml`} download className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>XML da NF</a>}
-        {d.temPdf && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=pdf`} download className="text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>PDF (DANFE)</a>}
+        {d.temXml && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=xml`} download className="ce-bt text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>XML da NF</a>}
+        {d.temPdf && <a href={`/api/compras/oc/nf?id=${d.nfId}&arq=pdf`} download className="ce-bt text-xs px-2.5 py-1 rounded font-semibold" style={{ background: C.navy, color: "#fff" }}>PDF (DANFE)</a>}
         {!d.temXml && !d.temPdf && <span className="text-xs" style={{ color: C.yellow }}>NF sem arquivo anexado na OC.</span>}
       </div>
       <div className="text-xs font-bold uppercase tracking-wide mt-2 mb-1" style={{ color: C.sub }}>Destinatário da devolução (fornecedor)</div>
@@ -1404,14 +1404,14 @@ function NfsContraMeridian({ user, onImportar }) {
         {st && <span className="text-xs flex items-center gap-1" style={{ color: C.sub }}><Loader2 size={12} className="animate-spin" /> {st}</span>}
         <button onClick={buscar} disabled={!!st} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Buscar agora</button>
         <button onClick={porChave} disabled={!!st} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }} title="NF que ainda não apareceu: busca direto na SEFAZ pela chave de acesso">Buscar pela chave</button>
-        {docs.length > 0 && <button onClick={() => setAberto((x) => !x)} className="px-2.5 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{aberto ? "Fechar" : "Ver e importar"}</button>}
+        {docs.length > 0 && <button onClick={() => setAberto((x) => !x)} className="ce-bt px-2.5 py-1 rounded text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}>{aberto ? "Fechar" : "Ver e importar"}</button>}
       </div>
       {aberto && docs.length > 0 && <div className="overflow-x-auto" style={{ borderTop: `1px solid ${C.line}` }}>
         {escolhidas.length > 0 && <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs" style={{ background: C.panel2 }}>
           <b style={{ color: C.navy }}>{escolhidas.length} selecionada(s) · {moeda(escolhidas.reduce((a, x) => a + (Number(x.valor) || 0), 0))}</b>
-          <button onClick={loteImportar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar selecionadas</button>
+          <button onClick={loteImportar} disabled={!!st} className="ce-bt px-2.5 py-1 rounded font-semibold" style={{ background: C.accent, color: "#fff" }}>Importar selecionadas</button>
           <button onClick={loteIgnorar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.line}`, color: C.sub, background: "#fff" }}>Ignorar selecionadas</button>
-          <button onClick={loteRejeitar} disabled={!!st} className="px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Rejeitar selecionadas</button>
+          <button onClick={loteRejeitar} disabled={!!st} className="ce-bt ce-bt-r px-2.5 py-1 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, background: "#fff" }}>Rejeitar selecionadas</button>
           <button onClick={() => setSel(new Set())} className="underline" style={{ color: C.sub }}>limpar seleção</button>
         </div>}
         <table className="w-full text-xs">
@@ -1425,9 +1425,9 @@ function NfsContraMeridian({ user, onImportar }) {
               <td className="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">{x.valor != null ? moeda(x.valor) : "—"}</td>
               <td className="px-3 py-1.5 whitespace-nowrap" style={{ color: x.situacaoSefaz === "3" ? C.red : C.sub }}>{x.situacaoSefaz === "3" ? "cancelada na SEFAZ" : x.situacaoSefaz === "2" ? "denegada" : x.situacao === "CIENCIA" ? "ciência dada · aguardando XML" : x.tipo === "NFE" ? "XML completo" : "resumo"}</td>
               <td className="px-3 py-1.5 text-right whitespace-nowrap">
-                <button onClick={() => importar(x)} disabled={!!st || x.situacaoSefaz === "3"} className="px-2 py-0.5 rounded font-semibold mr-1" style={{ background: C.accent, color: "#fff", opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Importar</button>
+                <button onClick={() => importar(x)} disabled={!!st || x.situacaoSefaz === "3"} className="ce-bt px-2 py-0.5 rounded font-semibold mr-1" style={{ background: C.accent, color: "#fff", opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Importar</button>
                 <button onClick={() => ignorarNf(x)} disabled={!!st} className="px-2 py-0.5 rounded font-semibold mr-1" style={{ border: `1px solid ${C.line}`, color: C.sub }}>Ignorar</button>
-                <button onClick={() => rejeitarNf(x)} disabled={!!st || x.situacaoSefaz === "3"} title="Manifestação do destinatário na SEFAZ: desconhecimento ou operação não realizada" className="px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Rejeitar</button>
+                <button onClick={() => rejeitarNf(x)} disabled={!!st || x.situacaoSefaz === "3"} title="Manifestação do destinatário na SEFAZ: desconhecimento ou operação não realizada" className="ce-bt ce-bt-r px-2 py-0.5 rounded font-semibold" style={{ border: `1px solid ${C.red}`, color: C.red, opacity: x.situacaoSefaz === "3" ? 0.4 : 1 }}>Rejeitar</button>
               </td>
             </tr>))}</tbody>
         </table>

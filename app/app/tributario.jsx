@@ -33,14 +33,14 @@ export default function Tributario({ user, tiposPeca = [] }) {
       <p className="text-sm mb-4" style={{ color: C.sub }}>Dados fiscais que o sistema manda ao <b>Bling</b> para emitir a NF-e do pedido: o emitente, a <b>natureza de operação</b> (CFOP e tributação, escolhida pelo documento de entrega do pedido) e a <b>classificação fiscal</b> de cada tipo de peça (NCM, origem, unidade). Confira os impostos com a contabilidade.</p>
       <div className="flex gap-1 mb-4">
         {[["naturezas", "Naturezas de operação"], ["produtos", "Produtos (NCM)"], ["icms", "ICMS interestadual"], ["empresa", "Emitente"], ["transp", "Transportadoras"]].map(([k, t]) => <button key={k} onClick={() => setAba(k)} className="px-3 py-1.5 rounded-md text-sm"
-          style={{ background: aba === k ? C.accentSoft : C.panel, color: aba === k ? C.accent : C.sub, border: `1px solid ${aba === k ? C.accent : C.line}` }}>{t}</button>)}
+          style={{ background: aba === k ? "#E9EDF3" : C.panel, color: aba === k ? "#001E41" : C.sub, border: `1px solid ${aba === k ? "#C5CDD8" : C.line}` }}>{t}</button>)}
       </div>
       {aba === "empresa" && <Empresa d={d} post={post} user={user} />}
       {aba === "produtos" && <Produtos d={d} post={post} tiposPeca={tiposPeca} />}
       {aba === "icms" && <IcmsInter d={d} />}
       {aba === "transp" && <Transportadoras user={user} />}
       {aba === "naturezas" && <>
-        <div className="flex justify-end mb-2"><button onClick={() => setNat({ tipo: "SAIDA", finalidade: 1, presenca: 9 })} className="px-3 py-1.5 rounded-md text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><Plus size={14} /> Nova natureza</button></div>
+        <div className="flex justify-end mb-2"><button onClick={() => setNat({ tipo: "SAIDA", finalidade: 1, presenca: 9 })} className="ce-bt ce-bt-p px-3 py-1.5 rounded-md text-sm font-semibold text-white flex items-center gap-1" style={{ background: C.accent }}><Plus size={14} /> Nova natureza</button></div>
         <div className="rounded-lg overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
           <table className="w-full text-sm">
             <thead><tr className="text-xs text-left" style={{ background: C.panel2, color: C.sub }}><th className="px-3 py-2">Natureza de operação</th><th className="px-3 py-2">Uso no pedido</th><th className="px-3 py-2">CFOP (UF / fora)</th>
@@ -109,7 +109,7 @@ function NaturezaForm({ n, usos, crt, onClose, onSalvar }) {
         </div>
         <div className="flex justify-end gap-2 px-5 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm" style={{ color: C.sub }}>Cancelar</button>
-          <button onClick={() => onSalvar(f)} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar</button>
+          <button onClick={() => onSalvar(f)} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar</button>
         </div>
       </div>
     </div>
@@ -160,9 +160,9 @@ function Produtos({ d, post, tiposPeca }) {
       </div>
       <div className="flex items-center gap-2 mt-3">
         <input value={nova} onChange={(e) => setNova(e.target.value.toUpperCase())} placeholder="nova classe (ex.: COLETE)" className="rounded-lg outline-none text-sm px-2 py-1.5" style={{ ...iS, width: 220 }} />
-        <button onClick={() => { const n = nova.trim(); if (n && !tipos.includes(n)) { setExtras((x) => [...x, n]); setRows((r) => ({ ...r, [n]: { ...vazio(n), icmsCst: "00", icmsAliquotaInterna: 18, pisCofinsCst: "01", pisAliquota: 0.65, cofinsAliquota: 3, ipiCst: "51", ipiAliquota: 0 } })); } setNova(""); }} className="px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Classe</button>
+        <button onClick={() => { const n = nova.trim(); if (n && !tipos.includes(n)) { setExtras((x) => [...x, n]); setRows((r) => ({ ...r, [n]: { ...vazio(n), icmsCst: "00", icmsAliquotaInterna: 18, pisCofinsCst: "01", pisAliquota: 0.65, cofinsAliquota: 3, ipiCst: "51", ipiAliquota: 0 } })); } setNova(""); }} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" style={{ color: C.accent, border: `1px solid ${C.accent}` }}><Plus size={14} /> Classe</button>
         <span className="flex-1" />
-        <button disabled={st} onClick={salvarTudo} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar classes</button>
+        <button disabled={st} onClick={salvarTudo} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: C.accent, opacity: st ? 0.6 : 1 }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar classes</button>
       </div>
     </div>
   );
@@ -201,7 +201,7 @@ function Empresa({ d, post, user }) {
     <div>
       <div className="flex gap-1 mb-3">
         {[["MERIDIAN", "Meridian"], ["NORT", "NORT Sports"]].map(([k, t]) => <button key={k} onClick={() => setEmp(k)} className="px-3 py-1.5 rounded-md text-sm font-semibold"
-          style={{ background: emp === k ? C.navy : C.panel, color: emp === k ? "#fff" : C.sub, border: `1px solid ${emp === k ? C.navy : C.line}` }}>{t}</button>)}
+          style={{ background: emp === k ? "#E9EDF3" : C.panel, color: emp === k ? "#001E41" : C.sub, border: `1px solid ${emp === k ? "#C5CDD8" : C.line}` }}>{t}</button>)}
       </div>
       <Certificado emp={emp} info={(d.certificados || {})[emp]} user={user} ambiente={f.ambiente} />
       <div className="rounded-lg p-5" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
@@ -228,7 +228,7 @@ function Empresa({ d, post, user }) {
         </Sec>
         <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: C.navy }}>Informações complementares padrão (todas as NFs)</div>
         <textarea value={f.infoComplementar || ""} onChange={(e) => set("infoComplementar", e.target.value)} rows={3} className={inp} style={{ ...iS, resize: "vertical" }} />
-        <div className="flex justify-end mt-3"><button onClick={() => post("empresa", f, { empresaId: emp })} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar emitente</button></div>
+        <div className="flex justify-end mt-3"><button onClick={() => post("empresa", f, { empresaId: emp })} className="ce-bt ce-bt-p px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}>Salvar emitente</button></div>
       </div>
     </div>
   );
@@ -264,7 +264,7 @@ function Certificado({ emp, info, user, ambiente }) {
           <span style={{ color: cert.dias < 30 ? C.accent : C.sub }}>válido até <b>{dBR(cert.ate)}</b> ({cert.dias} dias)</span>
           <span className="text-xs" style={{ color: C.sub }}>{cert.emissor}{cert.enviadoPor ? ` · enviado por ${cert.enviadoPor} em ${dBR(cert.enviadoEm)}` : ""}</span>
           <span className="ml-auto flex gap-2">
-            <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>Testar comunicação com a SEFAZ ({ambiente === "PRODUCAO" ? "produção" : "homologação"})</button>
+            <button onClick={testar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>Testar comunicação com a SEFAZ ({ambiente === "PRODUCAO" ? "produção" : "homologação"})</button>
             <button onClick={excluir} className="text-xs underline" style={{ color: C.sub }}>remover</button>
           </span>
         </div>
@@ -273,7 +273,7 @@ function Certificado({ emp, info, user, ambiente }) {
         <label className="text-xs" style={{ color: C.sub }}>{cert ? "Trocar certificado (.pfx)" : "Arquivo do certificado (.pfx)"}
           <input type="file" accept=".pfx,.p12" onChange={(e) => setArq(e.target.files?.[0] || null)} className="block text-xs mt-1" /></label>
         <label className="text-xs" style={{ color: C.sub }}>Senha<input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} className={inp} style={{ ...iS, width: 180 }} autoComplete="new-password" /></label>
-        <button onClick={enviar} disabled={!arq || !!st} className="px-3 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: arq ? 1 : 0.5 }}>Enviar certificado</button>
+        <button onClick={enviar} disabled={!arq || !!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent, opacity: arq ? 1 : 0.5 }}>Enviar certificado</button>
         {st && <span className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> {st}</span>}
       </div>
       {teste && (
@@ -328,7 +328,7 @@ function NfPortalEscolha({ user, onClose }) {
         <div className="flex items-center gap-2 mt-3">
           <span><b>{esc.length}</b> pedido(s) · <b>{tot.pecas}</b> peças · <b>{brl(tot.cmv)}</b></span>
           <button onClick={onClose} className="ml-auto px-3 py-1.5 rounded-lg" style={{ background: "#F1F3F5" }}>Cancelar</button>
-          <button onClick={() => setAbrir(esc.map((p) => p.id))} disabled={!esc.length} className="px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent, opacity: esc.length ? 1 : 0.5 }}>Montar a NF-e</button>
+          <button onClick={() => setAbrir(esc.map((p) => p.id))} disabled={!esc.length} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.accent, opacity: esc.length ? 1 : 0.5 }}>Montar a NF-e</button>
         </div>
       </div>
     </div>
@@ -403,11 +403,11 @@ function NfeEmitidas({ emp, user }) {
     <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>NF-e emitidas pelo ERP</div>
-        {emp === "MERIDIAN" && <button onClick={() => setNfPortal(true)} disabled={!!st} title="Uma NF-e da Meridian para o cliente do portal (ex.: Loja Way) com os pedidos escolhidos, pelo CMV" className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>NF para cliente do portal (Loja Way)</button>}
+        {emp === "MERIDIAN" && <button onClick={() => setNfPortal(true)} disabled={!!st} title="Uma NF-e da Meridian para o cliente do portal (ex.: Loja Way) com os pedidos escolhidos, pelo CMV" className="ce-bt ce-bt-p ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.navy }}>NF para cliente do portal (Loja Way)</button>}
         {nfPortal && <NfPortalEscolha user={user} onClose={() => { setNfPortal(false); carregar(); }} />}
         <button onClick={inutilizarNums} disabled={!!st} className=" px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}>Inutilizar números</button>
-        {emp === "MERIDIAN" && <button onClick={testesVariados} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>6 notas de teste variadas</button>}
-        <button onClick={testar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
+        {emp === "MERIDIAN" && <button onClick={testesVariados} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.accent}`, color: C.accent }}>6 notas de teste variadas</button>}
+        <button onClick={testar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>Emitir NF-e de teste (homologação)</button>
       </div>
       {inuts.length > 0 && <div className="text-[11px] mb-2" style={{ color: C.sub }}>Inutilizações: {inuts.map((e) => <span key={e.id} className="mr-3">
         série {e.serie} nº {e.nIni}{e.nFin !== e.nIni ? `–${e.nFin}` : ""} · {e.ambiente === "PRODUCAO" ? "produção" : "homologação"} · {linkEv(e)}</span>)}</div>}
@@ -457,7 +457,7 @@ function Transportadoras({ user }) {
           <td><button onClick={() => setL((o) => o.filter((_, j) => j !== i))}><Trash2 size={14} style={{ color: C.sub }} /></button></td></tr>)}</tbody></table>
       <div className="flex gap-2 mt-3">
         <button onClick={() => setL((o) => [...o, { nome: "", cnpj: "", ie: "", endereco: "", municipio: "", uf: "" }])} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ border: `1px solid ${C.line}`, color: C.navy }}><Plus size={13} /> transportadora</button>
-        <button onClick={salvar} disabled={!!st} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>{st || "Salvar"}</button>
+        <button onClick={salvar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: C.accent }}>{st || "Salvar"}</button>
       </div>
     </div>
   );

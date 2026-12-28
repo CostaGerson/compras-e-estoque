@@ -167,7 +167,7 @@ function Detalhe({ f, user, onFeito, arq }) {
             <span className="text-xs font-semibold">Registrar entrega</span>
             <input type="date" value={data} max={hojeISO()} min={f.emissao || undefined} onChange={(e) => setData(e.target.value)} className="rounded px-2 py-1 text-xs" style={{ border: `1px solid ${C.line}` }} />
             <input value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observação (opcional)" className="rounded px-2 py-1 text-xs flex-1 min-w-[160px]" style={{ border: `1px solid ${C.line}` }} />
-            <button disabled={st} onClick={() => post({ acao: "entrega", data, obs })} className="px-3 py-1 rounded text-xs font-semibold text-white" style={{ background: C.green, opacity: st ? 0.6 : 1 }}>{st ? "Salvando…" : "Baixar frete"}</button>
+            <button disabled={st} onClick={() => post({ acao: "entrega", data, obs })} className="ce-bt px-3 py-1 rounded text-xs font-semibold text-white" style={{ background: C.green, opacity: st ? 0.6 : 1 }}>{st ? "Salvando…" : "Baixar frete"}</button>
             {f.tipo === "COMPRA" && ocAberta && <span className="w-full text-[11px]" style={{ color: C.sub }}>Este frete também baixa sozinho quando a OC for baixada no Compras.</span>}
           </>
         )}

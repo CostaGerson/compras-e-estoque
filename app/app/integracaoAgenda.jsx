@@ -48,13 +48,13 @@ export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
         {novo && <div className="rounded-lg p-3 mb-3" style={{ background: "#E3F5EA" }}>
           <div className="text-xs mb-1" style={{ color: "#1E7A45" }}><b>Copie agora:</b> o token só aparece desta vez. Ele vale como senha.</div>
           <div className="flex items-center gap-2 flex-wrap"><code className="flex-1 min-w-[240px] text-sm break-all" style={{ color: C.text }}>{novo}</code>
-            <button onClick={() => copiar(novo, "tk")} className="px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{copiado === "tk" ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copiado === "tk" ? "Copiado" : "Copiar token"}</button></div>
+            <button onClick={() => copiar(novo, "tk")} className="ce-bt ce-bt-p px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff" }}>{copiado === "tk" ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copiado === "tk" ? "Copiado" : "Copiar token"}</button></div>
         </div>}
         {d.tokens.map((t) => (
           <div key={t.id} className="flex items-center gap-3 py-2 text-sm flex-wrap" style={{ borderTop: `1px solid ${C.line}` }}>
             <b style={{ color: C.text }}>{t.nome}</b><code className="text-xs" style={{ color: C.sub }}>{t.mascara}</code>{t.permissoes && <span className="text-xs font-semibold px-2 py-0.5 rounded" style={{ background: C.panel2, color: C.navy }}>{t.permissoes}</span>}
             <span className="flex-1 text-xs" style={{ color: C.sub }}>criado em {quando(t.criadoEm)} · último uso: {quando(t.usadoEm)}</span>
-            <button onClick={() => revogar(t)} className="px-2 py-1 rounded text-xs flex items-center gap-1" style={{ border: `1px solid ${C.red}`, color: C.red }}><Trash2 size={12} /> Revogar</button>
+            <button onClick={() => revogar(t)} className="ce-bt ce-bt-r px-2 py-1 rounded text-xs flex items-center gap-1" style={{ border: `1px solid ${C.red}`, color: C.red }}><Trash2 size={12} /> Revogar</button>
           </div>))}
         {!d.tokens.length && <div className="text-sm" style={{ color: C.sub }}>Nenhum token ativo.</div>}
         <form onSubmit={gerar} className="flex items-end gap-2 flex-wrap mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
@@ -64,7 +64,7 @@ export default function IntegracaoAgenda({ user, txt = TXT_AGENDA }) {
             <div className="text-xs mb-1" style={{ color: C.sub }}>Permissões da chave (ler já vem incluído)</div>
             {txt.perms.map(([k, t]) => <label key={k} className="flex items-center gap-2 py-0.5"><input type="checkbox" checked={!!perm[k]} onChange={(e) => setPerm({ ...perm, [k]: e.target.checked })} /> {t}</label>)}
           </div>}
-          <button disabled={oc || !senha} className="px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: oc || !senha ? 0.5 : 1 }}>{oc && <Loader2 size={14} className="animate-spin" />} Gerar token</button>
+          <button disabled={oc || !senha} className="ce-bt ce-bt-p px-3 py-2 rounded text-sm font-semibold flex items-center gap-1" style={{ background: C.accent, color: "#fff", opacity: oc || !senha ? 0.5 : 1 }}>{oc && <Loader2 size={14} className="animate-spin" />} Gerar token</button>
         </form>
       </div>
       <div className={caixa} style={cx}><Tit>Endereços</Tit>
