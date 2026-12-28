@@ -41,7 +41,9 @@ export function tipoDocMutuo(texto) {
   const t = cola(texto), topo = t.slice(0, 600);
   if (topo.slice(0, 220).includes("NOTAPROMISSORIA") && !topo.includes("MUTUANTE")) return "PROMISSORIA";
   if (!t.includes("MUTUANTE") || !/MUTUARI[OA]/.test(t) || !/MUTUO/.test(topo)) return null;
-  return topo.includes("TERMODECONSOLIDACAO") ? "CONSOLIDACAO" : topo.includes("TERMODEQUITACAO") ? "QUITACAO" : topo.includes("ADITIVO") ? "ADITIVO" : "CONTRATO";
+  // vale o que aparece primeiro (o título): o aditivo de um consolidado cita "Termo de Consolidação" no meio do texto
+  const l = [["TERMODECONSOLIDACAO", "CONSOLIDACAO"], ["TERMODEQUITACAO", "QUITACAO"], ["ADITIVO", "ADITIVO"], ["CONTRATODEMUTUO", "CONTRATO"]].map(([k, v]) => [topo.indexOf(k), v]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0]);
+  return l[0]?.[1] === "CONTRATO" && l.some(([i, v]) => v === "ADITIVO" && i < 120) ? "ADITIVO" : l[0]?.[1] || "CONTRATO";
 }
 const ehComprovante = (t) => /COMPROVANTE|\bPIX\b|TRANSFERENCIA|AUTENTICACAO|FAVORECIDO|RECEBEDOR/.test(esp(t));
 export const assinaturasDigitais = (buf) => (buf.toString("latin1").match(/\/ByteRange\s*\[/g) || []).length;
@@ -114,6 +116,19 @@ async function arquivar({ tipo, contratoId, minutaId, nome, buf, dataDoc, novoVe
 }
 const oQue = { CONTRATO: "Contrato", ADITIVO: "Aditivo", CONSOLIDACAO: "Termo de consolidação", QUITACAO: "Termo de quitação", PROMISSORIA: "Nota promissória" };
 
+export async function completarVia({ tipo, texto, buf, nome, n }, quem) {
+  const ms = await prisma.finContratoDoc.findMany({ where: { tipo, situacao: "SUBSTITUIDA" }, select: { contratoId: true, texto: true } });
+  const ids = [...new Set(ms.filter((m) => m.contratoId && m.texto && mesmoTexto(m.texto, texto)).map((m) => m.contratoId))];
+  if (ids.length !== 1) return null;
+  const ant = (await prisma.finContratoDoc.findMany({ where: { tipo, situacao: "ASSINADO", contratoId: ids[0] }, select: { id: true, texto: true, conteudo: true, dataDoc: true, novoVencimento: true } }))
+    .find((a) => a.texto && ms.some((m) => m.contratoId === ids[0] && m.texto && mesmoTexto(m.texto, a.texto) && mesmoTexto(m.texto, texto)));
+  if (!ant || assinaturasDigitais(Buffer.from(ant.conteudo, "base64")) >= n) return null;
+  const r = await guardarDoc({ contratoId: ids[0], tipo, nome, buf, dataDoc: isoD(ant.dataDoc), novoVencimento: isoD(ant.novoVencimento) }, quem);
+  if (r.error || r.repetido) return null;
+  await prisma.finContratoDoc.update({ where: { id: ant.id }, data: { situacao: "SUBSTITUIDA" } });
+  return (await prisma.finContrato.findUnique({ where: { id: ids[0] }, select: { nome: true } }))?.nome || "mútuo";
+}
+
 // recebe um arquivo do celular: linha de resposta, ou null quando não é documento de mútuo
 export async function receberDocMutuo({ buf, mime, nome, texto, hash }, u, quem) {
   const tipo = tipoDocMutuo(texto); if (!tipo) return null;
@@ -124,6 +139,8 @@ export async function receberDocMutuo({ buf, mime, nome, texto, hash }, u, quem)
   if (ja) return `ℹ️ ${oQue[tipo]}: este arquivo já está no mútuo.`;
   if (await prisma.finComprovanteEnvio.findFirst({ where: { hashArquivo: hash || h, status: "MUTUO" }, select: { id: true } })) return `ℹ️ ${oQue[tipo]}: já está em Mútuos, esperando confirmação.`;
   const n = mime === "application/pdf" ? assinaturasDigitais(buf) : 0, motivos = [];
+  // v1794 — o documento já foi arquivado com menos assinaturas: a via completa toma o lugar
+  if (n >= 2 && tipo !== "CONTRATO") { const r = await completarVia({ tipo, texto, buf, nome: nomeOk, n }, `${quem} (CELULAR)`); if (r) return `✅ ${oQue[tipo]} com as ${n} assinaturas anexado: ${r}. Ficou no lugar da via anterior.`; }
   if (!x.contrato) motivos.push("não identifiquei o mútuo pelas partes e pelo valor");
   else if (!x.certo) motivos.push(x.minuta ? "o texto não é igual ao do documento gerado pelo sistema" : tipo === "CONTRATO" ? (x.unico ? "esse mútuo já tem contrato assinado" : "mais de um mútuo pode ser o deste contrato") : "não há documento gerado esperando esta assinatura");
   if (n < 2) motivos.push(n ? "só encontrei uma assinatura digital" : "não encontrei assinatura digital: confira se está assinado");
@@ -154,7 +171,10 @@ export async function confirmarDocCel(b, quem) {
   const ms = await prisma.finContratoDoc.findMany({ where: { tipo, situacao: "MINUTA" }, select: { id: true, contratoId: true, novoVencimento: true } }), cons = tipo === "CONSOLIDACAO" ? await consolidacoes() : null;
   const m = ms.find((y) => (cons ? cons.get(y.id)?.ids.includes(contratoId) : y.contratoId === contratoId) && (tipo !== "ADITIVO" || !b.novoVencimento || isoD(y.novoVencimento) === String(b.novoVencimento).slice(0, 10)));
   const r = await arquivar({ tipo, contratoId, minutaId: m?.id, nome: p.nome, buf: Buffer.from(p.conteudo, "base64"), dataDoc: b.dataDoc || null, novoVencimento: b.novoVencimento || null }, quem);
-  if (r.error) return r;
+  if (r.error) {
+    const b2 = Buffer.from(p.conteudo, "base64"), via = p.mime === "application/pdf" && tipo !== "CONTRATO" ? await completarVia({ tipo, texto: await textoDoArquivo(b2, p.mime, p.nome), buf: b2, nome: p.nome, n: assinaturasDigitais(b2) }, quem) : null;
+    if (!via) return r;
+  }
   await prisma.finComprovanteEnvio.update({ where: { id: p.id }, data: { status: "BAIXADO", conteudo: "", whatsStatus: "IGNORADO", resolvidoPor: quem, resolvidoEm: new Date() } });
   return { ok: true, consolidado: r.consolidado || null, aplicado: !!r.aplicado };
 }
