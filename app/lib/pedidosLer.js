@@ -151,7 +151,7 @@ export function lerCondicao(cond) {
 }
 
 // ---------- v325 — Posição Geral de Vendas (KM): todos os pedidos com condição, entrega e saldo a entregar ----------
-const VENDEDORES = ["IGOR", "PEDRO", "GERSON", "GESTOR", "MAYCON", "LEANDRO"];
+const VENDEDORES = ["IGOR", "PEDRO", "GERSON", "GESTOR", "MAYCON", "LEANDRO", "VANILDA"];
 const COL = { cli: [75, 237], emis: [237, 284], entr: [284, 330], qtd: [330, 385], vlr: [385, 438], qte: [438, 491], vle: [491, 554], condVend: [554, 690] };
 export function ehPosicaoVendas(paginas) {
   const t = norm((paginas[0] || []).map(txt).join(" "));

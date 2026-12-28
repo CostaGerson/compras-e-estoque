@@ -341,6 +341,7 @@ function HomeApp() {
     const conferir = () => fetch(`/api/usuarios/${user.id}`).then((r) => (r.ok ? r.json() : null)).then((u) => {
       if (!u) return;
       if (!u.ativo) { localStorage.removeItem("ce_user"); setUser(null); return; }
+      if (lerSessao()?.login && u.login !== lerSessao().login) { localStorage.removeItem("ce_user"); setUser(null); return; }   // v1774 — login trocado (cadastro passou para outra pessoa): sai deste aparelho
       const mudou = ["setor", "isMaster", "diretoria", "nome", "sobrenome", "email", "login"].some((k) => u[k] !== user[k]) || JSON.stringify(u.permissoes ?? null) !== JSON.stringify(user.permissoes ?? null);
       if (mudou) { localStorage.setItem("ce_user", JSON.stringify(u)); setUser(u); }
     }).catch(() => {});

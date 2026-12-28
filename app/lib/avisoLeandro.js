@@ -1,10 +1,11 @@
-// v483 — avisos ao Leandro (encarregado do PCP): mensagem no sistema + notificação no celular
+// v483 — avisos ao encarregado do PCP (v1774: Vanilda; o nome do arquivo ficou): mensagem no sistema + notificação no celular
 import { prisma } from "@/lib/prisma";
 import { notificar } from "@/lib/push";
+import { ehEncarregadoPcp } from "@/lib/acesso";
 
 export async function usuariosLeandro() {
   return (await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true } }))
-    .filter((u) => /(^|\s)LEANDRO(\s|$)/.test(`${u.nome || ""} ${u.sobrenome || ""}`.toUpperCase()));
+    .filter(ehEncarregadoPcp);
 }
 export async function avisarLeandro({ texto, titulo, resumo, tag, deId }) {
   const us = await usuariosLeandro();

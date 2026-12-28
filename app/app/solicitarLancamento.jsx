@@ -5,10 +5,9 @@
 import React, { useState, useEffect } from "react";
 import { X, Send, Loader2, Paperclip, Upload } from "lucide-react";
 import { alerta } from "./dialogo";
-import { setorTarefaDe } from "@/lib/acesso";
+import { setorTarefaDe, acharEncarregadoPcp } from "@/lib/acesso";
 
 const C = { panel: "#FFFFFF", panel2: "#F1F3F5", line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", accentSoft: "#FFF0E6", navy: "#001E41", green: "#12A150", greenSoft: "#E7F6EE" };
-const semAc = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 // v1240 — nort: solicitação de pedido NORT (mesmos campos; a tarefa sai como "LANÇAR PEDIDO NORT" e o PCP lança em Produção › Lançar pedido NORT)
@@ -31,12 +30,12 @@ export default function SolicitarLancamento({ user, onClose, nort = false }) {
   useEffect(() => {
     fetch("/api/usuarios/lista").then((r) => r.json()).then((l) => {
       const us = Array.isArray(l) ? l : [];
-      setLeandro(us.find((u) => semAc(u.nome).startsWith("LEANDRO") && u.setor === "PCP") || us.find((u) => semAc(u.nome).startsWith("LEANDRO")) || null);
+      setLeandro(acharEncarregadoPcp(us));
     }).catch(() => setLeandro(null));
   }, []);
   const nome = (u) => `${u?.nome || ""} ${u?.sobrenome || ""}`.trim();
   const enviar = async () => {
-    if (!leandro) return alerta("Não encontrei o Leandro no cadastro de usuários.");
+    if (!leandro) return alerta("Não encontrei o responsável pelo PCP no cadastro de usuários.");
     setEnviando(true);
     const quem = nome(user).toUpperCase();
     const tarefa = {
@@ -46,7 +45,7 @@ export default function SolicitarLancamento({ user, onClose, nort = false }) {
     };
     const r = await fetch("/api/tarefas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, tarefa }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
-    if (!r?.ok) { setEnviando(false); return alerta(d.error || "Não consegui criar a tarefa para o Leandro."); }
+    if (!r?.ok) { setEnviando(false); return alerta(d.error || "Não consegui criar a tarefa para o PCP."); }
     const tid = d.tarefa?.id, falhas = [];
     for (const a of arqs) {
       const ra = tid ? await fetch(`/api/tarefas/${tid}/arquivos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, nome: a.nome, mime: a.mime, conteudo: a.conteudo }) }).catch(() => null) : null;
@@ -73,7 +72,7 @@ export default function SolicitarLancamento({ user, onClose, nort = false }) {
               <div className="text-xs mb-1.5" style={{ color: C.sub }}>Para (PCP)</div>
               {leandro === undefined ? <span className="text-xs" style={{ color: C.sub }}>Carregando…</span>
                 : leandro ? <span className="px-2.5 py-1 rounded-full text-xs font-semibold" style={{ background: C.navy, color: "#fff" }}>{nome(leandro)}</span>
-                  : <span className="text-xs" style={{ color: "#D92D20" }}>Leandro não encontrado no cadastro de usuários.</span>}
+                  : <span className="text-xs" style={{ color: "#D92D20" }}>Responsável pelo PCP não encontrado no cadastro de usuários.</span>}
             </div>
             <div>
               <div className="text-xs mb-1.5" style={{ color: C.sub }}>Observações</div>

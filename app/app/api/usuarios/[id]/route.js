@@ -50,7 +50,12 @@ export async function PATCH(req, { params }) {
     data.permissoes = limparPermissoes(b.permissoes, { ...atual, ...data }) ?? Prisma.DbNull;
   }
   try {
+    // v1774 — login trocado: apaga as notificações dos aparelhos, o conector do Claude e a redefinição de senha pendente de quem usava antes
+    const antes = "login" in data ? await prisma.usuario.findUnique({ where: { id }, select: { login: true } }) : null;
+    const trocou = !!antes && antes.login !== data.login;
+    if (trocou) Object.assign(data, { mcpTokenHash: null, mcpCriadoEm: null, resetHash: null, resetExpira: null });
     const u = await prisma.usuario.update({ where: { id }, data });
+    if (trocou) await prisma.pushInscricao.deleteMany({ where: { usuarioId: id } }).catch(() => null);
     return Response.json(semSegredos(u));
   } catch (e) {
     if (e.code === "P2002") return Response.json({ error: "Já existe um usuário com esse login" }, { status: 400 });

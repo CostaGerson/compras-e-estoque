@@ -14,7 +14,8 @@ export async function GET(req, { params }) {
     prisma.cliente.findUnique({ where: { id }, select: { cnpj: true } }),
     usuarioAtivo(new URL(req.url).searchParams.get("u")),
   ]);
-  const doc = String(cli?.cnpj || "").replace(/\D/g, "");
+  let doc = String(cli?.cnpj || "").replace(/\D/g, "");
+  if (doc.length === 12 || doc.length === 13) doc = doc.padStart(14, "0");   // v1774 — CNPJ gravado sem o zero à esquerda
   if (!u || doc.length < 11) return NextResponse.json(notas);
   const ve = veValores(u);
   const docs = [...new Set([doc, String(cli.cnpj).trim()])];

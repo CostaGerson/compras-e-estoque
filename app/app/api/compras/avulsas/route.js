@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { UNIDADES_COMPRA_COD } from "@/lib/unidades";   // v1650
 import { painelDemandas } from "@/lib/pic";   // v493
 import { pedidoDoItemAvulsa, pedidosDoItemAvulsa } from "@/lib/compras";   // v496 · v1604
+import { ehEncarregadoPcp } from "@/lib/acesso";   // v1774
 import { notificar } from "@/lib/push";   // v472
 import { sincronizarAvulsa } from "@/lib/compras";   // v419 — vai para o levantamento
 
@@ -41,7 +42,7 @@ function limpar(b) {
 // v472 — avulsa recebida: aviso ao Leandro (encarregado do PCP) por mensagem e notificação no celular
 async function avisarRecebida(c, porId) {
   const us = (await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true } }))
-    .filter((u) => /(^|\s)LEANDRO(\s|$)/.test(`${u.nome || ""} ${u.sobrenome || ""}`.toUpperCase()));
+    .filter(ehEncarregadoPcp);
   if (!us.length) return;
   const itens = (Array.isArray(c.itens) ? c.itens : []).map((i) => `${i.nome} (${String(i.quantidade).replace(".", ",")} ${String(i.unidade || "").toLowerCase()}${pedidosDoItemAvulsa(c, i).length ? ` · pedido ${pedidosDoItemAvulsa(c, i).join(", ")}` : ""})`);
   const nome = `AVULSA ${c.numero || `#${c.id}`}${c.destino === "PEDIDO" && c.pedidoRef ? ` · PEDIDO ${c.pedidoRef}` : ""}`;

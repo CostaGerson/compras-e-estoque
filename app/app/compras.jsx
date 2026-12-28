@@ -1098,7 +1098,7 @@ export function Levantamento({ user, veValores, fases, ir, fase, irCruzar, irPic
   return (
     <div className="w-full">
       {barra}
-      <p className="text-sm mb-3" style={{ color: C.sub }}>Demandas de matéria-prima dos pedidos e das compras avulsas. Clique em <b>Cruzar com estoque</b>: o sistema mostra o que o estoque atende e você <b>autoriza</b> (fica atendido pelo estoque e o Leandro é avisado) ou <b>reprova</b> (vira demanda de compra, entra no PIC).</p>
+      <p className="text-sm mb-3" style={{ color: C.sub }}>Demandas de matéria-prima dos pedidos e das compras avulsas. Clique em <b>Cruzar com estoque</b>: o sistema mostra o que o estoque atende e você <b>autoriza</b> (fica atendido pelo estoque e o PCP é avisado) ou <b>reprova</b> (vira demanda de compra, entra no PIC).</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <Kpi l="Pedidos" v={d.pedidos} /><Kpi l="Itens" v={d.itens} /><Kpi l="Artigos" v={d.consolidado.length} /><Kpi l="Equiparações sugeridas" v={d.equiparacoes.length} />
       </div>
@@ -1259,7 +1259,7 @@ function Cruzamento({ user, veValores, onMudou, irPic }) {
     const x = await r.json().catch(() => ({}));
     setSalvando(false);
     if (!r.ok) return alerta(x.error || "Erro.");
-    await alerta(`${x.itens} item(ns) atendido(s) pelo estoque. O Leandro foi avisado.`);
+    await alerta(`${x.itens} item(ns) atendido(s) pelo estoque. O PCP foi avisado.`);
     onMudou?.(); carregar();
   }
   // v483 — reprovar: o item vai para compra (próximo PIC) mesmo que o estoque atenda

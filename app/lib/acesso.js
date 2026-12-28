@@ -71,11 +71,16 @@ export const ehMaster = (u) => !!u && !!u.isMaster;                 // v170 — 
 export const ehDiretor = (u) => !!u && !!u.diretoria && !u.isMaster;
 export const gerencial = (u) => ehMaster(u) || ehDiretor(u);         // todos os painéis gerenciais e todas as funções
 export const veFinanceiro = gerencial;
-// v184 — lançar PP: master, diretoria e o Leandro (encarregado do PCP)
+// v1774 — responsável pelo PCP: lança pedido e recebe os avisos e as solicitações. VANILDA substituiu o LEANDRO em 28/12/2026.
+//   Trocou de novo? Mude só o nome aqui (o LEANDRO fica para o usuário valer até o cadastro ser trocado).
+const RX_PCP = /(^|\s)(VANILDA|LEANDRO)(\s|$)/;
+export const ehEncarregadoPcp = (u) => !!u && RX_PCP.test(`${u.nome || ""} ${u.sobrenome || ""}`.toUpperCase());
+export const acharEncarregadoPcp = (us) => { const l = (us || []).filter(ehEncarregadoPcp); return l.find((u) => u.setor === "PCP") || l[0] || null; };
+// v184 — lançar PP: master, diretoria e o encarregado do PCP
 // v185 — ver PP: produção (PCP/compras/estoque e líderes de setor) sem valores; valores só para quem lança e o administrativo
 export const veValoresPP = (u) => lancaPP(u) || tipoDe(u) === "ADMINISTRATIVO";
 export const vePP = (u) => veValoresPP(u) || ["PRODUCAO", "LIDER"].includes(tipoDe(u));
-export const lancaPP = (u) => !!u && (gerencial(u) || /(^|\s)LEANDRO(\s|$)/.test(`${u.nome || ""} ${u.sobrenome || ""}`.toUpperCase()));                               // compatibilidade: valores e painéis gerenciais
+export const lancaPP = (u) => !!u && (gerencial(u) || ehEncarregadoPcp(u));                               // compatibilidade: valores e painéis gerenciais
 // permissão operacional: master/diretoria têm todas; os demais, as do seu tipo que estiverem ligadas
 export function tem(u, perm) {
   if (!u) return false;

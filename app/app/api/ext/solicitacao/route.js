@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { tokenExterno } from "@/lib/compras";
 import { iniciar, parte, lerMeta, PARTE } from "@/lib/arquivos";
 import { criar } from "@/lib/tarefas";
-import { setorTarefaDe } from "@/lib/acesso";
+import { setorTarefaDe, acharEncarregadoPcp } from "@/lib/acesso";
 
 const semAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
 const nomeU = (u) => [u?.nome, u?.sobrenome].filter(Boolean).join(" ").toUpperCase();
@@ -51,8 +51,8 @@ export async function POST(req) {
       if (ja && (await prisma.tarefa.findUnique({ where: { id: Number(ja.valor) || 0 }, select: { id: true } }))) return Response.json({ tarefaId: Number(ja.valor), ja: true });
       const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, email: true, setor: true, isMaster: true, diretoria: true } });
       const leandro = fatura ? us.find((u) => semAc(u.nome).startsWith("BRENDA"))
-        : us.find((u) => semAc(u.nome).startsWith("LEANDRO") && u.setor === "PCP") || us.find((u) => semAc(u.nome).startsWith("LEANDRO"));
-      if (!leandro) return Response.json({ error: `${fatura ? "Brenda" : "Leandro"} não encontrado(a) no cadastro de usuários.` }, { status: 400 });
+        : acharEncarregadoPcp(us);
+      if (!leandro) return Response.json({ error: `${fatura ? "Brenda" : "Responsável pelo PCP"} não encontrado(a) no cadastro de usuários.` }, { status: 400 });
       const em = String(b.solicitante || "").toLowerCase().trim();
       const quem = (em && us.find((u) => String(u.email || "").toLowerCase().trim() === em)) || us.find((u) => u.isMaster) || leandro;
       const assunto = String(b.assunto || "(sem assunto)").replace(/^\s*((ENC|FWD?|RES|RE)\s*:\s*)+/i, "").trim();
@@ -86,7 +86,7 @@ export async function POST(req) {
       } else {
         // tarefa concluída/excluída (ou nunca criada): nova tarefa para o Leandro com a resposta
         const us = await prisma.usuario.findMany({ where: { ativo: true }, select: { id: true, nome: true, sobrenome: true, email: true, setor: true, isMaster: true, diretoria: true } });
-        const resp = fatura ? us.find((u) => semAc(u.nome).startsWith("BRENDA")) : us.find((u) => semAc(u.nome).startsWith("LEANDRO") && u.setor === "PCP") || us.find((u) => semAc(u.nome).startsWith("LEANDRO"));
+        const resp = fatura ? us.find((u) => semAc(u.nome).startsWith("BRENDA")) : acharEncarregadoPcp(us);
         if (!resp) return Response.json({ error: "Responsável não encontrado." }, { status: 400 });
         const em = String(b.solicitante || "").toLowerCase().trim();
         const quem = (em && us.find((u) => String(u.email || "").toLowerCase().trim() === em)) || us.find((u) => u.isMaster) || resp;
