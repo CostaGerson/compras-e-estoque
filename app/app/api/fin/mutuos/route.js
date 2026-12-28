@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { usuarioGerencial, negadoGerencial } from "@/lib/fin";
 import { nomeU } from "@/lib/finTitulos";
-import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, gerarConsolidacao, revisarJuros, desfazerConsolidacao, guardarComprovantes, TIPOS_DOC, dUTC } from "@/lib/mutuos";
+import { painelMutuos, importarDrive, guardarDoc, anexarAssinado, aplicarAditivo, programarQuitacao, gerarMinuta, gerarConsolidacao, revisarJuros, desfazerConsolidacao, guardarComprovantes, temComprovantePrincipal, TIPOS_DOC, dUTC } from "@/lib/mutuos";
 
 export async function GET(req) {
   const sp = new URL(req.url).searchParams;
@@ -47,7 +47,7 @@ export async function POST(req) {
     if (b.acao === "consolidar") return resp(await gerarConsolidacao({ contratoIds: b.contratoIds, novoVencimento: b.novoVencimento, data: b.data }, quem));
     if (b.acao === "desfazerConsolidacao") return resp(await desfazerConsolidacao(b.docId));
     // v1788 — comprovante de pagamento de juros ou do principal, anexado ao mútuo
-    if (b.acao === "comprovante") return resp(await guardarComprovantes({ contratoId: Number(b.contratoId) || null, comprovantes: b.comprovantes, dataDoc: b.dataDoc, finalidade: b.finalidade || null, avulso: true }, quem));
+    if (b.acao === "comprovante") return resp(await guardarComprovantes({ contratoId: Number(b.contratoId) || null, comprovantes: b.comprovantes, dataDoc: b.dataDoc, finalidade: b.finalidade || null, tituloId: Number(b.tituloId) || null, avulso: true }, quem));
     if (b.acao === "anexar") {
       if (b.tipo === "COMPROVANTE") return resp({ error: "Use \"Anexar comprovante\" e informe se é de juros ou do principal." });
       if (!TIPOS_DOC[b.tipo]) return resp({ error: "Escolha o tipo do documento." });
@@ -64,7 +64,7 @@ export async function POST(req) {
       const tipoN = TIPOS_DOC[b.tipo] ? b.tipo : at?.tipo, sitN = b.situacao || at?.situacao;
       if (sitN === "ASSINADO" && (tipoN !== at?.tipo || sitN !== at?.situacao)) {
         if (tipoN === "CONSOLIDACAO") return resp({ error: "Use \"Anexar assinado\" no termo de consolidação." });
-        if (tipoN === "QUITACAO" && !(await prisma.finContratoDoc.count({ where: { contratoId: at?.contratoId ?? -1, tipo: "COMPROVANTE" } }))) return resp({ error: "Anexe antes o comprovante de pagamento." });
+        if (tipoN === "QUITACAO" && !(await temComprovantePrincipal(at?.contratoId))) return resp({ error: "Anexe antes o comprovante de pagamento." });
       }
       if ("contratoId" in b) d.contratoId = Number(b.contratoId) || null;
       if (["ASSINADO", "MINUTA", "SUBSTITUIDA"].includes(b.situacao)) d.situacao = b.situacao;

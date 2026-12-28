@@ -90,13 +90,63 @@ export async function importarDrive(link, quem) {
   return { ok: true, arquivos: res.length, novos: res.filter((x) => x.id && !x.repetido).length, repetidos: res.filter((x) => x.repetido).length, erros: res.filter((x) => x.error).map((x) => `${x.nome}: ${x.error}`), semContrato: res.filter((x) => x.id && !x.contratoId).map((x) => `${x.pasta || ""} / ${x.nome}`), res };
 }
 
+/* ---------- v1790 — integração com o contas a pagar/receber ----------
+   O comprovante anexado à conta de mútuo paga aparece no mútuo, lido da própria conta (sem cópia): vale para qualquer forma de anexar,
+   sai se a conta for estornada e volta quando for paga de novo.
+   Conta → contratos: 1) a conta da quitação programada; 2) "MÚTUO" no título + o credor, nos contratos em vigor na data;
+   3) liquidação sem credor reconhecido, quando só um contrato aberto tem exatamente aquele valor. */
+const limpo = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+export const finalidadeDaConta = (t) => (t.tipo === "RECEBER" ? "DEPOSITO" : /LIQUIDA|QUITA|PRINCIPAL|AMORTIZ/.test(limpo(t.titulo)) ? "PRINCIPAL" : "JUROS");
+export function contratosDaConta(t, contratos) {
+  const lig = contratos.filter((c) => c.quitacaoTituloId === t.id);
+  if (lig.length) return lig;
+  if (!/\bMUTUOS?\b/.test(limpo(t.titulo))) return [];
+  const dia = isoD(t.dataPagamento || t.vencimento), fin = finalidadeDaConta(t), txt = limpo(`${t.titulo} ${t.parceiro || ""}`);
+  const vivo = (c) => (!c.dataContrato || isoD(c.dataContrato) <= dia) && !(c.quitado && isoD(c.quitadoEm || c.vencimentoUnico) < dia);
+  const doCredor = contratos.filter((c) => c.credor && new RegExp(`\\b${limpo(c.credor).replace(/[^A-Z0-9 ]/g, ".")}\\b`).test(txt)), igual = (c) => Math.abs(Number(c.capital) - Number(t.valor)) < 0.01;
+  if (fin === "DEPOSITO") return doCredor.filter(igual).slice(0, 1);
+  const v = doCredor.filter(vivo);
+  if (fin === "JUROS") return v;
+  const um = (doCredor.length ? v : contratos.filter(vivo)).filter(igual);   // principal: o contrato daquele valor, ou todos os do credor quando o valor é a soma
+  if (um.length === 1) return um;
+  return v.length && Math.abs(v.reduce((s, c) => s + Number(c.capital), 0) - Number(t.valor)) < 0.01 ? v : [];
+}
+// contas ligadas a cada contrato e os comprovantes das que estão pagas
+async function contasDosMutuos(contratos) {
+  const quit = contratos.map((c) => c.quitacaoTituloId).filter(Boolean);
+  const ts = await prisma.finTitulo.findMany({ where: { status: { in: ["PAGO", "ABERTO"] }, OR: [{ id: { in: quit } }, { titulo: { contains: "MUTUO", mode: "insensitive" } }, { titulo: { contains: "MÚTUO", mode: "insensitive" } }] }, select: { id: true, tipo: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, dataPagamento: true }, orderBy: { vencimento: "desc" } });
+  const lig = ts.map((t) => ({ t, ids: contratosDaConta(t, contratos).map((c) => c.id) })).filter((x) => x.ids.length), pagas = lig.filter((x) => x.t.status === "PAGO");
+  const anx = pagas.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: pagas.map((x) => x.t.id) } }, select: { id: true, tituloId: true, nome: true, mime: true, tamanho: true, tipo: true, hash: true, criadoPorNome: true, createdAt: true }, orderBy: { id: "asc" } }) : [];
+  const serve = (a) => a.tipo !== "fatura" && a.mime !== "text/plain" && !/^(BOLETO|CONTRATO|REMESSA|PIX_COPIA)/i.test(a.nome);   // boleto e arquivos de remessa não são comprovante
+  return {
+    contas: (id) => lig.filter((x) => x.ids.includes(id)).map(({ t }) => ({ id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento), dataPagamento: isoD(t.dataPagamento), status: t.status, finalidade: finalidadeDaConta(t) })),
+    // hashes = documentos já guardados no próprio mútuo (não mostra o mesmo arquivo duas vezes)
+    comprovantes: (id, hashes) => pagas.filter((x) => x.ids.includes(id)).flatMap(({ t }) => anx.filter((a) => a.tituloId === t.id && serve(a) && !hashes.has(a.hash)).map((a) => ({ id: `T${a.id}`, anexoId: a.id, tituloId: t.id, contaTitulo: t.titulo, contaValor: Number(t.valor), contratoId: id, tipo: "COMPROVANTE", situacao: "ASSINADO", nome: a.nome, mime: a.mime, tamanho: a.tamanho, dataDoc: isoD(t.dataPagamento || t.vencimento), vencAnterior: null, novoVencimento: null, finalidade: finalidadeDaConta(t), observacao: null, criadoPorNome: a.criadoPorNome, createdAt: a.createdAt }))),
+  };
+}
+const contratosMutuo = () => prisma.finContrato.findMany({ where: { tipo: "MUTUO", OR: [{ ativo: true }, { quitado: true }] }, orderBy: { id: "asc" } });
+// já há comprovante do principal, no mútuo ou na conta paga?
+export async function temComprovantePrincipal(contratoId) {
+  const id = Number(contratoId) || 0;
+  if (await prisma.finContratoDoc.count({ where: { contratoId: id, tipo: "COMPROVANTE", finalidade: "PRINCIPAL" } })) return true;
+  return (await contasDosMutuos(await contratosMutuo())).comprovantes(id, new Set()).some((x) => x.finalidade === "PRINCIPAL");
+}
+// o comprovante enviado pela página de Mútuos também fica na conta
+async function anexarNaConta(tituloId, l, quem) {
+  for (const x of l) {
+    const hash = createHash("sha256").update(x.buf).digest("hex");
+    if (await prisma.finTituloAnexo.findFirst({ where: { tituloId, hash }, select: { id: true } })) continue;
+    await prisma.finTituloAnexo.create({ data: { tituloId, nome: String(x.nome || "comprovante").slice(0, 200), mime: mimeDe(x.buf, x.nome), tamanho: x.buf.length, conteudo: x.buf.toString("base64"), hash, tipo: "comprovante", criadoPorNome: quem || null } });
+  }
+}
+
 /* ---------- painel ---------- */
-const SEL_DOC = { id: true, contratoId: true, tipo: true, situacao: true, nome: true, mime: true, tamanho: true, pasta: true, dataDoc: true, vencAnterior: true, novoVencimento: true, finalidade: true, observacao: true, criadoPorNome: true, createdAt: true };
+const SEL_DOC = { id: true, contratoId: true, tipo: true, situacao: true, nome: true, mime: true, tamanho: true, pasta: true, dataDoc: true, vencAnterior: true, novoVencimento: true, finalidade: true, hash: true, observacao: true, criadoPorNome: true, createdAt: true };
 export async function painelMutuos() {
   await conferirQuitacoes().catch((e) => console.log("mutuos/quitação:", e.message));
   const cons = await consolidacoes();
   const [todos, docs] = await Promise.all([
-    prisma.finContrato.findMany({ where: { tipo: "MUTUO", OR: [{ ativo: true }, { quitado: true }] }, orderBy: { id: "asc" } }),
+    contratosMutuo(),
     prisma.finContratoDoc.findMany({ select: SEL_DOC, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
   ]);
   // v1786 — os contratos reunidos em outro saem da lista: aparecem dentro do consolidado
@@ -104,16 +154,18 @@ export async function painelMutuos() {
   const pend = docs.filter((x) => x.tipo === "CONSOLIDACAO" && x.situacao === "MINUTA" && cons.has(x.id)), pendDe = (id) => pend.find((x) => cons.get(x.id).ids.includes(id));
   const tq = [...new Set(cs.map((c) => c.quitacaoTituloId).filter(Boolean))];
   const tits = tq.length ? await prisma.finTitulo.findMany({ where: { id: { in: tq } }, select: { id: true, titulo: true, valor: true, vencimento: true, status: true } }) : [];
-  const doc = (d) => ({ ...d, dataDoc: isoD(d.dataDoc), vencAnterior: isoD(d.vencAnterior), novoVencimento: isoD(d.novoVencimento) });
+  const fin = await contasDosMutuos(todos).catch((e) => { console.log("mutuos/contas:", e.message); return { contas: () => [], comprovantes: () => [] }; });
+  const daConta = (id) => fin.comprovantes(id, new Set(docs.filter((d) => d.contratoId === id).map((d) => d.hash)));
+  const doc = ({ hash, ...d }) => ({ ...d, dataDoc: isoD(d.dataDoc), vencAnterior: isoD(d.vencAnterior), novoVencimento: isoD(d.novoVencimento) });
   return {
     hoje: hojeSP(), tipos: TIPOS_DOC,
     contratos: cs.map((c) => {
       const t = tits.find((x) => x.id === c.quitacaoTituloId), v = isoD(c.vencimentoUnico);
       return { id: c.id, nome: c.nome, op: numOp(c.nome), credor: c.credor, capital: Number(c.capital), taxaMensal: c.taxaMensal == null ? null : Number(c.taxaMensal), jurosMes: Math.round(Number(c.capital) * Number(c.taxaMensal || 0)) / 100,
         dataContrato: isoD(c.dataContrato), vencimento: v, socio: !!c.partes?.socio, semContrato: !c.quitado && !c.partes?.socio && !docs.some((d) => d.contratoId === c.id && ["CONTRATO", "CONSOLIDACAO"].includes(d.tipo) && d.situacao === "ASSINADO"), faltam: v ? dias(v) : null, quitado: c.quitado, quitadoEm: isoD(c.quitadoEm), observacao: c.observacao, partes: c.partes || null,
-        quitacao: t ? { id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento), status: t.status } : null, docs: docs.filter((d) => d.contratoId === c.id || (d.id === pendDe(c.id)?.id)).map(doc),
+        quitacao: t ? { id: t.id, titulo: t.titulo, valor: Number(t.valor), vencimento: isoD(t.vencimento), status: t.status } : null, docs: docs.filter((d) => d.contratoId === c.id || (d.id === pendDe(c.id)?.id)).map(doc).concat(daConta(c.id)), contas: fin.contas(c.id),
         consolidacao: pendDe(c.id) ? { docId: pendDe(c.id).id, ...cons.get(pendDe(c.id).id) } : null,
-        origem: todos.filter((x) => x.partes?.consolidadoEm === c.id).map((x) => ({ id: x.id, op: numOp(x.nome), nome: x.nome, capital: Number(x.capital), dataContrato: isoD(x.dataContrato), vencimento: isoD(x.vencimentoUnico), docs: docs.filter((d) => d.contratoId === x.id).map(doc) })) };
+        origem: todos.filter((x) => x.partes?.consolidadoEm === c.id).map((x) => ({ id: x.id, op: numOp(x.nome), nome: x.nome, capital: Number(x.capital), dataContrato: isoD(x.dataContrato), vencimento: isoD(x.vencimentoUnico), docs: docs.filter((d) => d.contratoId === x.id).map(doc).concat(daConta(x.id)) })) };
     }),
     gerais: docs.filter((d) => !todos.some((c) => c.id === d.contratoId)).map(doc),
   };
@@ -175,16 +227,22 @@ async function consolidarAssinado(m, { nome, buf, dataDoc }, quem) {
 }
 // v1786 — quitação só é arquivada com o(s) comprovante(s) do pagamento: um ou mais, em qualquer formato
 // v1788 — também avulsos, pelas ações do mútuo: finalidade JUROS ou PRINCIPAL
-export async function guardarComprovantes({ contratoId, comprovantes, dataDoc, finalidade = "PRINCIPAL", avulso = false }, quem) {
+export async function guardarComprovantes({ contratoId, comprovantes, dataDoc, finalidade = "PRINCIPAL", avulso = false, tituloId = null }, quem) {
   if (!["JUROS", "PRINCIPAL"].includes(finalidade)) return { error: "Escolha se o pagamento é de juros ou do principal." };
   if (avulso && !(await prisma.finContrato.count({ where: { id: Number(contratoId) || 0, tipo: "MUTUO" } }))) return { error: "Mútuo não encontrado." };
   const l = (Array.isArray(comprovantes) ? comprovantes : []).map((x) => ({ nome: x?.nome, buf: Buffer.from(String(x?.conteudo || ""), "base64") }));
+  if (!l.length && !avulso && await temComprovantePrincipal(contratoId)) return { ok: true, total: 0, repetidos: 0 };   // v1790 — já está no mútuo ou na conta paga
   if (!l.length) return { error: avulso ? "Escolha o comprovante." : "Anexe também o comprovante de pagamento: sem ele a quitação não é arquivada." };
   const ruim = l.find((x) => !x.buf.length || x.buf.length > 15 * 1024 * 1024);
   if (ruim) return { error: `Comprovante "${ruim.nome || "sem nome"}" vazio ou maior que 15 MB.` };
+  // v1790 — conta a que o pagamento se refere: a escolhida ou a da quitação programada
+  let conta = null;
+  if (tituloId) { conta = (await contasDosMutuos(await contratosMutuo())).contas(Number(contratoId)).find((t) => t.id === Number(tituloId)); if (!conta) return { error: "Essa conta não é deste mútuo." }; }
+  else if (!avulso) conta = await prisma.finContrato.findUnique({ where: { id: Number(contratoId) || 0 }, select: { quitacaoTituloId: true } }).then((c) => (c?.quitacaoTituloId ? { id: c.quitacaoTituloId } : null));
   let repetidos = 0;
   for (const x of l) { const r = await guardarDoc({ contratoId, tipo: "COMPROVANTE", nome: x.nome, buf: x.buf, dataDoc, finalidade, observacao: avulso ? null : "Comprovante de pagamento da quitação" }, quem); if (r.error) return r; if (r.repetido) repetidos++; }
-  return { ok: true, total: l.length - repetidos, repetidos };
+  if (conta) await anexarNaConta(conta.id, l, quem);
+  return { ok: true, total: l.length - repetidos, repetidos, naConta: !!conta };
 }
 
 // aditivo assinado: o contrato passa a vencer na data nova
