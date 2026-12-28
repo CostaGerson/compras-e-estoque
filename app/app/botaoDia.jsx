@@ -32,7 +32,7 @@ export default function BotaoDia({ ini, fim, onDia }) {
   const mover = (d) => { const x = new Date(Date.UTC(a, m - 1 + d, 1)); setRef(`${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}`); };
   const ativo = !!sel;
   return (
-    <div ref={box} className="relative inline-block">
+    <div ref={box} className="relative inline-flex">
       <button type="button" onClick={() => setAb(!ab)} title="Dia único: De e Até no mesmo dia" className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium whitespace-nowrap"
         style={ativo ? { background: "#E9EDF3", color: "#001E41", border: "1px solid #C5CDD8" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>
         <CalendarDays size={13} /> {ativo ? `Dia ${dBR(sel).slice(0, 5)}` : "Dia"}

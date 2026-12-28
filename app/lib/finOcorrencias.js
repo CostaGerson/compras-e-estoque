@@ -30,7 +30,7 @@ export function ocorrencias(t) {
   if (t.tipo === "RECEBER" && t.cobranca === "RECOMPRADO" && t.status === "ABERTO")
     add("Recompra", `O banco cobrou a recompra${t.liquidadoEm ? ` em ${dBR(t.liquidadoEm)}` : ""}${t.recompraId ? ` (conta a pagar #${t.recompraId})` : ""}. O título voltou para em aberto: o cliente ainda deve à Meridian.`);
   else if (t.tipo === "RECEBER" && t.recompraId)
-    add("Recompra", `Título com recompra lançada no contas a pagar (#${t.recompraId})${t.liquidacao === "CLIENTE" && t.liquidadoEm ? `; o cliente pagou em ${dBR(t.liquidadoEm)}` : ""}.`);
+    add("Recompra", `${t.liquidadoEm ? "Título com recompra" : "O banco cobrou a recompra, ainda não baixada"} no contas a pagar (#${t.recompraId})${t.liquidacao === "CLIENTE" && t.liquidadoEm ? `; o cliente pagou em ${dBR(t.liquidadoEm)}` : ""}.`);
   if (t.critica) add("Crítica", t.critica);
   // histórico da observação, na ordem em que foi escrito
   RE_OBS.flatMap((re) => [...obs.matchAll(re)].map((m) => ({ i: m.index, x: m[0] }))).sort((a, b) => a.i - b.i)

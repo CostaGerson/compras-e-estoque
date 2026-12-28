@@ -237,3 +237,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .ce-bt-p > svg { width: 13px; height: 13px; }
   .ce-conteudo input[type="date"]:not(.fixed.inset-0 *), .ce-conteudo input[type="month"]:not(.fixed.inset-0 *) { font-size: 12px !important; line-height: 16px !important; padding-top: 5px !important; padding-bottom: 5px !important; color: #344054 !important; }
 }
+
+/* v1780 — barra de filtros: busca, datas, atalhos, situação e botões com a mesma altura e alinhados na mesma linha */
+@media (min-width: 768px) {
+  .ce-filtros > button, .ce-filtros > select, .ce-filtros > label > input, .ce-filtros > div:not(.fixed) > input,
+  .ce-filtros > div:not(.fixed) > button, .ce-filtros > div:not(.fixed) > div:not(.fixed) > button {
+    height: 30px !important; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12px !important; line-height: 16px !important; border-radius: 6px !important; box-sizing: border-box; }
+  .ce-filtros > select { width: 190px; text-overflow: ellipsis; }
+}

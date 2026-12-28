@@ -62,7 +62,7 @@ export function sitAntecipado(t) {
   return {
     A_VENCER: { k, t: "A vencer", c: C.yellow, bg: C.yellowSoft },
     VENCIDO: { k, t: "Vencido — aguarda relatório do banco", c: C.red, bg: C.redSoft },
-    COBRADO: { k, t: "Em aberto · aguarda cliente (recompra lançada)", c: C.red, bg: C.redSoft },
+    COBRADO: { k, t: "Em aberto · aguarda cliente (recompra a pagar)", c: C.red, bg: C.redSoft },
     LIQUIDADO: { k, t: `Pago pelo cliente${dPago ? ` ${dBR(dPago).slice(0, 5)}` : ""}`, c: C.green, bg: C.greenSoft },
     RECOMPRADO: { k, t: `Em aberto · aguarda cliente (recompra paga${t.liquidadoEm ? ` ${dBR(t.liquidadoEm).slice(0, 5)}` : ""})`, c: C.roxo, bg: C.roxoSoft },
   }[k];
@@ -242,13 +242,12 @@ function TabelaTitulos({ itens, sel, marcar, acoes }) {
         <tbody>{itens.map((t) => {
           const s = sitAntecipado(t);
           return (
-            <tr key={t.id} style={{ borderBottom: `1px solid ${C.line}`, background: sel?.has(t.id) ? C.accentSoft : t.critica || s.k === "COBRADO" ? C.redSoft : undefined, boxShadow: t.critica || s.k === "COBRADO" ? `inset 3px 0 0 ${C.red}` : undefined }}>
+            <tr key={t.id} style={{ borderBottom: `1px solid ${C.line}`, background: sel?.has(t.id) ? C.accentSoft : undefined }}>
               {sel && <td className="pl-3 py-2">{aguardaCliente(t) && <input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} />}</td>}
               <td className="px-3 py-2 whitespace-nowrap font-semibold text-center">{dBR(t.vencimento)}</td>
               <td className="px-3 py-2" style={{ maxWidth: 280 }} title={[t.titulo, t.critica && `CRÍTICA: ${t.critica}`, ...(t.notas || []).map((x) => `OBS: ${x.texto}`), t.recompra && `Conta a pagar: ${moeda(t.recompra.valor)} venc. ${dBR(t.recompra.vencimento)} (${t.recompra.status})`, t.numeroDoc, t.observacao].filter(Boolean).join("\n")}>
                 <div className="font-semibold truncate" style={{ color: C.navy, maxWidth: 270 }}>{t.titulo}</div>
-                {t.critica ? <div className="font-semibold flex items-center gap-1 truncate" style={{ color: C.red, maxWidth: 270 }}><AlertTriangle size={11} className="shrink-0" /><span className="truncate">{t.critica}</span></div>
-                  : (t.notas || []).length ? <div className="truncate" style={{ color: C.yellow, maxWidth: 270 }}><b className="text-[9px]">OBS</b> {t.notas[t.notas.length - 1].texto}{t.notas.length > 1 ? ` (+${t.notas.length - 1})` : ""}</div>
+                {(t.notas || []).length ? <div className="truncate" style={{ color: C.yellow, maxWidth: 270 }}><b className="text-[9px]">OBS</b> {t.notas[t.notas.length - 1].texto}{t.notas.length > 1 ? ` (+${t.notas.length - 1})` : ""}</div>
                   : t.recompra ? <div className="truncate" style={{ color: t.recompra.status === "PAGO" ? C.roxo : C.red, maxWidth: 270 }}>Conta a pagar: {moeda(t.recompra.valor)} · venc. {dBR(t.recompra.vencimento)}</div>
                   : (t.numeroDoc || t.observacao) ? <div className="truncate" style={{ color: C.sub, maxWidth: 270 }}>{[t.numeroDoc, t.observacao].filter(Boolean).join(" · ")}</div> : null}
               </td>
@@ -470,12 +469,12 @@ export default function Antecipacoes({ user }) {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end gap-2 mb-4">
+      <div className="ce-filtros flex flex-wrap items-end gap-2 mb-4">
         <label className="text-xs" style={{ color: C.sub }}>Vencimento de
           <input type="date" value={dIni} onChange={(e) => e.target.value && setDIni(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
         <label className="text-xs" style={{ color: C.sub }}>Até
           <input type="date" value={dFim} min={dIni} onChange={(e) => e.target.value && setDFim(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} /></label>
-        <div className="flex gap-1 pb-0.5">
+        <div className="flex flex-wrap items-end gap-1">
           <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />   {/* v1567 */}
           {atalhos.map(([t, a, b]) => (
             <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"

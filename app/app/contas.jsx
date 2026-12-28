@@ -126,9 +126,10 @@ function situacao(t) {
   if (t.status === "PAGO" && ehAntecipado(t)) { const a = sitAntecipado(t); return { ...a, k: t.liquidadoEm ? "LIQ" : "ANTEC" }; }
   if (t.status === "CANCELADO") return { k: "CANC", t: "Cancelado", c: C.sub, bg: C.panel2 };
   if (t.status === "PAGO") return { k: "PAGO", t: `Pago ${dBR(t.dataPagamento).slice(0, 5)}`, c: C.green, bg: C.greenSoft };
-  if (t.vencimento < hojeISO()) return { k: "VENC", t: "Vencido", c: C.red, bg: C.redSoft };
+  const rp = t.tipo === "RECEBER" && t.cobranca === "RECOMPRADO" ? ` · recompra paga${t.liquidadoEm ? ` ${dBR(t.liquidadoEm).slice(0, 5)}` : ""}` : "";   // v1780
+  if (t.vencimento < hojeISO()) return { k: "VENC", t: `Vencido${rp}`, c: C.red, bg: C.redSoft };
   if (t.previsao) return { k: "PREV", t: "Previsão", c: C.roxo, bg: C.roxoSoft };
-  return { k: "ABER", t: "Em aberto", c: C.blue, bg: C.blueSoft };
+  return { k: "ABER", t: `Em aberto${rp}`, c: C.blue, bg: C.blueSoft };
 }
 
 /* ---------- arrastar e soltar arquivos ---------- */
@@ -753,7 +754,7 @@ function ContasMeridian({ user, inicial = null }) {
               <button onClick={() => setFSit("TODOS")} className="text-xs underline" style={{ color: C.blue }}>voltar à lista do período</button>
             </div>
           ) : (
-          <div className="flex flex-wrap items-end gap-2 mb-3">
+          <div className="ce-filtros flex flex-wrap items-end gap-2 mb-3">
             <div className="relative">
               <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar título, fornecedor, nº da NF ou valor…" className="rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none" style={{ ...inpS, width: 230 }} />
@@ -764,7 +765,7 @@ function ContasMeridian({ user, inicial = null }) {
             <label className="text-xs" style={{ color: C.sub }}>Até
               <input type="date" value={dFim} min={dIni} onChange={(e) => e.target.value && setDFim(e.target.value)} className="block rounded-lg px-2 py-1.5 text-sm outline-none" style={inpS} />
             </label>
-            <div className="flex flex-wrap gap-1 pb-0.5">
+            <div className="flex flex-wrap items-end gap-1">
               <BotaoDia ini={dIni} fim={dFim} onDia={(v) => { setDIni(v); setDFim(v); }} />   {/* v1567 */}
               {[["Semana atual", segundaDaSemana(hojeISO()), somaDias(segundaDaSemana(hojeISO()), 4)], ["Mês até hoje", `${mesAtual()}-01`, hojeISO()], ["Mês atual", `${mesAtual()}-01`, fimDoMes(mesAtual())], ["Próximo mês", `${somaMes(mesAtual(), 1)}-01`, fimDoMes(somaMes(mesAtual(), 1))], ["Mês anterior", `${somaMes(mesAtual(), -1)}-01`, fimDoMes(somaMes(mesAtual(), -1))]].map(([t, a, b]) => (
                 <button key={t} onClick={() => { setDIni(a); setDFim(b); }} className="px-2 py-1.5 rounded-md text-xs font-medium"
@@ -976,7 +977,7 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
               const [fT, FI] = FORMA[t.forma] || [t.forma, Hand];
               const conferir = t.recorrenciaId && !t.valorConfirmado && t.status === "ABERTO" && t.competencia <= mesAtual();
               return (
-                <tr key={t.id} id={`tit-${t.id}`} style={{ borderBottom: `1px solid ${C.line}`, opacity: t.status === "CANCELADO" ? 0.5 : 1, background: t.id === _destaqueId ? "#FFE8D6" : sel?.has(t.id) ? C.accentSoft : pendT(t) ? C.yellowSoft : t.critica ? C.redSoft : undefined, boxShadow: t.id === _destaqueId ? `inset 4px 0 0 ${C.accent}` : pendT(t) ? `inset 4px 0 0 ${C.yellow}` : t.critica ? `inset 3px 0 0 ${C.red}` : undefined }} className="hover:bg-gray-50">
+                <tr key={t.id} id={`tit-${t.id}`} style={{ borderBottom: `1px solid ${C.line}`, opacity: t.status === "CANCELADO" ? 0.5 : 1, background: t.id === _destaqueId ? "#FFE8D6" : sel?.has(t.id) ? C.accentSoft : pendT(t) ? C.yellowSoft : undefined, boxShadow: t.id === _destaqueId ? `inset 4px 0 0 ${C.accent}` : pendT(t) ? `inset 4px 0 0 ${C.yellow}` : undefined }} className="hover:bg-gray-50">
                   {sel && <td className="pl-3 py-2">{t.status === "ABERTO" && <input type="checkbox" checked={sel.has(t.id)} onChange={(e) => marcar([t.id], e.target.checked)} />}</td>}
                   <td className="px-3 py-2 whitespace-nowrap font-semibold" style={{ color: s.k === "VENC" ? C.red : C.text }}>{dBR(t.vencimento)}<AltInfo t={t} campo="vencimento" /><MarcaR t={t} /><MarcaMultipag t={t} />{t.emissao && <div className="text-[10px] font-normal" style={{ color: C.sub }} title="Emissão da NF">emissão {dBR(t.emissao)}</div>}
                     {/* v887 — celular: valor e situação embaixo da data (as colunas ficam ocultas) */}
@@ -985,15 +986,14 @@ function Tabela({ titulo, cor, itens: itens0, contasPorId, P, user, onMudou, onE
                   <td className="px-3 py-2" style={{ maxWidth: 280 }}>
                     <button onClick={() => onEditar(t)} className="text-left block" style={{ maxWidth: 270 }} title={[t.titulo, t.critica && `CRÍTICA: ${t.critica}`, ...(t.notas || []).map((x) => `OBS: ${x.texto}`), t.numeroDoc, t.observacao].filter(Boolean).join("\n")}>
                       <div className="font-semibold flex items-center gap-1 whitespace-nowrap overflow-hidden" style={{ color: C.navy }}>
-                        <MarcaA t={t} user={user} />{t.recorrenciaId && <MarcaRec m={!!t.recMatriz} />}<span className="truncate" style={{ color: t.critica ? C.red : undefined }}>{t.titulo}</span><ObsNfC texto={t.obsNf} />
+                        <MarcaA t={t} user={user} />{t.recorrenciaId && <MarcaRec m={!!t.recMatriz} />}<span className="truncate">{t.titulo}</span><ObsNfC texto={t.obsNf} />
                         {t.nAnexos > 0 && <span className="flex items-center text-[10px] font-normal" style={{ color: C.sub }} title={`${t.nAnexos} anexo(s)`}><Paperclip size={11} />{t.nAnexos > 1 ? t.nAnexos : ""}</span>}
                         <MarcaRemessa t={t} />
                       </div>
                       {pendT(t) && <span role="button" onClick={(e) => { e.stopPropagation(); e.preventDefault(); _abrirPend?.(); }} title="Comprovante enviado pelo celular — clique para confirmar ou rejeitar"
                         className="inline-flex items-center gap-1 my-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer" style={{ background: "#F5B800", color: "#fff" }}><Smartphone size={10} /> PENDENTE DE CONFIRMAÇÃO</span>}
-                      {/* v191 — uma linha só: crítica > OBS > documento/observação (o resto aparece ao abrir a conta) */}
-                      {t.critica ? <div className="font-semibold flex items-center gap-1 truncate" style={{ color: C.red }}><AlertTriangle size={11} className="shrink-0" /><span className="truncate">{t.critica}</span></div>
-                        : (t.notas || []).length ? <div className="truncate" style={{ color: C.yellow }}><b className="text-[9px]">OBS</b> {t.notas[t.notas.length - 1].texto}{t.notas.length > 1 ? ` (+${t.notas.length - 1})` : ""}</div>
+                      {/* v191 — uma linha só: OBS > documento/observação (o resto aparece ao abrir a conta) · v1780 — a crítica saiu da linha: fica no "i" ao lado das ações */}
+                      {(t.notas || []).length ? <div className="truncate" style={{ color: C.yellow }}><b className="text-[9px]">OBS</b> {t.notas[t.notas.length - 1].texto}{t.notas.length > 1 ? ` (+${t.notas.length - 1})` : ""}</div>
                         : (t.numeroDoc || t.observacao) ? <div className="truncate" style={{ color: C.sub }}>{[t.numeroDoc, t.observacao].filter(Boolean).join(" · ")}</div> : null}
                       {t.parceiro && <div className="ce-tab-cel truncate" style={{ color: C.sub }}>{t.parceiro}</div>}
                       {itensAchados(t, _buscaAtual).slice(0, 3).map((i, k) => <div key={k} className="truncate text-[10px] font-semibold" style={{ color: C.accent }}>↳ {i.n} · {brl(i.v)}</div>)}

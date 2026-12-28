@@ -8,6 +8,7 @@ import { ocorrencias } from "@/lib/finOcorrencias";
 const LARG = 340;
 export default function InfoOcorrencias({ t }) {
   const l = ocorrencias(t);
+  const cor = t?.critica && t.criticaVista !== t.critica ? "#D92D20" : "#C08401";   // v1780 — vermelho: crítica ainda não vistada
   const [pos, setPos] = useState(null);
   const [fixo, setFixo] = useState(false);   // clicou: fica aberto até clicar fora
   const ref = useRef(null), cx = useRef(null), sair = useRef(null);
@@ -35,7 +36,7 @@ export default function InfoOcorrencias({ t }) {
       <button ref={ref} type="button" aria-label="Ver o que há de diferente neste título" aria-expanded={!!pos}
         onPointerEnter={(e) => { if (e.pointerType === "mouse") abrir(); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") soltar(); }}
         onClick={(e) => { e.stopPropagation(); if (fixo) fechar(); else { abrir(); setFixo(true); } }}
-        className="inline-flex align-middle" style={{ color: "#C08401" }}><Info size={16} /></button>
+        className="inline-flex align-middle" style={{ color: cor }}><Info size={16} /></button>
       {pos && createPortal(
         <div ref={cx} role="dialog" onPointerEnter={() => clearTimeout(sair.current)} onPointerLeave={(e) => { if (e.pointerType === "mouse") soltar(); }} onClick={(e) => e.stopPropagation()}
           className="fixed rounded-lg shadow-xl text-xs overflow-y-auto" style={{ ...pos, zIndex: 90, background: "#fff", border: "1px solid #EADFAE", color: "#1F2937", padding: "10px 12px" }}>
