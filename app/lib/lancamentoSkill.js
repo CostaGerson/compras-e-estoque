@@ -1,6 +1,7 @@
 // v696 — Solicitação de lançamento gerada pela skill "lancamento-pedido-meridian" (PDF) → dados do pedido.
 // Puro (sem Prisma): ler o texto do PDF, converter condição de pagamento e prazo, montar os itens do editor.
 import { num, somaDias } from "./pedidoLanc";
+import { segmentoDe } from "./estrategia";
 
 const semAc = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const dig = (s) => String(s || "").replace(/\D/g, "");
@@ -10,7 +11,7 @@ const vazio = (v) => { const t = semAc(v); return !t || t === "—" || t === "-"
 export const ehSolicitacao = (texto) => /SOLICITA[ÇC][ÃA]O DE LAN[ÇC]AMENTO/i.test(String(texto || ""));
 
 // rótulos do cabeçalho do documento (ordem do PDF; cada valor vai até o próximo rótulo)
-const CABEC = ["CLIENTE", "E-MAIL DO CLIENTE", "CONDIÇÃO DE PAGAMENTO", "FPP", "OC", "PRAZO DE ENTREGA", "VENDEDOR", "DADOS DE FATURAMENTO",
+const CABEC = ["CLIENTE", "E-MAIL DO CLIENTE", "CONDIÇÃO DE PAGAMENTO", "FPP", "OC", "PRAZO DE ENTREGA", "VENDEDOR", "SEGMENTO", "DADOS DE FATURAMENTO",
   "RAZÃO SOCIAL", "CNPJ", "INSCR. ESTADUAL", "INSCRIÇÃO ESTADUAL", "ENDEREÇO"];
 // rótulos conhecidos dos cards (o PDF cola rótulo e valor: "TECIDOMalha PV")
 const ROT_PECA = ["VALOR TOTAL DA PEÇA", "VALOR UNITÁRIO", "COR DO TECIDO", "TECIDO", "PERSONALIZAÇÃO", "GRADE"];
@@ -71,6 +72,7 @@ export function lerSolicitacao(texto) {
   out.oc = vazio(c["OC"]) ? "" : c["OC"];
   out.prazoTexto = c["PRAZO DE ENTREGA"] || null;
   if (!out.vendedor && c["VENDEDOR"]) out.vendedor = c["VENDEDOR"];
+  out.segmentoTexto = c["SEGMENTO"] || null; out.segmento = segmentoDe(c["SEGMENTO"]);   // v1801
   out.faturamento = {
     razaoSocial: c["RAZAO SOCIAL"] || null,
     cnpj: dig(c["CNPJ"]).length >= 11 ? dig(c["CNPJ"]) : null,

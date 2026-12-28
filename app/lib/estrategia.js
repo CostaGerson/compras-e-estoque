@@ -27,8 +27,8 @@ export const PAGINAS = [
     { titulo: "SIPOC", nota: "O caminho do pedido, do fornecedor ao cliente.", colunas: [
       ["s_forn", "Fornecedores", "texto"], ["s_ent", "Entradas", "texto"], ["s_proc", "Processo", "texto"], ["s_sai", "Saídas", "texto"], ["s_cli", "Clientes", "texto"]] }] },
   { id: "metas", nome: "Metas e indicadores", pergunta: "Como sei no meio do ano se vai dar certo?", base: "Desdobramento de metas (GPD) e Balanced Scorecard", blocos: [
-    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da página 1. O realizado vem dos KPIs do ERP, só nos canais que ele já separa.", colunas: [
-      ["real26", "Realizado 2026", "calc"], ["t1", "1º trimestre", "num"], ["t2", "2º trimestre", "num"], ["t3", "3º trimestre", "num"], ["t4", "4º trimestre", "num"], ["fecha", "Soma × meta", "calc"], ["real27", "Realizado 2027", "calc"]] },
+    { titulo: "Meta de faturamento por trimestre (R$ milhões)", nota: "A soma dos trimestres tem de fechar com a meta da página 1. O realizado do ano passado vem dos KPIs, só nos canais que eles separam. O vendido deste ano soma os pedidos pelo segmento e pela data de emissão, sem os internos.", colunas: [
+      ["real26", "Realizado 2026", "calc"], ["t1", "1º trimestre", "num"], ["t2", "2º trimestre", "num"], ["t3", "3º trimestre", "num"], ["t4", "4º trimestre", "num"], ["fecha", "Soma × meta", "calc"], ["real27", "Vendido 2027", "calc"]] },
     { titulo: "Indicadores", nota: "Toda meta tem valor, prazo e dono. Tente ter ao menos um indicador em cada perspectiva.", registro: "indicadores" }] },
   { id: "acoes", nome: "Plano de ação", pergunta: "Quem faz o quê, até quando e por quanto?", base: "5W2H", blocos: [
     { titulo: "5W2H", nota: "O valor em Quanto não soma no orçamento: se for custo do segmento, lance também na página 2.", registro: "acoes" }] },
@@ -43,6 +43,13 @@ export const REGISTROS = {
   riscos: [["risco", "O que pode dar errado", "texto"], ["efeito", "Efeito", "texto"], ["causa", "Causa", "texto"], ["s", "Gravidade", "nota"], ["o", "Ocorrência", "nota"], ["d", "Detecção", "nota"], ["npr", "NPR", "calc"], ["planob", "Plano B", "texto"], ["dono", "Dono", "texto"], ["prazo", "Prazo", "data"], ["sit", "Situação", "sel", SITUACAO]],
 };
 export const blocosDe = (p) => p.blocos || [{ colunas: p.colunas }];
+// v1801 — segmento do pedido: aceita o código ou o nome como vem na solicitação de lançamento
+const semAc = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+export function segmentoDe(t) {
+  const x = semAc(t); if (!x) return null;
+  return (SEGMENTOS.find(([k, n]) => semAc(k) === x || semAc(n) === x) || [{ LICITACOES: "LICITACAO", "E COMMERCE": "VAREJO_ONLINE", ECOMMERCE: "VAREJO_ONLINE" }[x] || null])[0];
+}
+export const nomeSegmento = (k) => SEGMENTOS.find((s) => s[0] === k)?.[1] || null;
 export const COLUNAS = [...new Map(PAGINAS.flatMap((p) => blocosDe(p).flatMap((b) => b.colunas || [])).map((c) => [c[0], c])).values()];
 export const LISTAS = COLUNAS.filter((c) => c[2] === "lista").map((c) => c[0]);
 export const PERIODO_PADRAO = { infra: "U" };   // M = por mês · U = uma vez no ano

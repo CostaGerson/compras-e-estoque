@@ -1,5 +1,6 @@
 // v595 — lançamento de pedido sem o KM: salvar, efetivar (nº automático, pedido de venda, entrada e parcelas no contas a receber,
 // FPP → Compras) e faturar (NF + previsão de entrega → restante das parcelas)
+import { segmentoDe } from "@/lib/estrategia";   // v1801
 import { prisma } from "@/lib/prisma";
 import { getPcp } from "@/lib/cronograma";
 import { chaveEntrada } from "@/lib/pedidos";
@@ -60,6 +61,7 @@ export async function salvarPp(id, b, quem) {
   const total = r2(valorItens - desconto + frete);
   const data = {
     ...Object.fromEntries(CAMPOS_PP.map((k) => [k, b[k] ? String(b[k]).trim() || null : null])),
+    ...(b.segmento === undefined ? {} : { segmento: segmentoDe(b.segmento) }),   // v1801 — quem não manda não apaga
     interno, tipoPedido: servico ? "SERVIÇO" : interno ? "INTERNO" : "VENDA NORMAL", emissao, prazoDias, prazoTipo, entregaPorItem,
     prazoEntrega: prazoDias != null ? `${prazoDias} DIAS ${prazoTipo === "UTEIS" ? "ÚTEIS" : "CORRIDOS"}` : null,
     dtDespacho: brData(despacho),
@@ -147,6 +149,9 @@ export function criticas(pp) {
   const itens = (pp.itens || []).map((it) => ({ ...it, grade: safe(it.gradeJson, []) }));
   if (!String(pp.clienteNome || "").trim()) erros.push("Informe o cliente.");
   if (!String(pp.vendedor || "").trim()) erros.push("Informe o vendedor do pedido.");   // v861 · v880 — vale também para pedido interno e do portal (a aprovação de layout e a comissão dependem dele)
+  // v1801 — obrigatório em pedido novo; o que já está em andamento só avisa
+  //   (e o que segue sozinho: portal do cliente, aguardando entrada ou aprovação de desconto)
+  if (!pp.interno && !pp.segmento) (pp.efetivadoEm || pp.portalClienteId || /^AGUARDANDO/.test(String(pp.status || "")) ? avisos : erros).push("Informe o segmento do pedido.");
   if (!pp.interno && so(pp.clienteCnpj).length < 11) avisos.push("Cliente sem CNPJ/CPF.");
   const serv = pp.tipoPedido === "SERVIÇO";
   if (!itens.length || itens.every((it) => qtdGrade(it.grade) <= 0)) erros.push(serv ? "Lance ao menos um serviço com quantidade." : "Lance ao menos um item com grade.");
@@ -331,7 +336,7 @@ export async function efetivarPedido(id, quem) {
     cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 identificador
     emissao: pp.emissao ? dUTC(pp.emissao) : dUTC(hojeISO()),   // v1286 — linha tinha ficado dentro do comentário
     despacho: despacho ? dUTC(despacho) : null, condicao: pp.condicaoPagamento || null, entradaValor: calc ? (calc.entrada?.valor || 0) : null,
-    vendedor: up(pp.vendedor), tipoPedido: pp.tipoPedido === "SERVIÇO" ? "SERVIÇO" : pp.interno ? "INTERNO" : "VENDA NORMAL", oc: up(pp.oc), total, qtd, itens, interno: !!pp.interno,
+    vendedor: up(pp.vendedor), segmento: pp.segmento || null, tipoPedido: pp.tipoPedido === "SERVIÇO" ? "SERVIÇO" : pp.interno ? "INTERNO" : "VENDA NORMAL", oc: up(pp.oc), total, qtd, itens, interno: !!pp.interno,
     frete: frete > 0 ? frete : null, freteTipo: frete > 0 ? "CONTRATADO" : null,   // v746
     obs: pp.obs || null, pagamento: pag || null, entregaModo: pp.entregaModo || "UNICA", entregas: pp.entregas || [], nfObs, fonte: "SISTEMA", atualizadoPorNome: quem,
   };

@@ -449,6 +449,7 @@ model Pp {
   dtDespacho        String?
   tipoPedido        String?
   vendedor          String?
+  segmento          String?   // v1801 — segmento da Estratégia (B2B, LICITACAO, VAREJO_FISICO…)
   identificador     String?   // v1276 — identificação do pedido (ex.: nome do evento/turma): aparece como "CLIENTE - IDENTIFICADOR" nas listas
   obs               String?
   valorTotal        Decimal? @db.Decimal(14, 2)
@@ -2432,6 +2433,7 @@ model PedidoVenda {
   condicao      String?                     // texto do PV (editável)
   entradaValor  Decimal?  @db.Decimal(14, 2) // sobrepõe a entrada calculada pela condição
   vendedor      String?
+  segmento      String?                     // v1801 — segmento da Estratégia
   tipoPedido    String?
   oc            String?
   freteTipo     String?

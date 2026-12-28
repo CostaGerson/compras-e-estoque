@@ -13,10 +13,15 @@ async function pode(id) {
 // v1800 — ponto de partida vindo do ERP: receita por canal, peças por mês e custo administrativo
 async function baseErp() {
   const { relatorio } = await import("@/lib/kpi");
-  const ant = ANO_ESTRATEGIA - 1, [a, b, adm] = await Promise.all([relatorio(ant), relatorio(ANO_ESTRATEGIA).catch(() => null), import("@/lib/finDreAno").then((m) => m.dreAno(ant)).then((d) => ({ total: Math.abs(d.totais.adm), meses: d.totais.meses })).catch(() => null)]);
+  const ant = ANO_ESTRATEGIA - 1, [a, adm] = await Promise.all([relatorio(ant), import("@/lib/finDreAno").then((m) => m.dreAno(ant)).then((d) => ({ total: Math.abs(d.totais.adm), meses: d.totais.meses })).catch(() => null)]);
   const canais = (r) => { const m = {}; for (const l of r?.linhas || []) for (const [k, v] of Object.entries(l.receita?.segmentos || {})) m[k] = (m[k] || 0) + Number(v || 0); return m; };
   const meses = (r) => (r?.linhas || []).filter((l) => l.receita?.total).length, pcs = a.linhas.map((l) => Number(l.faturamento?.pecas || 0)).filter((x) => x > 0);
-  return { anterior: { ano: ant, meses: meses(a), canais: canais(a) }, atual: { ano: ANO_ESTRATEGIA, meses: meses(b), canais: canais(b) }, pecas: { media: pcs.length ? pcs.reduce((x, y) => x + y, 0) / pcs.length : null, max: pcs.length ? Math.max(...pcs) : null }, admMes: adm?.meses ? adm.total / adm.meses : null };
+  // v1801 — vendido no ano por segmento do pedido (emissão, sem internos e cancelados)
+  const { prisma } = await import("@/lib/prisma");
+  const g = await prisma.pedidoVenda.groupBy({ by: ["segmento"], where: { interno: false, status: { not: "CANCELADO" }, emissao: { gte: new Date(`${ANO_ESTRATEGIA}-01-01T00:00:00Z`), lt: new Date(`${ANO_ESTRATEGIA + 1}-01-01T00:00:00Z`) } }, _sum: { total: true }, _count: { _all: true } });
+  const pedidos = { total: 0, n: 0, semSegmento: 0, por: {} };
+  for (const x of g) { const v = Number(x._sum.total || 0); pedidos.total += v; pedidos.n += x._count._all; if (x.segmento) pedidos.por[x.segmento] = v; else pedidos.semSegmento += x._count._all; }
+  return { pedidos, anterior: { ano: ant, meses: meses(a), canais: canais(a) }, pecas: { media: pcs.length ? pcs.reduce((x, y) => x + y, 0) / pcs.length : null, max: pcs.length ? Math.max(...pcs) : null }, admMes: adm?.meses ? adm.total / adm.meses : null };
 }
 const negado = () => Response.json({ error: "Só master e diretoria." }, { status: 403 });
 

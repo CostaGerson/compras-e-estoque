@@ -8,6 +8,7 @@ import { alerta, confirmar, perguntar, escolher } from "./dialogo";
 import DadosUnitarios from "./dadosUnitarios";
 import { vazioDU, gradeDaLista, conferirComGrade } from "@/lib/dadosUnitarios";   // v743 · v1231
 import ClienteFinalForm, { ClienteFinalResumo } from "./clienteFinal";
+import { SEGMENTOS } from "@/lib/estrategia";   // v1801
 import { vazioClienteFinal } from "@/lib/clienteFinal";   // v1083   // v709 — cliente final e envio (pedido do portal)   // v699 — dados por peça (nome, tipo sanguíneo…) e link para o cliente preencher
 import PersonalizacaoItem, { juntarAplicacoesFpp } from "./personalizacaoItem";
 import { SERVICOS, servicoDe, SERVICOS_NORT } from "@/lib/servicosLista";   // v826 — tipo de serviço → receita   // v806 — estampas com medidas e arquivos
@@ -223,6 +224,18 @@ function CampoVendedor({ uid, value, onChange }) {
   );
 }
 
+// v1801 — segmento da Estratégia: mede as metas de cada um
+function CampoSegmento({ value, onChange, obrigatorio }) {
+  return (
+    <Campo label={obrigatorio ? "Segmento *" : "Segmento"}>
+      <select value={value || ""} aria-label="Segmento" onChange={(e) => onChange(e.target.value)} className="w-full px-2 py-1.5 rounded outline-none text-sm" style={{ ...inp, background: C.panel, borderColor: value || !obrigatorio ? C.line : C.accent }}>
+        <option value="">Selecione…</option>
+        {SEGMENTOS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+      </select>
+    </Campo>
+  );
+}
+
 function NovoVendedor({ uid, onClose, onSalvo }) {
   const [M, setM] = useState(null);
   useEffect(() => { import("./vendedores").then((m) => setM(() => m.VendedorModal)); }, []);
@@ -390,7 +403,7 @@ function Modal({ titulo, onFechar, children, largura = 640 }) {
 
 const vazioF = () => ({
   numero: "", emissao: hojeISO(), interno: false, servico: false, clienteNome: "", clienteCnpj: "", clienteIe: "", clienteEndereco: "", clienteContato: "",
-  oc: "", identificador: "", vendedor: "", obs: "", nfObs: "", prazoDias: "", prazoTipo: "UTEIS", entregaPorItem: false, entregaModo: "UNICA", entregas: [],
+  oc: "", identificador: "", vendedor: "", segmento: "", obs: "", nfObs: "", prazoDias: "", prazoTipo: "UTEIS", entregaPorItem: false, entregaModo: "UNICA", entregas: [],
   frete: { contratado: false, valor: "" },   // v746 — frete da entrega única
   comissao: { vendedorId: null, tipo: "PCT", valor: "" },   // v747 — venda comissionada
   desconto: { tipo: "PCT", valor: "" },   // v750 — desconto no total do pedido
@@ -786,7 +799,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
       clienteNome: (cli?.razaoSocial || doc.faturamento.razaoSocial || doc.cliente || "").toUpperCase(),
       clienteCnpj: fmtCnpj(doc.faturamento.cnpj || cli?.cnpj || ""), clienteIe: String(doc.faturamento.ie || cli?.inscricaoEstadual || "").toUpperCase(),
       clienteEndereco: String(end || "").toUpperCase(), clienteContato: contato,
-      vendedor: String(doc.vendedor || s.vendedor || "").toUpperCase(), oc: String(doc.oc || "").toUpperCase(),
+      vendedor: String(doc.vendedor || s.vendedor || "").toUpperCase(), segmento: doc.segmento || s.segmento || "", oc: String(doc.oc || "").toUpperCase(),
       ...(pz ? { prazoDias: String(pz.prazoDias), prazoTipo: pz.prazoTipo } : {}),
       pagamento: condicaoParaPagamento(doc.condicao, total, s.emissao),
       obs: [s.obs, doc.observacoes].filter((x) => String(x || "").trim()).join("\n"),
@@ -796,6 +809,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
     if (d.imagensSoltas?.length) setAnexos((l) => [...l, ...d.imagensSoltas.map((u, k) => ({ nome: `Layout ${k + 1} (da solicitação).${/jpeg/.test(u) ? "jpg" : "png"}`, tipo: /jpeg/.test(u) ? "image/jpeg" : "image/png", tamanho: Math.round(u.length * 0.75), categoria: "OUTRO", base64: u }))]);   // v1123
     // resumo para o vendedor conferir
     const av = [...(d.avisos || [])];
+    if (!doc.segmento) av.push(doc.segmentoTexto ? `Segmento "${doc.segmentoTexto}" não reconhecido: escolha na lista.` : "O documento não traz o segmento: escolha na lista.");   // v1801
     if (pz?.passou) av.push(`Prazo de entrega do documento (${doc.prazoTexto}) já passou: confira o prazo.`);
     if (doc.prazoTexto && !pz) av.push(`Prazo de entrega "${doc.prazoTexto}" não reconhecido: preencha os dias.`);
     if (doc.condicao && !condicaoParaPagamento(doc.condicao, total).parcelas.length && !condicaoParaPagamento(doc.condicao, total).entrada) av.push(`Condição de pagamento "${doc.condicao}" não reconhecida: monte as parcelas.`);
@@ -1112,6 +1126,7 @@ export default function PedidoEditor({ ppId: ppId0, onVoltar, podeLancar = true,
           <Campo label="Nº do pedido"><div className="px-2 py-1.5 rounded text-sm font-semibold" style={{ ...inp, color: f.numero ? C.text : C.sub }}>{f.numero || (proximo ? `${proximo} (automático)` : "automático")}</div></Campo>
           <In label="Data de emissão" type="date" upper={false} value={f.emissao} onChange={(e) => set("emissao", e.target.value || hojeISO())} />
           <CampoVendedor uid={uid} value={f.vendedor} onChange={(v) => set("vendedor", v)} />
+          <CampoSegmento value={f.segmento} obrigatorio={!f.interno} onChange={(v) => set("segmento", v)} />
           {!nortCanal && <>   {/* v1091 — pedido NORT: o cliente é sempre a NORT (automático); só os dados do cliente final, no card abaixo */}
           <Campo label="Cliente · nome ou CNPJ" cls="col-span-2">
             <Auto value={f.clienteNome} onChange={(v) => set("clienteNome", v)} buscar={buscarCliente} onPick={pickCliente} placeholder="Digite o nome ou o CNPJ…"

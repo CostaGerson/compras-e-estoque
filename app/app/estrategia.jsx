@@ -97,7 +97,8 @@ function calculada(c, vals, s, base) {
   if (c === "pecas" || c === "fabrica") { const n = capacidadeDe(vals, s)[c]; return n === null ? ["—", C.sub] : [pc(n), C.navy]; }
   if (c === "pressao") { const p = pressaoDe(vals, s); if (!p.n) return ["—", C.sub]; if (p.n < 5) return [`${p.n} de 5`, C.sub, "Marque as 5 forças"]; return p.media < 1.67 ? ["Baixa", C.green] : p.media < 2.34 ? ["Média", CORES.medio] : ["Alta", C.red]; }
   if (c === "fecha") { const t = trimestresDe(vals, s); if (!t.algum || t.dif === null) return ["—", C.sub]; return Math.abs(t.dif) < 0.005 ? ["Fecha", C.green] : [`${t.dif < 0 ? "Faltam" : "Passou"} ${mi(Math.abs(t.dif) * 1e6)}`, C.red]; }
-  if (c === "real26" || c === "real27") { const b = c === "real26" ? base?.anterior : base?.atual, canal = CANAL_KPI[s]; if (!canal) return ["não medido", C.sub, "O ERP ainda não separa a receita deste segmento"]; if (!b?.meses) return ["—", C.sub, "Ainda sem receita lançada nos KPIs"]; return [mi(b.canais[canal] || 0), C.navy, `Canal ${canal} nos KPIs · ${b.meses} mês(es) lançado(s) em ${b.ano}`]; }
+  if (c === "real27") { const p = base?.pedidos; return !p?.n ? ["—", C.sub, "Ainda sem pedidos no ano"] : [mi(p.por[s] || 0), C.navy, "Pedidos emitidos no ano neste segmento"]; }
+  if (c === "real26") { const b = base?.anterior, canal = CANAL_KPI[s]; if (!canal) return ["não medido", C.sub, "Os KPIs não separam a receita deste segmento"]; if (!b?.meses) return ["—", C.sub]; return [mi(b.canais[canal] || 0), C.navy, `Canal ${canal} nos KPIs · ${b.meses} mês(es) lançado(s) em ${b.ano}`]; }
   return ["—", C.sub];
 }
 
@@ -175,7 +176,8 @@ export default function QuadroEstrategia({ user }) {
     if (["mc", "fixo", "invest", "vpl"].includes(c)) return reais(soma((k) => viabilidade(vals, k)[c]));
     if (c === "pe") return reais(soma((k) => (viabilidade(vals, k).pe || 0) / 12));
     if (c === "pecas" || c === "fabrica") return pc(soma((k) => capacidadeDe(vals, k)[c]));
-    if (c === "real26" || c === "real27") { const b = c === "real26" ? base?.anterior : base?.atual; return b?.meses ? mi(Object.values(b.canais).reduce((x, y) => x + y, 0)) : "—"; }
+    if (c === "real26") { const b = base?.anterior; return b?.meses ? mi(Object.values(b.canais).reduce((x, y) => x + y, 0)) : "—"; }
+    if (c === "real27") { const p = base?.pedidos; return !p?.n ? "—" : p.semSegmento ? <span title={`${p.semSegmento} pedido(s) sem segmento: estão no total, mas em nenhuma linha`}>{mi(p.total)} *</span> : mi(p.total); }
     if (tipo === "lista") return reais(soma((k) => somaLista(vals[`${k}|${c}`]).ano));
     return "";
   };
