@@ -13,6 +13,7 @@ import { normRegra } from "@/lib/fin";
 import { dataUTC, mesDe, r2, vencNoMes } from "@/lib/finTitulos";
 import { conferirFolhaMatriz, deptoDaFuncao } from "@/lib/finFolhaMatriz";
 import { CONTA_DEPTO } from "@/lib/finMatrizRec";
+import { lerCabecalho, recargasDaConta, temOutraRecarga, temEstaRecarga, ehComplementar, tituloRecarga, valorPix, casarPix } from "@/lib/finRecargas";
 import { ehFatura as ehFaturaRh, ehBoleto as ehBoletoRh, lerFatura as lerFaturaRh, lerBoletoRh, conferirConsultoria, rateioConsultoria, juntarCritica } from "@/lib/consultoriaRh";
 
 const MESES = ["JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
@@ -171,7 +172,7 @@ DETECTORES.push(
     ler(L) {
       const t = L.join("\n");
       const tot = t.match(/Valor total da recarga[^\n]*\n\s*R\$\s*([\d.,]+)/i);
-      const cab = t.match(/#(\d+)\s+(\d{2}\/\d{2}\/\d{4})\s+(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);
+      const cab = lerCabecalho(t);   // v1806 — o número pode ter letras (#964d)
       const colaboradores = [];
       const ROW = /^(.+?)\s+(\d{3}\.\d{3}\.\d{3}-\d{2})((?:\s+R\$[\d.,]+){9})$/;
       for (let i = 0; i < L.length; i++) {
@@ -184,7 +185,7 @@ DETECTORES.push(
           total: r2(v.reduce((a, x) => a + x, 0)) });
       }
       return {
-        empresa: empresaCnpj(cab?.[3] || t), recarga: cab?.[1] || null, data: cab ? dataBR(cab[2]) : null,
+        empresa: empresaCnpj(cab.cnpj || t), recarga: cab.recarga, data: cab.data ? dataBR(cab.data) : null,
         valor: tot ? num(tot[1].replace(/\.(?=\d{3},)/g, "")) : r2(colaboradores.reduce((a, c) => a + c.total, 0)), colaboradores,
       };
     },
@@ -286,7 +287,8 @@ async function contasDoMes(comp) {
   return prisma.finTitulo.findMany({
     where: { tipo: "PAGAR", competencia: comp, status: { not: "CANCELADO" } },
     orderBy: { vencimento: "asc" },
-    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, recorrenciaId: true, rateio: true },
+    select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, recorrenciaId: true, rateio: true,
+      previsao: true, observacao: true, chavePix: true, anexos: { select: { nome: true } } },   // v1806 — recargas do iFood já lançadas na conta
   });
 }
 const saida = (t) => t && ({ id: t.id, titulo: t.titulo, parceiro: t.parceiro, valor: Number(t.valor), vencimento: iso(t.vencimento), status: t.status });
@@ -415,21 +417,44 @@ export async function analisarDocumentos(docs) {
   const boletos = docs.filter((x) => x.tipo === "BOLETO");
   const boletoUsado = new Set();
   const pixes = docs.filter((x) => x.tipo === "PIX"), pixUsado = new Set();   // v1178
-  for (const d of docs.filter((x) => x.tipo === "IFOOD")) {
+  const recargas = docs.filter((x) => x.tipo === "IFOOD").sort((a, b) => b.valor - a.valor), alvoUsado = new Set();
+  const comBoleto = new Map();
+  for (const d of recargas) {   // o de mesmo valor primeiro; "do iFood" só quando não há outra recarga para confundir
+    const b = boletos.find((x) => !boletoUsado.has(x.arquivo) && Math.abs(x.valor - d.valor) <= 0.01) || (recargas.length === 1 ? boletos.find((x) => x.ifood) : null);
+    if (b) { comBoleto.set(d.arquivo, b); boletoUsado.add(b.arquivo); }
+  }
+  const casados = casarPix(recargas.filter((d) => !comBoleto.has(d.arquivo)), pixes);
+  for (const d of recargas) {
     const nort = d.empresa === "NORT";
     const comp = d.data ? mesDe(d.data) : new Date().toISOString().slice(0, 7);
     const opcoes = [...(await contasDoMes(comp)), ...(await contasDoMes(somaMes(comp, 1)))];
     const rec = await prisma.finRecorrencia.findUnique({ where: { chaveOrigem: nort ? "NORT|BENEFICIOS" : "MATRIZ|pessoal|IFOOD" }, select: { id: true } });
-    const doMes = (c) => opcoes.find((t) => rec && t.recorrenciaId === rec.id && mesDe(t.vencimento) === c && t.status === "ABERTO")
-      || opcoes.find((t) => /IFOOD|BENEF/.test(normRegra(t.titulo)) && !/COLAB/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)) && mesDe(t.vencimento) === c && t.status === "ABERTO");
-    const alvo = doMes(comp) || doMes(somaMes(comp, 1)) || null;
-    // boleto do mesmo envio: do iFood ou com o mesmo valor
-    const bol = boletos.find((b) => !boletoUsado.has(b.arquivo) && (b.ifood || Math.abs(b.valor - d.valor) <= 0.01));
-    if (bol) boletoUsado.add(bol.arquivo);
-    // v1178 — PIX copia e cola em TXT no mesmo envio (prefere o da mesma empresa pelo nome do arquivo)
-    const pixD = bol ? null : pixes.find((p) => !pixUsado.has(p.arquivo) && p.empresa === d.empresa) || pixes.find((p) => !pixUsado.has(p.arquivo) && !p.empresaNoNome) || null;
-    if (pixD) pixUsado.add(pixD.arquivo);
+    // v1806 — a conta do iFood do mês só recebe UMA recarga; a complementar (férias, 13º…) vira conta separada, com o próprio PIX
+    const ehIfood = (t) => (rec && t.recorrenciaId === rec.id) || (/IFOOD|BENEF/.test(normRegra(t.titulo)) && !/COLAB/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)));
+    const doIfood = opcoes.filter(ehIfood).sort((x, y) => (rec && y.recorrenciaId === rec.id ? 1 : 0) - (rec && x.recorrenciaId === rec.id ? 1 : 0));
+    const livre = (t) => t.status === "ABERTO" && !alvoUsado.has(t.id) && !temOutraRecarga(t, d.recarga);
+    const doMes = (c) => doIfood.find((t) => mesDe(t.vencimento) === c && livre(t));
+    const mesma = opcoes.find((t) => temEstaRecarga(t, d.recarga) && !temOutraRecarga(t, d.recarga));   // relatório corrigido da mesma recarga
+    const ocupada = doIfood.find((t) => mesDe(t.vencimento) === comp && (alvoUsado.has(t.id) || temOutraRecarga(t, d.recarga)));
+    let alvo = mesma ? (mesma.status === "ABERTO" ? mesma : null) : doMes(comp) || (ocupada ? null : doMes(somaMes(comp, 1))) || null;
     const avisos = [];
+    if (mesma) avisos.push(mesma.status === "ABERTO" ? `A recarga #${d.recarga} já está na conta #${mesma.id}: o valor dela será atualizado.` : `A recarga #${d.recarga} já foi lançada e baixada na conta #${mesma.id}. Só lance de novo se for outra cobrança.`);
+    else if (!alvo && ocupada) avisos.push(`A conta "${ocupada.titulo}" do mês já tem outra recarga: esta entra em conta separada, com o próprio PIX ou boleto.`);
+    else if (alvo && ehComplementar(alvo, d.valor)) {
+      avisos.push(`Recarga de ${d.valor.toFixed(2)}, bem abaixo da previsão do mês (${Number(alvo.valor).toFixed(2)}): tratada como complementar, em conta separada. A conta do mês continua esperando a recarga principal. Se esta for a principal, escolha a conta do mês abaixo.`);
+      alvo = null;
+    }
+    if (alvo) alvoUsado.add(alvo.id);
+    const bol = comBoleto.get(d.arquivo) || null;
+    // v1178 — PIX copia e cola em TXT no mesmo envio
+    const pixD = bol ? null : casados.porRecarga.get(d.arquivo) || null;
+    if (pixD) pixUsado.add(pixD.arquivo);
+    if (!bol && casados.duvida.has(d.arquivo)) avisos.push("Há mais de um PIX ou recarga neste envio e não dá para saber qual é de qual: cole aqui o PIX desta recarga (ou envie uma recarga por vez).");
+    if (pixD && valorPix(pixD.pix) && Math.abs(valorPix(pixD.pix) - d.valor) > 0.01) avisos.push(`PIX de ${valorPix(pixD.pix).toFixed(2)} diferente do relatório (${d.valor.toFixed(2)}).`);
+    // comprovação que veio junto (memória de cálculo, crédito de férias…): vai anexada nesta recarga, sem mexer no valor
+    const apoio = recargas.length === 1 ? docs.filter((x) => x.tipo === "DESCONHECIDO" && !x.pix && !x.boleto && /IFOOD/.test(normRegra(x.arquivo)) && nort === /\bNORT\b/.test(normRegra(x.arquivo))) : [];
+    for (const x of apoio) x.tipo = "APOIO";
+    if (apoio.length) avisos.push(`Vai anexado junto, sem mudar o valor: ${apoio.map((x) => x.arquivo).join(", ")}.`);
     const soma = r2(d.colaboradores.reduce((a, c) => a + c.total, 0));
     if (d.colaboradores.length && Math.abs(soma - d.valor) > 0.01) avisos.push(`A soma dos colaboradores (${soma.toFixed(2)}) difere do total (${d.valor.toFixed(2)}).`);
     if (bol && bol.valor && Math.abs(bol.valor - d.valor) > 0.01) avisos.push(`Boleto de ${bol.valor.toFixed(2)} diferente do relatório (${d.valor.toFixed(2)}).`);
@@ -459,11 +484,11 @@ export async function analisarDocumentos(docs) {
     itens.push({
       chave: `IFOOD|${d.recarga || d.arquivo}`, tipo: "IFOOD", empresa: d.empresa, comp, refTexto: nomeMes(comp),
       descricao: `iFood — recarga #${d.recarga || "?"} de ${d.data ? dBR(d.data) : "?"} — ${d.empresa} · ${d.colaboradores.length} colaborador(es)`,
-      valor: r2(d.valor), arquivos: [d.arquivo, ...(bol ? [bol.arquivo] : []), ...(pixD ? [pixD.arquivo] : [])], avisos, rateio, pix: pixD?.pix || null,
+      valor: r2(d.valor), arquivos: [d.arquivo, ...(bol ? [bol.arquivo] : []), ...(pixD ? [pixD.arquivo] : []), ...apoio.map((x) => x.arquivo)], avisos, rateio, recarga: d.recarga, pix: pixD?.pix || null,
       vencimento: bol?.vencimento || null, boleto: bol ? { arquivo: bol.arquivo, linha: bol.linha, vencimento: bol.vencimento, valor: bol.valor } : null,
       colaboradores: d.colaboradores.map((c) => ({ codigo: c.cpf, nome: c.nome, liquido: c.total })),
-      alvo: saida(alvo), opcoes: opcoes.map(saida),
-      novo: { titulo: nort ? "NORT - IFOOD RECARGAS" : "IFOOD — RECARGAS", parceiro: "IFOOD BENEFÍCIOS", vencimento: bol?.vencimento || null, contaId: rateio?.[0]?.contaId || null },
+      alvo: saida(alvo), opcoes: opcoes.filter((t) => t.id === alvo?.id || (!alvoUsado.has(t.id) && !temOutraRecarga(t, d.recarga))).map(saida),
+      novo: mesma && !alvo ? null : { titulo: tituloRecarga({ nort, recarga: d.recarga, nomes: d.colaboradores.map((c) => c.nome) }), parceiro: "IFOOD BENEFÍCIOS", vencimento: bol?.vencimento || null, contaId: rateio?.[0]?.contaId || null },
     });
   }
   // v1178 — PIX copia e cola solto (TXT sem relatório no envio): vai para a conta do iFood do mês, copiável no contas a pagar
@@ -545,7 +570,8 @@ export async function analisarDocumentos(docs) {
     const hoje = new Date().toISOString().slice(0, 7);
     const opcoes = [...(await contasDoMes(hoje)), ...(await contasDoMes(somaMes(hoje, 1)))];
     const pistas = { IFOOD: /IFOOD|BENEF/, RESCIS: /RESCIS/, ADIANT: /ADIANT/, FERIAS: /FERIAS/ };
-    const alvo = assunto ? opcoes.find((t) => pistas[assunto].test(normRegra(t.titulo)) && !(assunto === "IFOOD" && /COLAB/.test(normRegra(t.titulo))) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO") || null : null;
+    const alvo = assunto ? opcoes.find((t) => pistas[assunto].test(normRegra(t.titulo)) && !(assunto === "IFOOD" && /COLAB/.test(normRegra(t.titulo))) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO"
+      && !(d.pix && (t.chavePix || recargas.length))) || null : null;   // v1806 — PIX solto não troca o PIX de uma recarga já lançada
     // valor do documento, se der para achar (total)
     const L = d.texto || [];
     let valor = 0;
@@ -553,11 +579,12 @@ export async function analisarDocumentos(docs) {
       const m = L.join("\n").match(re); if (m) { valor = num(m[1]); break; }
     }
     if (d.boleto?.valor) valor = d.boleto.valor;
+    const jaRecarga = assunto === "IFOOD" && (recargas.length > 0 || (alvo && recargasDaConta(alvo).length > 0));   // v1806 — o valor é o do relatório de recarga
     itens.push({
       chave: `OUTRO|${d.arquivo}`, tipo: "OUTRO", vencimento: d.boleto?.vencimento || null, empresa: nort ? "NORT" : "MERIDIAN", comp: alvo ? mesDe(alvo.vencimento) : hoje, refTexto: "",
       descricao: `${assunto ? { IFOOD: "iFood", RESCIS: "Rescisão", ADIANT: "Adiantamento", FERIAS: "Férias" }[assunto] + " — " : ""}${d.pix ? "PIX copia e cola · " : ""}${d.arquivo}`,
       valor: r2(valor), arquivos: [d.arquivo], avisos: [d.pix ? `PIX copia e cola lido do TXT: vai para a chave PIX da conta escolhida (copiável no contas a pagar).` : assunto ? "Documento sem leitura automática: confira a conta e o valor." : "Não reconheci o documento: escolha a conta para anexar (o valor só muda se você marcar)."],
-      atualizarValor: !!(alvo && valor > 0), alvo: saida(alvo), opcoes: opcoes.map(saida), pix: d.pix || null,   // v1178
+      atualizarValor: !!(alvo && valor > 0 && !jaRecarga), alvo: saida(alvo), opcoes: opcoes.map(saida), pix: d.pix || null,   // v1178
       novo: { titulo: d.arquivo.replace(/\.(pdf|txt)$/i, "").toUpperCase().slice(0, 120), parceiro: "", vencimento: null, contaId: null },
     });
   }
@@ -648,6 +675,16 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
   const r = { atualizadas: 0, criadas: 0, anexos: 0, linhas: [], ids: [], repetidos: 0 };
   const { jaImportados } = await import("@/lib/finHash");
   const ja = await jaImportados(itens.flatMap((it) => it.hashes || []));
+  // v1806 — PIX do iFood repetido (em outra conta ou neste envio): confere tudo antes de gravar qualquer coisa
+  const pixEnvio = new Set();
+  for (const it of itens.filter((x) => x.tipo === "IFOOD" && !((x.hashes || []).length && x.hashes.every((h) => h && ja[h])))) {
+    const pix = String(it.pix || "").trim();
+    if (!/^000201/.test(pix)) continue;
+    if (pixEnvio.has(pix)) throw new Error(`${it.descricao}: o mesmo PIX foi usado em duas recargas deste envio.`);
+    pixEnvio.add(pix);
+    const dup = await prisma.finTitulo.findFirst({ where: { tipo: "PAGAR", chavePix: pix, status: { not: "CANCELADO" } }, select: { id: true, titulo: true, observacao: true, anexos: { select: { nome: true } } } });
+    if (dup && !(dup.id === Number(it.alvoId) && !temOutraRecarga(dup, it.recarga))) throw new Error(`${it.descricao}: este PIX já está na conta "${dup.titulo}" (#${dup.id}). Cada recarga tem o próprio PIX: confira qual é o desta.`);
+  }
   for (const it of itens) {
     // trava no servidor: arquivo já anexado numa conta ativa não atualiza nada de novo
     // v1637 — anexado em outra conta (lançado lá por engano): tira o anexo de lá e aplica nesta
@@ -666,6 +703,17 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
       if (!it.boleto && !String(it.pix || "").trim()) throw new Error(`${it.descricao}: o relatório precisa do boleto em PDF ou do PIX copia e cola.`);
     }
     let id = Number(it.alvoId) || null;
+    // v1806 — trava no servidor: a conta que já tem outra recarga não é sobrescrita; esta recarga vira conta separada
+    if (it.tipo === "IFOOD") {
+      const t = id ? await prisma.finTitulo.findUnique({ where: { id }, include: { anexos: { select: { nome: true } } } }) : null;
+      if (t && temOutraRecarga(t, it.recarga)) {
+        r.linhas.push(`${t.titulo} (#${t.id}) já tem outra recarga e não foi alterada`);
+        it.criar = { titulo: tituloRecarga({ nort: it.empresa === "NORT", recarga: it.recarga }), parceiro: "IFOOD BENEFÍCIOS", contaId: it.rateio?.[0]?.contaId || (Array.isArray(t.rateio) ? t.rateio[0]?.contaId : null) };
+        if (!it.rateio?.length && Array.isArray(t.rateio)) it.rateio = t.rateio;
+        id = null;
+      }
+      if (!id && it.criar) it.criar = { ...it.criar, vencimento: it.vencimento };   // vale o vencimento da recarga
+    }
     if (id) {
       const t = await prisma.finTitulo.findUnique({ where: { id } });
       if (!t) throw new Error(`Conta ${id} não encontrada.`);
@@ -696,7 +744,7 @@ export async function aplicarDocumentos(itens, arquivos, { quem, usuarioId } = {
           tipo: "PAGAR", titulo: String(c.titulo || it.descricao).toUpperCase().slice(0, 120), parceiro: String(c.parceiro || "").toUpperCase() || "SEM PARCEIRO",
           valor, vencimento: dataUTC(c.vencimento), competencia: mesDe(c.vencimento), previsao: false, valorConfirmado: true,
           rateio: Array.isArray(it.rateio) && it.rateio.length && !c.trocouConta ? it.rateio.map((x) => ({ contaId: Number(x.contaId), pct: r2(x.pct) })) : [{ contaId: Number(c.contaId), pct: 100 }],
-          observacao: it.descricao.slice(0, 500), forma: "MANUAL",
+          observacao: (it.tipo === "IFOOD" ? `${it.descricao} · R$ ${valor.toFixed(2).replace(".", ",")}` : it.descricao).slice(0, 500), forma: "MANUAL",
           criadoPorId: usuarioId || null, criadoPorNome: quem || null,
         },
       });

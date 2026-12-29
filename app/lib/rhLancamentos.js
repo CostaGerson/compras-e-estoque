@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { dataUTC, mesDe, r2, mesAtual } from "@/lib/finTitulos";
 import { hashB64, jaImportados } from "@/lib/finHash";
 import { notificarFinanceiro, nomeUsuario } from "@/lib/rh";
+import { temOutraRecarga, ehComplementar, tituloRecarga } from "@/lib/finRecargas";
 
 const dBR = (s) => String(s || "").slice(0, 10).split("-").reverse().join("/");
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41,6 +42,15 @@ export async function lancarIfood(b, u) {
     t = l.find((x) => /IFOOD|BENEF/.test(x.titulo) && !/COLAB/.test(x.titulo) && nort === /NORT/.test(x.titulo)) || null;
   }
   const pix = String(b.pix || "").trim();
+  if (/^000201/.test(pix)) {
+    const dup = await prisma.finTitulo.findFirst({ where: { tipo: "PAGAR", chavePix: pix, status: { not: "CANCELADO" } }, select: { id: true, titulo: true } });
+    if (dup) return { error: `Este PIX já está na conta "${dup.titulo}" (#${dup.id}). Cada recarga tem o próprio PIX: confira qual é o desta.` };
+  }
+  // v1806 — uma conta por recarga: se a do mês já tem uma (ou esta é complementar), entra em conta separada
+  if (t) {
+    const anexos = await prisma.finTituloAnexo.findMany({ where: { tituloId: t.id }, select: { nome: true } });
+    if (temOutraRecarga({ ...t, anexos }, null) || ehComplementar(t, valor)) t = null;
+  }
   const obs = `IFOOD RECARGAS · R$ ${brl(valor)} · VENCE ${dBR(b.vencimento)}${pix ? ` · PIX: ${pix}` : " · BOLETO EM PDF"} · ENVIADO PELO RH (${quem})`;
   if (t) {
     t = await prisma.finTitulo.update({ where: { id: t.id }, data: {
@@ -50,7 +60,7 @@ export async function lancarIfood(b, u) {
     } });
   } else {
     t = await prisma.finTitulo.create({ data: {
-      tipo: "PAGAR", titulo: nort ? "NORT - IFOOD RECARGAS" : "IFOOD — RECARGAS", parceiro: "IFOOD BENEFÍCIOS", valor,
+      tipo: "PAGAR", titulo: tituloRecarga({ nort }), parceiro: "IFOOD BENEFÍCIOS", valor,
       vencimento: dataUTC(b.vencimento), competencia: comp, previsao: false, valorConfirmado: true,
       rateio: rec?.rateio || [], observacao: obs.slice(0, 1000), forma: "RH", ...(pix ? { chavePix: pix, formaPagamento: "PIX" } : { formaPagamento: "BOLETO" }), criadoPorId: u.id, criadoPorNome: quem,
     } });
