@@ -1195,6 +1195,9 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
     try {
       const novos = [];
       for (const f of pdfs) novos.push({ nome: f.name, conteudo: await readB64(f) });
+      // v1806 — todo PIX do iFood vem como PIX_COPIA_E_COLA.txt: nome igual com conteúdo diferente ganha número, não substitui
+      const semRepetir = (nome, conteudo, l) => { let n = nome; for (let i = 2; l.some((a) => a.nome === n && a.conteudo !== conteudo); i++) n = nome.replace(/(\.\w+)$/, ` ${i}$1`); return n; };
+      novos.forEach((x, i) => { x.nome = semRepetir(x.nome, x.conteudo, [...novos.slice(0, i), ...(r && /\.txt$/i.test(x.nome) ? arqs : [])]); });
       // v1633 — "Adicionar arquivos" depois da primeira leitura: soma aos que já estão (mesmo nome = substitui)
       const lista = r ? [...arqs.filter((a) => !novos.some((n) => n.nome === a.nome)), ...novos] : novos;
       await analisar(lista);
@@ -1237,7 +1240,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
       setAn(Object.fromEntries((j.analise || []).map((x) => [x.nome, { ok: !x.jaEnviado, competencia: x.competencia }])));
       const ja = (j.analise || []).map((x) => x.arquivoId).filter(Boolean);
       if (ja.length) setBaixaIds((v) => [...new Set([...v, ...ja])]);
-      setEsc(Object.fromEntries(j.itens.map((it) => [it.chave, { destino: it.jaImportado ? "IGNORAR" : it.alvo ? it.alvo.id : ["RECIBO", "GUIA", "BORDERO", "COLAB", "CONSRH"].includes(it.tipo) || (it.tipo === "FOLHA" && it.novo) ? "CRIAR" : "IGNORAR", criar: it.novo || { titulo: it.descricao, parceiro: "", vencimento: "", contaId: null },
+      setEsc(Object.fromEntries(j.itens.map((it) => [it.chave, { destino: it.jaImportado ? "IGNORAR" : it.alvo ? it.alvo.id : ["RECIBO", "GUIA", "BORDERO", "COLAB", "CONSRH"].includes(it.tipo) || (["FOLHA", "IFOOD"].includes(it.tipo) && it.novo) ? "CRIAR" : "IGNORAR", criar: it.novo || { titulo: it.descricao, parceiro: "", vencimento: "", contaId: null },
         valor: it.valor, atualizarValor: !!it.atualizarValor, vencimento: it.vencimento || "", pix: it.pix || "" }])));
       return j;
     }
@@ -1270,7 +1273,7 @@ export function DocumentoModal({ user, contas, onClose, onSalvo, iniciais }) {
       const itens = usados.map((it) => {
         const e = esc[it.chave];
         return { tipo: it.tipo, valor: it.tipo === "OUTRO" ? Number(e.valor) || 0 : it.valor, comp: it.comp, descricao: it.descricao, arquivos: it.arquivos,
-          rateio: it.rateio || null, vencimento: (it.tipo === "IFOOD" || it.tipo === "COLAB" ? e.vencimento : it.vencimento) || null, pix: e.pix || "", boleto: it.boleto || null, empresa: it.empresa, guia: it.guia, atualizarValor: !!e.atualizarValor, hashes: it.hashes || [],
+          rateio: it.rateio || null, vencimento: (it.tipo === "IFOOD" || it.tipo === "COLAB" ? e.vencimento : it.vencimento) || null, pix: e.pix || "", boleto: it.boleto || null, empresa: it.empresa, guia: it.guia, recarga: it.recarga || null, atualizarValor: !!e.atualizarValor, hashes: it.hashes || [],
           ...(it.tipo === "CONSRH" ? { criticas: it.criticas || [], fatura: it.fatura || null, refTexto: it.refTexto } : {}),   // v1733
           ...(it.tipo === "FOLHA" ? { funcionarios: it.funcionarios, adiantamento: !!it.adiantamento, refTexto: it.refTexto } : {}),   // v1079 — um lançamento por pessoa
           ...(e.destino === "CRIAR" ? { criar: e.criar } : { alvoId: Number(e.destino) }) };
