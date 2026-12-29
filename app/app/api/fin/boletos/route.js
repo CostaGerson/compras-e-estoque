@@ -28,6 +28,11 @@ export async function GET(req) {
     if (!h) return new Response("Nenhuma das contas tem boleto (nosso número).", { status: 404 });
     return new Response(h, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  if (sp.get("apiCert")) {   // v1805 — certificado público para mandar ao banco
+    const c = await (await import("@/lib/bradescoApi")).certificadoPublico(sp.get("apiCert")).catch((e) => ({ error: e.message }));
+    if (!c || c.error) return Response.json({ error: c?.error || "Gere o certificado primeiro." }, { status: 404 });
+    return new Response(c.pem, { headers: { "Content-Type": "application/x-pem-file", "Content-Disposition": `attachment; filename="${c.arquivo}"` } });
+  }
   if (sp.get("api")) return Response.json(await (await import("@/lib/bradescoApi")).configApi());   // v1438
   return Response.json(await painelCobranca());
 }
@@ -53,6 +58,7 @@ export async function POST(req) {
     if (b.acao === "refazerRemessa") { const r = await (await import("@/lib/boletos")).refazerRemessa(b.id, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }   // v1324
     // v1438 — API de Cobrança Bradesco
     if (b.acao === "apiConfig") { const r = await (await import("@/lib/bradescoApi")).salvarConfigApi(b.dados || {}, quem); return Response.json(r, { status: r.error ? 400 : 200 }); }
+    if (b.acao === "apiCertGerar") { const r = await (await import("@/lib/bradescoApi")).gerarCertificadoHml({ substituir: b.substituir === true, quem }); return Response.json(r, { status: r.error ? 409 : 200 }); }   // v1805
     if (b.acao === "apiTestar") return Response.json(await (await import("@/lib/bradescoApi")).testarConexao(quem));
     if (b.acao === "config") { const r = await salvarConfig(b.dados || {}); return Response.json(r, { status: r.error ? 400 : 200 }); }
     return Response.json({ error: "Ação inválida." }, { status: 400 });

@@ -115,11 +115,19 @@ export default function BoletosModal({ user, marcados = [], onClose }) {
 // v1438 — API de Cobrança Bradesco: credenciais, teste de conexão, webhook e log (o envio liga depois da homologação)
 function ApiBradesco({ user }) {
   const [d, setD] = useState(null), [f, setF] = useState({}), [st, setSt] = useState(""), [aberto, setAberto] = useState(false);
-  const carregar = () => fetch(`/api/fin/boletos?u=${user.id}&api=1`).then((r) => r.json()).then((x) => { setD(x); setF({ ambiente: x.ambiente, clientId: x.clientId || "", clientSecret: "", tokenPath: x.tokenPath }); }).catch(() => null);
+  const carregar = () => fetch(`/api/fin/boletos?u=${user.id}&api=1`).then((r) => r.json()).then((x) => { setD(x); setF({ ambiente: x.ambiente, clientId: x.clientId || "", tokenPath: x.tokenPath }); }).catch(() => null);
   useEffect(() => { carregar(); }, []);
   const post = (corpo) => fetch("/api/fin/boletos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, ...corpo }) }).then((r) => r.json()).catch((e) => ({ error: e.message }));
-  const salvar = async (extra = {}) => { setSt("Salvando…"); const r = await post({ acao: "apiConfig", dados: { ...f, ...extra } }); setSt(""); if (r.error) return alerta(r.error); setD(r.config); setF((x) => ({ ...x, clientSecret: "" })); };
+  const salvar = async (extra = {}) => { setSt("Salvando…"); const r = await post({ acao: "apiConfig", dados: { ...f, ...extra } }); setSt(""); if (r.error) return alerta(r.error); setD(r.config); };
   const testar = async () => { setSt("Testando…"); await post({ acao: "apiConfig", dados: f }); const r = await post({ acao: "apiTestar" }); setSt(""); await alerta(r.msg || r.error || "?"); carregar(); };
+  // v1805 — certificado autoassinado da homologação: gera no servidor e baixa só a parte pública
+  const baixarCert = (amb) => { const a = document.createElement("a"); a.href = `/api/fin/boletos?u=${user.id}&apiCert=${amb}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); };
+  const gerarCert = async () => {
+    if (d.certHml && !(await confirmar("Gerar outro certificado de homologação?\n\nO que já foi enviado ao banco deixa de valer: será preciso mandar o novo e esperar o cadastro de novo."))) return;
+    setSt("Gerando o certificado…"); const r = await post({ acao: "apiCertGerar", substituir: !!d.certHml }); setSt("");
+    if (r.error) return alerta(r.error);
+    await carregar(); baixarCert("HOMOLOGACAO");
+  };
   if (!d) return null;
   const inp = { background: C.panel2, border: `1px solid ${C.line}` };
   const t = d.ultimoTeste;
@@ -127,22 +135,29 @@ function ApiBradesco({ user }) {
     <Sec t="API de Cobrança Bradesco · integração direta (sem remessa)">
       <div className="flex flex-wrap items-center gap-3">
         <span>Situação: <b style={{ color: d.ativo ? C.green : C.amber }}>{d.ativo ? "envio pela API ligado" : d.layoutPronto ? "desligado" : "preparação — aguardando credenciais e homologação"}</b></span>
-        <span>Certificado A1: {d.certificado ? <b style={{ color: d.certificado.dias > 30 ? C.green : C.red }}>{d.certificado.cn?.split(":")[0]} · vence {dBR(d.certificado.ate)}</b> : <b style={{ color: C.red }}>não cadastrado (Dados › Tributário › Emitente)</b>}</span>
+        <span>Certificado de homologação: {d.certHml ? <b style={{ color: d.certHml.dias > 30 ? C.green : C.red }}>vence {dBR(d.certHml.ate)}</b> : <b style={{ color: C.amber }}>falta gerar</b>}</span>
+        <span>Certificado A1 (produção): {d.certificado ? <b style={{ color: d.certificado.dias > 30 ? C.green : C.red }}>{d.certificado.cn?.split(":")[0]} · vence {dBR(d.certificado.ate)}</b> : <b style={{ color: C.red }}>não cadastrado (Dados › Tributário › Emitente)</b>}</span>
         <span>Conexão: {t ? <b style={{ color: t.ok ? C.green : C.red }}>{t.ok ? "OK" : "falhou"} em {new Date(t.em).toLocaleString("pt-BR").slice(0, 17)}</b> : <span style={{ color: C.sub }}>nunca testada</span>}</span>
         <button onClick={() => setAberto(!aberto)} className="ml-auto underline" style={{ color: C.navy }}>{aberto ? "fechar" : "configurar"}</button>
       </div>
       {t && !t.ok && <div className="mt-1" style={{ color: C.red }}>{t.msg}</div>}
       {aberto && <div className="mt-2 space-y-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2" style={{ background: C.panel2 }}>
+          <b style={{ color: C.navy }}>1. Certificado para o banco</b>
+          {d.certHml && <button onClick={() => baixarCert("HOMOLOGACAO")} className="ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Baixar certificado público</button>}
+          <button onClick={gerarCert} disabled={!!st} className={d.certHml ? "underline" : "ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white"} style={d.certHml ? { color: C.sub } : { background: C.navy }}>{d.certHml ? "gerar outro" : "Gerar certificado de homologação"}</button>
+          <span style={{ color: C.sub }}>{d.certHml ? `${d.certHml.cn}. Mande este arquivo ao banco; a chave privada fica guardada só no servidor.` : "O arquivo baixado vai para o banco; a chave privada fica guardada só no servidor."}</span>
+        </div>
+        <b className="block" style={{ color: C.navy }}>2. Client ID que o banco devolver</b>
         <div className="flex flex-wrap items-end gap-2">
-          <label>Ambiente<select value={f.ambiente} onChange={(e) => setF({ ...f, ambiente: e.target.value })} className="block mt-0.5 px-2 py-1.5 rounded-md" style={inp}><option value="HOMOLOGACAO">Homologação (testes)</option><option value="PRODUCAO">Produção</option></select></label>
+          <label>Ambiente<select value={f.ambiente} onChange={(e) => setF({ ...f, ambiente: e.target.value, clientId: d.clientIds?.[e.target.value] || "" })} className="block mt-0.5 px-2 py-1.5 rounded-md" style={inp}><option value="HOMOLOGACAO">Homologação (testes)</option><option value="PRODUCAO">Produção</option></select></label>
           <label>Client ID<input value={f.clientId} onChange={(e) => setF({ ...f, clientId: e.target.value })} className="block mt-0.5 px-2 py-1 rounded-md" style={{ ...inp, width: 260 }} /></label>
-          <label>Client secret<input type="password" value={f.clientSecret} placeholder={d.temSecret ? "•••••• (guardado)" : ""} onChange={(e) => setF({ ...f, clientSecret: e.target.value })} className="block mt-0.5 px-2 py-1 rounded-md" style={{ ...inp, width: 200 }} /></label>
           <label>Endereço do token<input value={f.tokenPath} onChange={(e) => setF({ ...f, tokenPath: e.target.value })} className="block mt-0.5 px-2 py-1 rounded-md" style={{ ...inp, width: 220 }} /></label>
           <button onClick={() => salvar()} disabled={!!st} className="px-3 py-1.5 rounded-lg font-semibold" style={{ background: C.panel2 }}>Salvar</button>
           <button onClick={testar} disabled={!!st} className="ce-bt ce-bt-p px-3 py-1.5 rounded-lg font-semibold text-white" style={{ background: C.navy }}>Testar conexão</button>
           {st && <span style={{ color: C.sub }}><Loader2 size={13} className="inline animate-spin" /> {st}</span>}
         </div>
-        <div style={{ color: C.sub }}>Servidor: {d.baseAtual}. O certificado usado no TLS com o banco é o mesmo da NF-e. Webhook (para o banco avisar pagamentos — precisa de domínio com HTTPS): <code>https://SEU-DOMINIO{d.webhookPath}</code></div>
+        <div style={{ color: C.sub }}>Servidor: {d.baseAtual}. Endereço para o banco avisar os pagamentos (webhook): <code>https://erp.meridianpro.com.br{d.webhookPath}</code></div>
         <div className="flex items-center gap-2">
           <button onClick={() => salvar({ ativo: !d.ativo })} disabled={!!st || (!d.layoutPronto && !d.ativo)} className="px-3 py-1.5 rounded-lg font-semibold" style={{ border: `1px solid ${C.line}`, color: d.layoutPronto ? C.navy : C.sub }}>{d.ativo ? "Desligar envio pela API" : "Ligar envio pela API"}</button>
           <span style={{ color: C.sub }}>{d.layoutPronto ? "Ligado: cada instrução (emitir, alterar, baixar) sai na hora pela API; o que falhar segue pela remessa." : "Liga depois da homologação com o banco. Até lá tudo segue pela remessa, como hoje."}</span>
