@@ -256,3 +256,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
 /* v1784 — botão baixo e largo das listas (usuários): mesma altura para ação e situação */
 .ce-lin { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: 6px; font-size: 12px; line-height: 1; white-space: nowrap; }
+
+/* v1807 — janela aberta de dentro de uma linha de tabela herdava o "não quebrar linha" da célula e o texto saía do card */
+.fixed.inset-0 { white-space: normal; }

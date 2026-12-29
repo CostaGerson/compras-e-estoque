@@ -146,7 +146,7 @@ function ObsModal({ t, user, onClose, onFeito }) {
       <div className="text-xs mb-2" style={{ color: C.sub }}>{t.parceiro} · {moeda(t.valor)} · vence {dBR(t.vencimento)}</div>
       {notas.map((x, i) => (
         <div key={i} className="flex items-start gap-2 px-2 py-1.5 mb-1 rounded-lg text-xs" style={{ background: C.yellowSoft }}>
-          <div className="flex-1">{x.texto}<div style={{ color: C.sub }}>{x.por || "—"} · {x.em ? new Date(x.em).toLocaleString("pt-BR") : ""}</div></div>
+          <div className="flex-1 min-w-0 text-left" style={{ overflowWrap: "anywhere" }}>{x.texto}<div style={{ color: C.sub }}>{x.por || "—"} · {x.em ? new Date(x.em).toLocaleString("pt-BR") : ""}</div></div>
           <button onClick={async () => (await confirmar("Apagar esta OBS?")) && enviar("nota-excluir", { indice: i })} title="Apagar" style={{ color: C.sub }}><Trash2 size={13} /></button>
         </div>
       ))}
