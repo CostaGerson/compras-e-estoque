@@ -841,7 +841,7 @@ export async function emComprasParaPcp({ pedido } = {}, db = prisma) {
     const itens = itensDoPedido(p).map((i, k) => {
       const c = cis.find((x) => x.pedidoNumero === p.numero && x.chave === i.chave);
       const pz = perso[`${p.numero}|${k + 1}`];   // v1239
-      if (compraResolvida(c) || dItens.has(`${p.numero}|${i.chave}`)) return null;   // já está nos liberados (A PROGRAMAR)
+      if (!(i.qtd > 0) || compraResolvida(c) || dItens.has(`${p.numero}|${i.chave}`)) return null;   // v1812 — item todo cancelado não vai ao PCP    // já está nos liberados (A PROGRAMAR)
       return { chave: i.chave, codigo: i.codigo, descricao: i.descricao, quantidade: i.qtd, tipoPeca: i.tipoPeca, revenda: i.revenda,   // v1474 grade: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.grade || [],
         etapaCompras: c ? ETAPA_COMPRA[c.status] || c.status : "SINCRONIZACAO", fppNumero: c?.fppNumero || null, entrega: (Array.isArray(p.itens) ? p.itens : []).find((x) => String(x.codigo || "") === String(i.codigo || ""))?.entrega || null,
         materialPrincipal: (Array.isArray(c?.demanda) ? c.demanda : []).filter((d) => ["PRINCIPAL", "REVENDA"].includes(d.papel)).map((d) => ({ nome: d.nome, cor: d.cor, codigo: d.codigo, quantidade: d.quantidade, unidade: d.unidade })), ...(pz ? { item: k + 1, personalizacao: pz } : {}) };
@@ -878,9 +878,10 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
   const out = {};
   for (const i of itens) {
     const p = peds[i.pedidoNumero];
-    if (!p) continue;
+    if (!p || p.status === "CANCELADO") continue;   // v1812
     const doPedido = itensDoPedido(p);
     const idx = doPedido.findIndex((x) => x.chave === i.chave);
+    if (idx >= 0 && !(doPedido[idx].qtd > 0)) continue;   // v1812 — item todo cancelado
     const bruto = idx >= 0 ? (p.itens || [])[idx] || {} : {};
     const o = (out[p.numero] ||= {
       pedido: p.numero, cliente: p.cliente, cnpj: p.cnpj, emissao: p.emissao, entrega: p.despacho, oc: p.oc, vendedor: p.vendedor, tipoPedido: p.tipoPedido,
@@ -907,7 +908,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       condicao: p.condicao, obs: p.obs, interno: p.interno, totalItens: doPedido.length, itens: [], fonte: "SISTEMA", destino: "A_PROGRAMAR" });
     o.comprasDispensadas = true;
     doPedido.forEach((it, idx) => {
-      if (o.itens.some((x) => x.chave === it.chave)) return;
+      if (!(it.qtd > 0) || o.itens.some((x) => x.chave === it.chave)) return;
       const bruto = (p.itens || [])[idx] || {};
       const c = cis.find((x) => x.chave === it.chave);
       o.itens.push({ _n: idx + 1, chave: it.chave, codigo: bruto.codigo || it.codigo || it.chave.split("#")[0], descricao: bruto.descricao || it.descricao, quantidade: Number(it.qtd),
@@ -926,7 +927,7 @@ export async function liberadosParaPcp({ desde, pedido } = {}, db = prisma) {
       condicao: p.condicao, obs: p.obs, interno: p.interno, totalItens: doPedido.length, itens: [], fonte: "SISTEMA", destino: "A_PROGRAMAR" });
     doPedido.forEach((it, idx) => {
       const d = dLista.find((x) => x.pedidoNumero === p.numero && x.chave === it.chave);
-      if (!d || o.itens.some((x) => x.chave === it.chave)) return;
+      if (!d || !(it.qtd > 0) || o.itens.some((x) => x.chave === it.chave)) return;
       const bruto = (p.itens || [])[idx] || {};
       const c = cis.find((x) => x.chave === it.chave);
       o.itens.push({ _n: idx + 1, chave: it.chave, codigo: bruto.codigo || it.codigo || it.chave.split("#")[0], descricao: bruto.descricao || it.descricao, quantidade: Number(it.qtd),

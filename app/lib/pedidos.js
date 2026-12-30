@@ -260,11 +260,12 @@ export async function aplicarPosicaoVendas(l0, quem) {
     somaVle: r2(l.pedidos.reduce((s, p) => s + (p.vlEntregar || 0), 0)) };
   const nums = l.pedidos.map((p) => p.numero);
   const existentes = Object.fromEntries((await prisma.pedidoVenda.findMany({ where: { numero: { in: nums } },
-    select: { id: true, numero: true, condicao: true, despacho: true, vendedor: true, pvPdf: true, fonte: true, cliente: true, status: true, faturadoEm: true } })).map((x) => [x.numero, x]));
+    select: { id: true, numero: true, condicao: true, despacho: true, vendedor: true, pvPdf: true, fonte: true, cliente: true, status: true, faturadoEm: true, cancelamento: true } })).map((x) => [x.numero, x]));
   const ops = [], novos = [];
   let criados = 0, atualizados = 0, pendentesNovos = 0;
   for (const p of l.pedidos) {
     const at = existentes[p.numero];
+    if ((at?.cancelamento?.eventos || []).some((e) => !e.desfeitoEm)) continue;   // v1812 — cancelado no ERP: o relatório não mexe no saldo
     const interno = ehInterno(p.cliente, null);
     const comum = { qtEntregar: Math.round(p.qtEntregar || 0), vlEntregar: r2(p.vlEntregar || 0), vendedor: p.vendedor || null, interno };
     if (at) {
@@ -368,7 +369,9 @@ export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) 
     //   (sem NF: total − entrada; com NF parcial: o saldo a faturar − a entrada ainda não abatida)
     const abatida = r2((Array.isArray(p.entradaAbatidaNfs) ? p.entradaAbatidaNfs : []).reduce((s, x) => s + (Number(x?.valor) || 0), 0));
     const somaNf = c.parcelas.filter((x) => x.base !== "EMISSAO").reduce((s, x) => s + x.valor, 0);
-    const alvo = Math.max(0, r2(base$ - Math.max(0, entrada - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (saldoMenor ? 0 : 1));   // v1423
+    // v1812 — entrada lançada maior que a calculada (pedido cancelado em parte): o que já foi cobrado não volta para a previsão
+    const entReal = Math.max(entrada, r2(titulosEntrada.filter((t) => t.status !== "CANCELADO" && t.chaveImport === chaveEntrada(p.numero)).reduce((s, t) => s + Number(t.valor), 0)));
+    const alvo = Math.max(0, r2(base$ - Math.max(0, entReal - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (saldoMenor ? 0 : 1));   // v1423
     const fator = somaNf > 0 ? Math.min(1, alvo / somaNf) : 1;
     for (const x of c.parcelas) if (x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)) parcelas.push({ tipo: "PARCELA", n: x.n, de: x.de, dias: x.dias, data: x.data, valor: r2(x.valor * fator) });
     return { condicaoOk: c.ok, entradaPct: p.total > 0 ? entrada / Number(p.total) : 0, prazos: c.parcelas.map((x) => x.dias), entrada, entradaCalc: entrada, entradaLancada,

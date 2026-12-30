@@ -156,6 +156,7 @@ export function criticas(pp) {
   const serv = pp.tipoPedido === "SERVIÇO";
   if (!itens.length || itens.every((it) => qtdGrade(it.grade) <= 0)) erros.push(serv ? "Lance ao menos um serviço com quantidade." : "Lance ao menos um item com grade.");
   itens.forEach((it, i) => {
+    if (pp.efetivadoEm && qtdGrade(it.grade) <= 0 && Number(it.quantidade) === 0) return avisos.push(`${serv ? "Serviço" : "Item"} ${i + 1}: sem peças (cancelado).`);   // v1812
     if (qtdGrade(it.grade) <= 0) erros.push(serv ? `Serviço ${i + 1}: sem quantidade.` : `Item ${i + 1}: grade vazia.`);
     if (!String(it.descricao || "").trim()) erros.push(serv ? `Serviço ${i + 1}: informe o tipo de serviço.` : `Item ${i + 1}: sem descrição.`);
     if (!pp.interno && !(num(it.valorUnitario) > 0)) erros.push(`${serv ? "Serviço" : "Item"} ${i + 1}: sem valor unitário.`);
@@ -331,6 +332,7 @@ export async function efetivarPedido(id, quem) {
   const calc = pag ? parcelasCalc(pag, total, { emissao: pp.emissao }) : null;
   const nfObs = textoObsNf({ numero, oc: pp.oc, nfObs: pp.nfObs });
   const atual = await prisma.pedidoVenda.findUnique({ where: { numero }, select: { id: true, status: true, fonte: true, itens: true, condicao: true, entradaValor: true, total: true, pagamento: true, emissao: true, despacho: true, interno: true } });
+  if (atual?.status === "CANCELADO") return { ok: false, erros: [`O pedido ${numero} está cancelado. Para voltar, use Operação › Cancelados › Desfazer.`], avisos };   // v1812
   if (atual && atual.fonte !== "SISTEMA" && !pp.kmAssumidoEm) return { ok: false, erros: [`O pedido ${numero} veio do KM: as contas e o faturamento seguem pelo KM. Lance pedidos novos pelo botão "Novo pedido".`], avisos };
   const dados = {
     cliente: up(pp.clienteNome) || "SEM CLIENTE", identificador: up(pp.identificador) || null, cnpj: so(pp.clienteCnpj) || null,   // v1276 identificador

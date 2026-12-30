@@ -1,4 +1,5 @@
 // v420 — Produção › Gestão: pedidos em andamento lidos do PCP do Maycon (a cada 1 min), fase do processo e em dia/atrasado
+import { resumoCancelado } from "@/lib/pedidoCancelar";   // v1812
 import { prisma } from "@/lib/prisma";
 import { sincronizar, pcpDoPedido } from "@/lib/cronograma";
 import { itensDoPedido } from "@/lib/compras";
@@ -145,6 +146,7 @@ function resumoPedido(p, hoje) {
     criticaPrazo: !p.semNota && p.status !== "FATURADO" && fase !== "CONCLUIDO" && prazo && previsto && previsto > prazo ? `Previsão de término (${previsto.split("-").reverse().join("/")}) depois da entrega (${prazo.split("-").reverse().join("/")}) · ${Math.round((new Date(previsto) - new Date(prazo)) / 864e5)} dia(s) de atraso previsto` : null,
     prazo, previsto, fase, faseIdx: idx >= 0 ? idx : -1, status: atrasado ? "ATRASADO" : "EM DIA", semana,
     situacaoPcp: p.cronoSituacao || null,
+    cancelado: resumoCancelado(p),   // v1812 — { valor, pecas, tipo, motivo } do que já foi cancelado
     layout: p.layoutPendente || null,   // v738 — { etapa: CRIACAO|APROVACAO, com, desde }
     tipoPedido: p.tipoPedido || null,   // v1242 — NFS-e em lote dos pedidos de serviço
   };
@@ -165,7 +167,7 @@ const comIdent = (p) => { if (!p) return p; const base = nomeCurto(p.cliente); i
   return p; };
 const CAMPOS_LISTA = { identificador: true, faturadoEm: true, status: true, entregaGestao: true, formaEntrega: true, obs: true, nfNumero: true, semNota: true, semNotaEm: true, numero: true, cliente: true, oc: true, vendedor: true, total: true, vlEntregar: true, itens: true, despacho: true, cronoPrazo: true,
   cronoFimProgramado: true, entregaPrevista: true, cronoItens: true, cronoSituacao: true, cronoCompras: true, createdAt: true, emissao: true,
-  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true, cnpj: true, contasVinculadas: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
+  cronoConcluido: true, nfsFaturadas: true, qtEntregar: true, faturamentoPendente: true, fonte: true, tipoPedido: true, interno: true, kmNfs: true, pagamento: true, cnpj: true, contasVinculadas: true, cancelamento: true };   // v1319 pagamento (fechamento)   // v794 interno   // v450 · v618 fonte
 
 // v738 — pedidos com tarefa de layout em aberto (criação ou aprovação) → { numero: { etapa, com, desde, texto } }
 export async function layoutsPendentes() {

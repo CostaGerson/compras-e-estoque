@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { avisarMudanca, useAtualizaSozinho } from "./atualizacao";   // v1376
 import { LinkXml, LinkPdf, LinkHtml } from "./docLinks";   // v1259
-import { Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy, Info } from "lucide-react";
+import { Ban, Loader2, Search, X, ChevronUp, ChevronDown, FileText, Pencil, MessageSquare, Send, RefreshCw, AlertTriangle, Trash2, Undo2, Link2, FileCode2, Truck, Printer, Paperclip, Factory, Filter, CalendarRange, ExternalLink, BarChart3, Store, FileX, CalendarCheck, Copy, Info } from "lucide-react";
 import { FppResumo } from "./compras";
 import { alerta, confirmar, perguntar, escolher } from "./dialogo";   // v424 — popups do sistema
 import { ImportarNfs } from "./adm";
@@ -15,6 +15,7 @@ import { EntregasTerceiros } from "./nfeEntregas";   // v1357
 import { abrirEtiqueta, destinatarioDe, faltasDestinatario } from "@/lib/etiquetaEnvio";   // v1076
 import NfePedidoModal from "./nfePedido";   // v1192 — emitir NF-e do pedido direto na SEFAZ
 import NfseLoteModal from "./nfseLote";   // v1242 — NFS-e (Emissor Nacional) dos pedidos de serviço
+import { CancelarPedidoModal, CanceladosModal } from "./cancelarPedido";   // v1812
 import Fechamentos from "./fechamentos";   // v1319 — fechamento mensal de clientes
 import ConteudoImportacao from "./conteudoImportacao";   // v1034   // v728 — botão Editar no card do pedido
 
@@ -327,6 +328,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
   const [aberto, setAberto] = useState(null);
   useEffect(() => { const f = (e) => { if (e.detail?.v !== "pedido") setAberto(null); }; window.addEventListener("ce:ir", f); return () => window.removeEventListener("ce:ir", f); }, []);   // v1451 — ir para outra tela (lançar/editar pedido) fecha o card aberto
   const [lixeira, setLixeira] = useState(false);   // v552
+  const [cancelarN, setCancelarN] = useState(null), [canceladosAb, setCanceladosAb] = useState(false);   // v1812
   const [fechAb, setFechAb] = useState(false);   // v1319
   const [casar, setCasar] = useState(null);   // v555 — nº do pedido para casar com NF
   const [fFase, setFFase] = useState([]);   // v641 — filtro por fase (clique no título da coluna)
@@ -557,12 +559,13 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
             {marcados.length > 0 && <button onClick={() => setCardCopia(true)} title="Card com os pedidos selecionados para copiar (imagem ou texto)" className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}><Copy size={13} /> Card para copiar</button>}   {/* v1345 */}
             {marcados.length > 0 && <button onClick={() => setMarcados([])} className="text-xs" style={{ color: C.sub }}>limpar seleção</button>}
             {!comercial && <button onClick={() => setLixeira(true)} title="Pedidos excluídos" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Trash2 size={14} /> Excluídos</button>}
+            {!comercial && podeLancar && <button onClick={() => setCanceladosAb(true)} title="Pedidos cancelados no todo ou em parte: ver o motivo e desfazer" className="flex items-center gap-1 px-2.5 py-1.5 rounded text-sm" style={{ border: `1px solid ${C.line}`, background: C.panel, color: C.sub }}><Ban size={14} /> Cancelados</button>}
           </div>
           <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}`, overflowX: "auto", paddingBottom: menu ? 260 : 0 }}>   {/* v1527 — sugestão #130: tela estreita rola para o lado em vez de esmagar o Cliente (espaço embaixo quando o filtro da coluna está aberto) */}
-            <table className="w-full text-sm" style={{ tableLayout: "fixed", minWidth: 1820 }}>
+            <table className="w-full text-sm" style={{ tableLayout: "fixed", minWidth: 1852 }}>
               <thead style={{ background: C.panel2, color: C.sub }} className="text-xs">
                 <tr><th className="pl-3 pr-1 py-2" style={{ width: 36 }}><input type="checkbox" title="Selecionar todos da lista" style={{ accentColor: C.accent }}
-                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente" w={260}>Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 290 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 180 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 80 }} /></tr>
+                  checked={lista.length > 0 && lista.every((p) => marcados.includes(p.numero))} onChange={(e) => setMarcados(e.target.checked ? [...new Set([...marcados, ...lista.map((p) => p.numero)])] : marcados.filter((n) => !lista.some((p) => p.numero === n)))} /></th><Th k="numero" w={96}>Pedido</Th><Th k="lancamento" w={108}>Lançamento</Th><Th k="cliente" w={260}>Cliente</Th><Th k="pecas" w={68} centro>Peças</Th><Th k="total" w={120} centro>Valor</Th><Th k="prazo" w={104} centro>Prazo</Th><Th k="previsto" w={116} centro>Prev. término</Th>{ThFiltro({ k: "fase", children: "Status PCP", opcoes: opFase, sel: fFase, setSel: setFFase, w: 190 })}{ThFiltro({ k: "status", children: "Posição comercial", opcoes: opStatus, sel: fStatus, setSel: setFStatus, w: 290 })}<th className="text-center px-3 py-2 font-semibold whitespace-nowrap" style={{ width: 180 }}>Documentos</th>{ThFiltro({ k: "entrega", children: "Entrega", opcoes: opEnt, sel: fEnt, setSel: setFEnt, w: 170 })}<th style={{ width: 112 }} /></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
@@ -571,7 +574,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                       onChange={() => setMarcados((m) => (m.includes(p.numero) ? m.filter((x) => x !== p.numero) : [...m, p.numero]))} /></td>
                     <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{p.numero}</td>
                     <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{dBR(p.lancamento)}</td>
-                    <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div></td>
+                    <td className="px-3 py-2 pr-6" style={{ color: C.text }}>{p.cliente}<div className="text-[11px] truncate" style={{ color: C.sub }} title={p.itensTxt}>{p.nItens} item(ns){p.oc ? ` · OC ${p.oc}` : ""}</div>{p.cancelado && <div className="text-[10px] font-semibold" style={{ color: C.red }} title={`Motivo: ${p.cancelado.motivo}`}>{p.cancelado.tipo === "SALDO" ? "Saldo cancelado" : "Cancelado em parte"}: −{Number(p.cancelado.pecas).toLocaleString("pt-BR")} pç{veVal ? ` · −${brl(p.cancelado.valor)}` : ""}</div>}</td>
                     <td className="px-3 py-2 tabular-nums text-center" title={p.servico ? "Pedido de serviço: as peças são do cliente e não contam como peças em andamento nem faturadas" : undefined}><span className="inline-flex items-center gap-1">{p.pecas}{p.faturar === "PARCIAL" && <InfoParcial p={p} tipo="pecas" />}</span>{p.servico && <div className="text-[9px] font-semibold" style={{ color: C.sub }}>serviço</div>}</td>
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap text-center"><span className="inline-flex items-center gap-1">{brl(p.total)}{p.faturar === "PARCIAL" && <InfoParcial p={p} tipo="valor" />}</span></td>
                     <td className="px-3 py-2 whitespace-nowrap text-center">{dBR(p.prazo)}</td>
@@ -581,7 +584,7 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
                     <td className="px-3 py-2"><div className="flex items-center justify-center gap-1 whitespace-nowrap">{!p.faturado && p.faturar !== "SEM_NOTA" && <ChipStatus s={p.status} />}{p.faturar === "AAF" ? <ChipAaf p={p} user={user} onMudou={() => carregar()} /> : <ChipFaturar f={p.faturar} saldo={p.aFaturar} nfs={p.nfsTxt} semContas={p.semContasReceber} />}{p.nfCancelada && !p.faturado && <span title={`Obs.: ${p.nfCancelada}`}><AlertTriangle size={14} style={{ color: C.yellow }} /></span>}{p.critica && !p.faturado && <span title={p.critica}><AlertTriangle size={14} style={{ color: C.red }} /></span>}</div></td>
                     <td className="px-3 py-2 text-center">{p.faturar === "SEM_NOTA" && !(p.docs || []).some((x) => x.tipo !== "CR") ? <span className="inline-flex items-center gap-1"><Chip cor={C.sub} titulo="Faturado sem NF">Sem nota</Chip><DocsChips numero={p.numero} docs={(p.docs || []).filter((x) => x.tipo === "CR")} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} /></span> : <DocsChips numero={p.numero} docs={p.docs} u={user.id} aberto={docsAb === p.numero} setAberto={(v) => setDocsAb(v ? p.numero : null)} />}</td>
                     <td className="px-3 py-2 text-center"><ChipEntrega e={p.entrega} onClick={() => setEntregaDe(p.numero)} /></td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && !comercial && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button><button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{!p.aguardandoPg && !comercial && <><button onClick={(e) => { e.stopPropagation(); setCasar(p.numero); }} title="Casar NF de venda com este pedido" className="p-1.5 rounded" style={{ color: p.pecasSemNf || p.faturar === "A_FATURAR" || p.faturar === "PARCIAL" ? C.accent : C.sub }}><Link2 size={15} /></button>{podeLancar && !p.faturado && p.faturar !== "SEM_NOTA" && <button onClick={(e) => { e.stopPropagation(); setCancelarN(p.numero); }} title="Cancelar o pedido, no todo ou em parte" className="p-1.5 rounded" style={{ color: C.sub }}><Ban size={15} /></button>}<button onClick={(e) => { e.stopPropagation(); if (comNf(p)) return alerta(`O pedido ${p.numero} tem NF emitida: cancele a NF antes de excluir.`); excluir(p); }} title={comNf(p) ? "Pedido com NF emitida: cancele a NF antes de excluir" : "Excluir pedido (lixeira)"} className="p-1.5 rounded" style={{ color: C.sub, opacity: comNf(p) ? 0.3 : 1 }}><Trash2 size={15} /></button></>}</td>
                   </tr>
                 ))}
                 {!lista.length && <tr><td colSpan={13} className="px-3 py-6 text-center text-sm" style={{ color: C.sub }}>Nenhum pedido.</td></tr>}
@@ -613,6 +616,8 @@ export default function ProducaoGestao({ user, atalhos, ir, abrirPedido, compone
         </div>
       </div>}
       {casar && <CasarPedidoModal user={user} pedido={casar} onClose={() => setCasar(null)} onFeito={() => { carregar(); avisarFaturamento(); }} />}
+      {cancelarN && <CancelarPedidoModal numero={cancelarN} user={user} onClose={() => setCancelarN(null)} onFeito={() => { carregar(); avisarFaturamento(); }} />}
+      {canceladosAb && <CanceladosModal user={user} onClose={() => setCanceladosAb(false)} onFeito={() => { carregar(); avisarFaturamento(); }} />}
       {lixeira && <LixeiraPedidos user={user} onClose={() => setLixeira(false)} onRestaurado={carregar} />}
       {nfseLote && <NfseLoteModal numeros={nfseLote} user={user} onClose={() => { setNfseLote(null); setMarcados([]); carregar(); }} />}
     </div>
@@ -1009,6 +1014,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
   const [entregasT, setEntregasT] = useState(direto === "ENTREGAS");   // v1357
   const [nfe, setNfe] = useState(direto === "NFE" ? "NFE" : direto === "NFS" ? "NFS" : !!nfAuto);   // true (automático, pelo tipo do pedido) · "NFE" · "NFS" (v1341)   // v1192 — Emitir NF-e · v1300 — já aberto com os itens prontos
   const [casarNf, setCasarNf] = useState(false);   // v555
+  const [cancAb, setCancAb] = useState(false);   // v1812
   const [contasAb, setContasAb] = useState(false);   // v1336
   const [semNf, setSemNf] = useState(direto === "SEMNF");   // v1073 — pedido sem NF: contas a receber lançadas à mão
   const [entregaAb, setEntregaAb] = useState(false);   // v1272
@@ -1072,11 +1078,12 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
         {nfe && ((nfe === "NFS" || (nfe === true && p?.tipoPedido === "SERVIÇO")) ? <NfseLoteModal numeros={[numero]} user={user} onClose={() => { setNfe(false); recarregar(); }} />
           : <NfePedidoModal numero={numero} user={user} soItens={nfe === "REMESSA" ? null : nfAuto?.itens || null} remessa={nfe === "REMESSA"} onClose={() => { setNfe(false); recarregar(); }} />)}
         {fatura && <ImportarNfs user={user} pedidoNumero={numero} onClose={() => { setFatura(false); recarregar(); }} onFim={() => { setFatura(false); recarregar(); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
+        {cancAb && <CancelarPedidoModal numero={numero} user={user} onClose={() => setCancAb(false)} onFeito={() => { avisarFaturamento(); onClose(); }} />}
         {contasAb && <ContasPedidoModal numero={numero} user={user} onClose={(mudou) => { setContasAb(false); if (mudou) carregar(); }} />}
         {semNf && <SemNfModal numero={numero} user={user} onClose={() => setSemNf(false)} onFim={(msg) => { setSemNf(false); recarregar(); alerta(msg); if (p?.portal && !p.portal.rastreio) pedirRastreio("", true); }} />}
   </>);
   // v1371 — modo direto (Movimento fiscal › Faturamento disponível): só a ação; fechou, volta para a lista
-  const algumAberto = !!(nfe || semNf || fatura || entregasT || casarNf || contasAb);
+  const algumAberto = !!(nfe || semNf || fatura || entregasT || casarNf || contasAb || cancAb);
   const abriu = useRef(false);
   useEffect(() => { if (!direto) return; if (algumAberto) abriu.current = true; else if (abriu.current) onClose(); }, [direto, algumAberto]);
   if (direto) return modais;
@@ -1133,6 +1140,7 @@ export function PedidoTela({ numero, user, onClose, componentes = {}, veVal = fa
             ["Incluir NF emitida", "XML e PDF de uma NF já emitida", () => setFatura(true)],
             p.entregaModo === "TERCEIROS" && podeEmitir && ["Notas de entrega (terceiros)", "Uma por local, referentes à NF de venda + carta de correção", () => setEntregasT(true)],   // v1357
           ].filter(Boolean)} destaque={p.faturar === "A_FATURAR"} />}
+          {p && lancaPP(user) && p.faturar !== "FATURADO" && p.faturar !== "SEM_NOTA" && <button onClick={() => setCancAb(true)} title="Cancelar o pedido, no todo ou em parte" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={{ ...BTN_SOB, color: C.red }}><Ban size={13} /> Cancelar</button>}
           {p && !p.interno && <button onClick={() => setContasAb(true)} title="Contas a receber deste pedido: ver e vincular contas já lançadas" className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold" style={BTN_SOB}>Contas a receber</button>}   {/* v1336 */}
           {p && user?.isMaster && <button onClick={async () => {   /* v1651 — dispensar compras do pedido inteiro (só master): todas as solicitações de compra dele saem */
               const motivo = await perguntar(`Dispensar as compras do pedido ${numero} (${p.cliente || ""})?\n\nTodas as solicitações de compra dele saem de Compras em qualquer etapa (levantamento, PIC, cotação). OC já enviada ao fornecedor não muda: o material que chegar vai para o estoque.\n\nMotivo (opcional):`, "");
