@@ -7,8 +7,20 @@ import { paraLixeira } from "@/lib/finLixeira";
 // Excluir uma conta:
 //  - de recorrência → CANCELADA (o mês não é recriado);
 //  - conta da semana a partir da implantação → CANCELADA (senão a sexta seria recriada);
+//  - v1810 — conta a receber com boleto que já foi ao banco → pede a baixa do boleto (guia Remessa) e fica CANCELADA: a remessa e o retorno precisam da conta;
 //  - o resto vai para a LIXEIRA (30 dias, com anexos e itens) e sai da lista.
 export async function excluirTitulo(t, quem) {
+  if (t.tipo === "RECEBER" && t.nossoNumero && ["ABERTO", "EXECUCAO"].includes(t.status)) {
+    // sem baixa pedida a conta não sai: se der erro aqui, a exclusão para
+    const ja = await prisma.boletoInstrucao.findFirst({ where: { tituloId: t.id, tipo: "BAIXA", status: { in: ["PENDENTE", "ENVIADA", "CONFIRMADA"] } } });
+    const baixas = ja ? [ja] : await (await import("@/lib/boletos")).instrucoesPorEdicao(t, { ...t, status: "CANCELADO" }, quem);
+    if (baixas.length) {
+      await paraLixeira(t, quem, "CANCELADA");
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: quem || null,
+        ...(t.chaveImport && !t.recorrenciaId ? { chaveImport: `${t.chaveImport}|CANCELADA|${t.id}`.slice(0, 190) } : {}) } });   // solta a chave: a conta pode ser lançada de novo
+      return ja && ja.status !== "PENDENTE" ? "CANCELADO" : "BOLETO";
+    }
+  }
   const vencISO = new Date(t.vencimento).toISOString().slice(0, 10);
   if (t.recorrenciaId || (ehCascaSemana(t) && vencISO >= INICIO_SEMANAS)) {
     if (t.status !== "CANCELADO") await paraLixeira(t, quem, "CANCELADA");   // v139: aparece na lixeira (reativar = reabrir)
@@ -29,7 +41,7 @@ export async function acaoEmLote({ acao, ids, dataPagamento, quem }) {
   if (acao === "baixar" && !/^\d{4}-\d{2}-\d{2}$/.test(String(dataPagamento || ""))) return { error: "Informe a data do pagamento." };
   const ts = await prisma.finTitulo.findMany({ where: { id: { in: lista } } });
   const abertos = ts.filter((t) => t.status === "ABERTO");
-  const r = { ok: true, acao, total: lista.length, feitos: 0, cancelados: 0, excluidos: 0, pulados: lista.length - abertos.length, semValor: 0 };
+  const r = { ok: true, acao, total: lista.length, feitos: 0, cancelados: 0, excluidos: 0, boletos: 0, pulados: lista.length - abertos.length, semValor: 0 };
   for (const t of abertos) {
     if (acao === "baixar") {
       if (!(Number(t.valor) > 0)) { r.semValor++; r.pulados++; continue; }   // casca da semana zerada não se baixa
@@ -40,7 +52,7 @@ export async function acaoEmLote({ acao, ids, dataPagamento, quem }) {
       r.feitos++;
     } else {
       const x = await excluirTitulo(t, quem);
-      if (x === "CANCELADO") r.cancelados++; else r.excluidos++;
+      if (x === "BOLETO") { r.boletos++; r.excluidos++; } else if (x === "CANCELADO") r.cancelados++; else r.excluidos++;
       r.feitos++;
     }
   }

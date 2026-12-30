@@ -14,7 +14,7 @@ export async function POST(req) {
     for (const t of ts) await prisma.finTitulo.update({ where: { id: t.id }, data: { criticaVista: t.critica, atualizadoPorNome: nomeU(u) } });
     return Response.json({ ok: true, feitos: ts.length });
   }
-  const r = await acaoEmLote({ acao: b.acao, ids: b.ids, dataPagamento: b.dataPagamento, quem: nomeU(u) });
+  const r = await acaoEmLote({ acao: b.acao, ids: b.ids, dataPagamento: b.dataPagamento, quem: nomeU(u) }).catch((e) => ({ error: `Parei no meio: ${e.message}. Confira a lista.` }));
   if (r.error) return Response.json(r, { status: 400 });
   return Response.json(r);
 }

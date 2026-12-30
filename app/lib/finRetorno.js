@@ -183,9 +183,11 @@ function acaoDe(r) {
 }
 
 // v231 — casador de contas a receber (usado pelo retorno e pela remessa): seu número → NF + parcela → nosso número
-export async function montarCasador() {
+// cancelados (v1810): inclui a conta cancelada com instrução esperando o banco, para o retorno confirmar a baixa do boleto
+export async function montarCasador({ cancelados = false } = {}) {
+  const esperando = cancelados ? [...new Set((await prisma.boletoInstrucao.findMany({ where: { status: "ENVIADA" }, select: { tituloId: true } })).map((i) => i.tituloId))] : [];
   const tits = await prisma.finTitulo.findMany({
-    where: { tipo: "RECEBER", status: { not: "CANCELADO" } },
+    where: { tipo: "RECEBER", OR: [{ status: { not: "CANCELADO" } }, { id: { in: esperando } }] },
     select: { id: true, titulo: true, parceiro: true, valor: true, vencimento: true, status: true, numeroDoc: true, nossoNumero: true, chaveImport: true, observacao: true, cobranca: true, antecipadoForma: true, liquidadoEm: true, remessa: true, registradoEm: true, recompraId: true, antecipacaoId: true },
   });
   // v1134 — recompras em aberto dos antecipados (o retorno com o pagamento do cliente exclui a recompra)
@@ -204,7 +206,8 @@ export async function montarCasador() {
     add(porNosso, baseNosso(t.nossoNumero || nossoObs(t.observacao)), t);
     const nf = nfDaConta(t) || ligNf.get(t.id); if (nf) add(porNf, nf.nf, { t, ...nf });
   }
-  const prefere = (l) => (l || []).slice().sort((a, b) => (a.status === "ABERTO" ? 0 : 1) - (b.status === "ABERTO" ? 0 : 1))[0] || null;
+  const ordem = (t) => (t.status === "ABERTO" ? 0 : t.status === "CANCELADO" ? 2 : 1);
+  const prefere = (l) => (l || []).slice().sort((a, b) => ordem(a) - ordem(b))[0] || null;
   return function casar(r) {
     const porN = prefere(porDoc.get(normDoc(r.numeroDoc))) || prefere(porDoc.get(normDoc(r.controle)));
     if (porN) return { t: porN, por: "NUMERO" };
@@ -249,7 +252,7 @@ export async function analisarRetornos(arquivos) {
   const lidos = arquivos.map((a) => ({ ...lerRetorno(a.nome, a.conteudo), hash: hashTexto(a.conteudo) }));
   const ja = await prisma.finRetorno.findMany({ where: { hash: { in: lidos.map((x) => x.hash) } }, select: { hash: true, createdAt: true } });
   const jaPor = Object.fromEntries(ja.map((x) => [x.hash, x.createdAt]));
-  const casar = await montarCasador();
+  const casar = await montarCasador({ cancelados: true });
   const nfInfo = await nfsDeSaida();
   // v1196 — instruções enviadas pelo ERP (vencimento, baixa, abatimento…): o retorno confirma ou rejeita
   const { TIPOS, REJEICAO } = await import("@/lib/boletos");
@@ -263,8 +266,11 @@ export async function analisarRetornos(arquivos) {
     itens: f.registros.map((r) => {
       let { acao, aviso } = acaoDe(r);
       const cs = casar(r);
-      const t = cs.t;
+      let t = cs.t;
       const instrucao = instrDe(t, r.ocorrencia);
+      if (t?.status === "CANCELADO" && !instrucao) {   // v1810 — conta excluída: só a resposta à instrução interessa; pagamento vira alerta
+        cs.recusado = `"${t.titulo}" (${t.parceiro}) foi excluída no ERP${acao === "LIQUIDAR" ? ", mas o cliente PAGOU este boleto: reative a conta na Lixeira e aplique o retorno de novo" : ""}.`; t = null;
+      }
       if (instrucao && acao === "CRITICA") { acao = "INSTRUCAO"; const mot = textoMotivos(r);
         aviso = instrucao.rejeita ? `Banco REJEITOU "${instrucao.nome}" — ${OCORRENCIAS[r.ocorrencia] || `ocorrência ${r.ocorrencia}`} (ocorrência ${r.ocorrencia})${mot ? ` — ${mot}` : ""}. ${efeitoInstrucao(instrucao.tipo, instrucao.dados, true)} Confira no banco.` : `Confirma a instrução enviada: ${instrucao.nome}.`; }
       let criar = null;
@@ -334,7 +340,7 @@ export async function aplicarRetornos(itens, arquivos, { quem } = {}) {
       if (!id) continue;
       const { acao } = acaoDe(reg);
       const t = await prisma.finTitulo.findUnique({ where: { id } });
-      if (!t || t.tipo !== "RECEBER" || t.status === "CANCELADO") throw new Error("conta não encontrada");
+      if (!t || t.tipo !== "RECEBER" || (t.status === "CANCELADO" && !it.instrucao?.id)) throw new Error("conta não encontrada");
       // v1196 — instrução do ERP confirmada/rejeitada pelo banco
       if (it.instrucao?.id) {
         const { aplicarInstrucaoRetorno } = await import("@/lib/boletos");

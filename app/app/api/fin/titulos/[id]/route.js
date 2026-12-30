@@ -251,7 +251,8 @@ export async function DELETE(req, { params }) {
   if (!u) return negado();
   const t = await prisma.finTitulo.findUnique({ where: { id: Number(params.id) } });
   if (!t) return Response.json({ ok: true });
-  if (t.tipo === "RECEBER" && t.nossoNumero) { try { await (await import("@/lib/boletos")).instrucoesPorEdicao(t, null, nomeU(u)); } catch (e) { console.log("boleto/exclusão:", e.message); } }   // v1275
-  await excluirTitulo(t, nomeU(u));
-  return Response.json({ ok: true });
+  try {
+    const x = await excluirTitulo(t, nomeU(u));   // v1810 — a baixa do boleto é pedida lá dentro (vale também para a exclusão em lote)
+    return Response.json({ ok: true, boleto: x === "BOLETO" });
+  } catch (e) { return Response.json({ error: `Não excluí: ${e.message}` }, { status: 500 }); }
 }

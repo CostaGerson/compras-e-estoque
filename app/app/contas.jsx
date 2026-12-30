@@ -647,7 +647,7 @@ function ContasMeridian({ user, inicial = null }) {
   const verVencidosMes = () => { const ontem = somaDias(hojeISO(), -1), fim = fimDoMes(mes); setDIni(`${mes}-01`); setDFim(fim < ontem ? fim : ontem < `${mes}-01` ? `${mes}-01` : ontem); setFSit("VENC"); };
   useEffect(() => { if (tipo !== "PAGAR") setFSit((x) => (x === "PROTESTO" ? "TODOS" : x)); }, [tipo]);   // v1773 — protesto só existe no contas a pagar
   const verVencidos = () => { setDIni("2020-01-01"); setDFim(somaDias(hojeISO(), -1)); setFSit("VENC"); };
-  const ok = (t) => { setAviso(t); setTimeout(() => setAviso(""), 3000); carregar(); };
+  const ok = (t, ms = 3000) => { setAviso(t); setTimeout(() => setAviso(""), ms); carregar(); };
 
   const contasPorId = useMemo(() => Object.fromEntries((d?.contas || []).map((c) => [c.id, c])), [d]);
   const P = tipo === "PAGAR";
@@ -704,8 +704,8 @@ function ContasMeridian({ user, inicial = null }) {
       setLote(null); setSel(new Set());
       const ex = acao === "baixar"
         ? `${r.feitos} conta(s) ${P ? "baixada(s)" : "recebida(s)"}.`
-        : `${r.excluidos} excluída(s)${r.cancelados ? `, ${r.cancelados} cancelada(s) (recorrência / semana)` : ""}.`;
-      ok(ex + (r.pulados ? ` ${r.pulados} pulada(s)${r.semValor ? " (sem valor)" : ""}.` : ""));
+        : `${r.excluidos} excluída(s)${r.cancelados ? `, ${r.cancelados} cancelada(s) (recorrência / semana)` : ""}.${r.boletos ? ` ${r.boletos} boleto(s) para cancelar no banco: gere e envie a remessa em Remessas e retornos.` : ""}`;
+      ok(ex + (r.pulados ? ` ${r.pulados} pulada(s)${r.semValor ? " (sem valor)" : ""}.` : ""), r.boletos ? 15000 : 3000);
     } catch (e) { setErro(e.message); setLote(null); }
   };
 
@@ -717,8 +717,8 @@ function ContasMeridian({ user, inicial = null }) {
   };
   const abrirAjuste = async (t) => { try { const d = await api(`/api/fin/ajuste-pedido?u=${user.id}&tituloId=${t.id}`); setModal({ t: "ajustePedido", d }); } catch (e) { setErro(e.message); } };   // v824
   const excluir = async (t) => {
-    if (!(await confirmar(t.recorrenciaId ? `Cancelar "${t.titulo}" de ${nomeMes(t.competencia)}? (os outros meses da recorrência continuam)` : `Excluir "${t.titulo}"? Ela fica 30 dias na Lixeira.`))) return;
-    try { await api(`/api/fin/titulos/${t.id}`, "DELETE", { usuarioId: user.id }); carregar(); } catch (e) { setErro(e.message); }
+    if (!(await confirmar(t.recorrenciaId ? `Cancelar "${t.titulo}" de ${nomeMes(t.competencia)}? (os outros meses da recorrência continuam)` : `Excluir "${t.titulo}"? Ela fica 30 dias na Lixeira.${boletoNoBanco(t) ? AVISO_BOLETO : ""}`))) return;
+    try { const r = await api(`/api/fin/titulos/${t.id}`, "DELETE", { usuarioId: user.id }); carregar(); if (r?.boleto) ok("Conta excluída. O cancelamento do boleto está em Remessas e retornos: gere a remessa e envie ao banco.", 15000); } catch (e) { setErro(e.message); }
   };
 
   return (
@@ -2336,12 +2336,16 @@ function RelatorioTitulos({ P, itens, onClose }) {
     </Modal>
   );
 }
+// v1810 — boleto que já foi ao banco: excluir a conta pede a baixa, que só vale depois da remessa
+const boletoNoBanco = (t) => t.tipo === "RECEBER" && !!t.nossoNumero && !!(t.remessa || t.registradoEm);
+const AVISO_BOLETO = "\n\nEsta conta tem boleto no banco. O cancelamento do boleto entra em Remessas e retornos e só vale depois que você gerar a remessa e enviar ao Bradesco.";
 function LoteModal({ acao, P, itens, onClose, onOk }) {
   const [dt, setDt] = useState(hojeISO());
   const [s, setS] = useState(false);
   const baixar = acao === "baixar";
   const total = itens.reduce((a, t) => a + t.valor, 0);
   const zerados = itens.filter((t) => !(t.valor > 0)).length;
+  const comBoleto = itens.filter(boletoNoBanco).length;
   const viramCancel = itens.filter((t) => t.recorrenciaId || (ehSemana(t) && t.vencimento >= "2026-10-09")).length;
   return (
     <Modal titulo={baixar ? `${P ? "Baixar" : "Receber"} ${itens.length} conta(s)` : `Excluir ${itens.length} conta(s)`} icone={baixar ? CheckCircle2 : Trash2} onClose={onClose} largura={520}
@@ -2367,6 +2371,7 @@ function LoteModal({ acao, P, itens, onClose, onOk }) {
       ) : (
         <div className="text-xs p-2.5 rounded-lg" style={{ background: C.redSoft, color: C.red }}>
           As contas vão para a Lixeira (30 dias para reativar, com os anexos).{viramCancel > 0 && ` ${viramCancel} de recorrência ou da semana viram CANCELADAS (para o sistema não recriar).`}
+          {comBoleto > 0 && <div className="mt-2 font-semibold">{comBoleto} conta(s) com boleto no banco. O cancelamento entra em Remessas e retornos e só vale depois que você gerar a remessa e enviar ao Bradesco.</div>}
         </div>
       )}
     </Modal>

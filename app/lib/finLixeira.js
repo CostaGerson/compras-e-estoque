@@ -48,9 +48,21 @@ export async function restaurar(id, quem) {
   const e = await prisma.finLixeira.findUnique({ where: { id: Number(id) } });
   if (!e) throw new Error("Item não está mais na lixeira.");
   const avisos = [];
+  // v1810 — reativou a conta: a baixa do boleto que ainda não foi ao banco é desfeita; a que já foi vira aviso
+  const semBaixa = async () => {
+    if (e.tipo !== "RECEBER") return;
+    await prisma.boletoInstrucao.updateMany({ where: { tituloId: e.tituloId, tipo: "BAIXA", status: "PENDENTE" }, data: { status: "CANCELADA", retornoTxt: "conta reativada na lixeira" } });
+    if (await prisma.boletoInstrucao.findFirst({ where: { tituloId: e.tituloId, tipo: "BAIXA", status: { in: ["ENVIADA", "CONFIRMADA"] } }, select: { id: true } })) avisos.push(`${e.titulo}: a baixa do boleto já foi enviada ao banco. O boleto antigo não vale mais; combine outra forma de pagamento com o cliente.`);
+  };
   if (e.modo === "CANCELADA") {
-    const t = await prisma.finTitulo.findUnique({ where: { id: e.tituloId }, select: { id: true, status: true } });
-    if (t?.status === "CANCELADO") await prisma.finTitulo.update({ where: { id: t.id }, data: { status: e.status === "CANCELADO" ? "ABERTO" : e.status, atualizadoPorNome: quem || null } });
+    const t = await prisma.finTitulo.findUnique({ where: { id: e.tituloId }, select: { id: true, status: true, chaveImport: true } });
+    if (t?.status === "CANCELADO") {
+      const sufixo = `|CANCELADA|${t.id}`, chave = String(t.chaveImport || "").endsWith(sufixo) ? t.chaveImport.slice(0, -sufixo.length) : null;   // v1810 — devolve a chave de importação, se ninguém a usou
+      const usada = chave && await prisma.finTitulo.findFirst({ where: { chaveImport: chave }, select: { id: true } });
+      if (usada) avisos.push(`${e.titulo}: já existe outra conta do mesmo documento. Confira se não ficou em dobro.`);
+      await prisma.finTitulo.update({ where: { id: t.id }, data: { status: e.status === "CANCELADO" ? "ABERTO" : e.status, ...(chave && !usada ? { chaveImport: chave } : {}), atualizadoPorNome: quem || null } });
+      await semBaixa();
+    }
     else if (!t) avisos.push("A conta cancelada não existe mais.");
     await prisma.finLixeira.delete({ where: { id: e.id } });
     return { ok: true, tituloId: e.tituloId, avisos };
