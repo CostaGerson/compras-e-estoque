@@ -45,7 +45,7 @@ export function ncmPeloNome(desc) {   // v1251 — exportada para o Bloco K
 
 // quanto de cada item/tamanho já saiu em NF: produção = NFs casadas com o pedido (movimento fiscal);
 // homologação = NF-e de teste autorizadas para o pedido (não mexem no faturamento)
-async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
+export async function jaFaturado(p, ambiente, empresa = "MERIDIAN") {
   const { lerNfItens } = await import("@/lib/pedidos");
   if (empresa === "NORT") {   // v1381 — NF da NORT para o cliente: o que a NORT já faturou deste pedido (as NFs da Meridian para a NORT não contam)
     const l = await prisma.nfeEmissao.findMany({ where: { empresa: "NORT", pedidoNumero: p.numero, ambiente, status: "AUTORIZADA", NOT: { origem: { in: ["PEDIDO_ENTREGA", "PEDIDO_REMESSA"] } } }, select: { xml: true, numero: true } });

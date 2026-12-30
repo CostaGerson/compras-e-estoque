@@ -12,7 +12,7 @@ const hojeISO = () => { const d = new Date(Date.now() - 3 * 3600e3); return d.to
 const CAMPOS = Object.fromEntries(["id", "semNota", "numero", "cliente", "clienteCodigo", "cnpj", "emissao", "despacho", "condicao", "entradaValor", "vendedor", "tipoPedido", "oc",
   "freteTipo", "frete", "total", "qtd", "itens", "status", "nfNumero", "faturadoEm", "entregaPrevista", "cronoSituacao", "cronoEtapa", "cronoEm", "obs",
   "cronoPrazo", "cronoFimProgramado", "cronoConcluido", "cronoItens", "interno", "qtEntregar", "vlEntregar", "fonte", "nfsFaturadas", "kmNfs", "faturamentoPendente",
-  "criadoPorNome", "atualizadoPorNome", "createdAt", "updatedAt", "pagamento", "entradaAbatidaNfs"].map((k) => [k, true]));
+  "criadoPorNome", "atualizadoPorNome", "createdAt", "updatedAt", "pagamento", "entradaAbatidaNfs", "cancelamento"].map((k) => [k, true]));
 export const chaveEntrada = (numero) => `PED|${numero}|ENTRADA`;
 // v323 — pedidos da NORT SPORTS são internos: não geram contas a receber nem entram na previsão de receitas
 export const ehInterno = (cliente, cnpj) => String(cnpj || "").replace(/\D/g, "").startsWith("55116246") || /\bNORT\b/i.test(String(cliente || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
@@ -339,6 +339,8 @@ export function saldoAFaturar(p) {
   const s = Math.max(0, r2(Number(p.total || 0) - valorFaturadoNfs(p)));
   return p.vlEntregar != null ? Math.min(r2(p.vlEntregar), s) : s;
 }
+// v1813 — parte da entrada devolvida ao cliente no cancelamento parcial volta a ser saldo a receber
+const devolvido = (p) => (p.cancelamento?.eventos || []).filter((e) => !e.desfeitoEm).reduce((s, e) => s + (Number(e.devolucao?.valor) || 0), 0);
 export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) {
   // v325 — quando veio da Posição de Vendas, a base é o saldo a faturar (Vl.à Entregar); senão, o total do pedido
   // v1423 — e nunca mais que o total menos as NFs já emitidas (faturado sem NF = nada a prever)
@@ -370,7 +372,7 @@ export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) 
     const abatida = r2((Array.isArray(p.entradaAbatidaNfs) ? p.entradaAbatidaNfs : []).reduce((s, x) => s + (Number(x?.valor) || 0), 0));
     const somaNf = c.parcelas.filter((x) => x.base !== "EMISSAO").reduce((s, x) => s + x.valor, 0);
     // v1812 — entrada lançada maior que a calculada (pedido cancelado em parte): o que já foi cobrado não volta para a previsão
-    const entReal = Math.max(entrada, r2(titulosEntrada.filter((t) => t.status !== "CANCELADO" && t.chaveImport === chaveEntrada(p.numero)).reduce((s, t) => s + Number(t.valor), 0)));
+    const entReal = Math.max(entrada, r2(titulosEntrada.filter((t) => t.status !== "CANCELADO" && t.chaveImport === chaveEntrada(p.numero)).reduce((s, t) => s + Number(t.valor), 0) - devolvido(p)));
     const alvo = Math.max(0, r2(base$ - Math.max(0, entReal - abatida)) - c.parcelas.filter((x) => x.base === "EMISSAO").reduce((s, x) => s + x.valor, 0) * (saldoMenor ? 0 : 1));   // v1423
     const fator = somaNf > 0 ? Math.min(1, alvo / somaNf) : 1;
     for (const x of c.parcelas) if (x.base !== "EMISSAO" && !parcLanc.has(`PED|${p.numero}|PARC|${x.n}`)) parcelas.push({ tipo: "PARCELA", n: x.n, de: x.de, dias: x.dias, data: x.data, valor: r2(x.valor * fator) });
@@ -383,7 +385,7 @@ export function preverPedido(p, { hoje = hojeISO(), titulosEntrada = [] } = {}) 
   const entrada = p.entradaValor != null ? r2(p.entradaValor) : entradaCalc;
   const lancadas = titulosEntrada.filter((t) => t.status !== "CANCELADO");
   const entradaLancada = r2(lancadas.reduce((s, t) => s + Number(t.valor), 0));
-  const restante = r2(total - Math.max(entrada, entradaLancada));
+  const restante = r2(total - Math.max(entrada, entradaLancada - devolvido(p)));
   const baseOrig = iso(p.entregaPrevista) || iso(p.despacho);
   // v322 — vencido = data de entrega (programação do PCP ou DT despacho) já passou e o pedido não está concluído no PCP → pedir reprogramação
   const pronto = !!p.cronoConcluido;

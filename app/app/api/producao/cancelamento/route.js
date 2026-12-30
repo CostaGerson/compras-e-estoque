@@ -1,10 +1,10 @@
 // v1812 — cancelamento de pedido em andamento (Operação): total, parcial ou do saldo
 // GET ?u=&numero= → prévia · GET ?u=&lista=1 → cancelamentos ativos
-// POST { usuarioId, numero, acao: "cancelar", tipo: "TOTAL" | "PARCIAL", itens, valor, contas: [{ k, valor }], destino, motivo } | { acao: "desfazer" }
+// POST { usuarioId, numero, acao: "cancelar", tipo: "TOTAL" | "PARCIAL", itens, valor, contas: [{ k, valor }], destino, devolucao: { data, valor, pix }, motivo } | { acao: "desfazer" } | { acao: "devolucao", evento, devolucao }
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { lancaPP } from "@/lib/acesso";
-import { previaCancelar, cancelarPedido, desfazerCancelamento, listarCancelados } from "@/lib/pedidoCancelar";
+import { lancarDevolucao, previaCancelar, cancelarPedido, desfazerCancelamento, listarCancelados } from "@/lib/pedidoCancelar";
 
 async function pode(id) {
   const u = await prisma.usuario.findUnique({ where: { id: Number(id) || 0 }, select: { id: true, nome: true, sobrenome: true, ativo: true, isMaster: true, diretoria: true, setor: true, permissoes: true } });
@@ -25,6 +25,7 @@ export async function POST(req) {
   const quem = [u.nome, u.sobrenome].filter(Boolean).join(" ").toUpperCase();
   try {
     if (b.acao === "cancelar") return sair(await cancelarPedido(b.numero, b, quem));
+    if (b.acao === "devolucao") return sair(await lancarDevolucao(b.numero, b.evento, b.devolucao, quem));   // v1813
     if (b.acao === "desfazer") return sair(await desfazerCancelamento(b.numero, quem));
     return Response.json({ error: "Ação inválida." }, { status: 400 });
   } catch (e) { console.error("cancelamento:", e); return Response.json({ error: e.message }, { status: 500 }); }
