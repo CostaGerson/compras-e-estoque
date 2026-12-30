@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Check, AlertTriangle, Plus, X, Compass, Wallet, Store, Calculator, Factory, Target, ListChecks, ShieldAlert, RefreshCw } from "lucide-react";
 import Monitoramento from "./estrategiaPdca";   // v1803
-import { lerNum } from "@/lib/estrategiaPdca";
+import { lerNum, lerCiclo } from "@/lib/estrategiaPdca";
 import { ANO_ESTRATEGIA, SEGMENTOS, PAGINAS, NUMERICAS, LISTAS, PERIODO_PADRAO, lerLista, listaOk, valorRuim, lerValor, somaLista, orcamentoDe, resultadoDe, blocosDe, REGISTROS, novoId, NIVEIS, NIVEL_COLS, lerNivel, lerRegistros, registrosOk, nprDe, viabilidade, capacidadeDe, pressaoDe, trimestresDe, CANAL_KPI } from "@/lib/estrategia";
 
 const C = { line: "#E4E7EC", text: "#1F2733", sub: "#667085", accent: "#FF6B1A", navy: "#001E41", red: "#D92D20", green: "#12A150", panel2: "#F1F3F5" };
@@ -107,18 +107,35 @@ function calculada(c, vals, s, base) {
   return ["—", C.sub];
 }
 
+// v1809 — rascunho no navegador: o que foi digitado e ainda não chegou ao servidor. { "SEG|coluna": { v: digitado, b: valor do servidor quando começou } }
+const igual = (k, a, b) => { const c = k.split("|")[1], n = (t) => (LISTAS.includes(c) ? JSON.stringify(lerLista(t)) : NIVEL_COLS.includes(c) ? JSON.stringify(lerNivel(t)) : c in REGISTROS ? JSON.stringify(lerRegistros(c, t)) : c.startsWith("pdca") ? JSON.stringify({ ...lerCiclo(t), fechado: null }) : String(t ?? "")); return n(a) === n(b); };
+const chaveRasc = (id) => `estrategia-${ANO_ESTRATEGIA}-rascunho-${id}`;
+const lerRasc = (id) => { try { return JSON.parse(localStorage.getItem(chaveRasc(id)) || "{}") || {}; } catch { return {}; } };
+const mudarRasc = (id, k, x) => { try { const r = lerRasc(id); if (x) r[k] = x; else delete r[k]; if (Object.keys(r).length) localStorage.setItem(chaveRasc(id), JSON.stringify(r)); else localStorage.removeItem(chaveRasc(id)); } catch { /* navegador sem armazenamento */ } };
+const nomeCampo = (k) => { const [s, c] = k.split("|"); return `${SEGMENTOS.find((x) => x[0] === s)?.[1] || s} · ${PAGINAS.flatMap((p) => blocosDe(p).flatMap((b) => (b.registro ? [[b.registro, b.titulo]] : b.colunas || []))).find((x) => x[0] === c)?.[1] || c}`; };
+
 export default function QuadroEstrategia({ user }) {
   const [vals, setVals] = useState(null);
   const [erro, setErro] = useState(""), [pag, setPag] = useState(PAGINAS[0].id), [base, setBase] = useState(null);
   const [estado, setEstado] = useState("");   // "" | pendente | salvo | erro
   const pend = useRef({}), timer = useRef(null), fila = useRef(null), vivo = useRef(true);
+  const srv = useRef({}), [conflitos, setConflitos] = useState([]);   // v1809 — último valor sabido no servidor; rascunhos que outra pessoa também mudou
+  const anotar = (k, v) => { pend.current[k] = v; mudarRasc(user.id, k, { v, b: srv.current[k] ?? "" }); };
 
   useEffect(() => {
     fetch(`/api/estrategia?u=${user.id}`, { cache: "no-store" })
       .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Não consegui abrir o quadro."); 
-        const v = d.valores;
+        const v = d.valores, conf = [];
+        srv.current = { ...v };
+        for (const [k, x] of Object.entries(lerRasc(user.id))) {   // v1809 — recupera o que não chegou a ser salvo
+          if (typeof x?.v !== "string" || igual(k, x.v, v[k])) mudarRasc(user.id, k, null);
+          else if (igual(k, x.b, v[k])) { v[k] = x.v; pend.current[k] = x.v; }
+          else conf.push([k, x.v]);
+        }
+        setConflitos(conf);
         for (const k of Object.keys(v)) { const c = numDe(k), n = c ? c.ler(v[k]) : null; if (n !== null) v[k] = c.fmt(n); }
-        setVals(v); setBase(d.base || null); })
+        setVals(v); setBase(d.base || null);
+        if (Object.keys(pend.current).length) { setEstado("pendente"); gravarRef.current(); } })
       .catch((e) => setErro(e.message));
   }, [user.id]);
 
@@ -126,29 +143,36 @@ export default function QuadroEstrategia({ user }) {
   const gravar = () => {
     clearTimeout(timer.current);
     if (fila.current) return fila.current;
-    fila.current = (async () => {
+    // v1809 — sem nada a enviar, não abre a fila: ela terminava antes de ser guardada e ficava "ocupada" para sempre, e nada mais era salvo
+    if (!Object.keys(pend.current).length) { setErro(""); setEstado((s) => (s ? "salvo" : s)); return Promise.resolve(true); }
+    const envio = (async () => {
       let falha = "", repetir = false;
       const recusado = {};   // valor recusado (ex.: orçamento com texto) não trava os outros campos
       try {
         for (;;) {
-          const item = Object.entries(pend.current).find(([k, v]) => recusado[k] !== v);
+          const item = Object.entries(pend.current).find(([k, v]) => recusado[k] !== v && pronto(k, v));
           if (!item) break;
           const [k, valor] = item, [seg, col] = k.split("|");
           const r = await fetch("/api/estrategia", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, seg, col, valor }) });
           if (!r.ok) { const d = await r.json().catch(() => ({})); falha = d.error || "Não consegui salvar."; if (r.status >= 500) repetir = true; recusado[k] = valor; continue; }
-          if (pend.current[k] === valor) delete pend.current[k];
+          srv.current[k] = valor;
+          if (pend.current[k] === valor) { delete pend.current[k]; mudarRasc(user.id, k, null); } else if (k in pend.current) mudarRasc(user.id, k, { v: pend.current[k], b: valor });
         }
       } catch { repetir = true; falha = "Sem conexão com o sistema — não consegui salvar."; }
-      fila.current = null;
       if (repetir && vivo.current) { clearTimeout(timer.current); timer.current = setTimeout(() => gravarRef.current(), 5000); }   // v1767 — tenta de novo sozinho
-      setErro(falha); setEstado((s) => (falha ? "erro" : s ? "salvo" : s));
-      return !falha;
+      const ruim = Object.entries(pend.current).filter(([k, v]) => !pronto(k, v)).map(([k]) => nomeCampo(k));
+      setErro(falha); setEstado((s) => (falha ? "erro" : ruim.length ? "invalido" : s ? "salvo" : s));
+      return !falha && !ruim.length;
     })();
-    return fila.current;
+    fila.current = envio;
+    envio.finally(() => { if (fila.current === envio) fila.current = null; });
+    return envio;
   };
   const gravarRef = useRef(gravar); gravarRef.current = gravar;
   useEffect(() => {
-    const sair = (e) => { if (Object.keys(pend.current).length) { gravarRef.current(); e.preventDefault(); e.returnValue = ""; } };
+    // v1809 — fechando a página: manda todos de uma vez (a fila manda um por vez e não daria tempo)
+    const tudo = () => { for (const [k, valor] of Object.entries(pend.current)) if (pronto(k, valor)) { const [seg, col] = k.split("|"); fetch("/api/estrategia", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user.id, seg, col, valor }) }).catch(() => {}); } };
+    const sair = (e) => { if (Object.keys(pend.current).length) { tudo(); e.preventDefault(); e.returnValue = ""; } };
     const escondeu = () => { if (document.hidden && Object.keys(pend.current).length) gravarRef.current(); };   // trocou de aba ou minimizou
     vivo.current = true;
     window.addEventListener("beforeunload", sair);
@@ -157,14 +181,14 @@ export default function QuadroEstrategia({ user }) {
   }, []);
 
   const mudar = (k, v) => {
-    setVals((x) => ({ ...x, [k]: v })); pend.current[k] = v; setEstado("pendente");
+    setVals((x) => ({ ...x, [k]: v })); anotar(k, v); setEstado(pronto(k, v) ? "pendente" : "invalido");
     clearTimeout(timer.current);
     // v1767 — tudo grava enquanto digita; meta/orçamento ainda incompleto/inválido espera ficar válido (ou sair do campo)
     if (pronto(k, v)) timer.current = setTimeout(() => gravarRef.current(), 700);
   };
   const sairValor = (k) => {
     const c = numDe(k), n = c.ler(vals[k]), t = n === null ? null : c.fmt(n);
-    if (t !== null && t !== vals[k]) { setEstado("pendente"); setVals((x) => ({ ...x, [k]: t })); pend.current[k] = t; }
+    if (t !== null && t !== vals[k]) { setEstado("pendente"); setVals((x) => ({ ...x, [k]: t })); anotar(k, t); }
     if (k in pend.current) gravar();
   };
   const pagina = PAGINAS.find((p) => p.id === pag), soma = (f) => SEGMENTOS.reduce((t, [k]) => t + (f(k) || 0), 0);
@@ -196,6 +220,7 @@ export default function QuadroEstrategia({ user }) {
           <div className="flex-1" />
           {estado === "pendente" && <span className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><Loader2 size={13} className="animate-spin" /> Salvando…</span>}
           {estado === "salvo" && <span className="flex items-center gap-1 text-xs" style={{ color: C.green }}><Check size={13} /> Salvo</span>}
+          {estado === "invalido" && <span className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.red }}><AlertTriangle size={13} /> Ainda não salvo: corrija o valor em vermelho</span>}
           {estado === "erro" && <button onClick={() => { setEstado("pendente"); gravar(); }} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.red }}><AlertTriangle size={13} /> Não salvou — tentar de novo</button>}
         </div>
         {/* v1802 — mesmas guias do Financeiro */}
@@ -206,6 +231,10 @@ export default function QuadroEstrategia({ user }) {
         </div>
         {pagina.pergunta && <div className="mb-3 text-sm" style={{ color: C.text }}><b style={{ color: C.navy }}>{pagina.pergunta}</b> <span style={{ color: C.sub }}>· {pagina.base}</span></div>}
         {erro && <div className="mb-3 p-2 rounded text-sm" style={{ background: "#FDECEA", color: C.red }}>{erro}</div>}
+        {conflitos.map(([k, v]) => { const tirar = () => setConflitos((l) => l.filter((x) => x[0] !== k)); return <div key={k} className="mb-3 p-2 rounded text-sm flex items-center gap-3" style={{ background: "#FFF6E5", color: C.text }}>
+          <span className="flex-1 min-w-0"><b>{nomeCampo(k)}</b>: você tinha um texto não salvo, e o campo mudou depois. <span className="break-words" style={{ color: C.sub }}>{(() => { const c = k.split("|")[1]; return LISTAS.includes(c) ? lerLista(v).map((x) => `${x.n} ${x.v}`).join("; ") : NIVEL_COLS.includes(c) ? [NIVEIS[lerNivel(v).n], lerNivel(v).t].filter(Boolean).join(": ") : c in REGISTROS ? `${lerRegistros(c, v).length} linha(s)` : c.startsWith("pdca") ? "ciclo do mês" : v; })()}</span></span>
+          <button type="button" className="font-semibold shrink-0" style={{ color: C.accent }} onClick={() => { tirar(); mudar(k, v); }}>Usar o meu</button>
+          <button type="button" className="shrink-0" style={{ color: C.sub }} onClick={() => { tirar(); mudarRasc(user.id, k, null); }}>Descartar</button></div>; })}
         {!vals ? (!erro && <div className="text-sm" style={{ color: C.sub }}>Carregando…</div>) : (
           <>
             {pag === "monitoramento" && <Monitoramento user={user} vals={vals} setVals={setVals} base={base} mudar={mudar} sair={sair} gravar={gravar} Texto={Texto} irPara={setPag} />}
