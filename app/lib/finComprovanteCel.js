@@ -202,7 +202,7 @@ function motivoPendente(c, alvo, exatas) {
   const f = [];
   if (Math.abs(alvo.valor - c.valor) >= 0.005) f.push(`valor pago ${brl(c.valor)} ≠ conta ${brl(alvo.valor)}`);
   if (alvo.vencimento !== c.data) f.push(`pago em ${dBR(c.data)}, vencimento ${dBR(alvo.vencimento)}`);
-  if (!(alvo.nomes || [alvo.parceiro]).some((n) => nomeBate(c.favorecido, n))) f.push(`destinatário "${c.favorecido || "?"}" não aparece no fornecedor "${alvo.parceiro}"`);
+  if (!(alvo.nomes || [alvo.parceiro]).some((n) => nomeBate(c.favorecido, n))) f.push(c.favorecido ? `destinatário "${c.favorecido}" não aparece no fornecedor "${alvo.parceiro}"` : "não li o destinatário no comprovante");
   return f.length ? `Sugestão: ${alvo.titulo} — ${f.join(" · ")}.` : `Sugestão: ${alvo.titulo}.`;
 }
 
@@ -336,13 +336,16 @@ export async function listarPendentes() {
   const muts = {}; for (const p of ps) muts[p.id] = p.dados?.valor ? await (p.dados.favorecido ? contasDoFavorecido(p.dados) : principaisAbertos(p.dados)).catch(() => []) : [];   // v1792
   const out = ps.map((p) => {
     const c = p.dados || {}, mt = c.valor && c.data && c.favorecido ? contaSugerida(c, muts[p.id]) : null;
-    const escolher = !mt && muts[p.id].length > 0 && (!c.favorecido || variosMutuos(c, muts[p.id]));   // v1795
     const a = porK[String(p.id)];
-    // v1181 — recalcula a melhor sugestão ao abrir (a guardada pode ter sido pior ou já estar paga)
-    const nova = escolher ? null : mt || (c.valor && c.data ? melhor(c, a?.alvo, itens) : null);
     const guardada = (p.semanaItemId ? porI[p.semanaItemId] : p.tituloId ? porT[p.tituloId] : null) || null;
+    const calc = c.valor && c.data ? melhor(c, a?.alvo, itens) : null;
+    // v1811 — destinatário não lido: conta em aberto com o valor exato vem escolhida; a pergunta do mútuo fica só para quando não há essa conta
+    const exata = !mt && !c.favorecido && muts[p.id].length ? [calc, guardada].find((o) => o && o.status !== "PAGO" && Math.abs(Number(o.valor) - c.valor) < 0.005) || null : null;
+    const escolher = !mt && !exata && muts[p.id].length > 0 && (!c.favorecido || variosMutuos(c, muts[p.id]));   // v1795
+    // v1181 — recalcula a melhor sugestão ao abrir (a guardada pode ter sido pior ou já estar paga)
+    const nova = escolher ? null : mt || exata || calc;
     const sugerida = nova ? (nova.itemId ? nova : { k: nova.contratoId ? nova.k : `T:${nova.id}`, id: nova.id, titulo: nova.titulo, parceiro: nova.parceiro, valor: nova.valor, vencimento: nova.vencimento, status: "ABERTO" }) : escolher ? null : guardada;
-    const motivo = escolher ? (c.favorecido ? "Pagamento de parte do principal: escolha de qual mútuo é." : "Não li o destinatário na foto. Se for principal de mútuo, escolha qual.") : nova && (!guardada || nova.k !== guardada.k) ? motivoPendente(c, nova, []) : p.motivo;
+    const motivo = escolher ? (c.favorecido ? "Pagamento de parte do principal: escolha de qual mútuo é." : "Não li o destinatário na foto. Se for principal de mútuo, escolha qual.") : exata ? `${motivoPendente(c, exata, [])} Confira; se for principal de mútuo, troque a conta.` : nova && (!guardada || nova.k !== guardada.k) ? motivoPendente(c, nova, []) : p.motivo;
     const doT = ((a?.opcoes) || []).map((o) => ({ k: `T:${o.id}`, id: o.id, titulo: o.titulo, parceiro: o.parceiro, valor: o.valor, vencimento: o.vencimento, status: "ABERTO" }));
     const doI = itens.map((o) => ({ ...o, nota: notaItem(c, o) })).filter((o) => o.nota > 0).sort((x, y) => y.nota - x.nota).slice(0, 6);
     const vistos = new Set(), opcoes = [];
