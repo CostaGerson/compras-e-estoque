@@ -74,17 +74,23 @@ function fundoBranco(src) {
 }
 
 // anexos gerais + arquivos das estampas da FPP → imagens (PDF vira as primeiras páginas); outros tipos só pelo nome
-async function anexosDaFpp(fppId) {
+// v1808 — a proposta rápida não tem FPP: as imagens vêm direto da tela (arquivos = File[])
+async function anexosDaFpp(fppId, arquivos) {
+  if (arquivos?.length) return lerAnexos(arquivos.map((f) => ({ nome: f.name, mime: f.type, blob: async () => f })));
   if (!fppId) return { imgs: [], outros: [] };
   const lista = async (q) => fetch(`/api/fpp/${fppId}/anexos${q}`, { cache: "no-store" }).then((r) => r.json()).catch(() => []);
   const todos = [...(await lista("")), ...(await lista("?aplicacao=todas"))].filter((a) => a && a.id);
+  return lerAnexos(todos.map((a) => ({ nome: a.nome, mime: a.mime,
+    blob: () => fetch(`/api/fpp/${fppId}/anexos?arquivo=${a.id}`, { cache: "no-store" }).then((r) => (r.ok ? r.blob() : null)).catch(() => null) })));
+}
+async function lerAnexos(lista) {
   const imgs = [], outros = [];
-  for (const a of todos) {
+  for (const a of lista) {
     const tipo = String(a.mime || "").toLowerCase(), nome = String(a.nome || "");
     const ehImg = tipo.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(nome);
     const ehPdf = tipo === "application/pdf" || /\.pdf$/i.test(nome);
     if (!ehImg && !ehPdf) { outros.push(nome); continue; }
-    const blob = await fetch(`/api/fpp/${fppId}/anexos?arquivo=${a.id}`, { cache: "no-store" }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    const blob = await a.blob();
     if (!blob) { outros.push(nome); continue; }
     if (ehImg) { const u = await blobParaDataUrl(blob); if (u) imgs.push({ src: u, nome, branco: await fundoBranco(u) }); else outros.push(nome); }
     else { const ps = await paginasDoPdf(blob); if (ps.length) for (const [k, src] of ps.entries()) imgs.push({ src, nome: ps.length > 1 ? `${nome} · pág. ${k + 1}` : nome, branco: await fundoBranco(src) }); else outros.push(nome); }
@@ -98,7 +104,7 @@ const CSS = `
 body { margin: 0; font-family: 'Montserrat', Arial, sans-serif; color: #1B2A45; background: #888; text-transform: uppercase; }
 .min { text-transform: none; }   /* e-mail, site e @ ficam como são */
 .pg { width: 297mm; height: 210mm; position: relative; overflow: hidden; background: #E8ECF2; page-break-after: always; break-after: page; margin: 0 auto; }
-.pg:last-child { page-break-after: auto; break-after: auto; }
+.pg:last-of-type { page-break-after: auto; break-after: auto; }
 @media screen { .pg { margin: 10px auto; box-shadow: 0 2px 12px rgba(0,0,0,.25); } }
 .topo { position: absolute; top: 0; left: 0; right: 0; height: 2mm; background: #FF6B1A; }
 .base { position: absolute; bottom: 0; left: 0; right: 0; height: 1.6mm; background: #1B2A45; }
@@ -268,7 +274,7 @@ const dadosCadastrais = () => `
     </div>
   </div>`;
 
-// d: { cliente, itens:[{ n, fppId, nome, det, qtd, unit, total, lead }], pagamento:[{ itens, texto, linhas:[{ rotulo, frac, valor, quando }] }],
+// d: { cliente, itens:[{ n, fppId | arquivos (File[]), nome, det, qtd, unit, total, lead }], pagamento:[{ itens, texto, linhas:[{ rotulo, frac, valor, quando }] }],
 //      prazo, validade, frete, rodape }
 export async function gerarPropostaPdf(d, aoProgresso) {
   const w = window.open("", "_blank");
@@ -282,7 +288,7 @@ export async function gerarPropostaPdf(d, aoProgresso) {
   const porItem = [];
   for (const [k, it] of d.itens.entries()) {
     aoProgresso?.(`Anexos do item ${k + 1} de ${d.itens.length}…`);
-    porItem.push(await anexosDaFpp(it.fppId));
+    porItem.push(await anexosDaFpp(it.fppId, it.arquivos));
   }
 
   // anexos entram no item; até 3 imagens lado a lado (as demais em outra linha do mesmo item)

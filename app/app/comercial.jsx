@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ProducaoGestao from "./producaoGestao";   // v1565 — Acompanhamento = a lista da Operação filtrada pelo vendedor
-import { veValoresPP } from "@/lib/acesso";
+import { veValoresPP, tem } from "@/lib/acesso";
 import { fornecedoresParecidos } from "@/lib/artigoPadrao";   // v1143
 import { elasticoCalc, faixaCalc, botaoUnit, faixaPedeCor, FAIXA_CORES, semAv, fmtNum, obsBotao, PECAS_ESPECIAIS, ehPecaAberta, ehRevenda, golaPunhoInfo, opcoesGolaPunho, ehSobreposto } from "@/lib/fppAv";   // v410 · v512
 import {
@@ -10,6 +10,7 @@ import {
   BookOpen,   // v1167
 } from "lucide-react";
 import FrenteCaixa from "./frenteCaixa";   // v1084
+import PropostaRapida from "./propostaRapida";   // v1808
 import { alerta, confirmar, perguntar, escolher as escolherOpcao } from "./dialogo";   // v424 — popups do sistema
 import { ItemPadraoModal } from "./itensPadrao";
 import SolicitarLancamento from "./solicitarLancamento";   // v812   // v701 — tornar a FPP um item padrão do cliente
@@ -139,6 +140,20 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
     );
   }
 
+  if (view === "prop") {   // v1808 — proposta sem FPP, com os dados mínimos
+    return (
+      <div>
+        <div className="flex items-center gap-1 text-sm mb-4 flex-wrap">
+          <button onClick={() => setView(null)} className="flex items-center gap-1 mr-2 px-2 py-1 rounded" style={{ color: "#001E41" }}><ArrowLeft size={15} /> Voltar</button>
+          <button onClick={() => setView(null)} style={{ color: C.sub }}>Comercial</button>
+          <ChevronRight size={13} style={{ color: C.sub }} />
+          <span className="font-semibold" style={{ color: C.text }}>Proposta rápida</span>
+        </div>
+        <PropostaRapida user={user} />
+      </div>
+    );
+  }
+
   if (view === "fpp") {
     return (
       <div>
@@ -157,7 +172,7 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
     <div>
       {/* v842 — solicitar lançamento: mensagem do sistema para o PCP (saiu de dentro da Orçamentação) */}
       {solLanc && <SolicitarLancamento user={user} nort={solLanc === "NORT"} onClose={() => setSolLanc(false)} />}
-      <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))" }}>   {/* v1090 — todos os cards numa linha (quebra só no celular) */}
+      <div className="grid gap-3 mb-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(188px, 1fr))" }}>   {/* v1090 · v1808 (8 cards: letra e margem menores) — todos os cards numa linha (quebra só no celular) */}
         {[
           ["solic", Send, "Solicitação lançamento MERIDIAN", "Manda o pedido para o PCP lançar", () => setSolLanc(true)],   // v844 — card laranja
           // v1083 — pedido NORT × Meridian (até 70 peças, custo da FPP) com a venda ao cliente final no Portal NORT
@@ -165,12 +180,13 @@ export default function Comercial({ user, master, fppInicial, componentes = {} }
           ["nort", Store, "Solicitação lançamento NORT", "Venda da NORT (até 70 peças): manda o pedido para o PCP lançar", () => setSolLanc("NORT")],
           ["caixa", ShoppingCart, "Frente de caixa", "Loja física: orçamento e venda ao vivo, preço tabelado e estoque da loja", () => setView("caixa")],   // v1084
           ["fpp", Calculator, "Orçamentação (FPP)", "Fichas de precificação, negociações e propostas", () => setView("fpp")],
+          ...(tem(user, "proposta") ? [["prop", FileText, "Proposta rápida", "Preencha o mínimo e gere o PDF no padrão da proposta, sem FPP", () => setView("prop")]] : []),   // v1808
           ["acomp", Layers, "Acompanhamento", "Seus pedidos e a situação de cada peça no PCP", () => setView("acomp")],
           ["crm", Briefcase, "CRM", "Abre o CRM Meridian em uma nova aba", () => window.open(CRM_URL, "_blank", "noopener")],
           ["catalogo", BookOpen, "Catálogo Meridian", "Artigos de todos os fornecedores (Drive), em nova aba", () => window.open("/api/catalogo-meridian", "_blank", "noopener")],   // v1167
         ].map(([k, Ico, t, sub, go]) => (
-          <button key={k} onClick={go} title={sub} className="text-left rounded-2xl p-4 transition-shadow hover:shadow-lg min-w-0 flex items-center" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
-            <div className="flex items-center gap-2 w-full"><Ico size={22} className="shrink-0" style={{ color: C.sub }} /><span className="text-base font-bold leading-tight flex-1">{t}</span>{(k === "crm" || k === "catalogo") && <ExternalLink size={14} className="shrink-0" style={{ color: C.sub }} />}</div>
+          <button key={k} onClick={go} title={sub} className="text-left rounded-2xl px-3 py-4 transition-shadow hover:shadow-lg min-w-0 flex items-center" style={{ background: C.panel, border: `1px solid ${C.line}`, color: C.navy }}>
+            <div className="flex items-center gap-2 w-full"><Ico size={18} className="shrink-0" style={{ color: C.sub }} /><span className="text-sm font-bold leading-tight flex-1">{t}</span>{(k === "crm" || k === "catalogo") && <ExternalLink size={14} className="shrink-0" style={{ color: C.sub }} />}</div>
           </button>
         ))}
       </div>
@@ -280,7 +296,7 @@ const pagamentoFpp = (f) => (f.pagamento && typeof f.pagamento === "object" ? f.
 const ehPct = (v) => /%\s*$/.test(String(v ?? ""));
 const valPag = (v, total) => (ehPct(v) ? total * num(String(v).replace("%", "")) / 100 : num(v));
 // frações do total por parcela: { entrada, parcelas: [{ frac, dias, tipo, base, valor }], soma }
-function fracoesPag(pag, total) {
+export function fracoesPag(pag, total) {
   const T = total > 0 ? total : 100;   // sem valor proposto: só % e divisão igual
   const v = (x) => (total > 0 || ehPct(x) ? valPag(x, T) : 0);
   const ent = pag?.entrada ? Math.max(0, v(pag.entrada.valor)) : 0;
@@ -295,8 +311,16 @@ function fracoesPag(pag, total) {
   const soma = (ent + parcelas.reduce((s, x) => s + x.frac * T, 0)) / T;
   return { entrada: ent / T, entradaValor: total > 0 ? ent : null, parcelas, soma, ok: Math.abs(soma - 1) < 0.0005 };
 }
+// v1808 — linhas do quadro de pagamento do PDF (proposta da FPP e proposta rápida)
+const QUANDO_PAG = { EMISSAO: "O PEDIDO", NF: "A EMISSÃO DA NF", ENTREGA: "A ENTREGA" };
+const NO_PAG = { EMISSAO: "NA CONFIRMAÇÃO DO PEDIDO", NF: "NO FATURAMENTO (EMISSÃO DA NF)", ENTREGA: "NA ENTREGA" };
+export const linhasPagProposta = (fr, total) => [
+  ...(fr.entrada > 0 ? [{ rotulo: "ENTRADA", frac: fr.entrada, valor: total * fr.entrada, quando: "NA CONFIRMAÇÃO DO PEDIDO" }] : []),
+  ...fr.parcelas.map((x, k) => ({ rotulo: fr.parcelas.length > 1 || fr.entrada > 0 ? `PARCELA ${k + 1}` : "PAGAMENTO ÚNICO", frac: x.frac, valor: total * x.frac,
+    quando: x.dias > 0 ? `${x.dias} DIAS ${x.tipo === "UTEIS" ? "ÚTEIS" : "CORRIDOS"} APÓS ${QUANDO_PAG[x.base]}` : NO_PAG[x.base] })),
+];
 const SIG_BASE = { EMISSAO: "PEDIDO", NF: "NF", ENTREGA: "ENTREGA" };
-function textoPagFpp(pag, total) {
+export function textoPagFpp(pag, total) {
   const fr = fracoesPag(pag, total);
   const pc = (x) => `${Math.round(x * 1000) / 10}%`.replace(".", ",");
   const partes = [];
@@ -2144,8 +2168,6 @@ function ProposalModal({ fichas, onClose, negociacao, onEnviado }) {   // v520 �
   const [frete, setFrete] = useState("A combinar");
   const [gerando, setGerando] = useState("");
   function pagamentoDaProposta() {
-    const QUANDO = { EMISSAO: "O PEDIDO", NF: "A EMISSÃO DA NF", ENTREGA: "A ENTREGA" };
-    const NO = { EMISSAO: "NA CONFIRMAÇÃO DO PEDIDO", NF: "NO FATURAMENTO (EMISSÃO DA NF)", ENTREGA: "NA ENTREGA" };
     const grupos = new Map();
     fichas.forEach((f, i) => {
       const it = items[i] || {};
@@ -2158,11 +2180,7 @@ function ProposalModal({ fichas, onClose, negociacao, onEnviado }) {   // v520 �
     });
     return [...grupos.values()].map((g) => ({
       texto: g.texto, itens: g.nomes.join(", "),
-      linhas: [
-        ...(g.fr.entrada > 0 ? [{ rotulo: "ENTRADA", frac: g.fr.entrada, valor: g.total * g.fr.entrada, quando: "NA CONFIRMAÇÃO DO PEDIDO" }] : []),
-        ...g.fr.parcelas.map((x, k) => ({ rotulo: g.fr.parcelas.length > 1 || g.fr.entrada > 0 ? `PARCELA ${k + 1}` : "PAGAMENTO ÚNICO", frac: x.frac, valor: g.total * x.frac,
-          quando: x.dias > 0 ? `${x.dias} DIAS ${x.tipo === "UTEIS" ? "ÚTEIS" : "CORRIDOS"} APÓS ${QUANDO[x.base]}` : NO[x.base] })),
-      ],
+      linhas: linhasPagProposta(g.fr, g.total),
     }));
   }
   async function imprimir() {
@@ -3317,13 +3335,13 @@ function ValorPag({ valor, onChange, placeholder }) {
 }
 // v1147 — condições padrão (montam entrada e parcelas) e método de cobrança por parcela
 const FORMAS_COB = [["BOLETO", "Boleto"], ["PIX", "PIX"], ["CARTAO", "Cartão de crédito"], ["DINHEIRO", "Dinheiro"]];
-const CONDS_PADRAO = [
+export const CONDS_PADRAO = [
   ["E50_ENT50", "Entrada 50% e 50% na entrega", { entrada: { valor: "50%" }, parcelas: [{ dias: "0", tipo: "CORRIDOS", base: "ENTREGA", valor: "%" }] }],
   ["30DC", "30 dias corridos", { entrada: null, parcelas: [{ dias: "30", tipo: "CORRIDOS", base: "NF", valor: "%" }] }],
   ["30_60_NF", "30/60 após a NF", { entrada: null, parcelas: [30, 60].map((d) => ({ dias: String(d), tipo: "CORRIDOS", base: "NF", valor: "%" })) }],
   ["30_60_90_NF", "30/60/90 após a NF", { entrada: null, parcelas: [30, 60, 90].map((d) => ({ dias: String(d), tipo: "CORRIDOS", base: "NF", valor: "%" })) }],
 ];
-function PagamentoFpp({ pag, onChange, total, fr }) {
+export function PagamentoFpp({ pag, onChange, total, fr }) {
   const p = pag || { entrada: null, parcelas: [] };
   const setP = (fn) => onChange(fn({ entrada: p.entrada || null, parcelas: p.parcelas || [] }));
   // forma de cobrança: a 1ª linha (entrada, ou a 1ª parcela) escolhida pela primeira vez vale para todas; depois, cada uma muda sozinha
@@ -3549,7 +3567,7 @@ function Combo({ label, value, onChange, onPick, options, placeholder, livre }) 
 }
 
 /* Cliente: busca no banco e permite cadastrar na hora só com o nome */
-function ClienteCombo({ clientes, grupos = [], grupoSel, value, onType, onPick, onPickGrupo, onCreated }) {
+export function ClienteCombo({ clientes, grupos = [], grupoSel, value, onType, onPick, onPickGrupo, onCreated }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(value || "");
   const [seed, setSeed] = useState("");
