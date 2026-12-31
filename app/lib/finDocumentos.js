@@ -439,7 +439,7 @@ export async function analisarDocumentos(docs) {
     const opcoes = [...(await contasDoMes(comp)), ...(await contasDoMes(somaMes(comp, 1)))];
     const rec = await prisma.finRecorrencia.findUnique({ where: { chaveOrigem: nort ? "NORT|BENEFICIOS" : "MATRIZ|pessoal|IFOOD" }, select: { id: true } });
     // v1806 — a conta do iFood do mês só recebe UMA recarga; a complementar (férias, 13º…) vira conta separada, com o próprio PIX
-    const ehIfood = (t) => (rec && t.recorrenciaId === rec.id) || (/IFOOD|BENEF/.test(normRegra(t.titulo)) && !/COLAB/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)));
+    const ehIfood = (t) => (rec && t.recorrenciaId === rec.id) || (/IFOOD|BENEF/.test(normRegra(t.titulo)) && !/COLL?AB(?!ORA)/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)));
     const doIfood = opcoes.filter(ehIfood).sort((x, y) => (rec && y.recorrenciaId === rec.id ? 1 : 0) - (rec && x.recorrenciaId === rec.id ? 1 : 0));
     const livre = (t) => t.status === "ABERTO" && !alvoUsado.has(t.id) && !temOutraRecarga(t, d.recarga);
     const doMes = (c) => doIfood.find((t) => mesDe(t.vencimento) === c && livre(t));
@@ -509,7 +509,7 @@ export async function analisarDocumentos(docs) {
     const nort = d.empresa === "NORT";
     const comp = d.vencimento ? mesDe(d.vencimento) : new Date().toISOString().slice(0, 7);
     const opcoes = await contasDoMes(comp);
-    const alvo = opcoes.find((t) => /COLAB/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO") || null;
+    const alvo = opcoes.find((t) => /COLL?AB(?!ORA)/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO") || null;
     const conta = nort ? idC["2156000"] : idC["2128100"];
     const ant = await prisma.finTitulo.findFirst({ where: { tipo: "PAGAR", titulo: { contains: "COLAB" } }, orderBy: { createdAt: "desc" }, select: { rateio: true } });
     const rateio = Array.isArray(ant?.rateio) && ant.rateio.length ? ant.rateio : conta ? [{ contaId: conta, pct: 100 }] : null;
@@ -579,7 +579,7 @@ export async function analisarDocumentos(docs) {
     const hoje = new Date().toISOString().slice(0, 7);
     const opcoes = [...(await contasDoMes(hoje)), ...(await contasDoMes(somaMes(hoje, 1)))];
     const pistas = { IFOOD: /IFOOD|BENEF/, RESCIS: /RESCIS/, ADIANT: /ADIANT/, FERIAS: /FERIAS/ };
-    const alvo = assunto ? opcoes.find((t) => pistas[assunto].test(normRegra(t.titulo)) && !(assunto === "IFOOD" && /COLAB/.test(normRegra(t.titulo))) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO"
+    const alvo = assunto ? opcoes.find((t) => pistas[assunto].test(normRegra(t.titulo)) && !(assunto === "IFOOD" && /COLL?AB(?!ORA)/.test(normRegra(t.titulo))) && nort === /NORT/.test(normRegra(t.titulo)) && t.status === "ABERTO"
       && !(d.pix && (t.chavePix || recargas.length))) || null : null;   // v1806 — PIX solto não troca o PIX de uma recarga já lançada
     // valor do documento, se der para achar (total)
     const L = d.texto || [];

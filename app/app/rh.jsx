@@ -16,6 +16,7 @@ import PlanoFerias from "./rhFerias";
 import Transmissao from "./transmissao";   // v204 — transmissão de arquivos também no RH (TRCT, cartões de ponto, folha, guias…)
 import { Palmtree } from "lucide-react";
 import { Fingerprint, Award, FolderOpen } from "lucide-react";
+import Calendario from "./rhCalendario";   // v1816
 import { Desligar, Movimento, Andamento } from "./rhDesligamento";   // v1815
 import { confirmar, alerta } from "./dialogo";   // v424 — popups do sistema
 
@@ -110,7 +111,7 @@ export default function Rh({ user }) {
           {tela === "inicio" && d.completo !== false && <Acionaveis p={p} irPonto={() => setTela("ponto")} />}
           {tela === "matriz" && <MatrizPessoal user={user} d={d} onSalvo={ok} />}
           {tela === "carometro" && <Carometro user={user} d={d} p={p} onMudou={carregar} onMedalhas={(m) => setP((x) => ({ ...x, medalhas: m }))} recarregarPainel={() => carregarPainel(comp)} />}
-          {tela === "calendario" && <Calendario user={user} cal={d.calendario} onAnexar={(iniciais) => setDoc({ iniciais })} onMudou={carregar} />}
+          {tela === "calendario" && <Calendario user={user} versao={d} onAnexar={(iniciais) => setDoc({ iniciais })} onMudou={carregar} />}
           {tela === "ferias" && <PlanoFerias user={user} onMudou={() => { carregarPainel(comp); carregar(); }} />}
           {tela === "ponto" && <PontoTela user={user} p={p} comp={comp} setComp={setComp} recarregar={() => carregarPainel(comp)} />}
           {tela === "transmissao" && <Transmissao user={user} onMudou={() => { carregar(); carregarPainel(comp); }} />}
@@ -118,72 +119,6 @@ export default function Rh({ user }) {
         </>
       )}
       {doc && <DocumentoModal user={user} contas={d?.contas || []} iniciais={doc.iniciais} onClose={() => setDoc(null)} onSalvo={(m) => { setDoc(null); ok(m); }} />}
-    </div>
-  );
-}
-
-/* ---------------- calendário de obrigações ---------------- */
-const COR_ST = { OK: [C.green, C.greenSoft, "Enviado"], ATRASADO: [C.red, C.redSoft, "Atrasado"], VENCENDO: [C.yellow, C.yellowSoft, "Vence já"], PENDENTE: [C.blue, C.blueSoft, "Pendente"] };
-function Calendario({ user, cal, onAnexar, onMudou }) {
-  const [ver, setVer] = useState(null);   // v993 — card com anexos: clicar abre a lista para baixar
-  // v1355 — excluir arquivo da obrigação (master, diretoria, RH e administrativo)
-  async function excluirAnexo(a) {
-    if (!(await confirmar(`Excluir o arquivo "${a.nome}"?`))) return;
-    const r = await fetch(`/api/fin/titulos/${a.tituloId}/anexos`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuarioId: user?.id, anexoId: a.id }) });
-    const x = await r.json().catch(() => ({}));
-    if (!r.ok) return alerta(x.error || "Não foi possível excluir.");
-    setVer((v) => (v ? { ...v, anexos: v.anexos.filter((y) => y.id !== a.id) } : v));
-    onMudou?.();
-  }
-  if (!cal) return null;
-  const pend = cal.itens.filter((i) => i.status !== "OK");
-  return (
-    <div className="rounded-xl p-4" style={{ background: C.panel, border: `1px solid ${pend.some((i) => i.status === "ATRASADO") ? C.red + "66" : C.line}` }}>
-      <div className="flex items-center gap-2 mb-3">
-        <CalendarClock size={18} style={{ color: C.accent }} />
-        <div className="font-bold text-sm" style={{ color: C.navy }}>Calendário de obrigações · {["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][cal.mes - 1]}/{cal.ano}</div>
-        <div className="text-xs ml-auto" style={{ color: C.sub }}>Folha até o 3º dia útil · adiantamento e impostos até o dia 17 · iFood e consultoria RH até o dia 25 · clique ou arraste o documento no card</div>
-      </div>
-      <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))" }}>
-        {cal.itens.map((i) => {
-          const [c, bg, t] = COR_ST[i.status];
-          return (
-            <Soltar key={`${i.empresa}-${i.obrigacao}`} onArquivos={(fs) => (i.onde ? alerta(i.onde) : onAnexar?.(fs))} dica="Solte para enviar">
-            <button onClick={() => (i.onde ? alerta(i.onde) : i.anexos?.length ? setVer(i) : onAnexar?.(null))} title={i.anexos?.length ? "Clique para ver e baixar os anexos" : "Clique para enviar o documento"} className="w-full h-full text-left rounded-lg p-3 transition-shadow hover:shadow-md" style={{ background: bg }}>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold" style={{ color: C.sub }}>{i.empresa}</span>
-                <span className="text-[10px] font-bold flex items-center gap-1" style={{ color: c }}>
-                  {i.status === "OK" ? <CheckCircle2 size={12} /> : i.status === "ATRASADO" ? <AlertTriangle size={12} /> : <Clock size={12} />} {t}
-                </span>
-              </div>
-              <div className="text-sm font-semibold mt-0.5" style={{ color: C.text }}>{i.descricao}</div>
-              <div className="text-xs" style={{ color: C.sub }}>
-                até {dBR(i.prazo)}{i.status !== "OK" && (i.dias >= 0 ? ` · faltam ${i.dias} dia(s)` : ` · ${-i.dias} dia(s) de atraso`)}
-                {i.parcial && ` · falta ${i.faltam.join(" e ")}`}
-              </div>
-              {i.critica && <div className="text-[11px] mt-1 font-semibold flex items-start gap-1" style={{ color: C.red }}><AlertTriangle size={12} className="mt-0.5 shrink-0" /> <span>{i.critica}</span></div>}   {/* v1733 */}
-              <div className="text-[10px] mt-1 flex items-center gap-1" style={{ color: c }}>{i.anexos?.length ? <><Paperclip size={11} /> {i.anexos.length} anexo(s) · clique para baixar</> : <><Upload size={11} /> {i.status === "OK" ? "enviar outro" : "enviar documento"}</>}</div>
-            </button>
-            </Soltar>
-          );
-        })}
-      </div>
-      {ver && <Modal titulo={`${ver.empresa} · ${ver.descricao}`} onClose={() => setVer(null)}>
-        <div className="flex flex-col gap-1.5">
-          {ver.anexos.map((a) => { const url = `/api/fin/titulos/${a.tituloId}/anexos/${a.id}/${encodeURIComponent(a.nome)}?u=${user?.id}`;
-            return <div key={a.id} className="flex items-center gap-2 text-sm rounded-lg px-3 py-2" style={{ background: C.panel2 || "#F1F3F5" }}>
-              <FileText size={15} style={{ color: C.accent }} />
-              <a href={url} target="_blank" rel="noreferrer" className="flex-1 truncate" style={{ color: C.blue }} title="Abrir">{a.nome}</a>
-              <span className="text-[11px]" style={{ color: C.sub }}>{a.criadoPorNome || ""}{a.createdAt ? ` · ${new Date(a.createdAt).toLocaleDateString("pt-BR")}` : ""}</span>
-              <a href={`${url}&baixar=1`} className="flex items-center gap-1 text-xs font-semibold" style={{ color: C.accent }}><Download size={13} /> Baixar</a>
-              <button onClick={() => excluirAnexo(a)} title="Excluir este arquivo" className="flex items-center gap-1 text-xs" style={{ color: C.red }}><Trash2 size={13} /></button>   {/* v1355 */}
-            </div>; })}
-          {!ver.anexos.length && <div className="text-xs" style={{ color: C.sub }}>Nenhum arquivo.</div>}
-        </div>
-        <div className="flex justify-end mt-3">
-          <button onClick={() => { setVer(null); onAnexar?.(null); }} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.accent, color: "#fff" }}><Upload size={13} /> Enviar outro documento</button>
-        </div>
-      </Modal>}
     </div>
   );
 }
@@ -585,7 +520,7 @@ function FinanceiroRH({ user, d, onSalvo, onAnexar }) {
           Folhas (fopag + líquidos), guias de INSS e FGTS, relatório de recarga do iFood (com o boleto em PDF ou o TXT do PIX copia e cola), boleto Colab+, fatura e boleto da consultoria RH, recibos, rescisões e outros: o sistema reconhece cada documento, acha a conta a pagar certa, atualiza e anexa.
         </div>
       </div>
-      <Calendario user={user} cal={d.calendario} onAnexar={onAnexar} onMudou={() => onSalvo?.("Arquivo excluído.")} />
+      <Calendario user={user} versao={d} onAnexar={onAnexar} onMudou={() => onSalvo?.("Arquivo excluído.")} />
       <div className="mt-4" />
       <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <div className="px-4 py-2.5 text-sm font-bold" style={{ background: C.panel2, color: C.navy }}>Documentos enviados · este mês e o anterior</div>

@@ -18,9 +18,10 @@ export async function GET(req, { params }) {
     const a = await prisma.finTituloAnexo.findFirst({ where: { id: Number(sp.get("anexo")), tituloId } });
     if (!a) return Response.json({ error: "Anexo não encontrado." }, { status: 404 });
     const buf = Buffer.from(a.conteudo, "base64");
+    const nomeArq = String(sp.get("nome") || a.nome).replace(/[\\/:*?"<>|\r\n]/g, " ").slice(0, 200);   // v1816 — comprovante com nome explicativo (RH)
     return new Response(buf, { headers: {
       "Content-Type": a.mime || "application/octet-stream",
-      "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${String(a.nome).normalize("NFD").replace(/[^\x20-\x7E]/g, "").replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(a.nome)}`,
+      "Content-Disposition": `${sp.get("baixar") ? "attachment" : "inline"}; filename="${nomeArq.normalize("NFD").replace(/[^\x20-\x7E]/g, "").replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(nomeArq)}`,
     } });
   }
   const l = await prisma.finTituloAnexo.findMany({ where: { tituloId }, orderBy: { createdAt: "asc" },

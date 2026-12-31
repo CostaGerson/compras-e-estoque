@@ -159,33 +159,54 @@ export async function salvarPessoa({ acao, pessoa, nomeCompleto }, u) {
 // · v1178 — boleto Colab+ (programa de benefícios do iFood): vence dia 25; enviar até 3 dias úteis antes
 const diasUteisAntes = (dia, n) => { const d = new Date(`${dia}T12:00:00Z`); let k = 0; while (k < n) { d.setUTCDate(d.getUTCDate() - 1); if (ehDiaUtil(d.toISOString().slice(0, 10))) k++; } return d; };
 const iso = (d) => d.toISOString().slice(0, 10);
+// v1816 — de qual obrigação é a conta (null = nenhuma). "Colaboradores" não é Colab+, e a conta do 13º nunca é a folha do mês.
+const T13 = /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/;
+const COLAB = /COLL?AB(?!ORA)/;
+const PISTA = { FOLHA: /SAL[AÁ]RIO|FOLHA 5/, ADIANTAMENTO: /ADIANT/, INSS: /\bINSS\b/, FGTS: /\bFGTS\b/, IFOOD: /IFOOD|BENEF/, COLAB, DECIMO13: T13 };
+const CHAVES = {
+  MERIDIAN: { FOLHA: "MATRIZ|pessoal|SALARIO", ADIANTAMENTO: "MATRIZ|pessoal|ADIANTAMENTO", INSS: "MATRIZ|pessoal|INSS", FGTS: "MATRIZ|pessoal|FGTS", IFOOD: "MATRIZ|pessoal|IFOOD", COLAB: null },
+  NORT: { FOLHA: "NORT|FOLHA5", ADIANTAMENTO: "NORT|ADIANTAMENTO", INSS: "NORT|INSS", FGTS: "NORT|FGTS", IFOOD: "NORT|BENEFICIOS", COLAB: null },
+};
+async function obrigacaoPorConta() {
+  const recs = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { not: null } }, select: { id: true, chaveOrigem: true, titulo: true } });
+  const chave = Object.fromEntries(recs.map((r) => [r.id, r.chaveOrigem]));
+  return (t) => {
+    const x = String(t.titulo || "").toUpperCase(), emp = /NORT/.test(x) ? "NORT" : "MERIDIAN", k = chave[t.recorrenciaId];
+    if (/RESCIS|ATRASAD|SOCIO/.test(x)) return null;
+    if (T13.test(x) || /DECIMO13\|/.test(k || "")) return { emp, cat: "DECIMO13" };
+    if (/^MATRIZ\|pessoal\|ESTAGIO\|/.test(k || "")) return { emp, cat: "ESTAGIO" };
+    for (const e of ["MERIDIAN", "NORT"]) for (const [c, v] of Object.entries(CHAVES[e])) if (v && v === k) return { emp: e, cat: c };
+    if (/PAGAMENTO DE F[EÉ]RIAS/.test(x)) return { emp, cat: "FERIAS" };
+    if (COLAB.test(x)) return { emp, cat: "COLAB" };
+    for (const c of ["FOLHA", "ADIANTAMENTO", "INSS", "FGTS", "IFOOD"]) if (PISTA[c].test(x)) return { emp, cat: c };
+    return null;
+  };
+}
 export async function calendario(comp = mesAtual()) {
   try { await corrigirReciboRaul(); } catch (e) { console.log("rh/recibo raul:", e.message); }   // v1393
   try { await corrigir13Socios(); } catch (e) { console.log("rh/13 socios:", e.message); }   // v1603
   try { const { descontarRecibosFerias } = await import("@/lib/finPessoalItens"); await descontarRecibosFerias(); } catch (e) { console.log("rh/ferias estimadas:", e.message); }   // v1711
   const envios = await prisma.rhEnvio.findMany({ where: { competencia: comp } });
   // documento que já entrou por outro caminho (contas a pagar, importação antiga…): a conta do mês tem anexo
-  const CHAVES = {
-    MERIDIAN: { FOLHA: "MATRIZ|pessoal|SALARIO", ADIANTAMENTO: "MATRIZ|pessoal|ADIANTAMENTO", INSS: "MATRIZ|pessoal|INSS", FGTS: "MATRIZ|pessoal|FGTS", IFOOD: "MATRIZ|pessoal|IFOOD", COLAB: null },
-    NORT: { FOLHA: "NORT|FOLHA5", ADIANTAMENTO: "NORT|ADIANTAMENTO", INSS: "NORT|INSS", FGTS: "NORT|FGTS", IFOOD: "NORT|BENEFICIOS", COLAB: null },
-  };
-  const recs = await prisma.finRecorrencia.findMany({ where: { chaveOrigem: { in: Object.values(CHAVES).flatMap((x) => Object.values(x)).filter(Boolean) } }, select: { id: true, chaveOrigem: true } });
-  const recId = Object.fromEntries(recs.map((r) => [r.chaveOrigem, r.id]));
+  const obrigacaoDe = await obrigacaoPorConta();
   const titulos = await prisma.finTitulo.findMany({
     where: { tipo: "PAGAR", competencia: comp, status: { not: "CANCELADO" } },
     select: { id: true, titulo: true, recorrenciaId: true, _count: { select: { anexos: { where: { OR: [{ tipo: null }, { tipo: { not: "ABATIMENTO" } }] } } } } },   // v1815 — guia de um funcionário não vale como a guia do mês
   });
-  const PISTA = { FOLHA: /SAL[AÁ]RIO|FOLHA 5/, ADIANTAMENTO: /ADIANT/, INSS: /\bINSS\b/, FGTS: /\bFGTS\b/, IFOOD: /^(?!.*COLAB).*(IFOOD|BENEF)/, COLAB: /COLAB/, DECIMO13: /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/ };
-  const T13 = /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/;
-  const casa = (emp, cat) => (t) => t._count.anexos > 0 && ((CHAVES[emp][cat] && t.recorrenciaId === recId[CHAVES[emp][cat]])
-    || (PISTA[cat].test(t.titulo.toUpperCase()) && (cat === "DECIMO13" || !T13.test(t.titulo.toUpperCase())) && (emp === "NORT") === /NORT/.test(t.titulo.toUpperCase()) && !/RESCIS|ATRASAD/.test(t.titulo.toUpperCase())));
+  const ehDa = (emp, cat) => (t) => { const o = obrigacaoDe(t); return !!o && o.emp === emp && o.cat === cat; };
+  const casa = (emp, cat) => (t) => t._count.anexos > 0 && ehDa(emp, cat)(t);
+  // o envio pode apontar para a conta do 13º (fopag do 13º enviada como folha): ela só aparece na linha do 13º
+  const idsEnv = [...new Set(envios.map((e) => e.tituloId).filter(Boolean))];
+  const tit13 = Object.fromEntries((idsEnv.length ? await prisma.finTitulo.findMany({ where: { id: { in: idsEnv } }, select: { id: true, titulo: true } }) : []).map((t) => [t.id, t.titulo.toUpperCase()]));
   const anexado = (emp, cat) => titulos.some(casa(emp, cat));
   // v993 — anexos de cada obrigação (para baixar clicando no card): contas que receberam o envio + contas do mês que casam
-  const tituloIdsDe = (emp, cats) => [...new Set([...envios.filter((e) => e.empresa === emp && cats.includes(e.categoria) && e.tituloId).map((e) => e.tituloId),
+  const tituloIdsDe = (emp, cats) => [...new Set([...envios.filter((e) => e.empresa === emp && cats.includes(e.categoria) && e.tituloId && (cats.includes("DECIMO13") || !T13.test(tit13[e.tituloId] || ""))).map((e) => e.tituloId),
     ...cats.flatMap((c) => titulos.filter(casa(emp, c)).map((t) => t.id))])];
   const todosIds = [...new Set(["MERIDIAN", "NORT"].flatMap((emp) => tituloIdsDe(emp, ["FOLHA", "ADIANTAMENTO", "INSS", "FGTS", "IFOOD", "COLAB", "DECIMO13"])))];
   const anexosL = todosIds.length ? await prisma.finTituloAnexo.findMany({ where: { tituloId: { in: todosIds } }, orderBy: { createdAt: "asc" },
-    select: { id: true, tituloId: true, nome: true, tamanho: true, criadoPorNome: true, createdAt: true } }) : [];
+    select: { id: true, tituloId: true, nome: true, tipo: true, tamanho: true, criadoPorNome: true, createdAt: true } }) : [];
+  // v1816 — contas da obrigação, mesmo sem arquivo ainda (para saber se já foi paga)
+  const contasDe = (emp, cats) => [...new Set([...tituloIdsDe(emp, cats), ...cats.flatMap((c) => titulos.filter(ehDa(emp, c)).map((t) => t.id))])];
   const enviado = (emp, c) => envios.some((e) => e.empresa === emp && e.categoria === c) || anexado(emp, c);
   const tem = (emp, cats) => cats.every((c) => enviado(emp, c));
   const [a, mm] = comp.split("-").map(Number);
@@ -201,7 +222,7 @@ export async function calendario(comp = mesAtual()) {
       ["ADIANTAMENTO", dia17, ["ADIANTAMENTO"], `Adiantamento de ${nomeMes(comp)}`],
       ["IMPOSTOS", dia17, ["INSS", "FGTS"], `Guias de INSS e FGTS de ${nomeMes(ant)}`],
       ["IFOOD", `${comp}-25`, ["IFOOD"], `Recargas do iFood de ${nomeMes(comp)} + boleto/PIX`],
-      ["COLAB", iso(diasUteisAntes(`${comp}-25`, 3)), ["COLAB"], `Boleto Colab+ (iFood benefícios) de ${nomeMes(comp)} · vence 25/${String(mm).padStart(2, "0")}`],   // v1178
+      ...(comp < "2026-11" ? [] : [["COLAB", iso(diasUteisAntes(`${comp}-25`, 3)), ["COLAB"], `Boleto Colab+ (iFood benefícios) de ${nomeMes(comp)} · vence 25/${String(mm).padStart(2, "0")}`]]),   // v1178 — a obrigação começou em nov/2026
       // v1139 — 13º salário: só em novembro (1ª parcela, vence 30/11) e dezembro (2ª parcela, vence 15/12)
       ...(mm === 11 ? [["DECIMO13", `${a}-11-30`, ["DECIMO13"], `13º salário — 1ª parcela (fopag + líquidos) · vence 30/11`]]
         : mm === 12 ? [["DECIMO13", `${a}-12-15`, ["DECIMO13"], `13º salário — 2ª parcela (fopag + líquidos) · vence 15/12`]] : []),
@@ -210,7 +231,7 @@ export async function calendario(comp = mesAtual()) {
       const parcial = !feito && cats.length > 1 && cats.some((c) => enviado(emp, c));
       const dias = Math.round((new Date(`${prazo}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000);
       out.push({
-        empresa: emp, obrigacao: ob, descricao: desc, prazo, dias, feito, parcial,
+        empresa: emp, obrigacao: ob, contas: contasDe(emp, cats), descricao: desc, prazo, dias, feito, parcial,
         faltam: cats.filter((c) => !enviado(emp, c)),
         status: feito ? "OK" : dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE",
         enviados: envios.filter((e) => e.empresa === emp && cats.includes(e.categoria)).map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })),
@@ -283,7 +304,24 @@ export async function calendario(comp = mesAtual()) {
         enviados: env.map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anx, tituloId: t?.id || null });
     }
   } catch (e) { console.log("rh/calendario consultoria:", e.message); }
-  return { competencia: comp, ano: a, mes: mm, itens: out };
+  // v1816 — comprovantes: saem da lista de documentos, ganham nome explicativo e definem a situação da linha
+  const { lerContas, situacaoObrigacao, demaisComprovantes } = await import("@/lib/rhComprovantes");
+  for (const i of out) i.contas = [...new Set([...(i.contas || []), i.tituloId, ...(i.anexos || []).map((x) => x.tituloId)].filter(Boolean))];
+  const catDaLinha = {};
+  for (const i of out) { const base = i.obrigacao.split("|")[0]; for (const id of i.contas) catDaLinha[id] ||= ["CONSRH", "ESTAGIO", "FERIAS"].includes(base) ? base : null; }
+  const lidas = await lerContas(out.flatMap((i) => i.contas), (t) => catDaLinha[t.id] || obrigacaoDe(t)?.cat || null);
+  for (const i of out) {
+    const cs = i.contas.map((id) => lidas[id]).filter(Boolean);
+    const comps = new Set(cs.flatMap((c) => c.comprovantes.map((x) => x.id))), ret = new Set(cs.flatMap((c) => c.retornos)), aba = new Set(cs.flatMap((c) => c.abatimentos));
+    i.comprovantes = cs.flatMap((c) => c.comprovantes);
+    i.anexos = (i.anexos || []).filter((x) => !comps.has(x.id)).map((x) => ({ ...x, grupo: ret.has(x.id) ? "RETORNO" : aba.has(x.id) ? "ABATIMENTO" : null }));
+    i.contas = cs.map(({ comprovantes, retornos, abatimentos, ...c }) => c);
+    Object.assign(i, situacaoObrigacao(i, cs.map((c, k) => ({ ...c, ...i.contas[k] }))));
+  }
+  const nasLinhas = new Set(out.flatMap((i) => i.contas.map((c) => c.id)));
+  const consRh = new Set((await prisma.rhEnvio.findMany({ where: { categoria: { startsWith: "CONSRH" } }, select: { tituloId: true } }).catch(() => [])).map((e) => e.tituloId));
+  const demais = await demaisComprovantes(comp, (t) => nasLinhas.has(t.id) || consRh.has(t.id) || !!obrigacaoDe(t)).catch((e) => { console.log("rh/demais comprovantes:", e.message); return []; });
+  return { competencia: comp, ano: a, mes: mm, itens: out, demais };
 }
 
 // v1603 — a fopag da 2ª parcela do 13º da Meridian (R$ 11.910,92, 19 pessoas) foi aplicada na conta "13° SOCIOS" (#4460):

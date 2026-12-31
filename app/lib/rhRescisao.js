@@ -81,14 +81,14 @@ export async function lerTrct(buf) {
 
 // ---------- prazo de pagamento: 10 dias corridos do término (art. 477 §6º CLT) ----------
 // v1815 — regra do Igor: a conta vence sempre um dia antes do prazo real; se esse dia não for útil, recua até o dia útil anterior.
-//   Se a véspera já passou e o prazo real ainda não, vence hoje.
+//   Se a véspera já passou, vence hoje.
 export const hojeBR = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 const maisDias = (s, n) => new Date(new Date(`${s}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 export const prazoLegal = (afastamento) => maisDias(afastamento, 10);
 export function vencimentoSeguro(real, hoje = hojeBR()) {
   let d = maisDias(real, -1);
   while (!ehDiaUtil(d)) d = maisDias(d, -1);
-  return d < hoje && real >= hoje ? hoje : d;
+  return d < hoje ? hoje : d;   // v1816 — véspera já passou: vence hoje (com data passada a conta sumia do filtro do dia)
 }
 
 // ---------- casar com a Matriz ----------
