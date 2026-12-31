@@ -244,6 +244,7 @@ export async function vincularProLaboreAvulso() {
       const avulsos = await prisma.finTitulo.findMany({ where: { tipo: "PAGAR", recorrenciaId: null, competencia: g.competencia, status: { not: "CANCELADO" } } });
       const a = avulsos.find((t) => {
         const x = nrm(`${t.titulo} ${t.parceiro}`);
+        if ((guiaNort || guiaMer) && /RESCIS|ATRASAD/.test(x)) return false;   // v1815 — guia de um funcionário (desligamento) não é a guia do mês
         if (guiaNort) return / NORT( |$)|^NORT /.test(` ${x} `) && new RegExp(`(^| )${guiaNort}( |$)`).test(x);
         if (guiaMer) return !/(^| )NORT( |$)/.test(x) && !/RESCIS/.test(x) && new RegExp(`(^| )${guiaMer}( |$)`).test(x);
         return temNome(x) && (estagio ? /ESTAGI|RECIBO|BOLSA/.test(x) || temNome(nrm(t.parceiro)) : /PRO ?LABORE/.test(x));

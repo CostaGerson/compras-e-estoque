@@ -62,15 +62,23 @@ const ROTULO = { nome: "nome", cargo: "cargo", depto: "setor", regime: "regime",
   vr: "VA/VR", vtDia: "VT por dia", cesta: "cesta básica", vaDia: "VA por dia", ps: "plano de saúde", assPct: "assiduidade", saldoLivre: "saldo livre", rFerias: "reflexo férias", adiantamento: "adiantamento",
   ativo: "ativo", obs: "observação", admissao: "admissão", demissao: "desligamento" };
 
+// v1815 — situação do funcionário no RH. "desconsiderado" é só da Matriz: tira da conta e não muda a situação.
+export const situacaoDe = (p) => (["EM_DESLIGAMENTO", "AFASTADO"].includes(p?.situacao) ? p.situacao : p?.ativo === false ? "DESLIGADO" : "ATIVO");
+
 export async function lerPessoal() {
   const m = await prisma.finMatriz.findFirst({ where: { oficial: true } });
   const pessoas = m?.dados?.pessoal || [];
   const fichas = await prisma.rhFuncionario.findMany({ select: { pessoaId: true, nomeCompleto: true, foto: true, dados: true, _count: { select: { documentos: true } } } });
   const porId = Object.fromEntries(fichas.map((f) => [f.pessoaId, f]));
+  const procs = Object.fromEntries((await prisma.rhProcesso.findMany({ where: { status: "ABERTO" }, orderBy: { id: "asc" } }).catch(() => [])).map((x) => [x.pessoaId, x]));   // v1815
+  const { pendencias } = await import("@/lib/rhDesligamento");
+  const falta = {};
+  for (const p of pessoas) if (procs[p.id]?.tipo === "DESLIGAMENTO") falta[p.id] = await pendencias(procs[p.id], { ...p, empresa: empresaDaPessoa(p) }).catch(() => []);
   return {
     matrizId: m?.id || null, atualizadaEm: m?.updatedAt || null, atualizadaPor: m?.atualizadoPor || null,
     pessoas: pessoas.map((p) => ({
-      ...p, empresa: empresaDaPessoa(p), nomeCompleto: porId[p.id]?.nomeCompleto || null,
+      ...p, empresa: empresaDaPessoa(p), situacao: situacaoDe(p),
+      faltaDocs: falta[p.id] || [], nomeCompleto: porId[p.id]?.nomeCompleto || null,
       foto: porId[p.id]?.foto || null, nDocs: porId[p.id]?._count?.documentos || 0, horario: porId[p.id]?.dados?.horario || null, pastaLink: porId[p.id]?.dados?.pastaLink || null,
     })),
   };
@@ -88,7 +96,8 @@ const limpa = (p) => {
   return o;
 };
 
-// acao: EDITAR | ADMITIR | DESLIGAR | REATIVAR
+// acao: EDITAR | ADMITIR | DESCONSIDERAR | CONSIDERAR
+// v1815 — desligar, afastar e reativar saíram daqui: são processos do carômetro (lib/rhDesligamento.js)
 export async function salvarPessoa({ acao, pessoa, nomeCompleto }, u) {
   const m = await prisma.finMatriz.findFirst({ where: { oficial: true } });
   if (!m) return { error: "Matriz oficial não encontrada." };
@@ -111,16 +120,17 @@ export async function salvarPessoa({ acao, pessoa, nomeCompleto }, u) {
     p = dados.pessoal.find((x) => x.id === pessoa?.id);
     if (!p) return { error: "Funcionário não encontrado na Matriz." };
     antes = { ...p };
-    if (acao === "DESLIGAR") {
-      p.ativo = false;
-      p.demissao = pessoa.demissao || new Date().toISOString().slice(0, 10);
-      if (pessoa.obs !== undefined) p.obs = String(pessoa.obs || "").toUpperCase();
-      resumo = `DESLIGAMENTO de ${p.nome} (${p.cargo || "—"}, ${empresaDaPessoa(p)}) em ${p.demissao.split("-").reverse().join("/")}`;
-    } else if (acao === "REATIVAR") {
-      p.ativo = true; p.demissao = null;
-      resumo = `REATIVAÇÃO de ${p.nome} (${empresaDaPessoa(p)})`;
+    if (acao === "DESCONSIDERAR") {
+      p.desconsiderado = true;
+      resumo = `${p.nome} (${empresaDaPessoa(p)}) DESCONSIDERADO(A) nas contas da Matriz (continua no RH)`;
+    } else if (acao === "CONSIDERAR") {
+      delete p.desconsiderado;
+      resumo = `${p.nome} (${empresaDaPessoa(p)}) voltou a contar na Matriz`;
+    } else if (acao !== "EDITAR") {
+      return { error: "Desligar, afastar e reativar são feitos na ficha do funcionário, no Carômetro." };
     } else {
-      Object.assign(p, limpa(pessoa));
+      const { ativo: _a, demissao: _d, ...campos } = limpa(pessoa);   // a situação só muda pelo carômetro
+      Object.assign(p, campos);
       const mud = CAMPOS_PESSOA.filter((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(p[k] ?? null))
         .map((k) => `${ROTULO[k]}: ${antes[k] ?? "—"} → ${p[k] ?? "—"}`);
       if (!mud.length && nomeCompleto === undefined) return { ok: true, semMudanca: true };
@@ -163,12 +173,12 @@ export async function calendario(comp = mesAtual()) {
   const recId = Object.fromEntries(recs.map((r) => [r.chaveOrigem, r.id]));
   const titulos = await prisma.finTitulo.findMany({
     where: { tipo: "PAGAR", competencia: comp, status: { not: "CANCELADO" } },
-    select: { id: true, titulo: true, recorrenciaId: true, _count: { select: { anexos: true } } },
+    select: { id: true, titulo: true, recorrenciaId: true, _count: { select: { anexos: { where: { OR: [{ tipo: null }, { tipo: { not: "ABATIMENTO" } }] } } } } },   // v1815 — guia de um funcionário não vale como a guia do mês
   });
   const PISTA = { FOLHA: /SAL[AÁ]RIO|FOLHA 5/, ADIANTAMENTO: /ADIANT/, INSS: /\bINSS\b/, FGTS: /\bFGTS\b/, IFOOD: /^(?!.*COLAB).*(IFOOD|BENEF)/, COLAB: /COLAB/, DECIMO13: /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/ };
   const T13 = /13\s*[º°O]?\s*SAL|D[EÉ]CIMO/;
   const casa = (emp, cat) => (t) => t._count.anexos > 0 && ((CHAVES[emp][cat] && t.recorrenciaId === recId[CHAVES[emp][cat]])
-    || (PISTA[cat].test(t.titulo.toUpperCase()) && (cat === "DECIMO13" || !T13.test(t.titulo.toUpperCase())) && (emp === "NORT") === /NORT/.test(t.titulo.toUpperCase()) && !/RESCIS/.test(t.titulo.toUpperCase())));
+    || (PISTA[cat].test(t.titulo.toUpperCase()) && (cat === "DECIMO13" || !T13.test(t.titulo.toUpperCase())) && (emp === "NORT") === /NORT/.test(t.titulo.toUpperCase()) && !/RESCIS|ATRASAD/.test(t.titulo.toUpperCase())));
   const anexado = (emp, cat) => titulos.some(casa(emp, cat));
   // v993 — anexos de cada obrigação (para baixar clicando no card): contas que receberam o envio + contas do mês que casam
   const tituloIdsDe = (emp, cats) => [...new Set([...envios.filter((e) => e.empresa === emp && cats.includes(e.categoria) && e.tituloId).map((e) => e.tituloId),

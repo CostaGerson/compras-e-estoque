@@ -16,6 +16,7 @@ import PlanoFerias from "./rhFerias";
 import Transmissao from "./transmissao";   // v204 — transmissão de arquivos também no RH (TRCT, cartões de ponto, folha, guias…)
 import { Palmtree } from "lucide-react";
 import { Fingerprint, Award, FolderOpen } from "lucide-react";
+import { Desligar, Movimento, Andamento } from "./rhDesligamento";   // v1815
 import { confirmar, alerta } from "./dialogo";   // v424 — popups do sistema
 
 const api = async (url, method = "GET", body) => {
@@ -35,7 +36,7 @@ const nomeDepto = (k) => (DEPTOS.find(([d]) => d === k) || [k, k])[1];
 const iniciais = (n) => String(n || "?").split(" ").filter(Boolean).slice(0, 2).map((x) => x[0]).join("");
 const EMPRESAS = [["TODAS", "Meridian e NORT"], ["MERIDIAN", "Meridian"], ["NORT", "NORT"]];
 const TIPOS_DOC = ["RG", "CPF", "CTPS", "COMPROVANTE DE ENDEREÇO", "CONTRATO DE TRABALHO", "EXAME ADMISSIONAL", "EXAME PERIÓDICO", "EXAME DEMISSIONAL",
-  "TERMO DE RESCISÃO", "FÉRIAS", "ATESTADO", "ADVERTÊNCIA", "CERTIFICADO", "OUTRO"];
+  "TERMO DE RESCISÃO", "FGTS DA RESCISÃO", "FGTS EM ATRASO", "DESLIGAMENTO", "AFASTAMENTO", "REATIVAÇÃO", "FÉRIAS", "ATESTADO", "ADVERTÊNCIA", "CERTIFICADO", "OUTRO"];
 const CAMPOS_FICHA = [
   ["cpf", "CPF"], ["rg", "RG"], ["pis", "PIS"], ["ctps", "CTPS"], ["nascimento", "Nascimento", "date"], ["telefone", "Telefone"],
   ["email", "E-mail"], ["endereco", "Endereço", "wide"], ["banco", "Banco"], ["agencia", "Agência"], ["conta", "Conta"], ["pix", "PIX"],
@@ -193,7 +194,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
   const [mostrar, setMostrar] = useState("ATIVOS");
   const [busca, setBusca] = useState("");
   const [edit, setEdit] = useState(null);   // { pessoa, novo }
-  const lista = (d.pessoas || []).filter((p) => (emp === "TODAS" || p.empresa === emp) && (mostrar === "ATIVOS" ? p.ativo !== false : p.ativo === false)
+  const lista = (d.pessoas || []).filter((p) => (emp === "TODAS" || p.empresa === emp) && noGrupo(mostrar, p)
     && (!busca || `${p.nome} ${p.nomeCompleto || ""} ${p.cargo}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(busca.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))));
   return (
     <div>
@@ -203,7 +204,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
             style={emp === k ? { background: "#E9EDF3", color: "#001E41" } : { background: C.panel, color: C.sub, border: `1px solid ${C.line}` }}>{t}</button>
         ))}
         <select value={mostrar} onChange={(e) => setMostrar(e.target.value)} className="rounded-lg px-2 py-1.5 text-xs outline-none" style={inpS}>
-          <option value="ATIVOS">Ativos</option><option value="DESLIGADOS">Desligados</option>
+          {GRUPOS_SIT.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
         </select>
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
@@ -219,7 +220,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
       <div className="rounded-xl overflow-auto" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
         <table className="w-full text-xs">
           <thead><tr style={{ color: C.sub, background: C.panel2 }}>
-            {["Funcionário", "Empresa", "Setor", "Cargo", "Regime", "Salário", "Bônus", "VT", "VA/VR", "Plano", "Adiant.", mostrar === "ATIVOS" ? "Admissão" : "Desligamento", ""].map((h, i) => (
+            {["Funcionário", "Empresa", "Setor", "Cargo", "Regime", "Salário", "Bônus", "VT", "VA/VR", "Plano", "Adiant.", mostrar === "DESLIGADOS" ? "Desligamento" : "Admissão", ""].map((h, i) => (
               <th key={i} className={`px-2 py-2 font-semibold ${["Salário", "Bônus", "VT", "VA/VR", "Plano"].includes(h) ? "text-right" : "text-left"}`}>{h}</th>
             ))}
           </tr></thead>
@@ -231,7 +232,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
                 <tr><td colSpan={13} className="px-2 pt-3 pb-1 text-[11px] font-bold" style={{ color: C.navy }}>{dt} · {ps.length}</td></tr>
                 {ps.map((p) => (
                   <tr key={p.id} onClick={() => setEdit({ pessoa: p })} className="cursor-pointer hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
-                    <td className="px-2 py-1.5"><div className="font-semibold" style={{ color: C.navy }}>{p.nome || "(vaga sem nome)"}</div>{p.nomeCompleto && <div className="text-[10px]" style={{ color: C.sub }}>{p.nomeCompleto}</div>}</td>
+                    <td className="px-2 py-1.5"><div className="font-semibold" style={{ color: C.navy }}>{p.nome || "(vaga sem nome)"} <Situacao s={p.situacao} />{p.desconsiderado && <span className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: C.panel2, color: C.sub }}>desconsiderado</span>}</div>{p.nomeCompleto && <div className="text-[10px]" style={{ color: C.sub }}>{p.nomeCompleto}</div>}</td>
                     <td className="px-2 py-1.5">{p.empresa}</td>
                     <td className="px-2 py-1.5">{nomeDepto(p.depto)}</td>
                     <td className="px-2 py-1.5">{p.cargo}</td>
@@ -242,7 +243,7 @@ function MatrizPessoal({ user, d, onSalvo }) {
                     <td className="px-2 py-1.5 text-right">{brl(p.vr)}</td>
                     <td className="px-2 py-1.5 text-right">{brl(p.ps)}</td>
                     <td className="px-2 py-1.5">{p.adiantamento ? "sim" : "—"}</td>
-                    <td className="px-2 py-1.5">{dBR(mostrar === "ATIVOS" ? p.admissao : p.demissao)}</td>
+                    <td className="px-2 py-1.5">{dBR(mostrar === "DESLIGADOS" ? p.demissao : p.admissao)}</td>
                     <td className="px-2 py-1.5"><Pencil size={13} style={{ color: C.sub }} /></td>
                   </tr>
                 ))}
@@ -264,7 +265,6 @@ function PessoaModal({ user, pessoa, novo, onClose, onSalvo }) {
   const [nomeCompleto, setNomeCompleto] = useState(pessoa.nomeCompleto || "");
   const [st, setSt] = useState("");
   const [erro, setErro] = useState("");
-  const [deslig, setDeslig] = useState(null);   // { demissao, obs }
   const s = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const enviar = async (acao, extra = {}) => {
     setSt("Salvando…"); setErro("");
@@ -277,10 +277,11 @@ function PessoaModal({ user, pessoa, novo, onClose, onSalvo }) {
     <label className="text-xs" style={{ color: C.sub }}>{t}<Valor value={p[k] || 0} width="100%" onChange={(v) => s(k, v)} /></label>
   );
   return (
-    <Modal titulo={novo ? "Admitir funcionário" : `${p.nome || "Funcionário"} · ${p.ativo === false ? "desligado" : "ativo"}`} icone={novo ? UserPlus : Users2} onClose={onClose} largura={760}
+    <Modal titulo={novo ? "Admitir funcionário" : `${p.nome || "Funcionário"} · ${SITUACOES[p.situacao]?.[0] || "ativo"}`} icone={novo ? UserPlus : Users2} onClose={onClose} largura={760}
       rodape={<>
-        {!novo && p.ativo !== false && <button onClick={() => setDeslig({ demissao: new Date().toISOString().slice(0, 10), obs: p.obs || "" })} className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.red }}><UserMinus size={15} /> Desligar</button>}
-        {!novo && p.ativo === false && <button onClick={() => enviar("REATIVAR")} className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.blue }}><Undo2 size={15} /> Reativar</button>}
+        {/* v1815 — só tira das contas; desligar e afastar são no carômetro */}
+        {!novo && p.ativo !== false && <button onClick={() => enviar(p.desconsiderado ? "CONSIDERAR" : "DESCONSIDERAR")} title="Só muda as contas da Matriz. O funcionário continua no RH." className="mr-auto flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: p.desconsiderado ? C.blue : C.sub }}>{p.desconsiderado ? <Undo2 size={15} /> : <UserMinus size={15} />} {p.desconsiderado ? "Voltar a considerar" : "Desconsiderar"}</button>}
+        {!novo && p.ativo === false && <span className="mr-auto text-xs" style={{ color: C.sub }}>Para reativar, use a ficha no Carômetro.</span>}
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Cancelar</button>
         <button onClick={() => enviar(novo ? "ADMITIR" : "EDITAR")} disabled={!!st} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>
           {st && <Loader2 size={14} className="animate-spin" />} {novo ? "Admitir" : "Salvar"}
@@ -316,26 +317,17 @@ function PessoaModal({ user, pessoa, novo, onClose, onSalvo }) {
         <label className="text-xs" style={{ color: C.sub, gridColumn: "1 / -1" }}>Observação<input value={p.obs || ""} onChange={(e) => s("obs", e.target.value.toUpperCase())} className={inp} style={inpS} /></label>
       </div>
       {p.depto === "NORT" && <div className="text-[11px] mt-2" style={{ color: C.sub }}>Setor NORT: os custos vão para as contas da loja (NORT — folha, adiantamento, benefícios, INSS e FGTS).</div>}
-      {deslig && (
-        <div className="mt-4 p-3 rounded-lg" style={{ background: C.redSoft }}>
-          <div className="text-sm font-bold mb-2" style={{ color: C.red }}>Desligar {p.nome}</div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 3fr" }}>
-            <label className="text-xs" style={{ color: C.sub }}>Data<input type="date" value={deslig.demissao} onChange={(e) => setDeslig((x) => ({ ...x, demissao: e.target.value }))} className={inp} style={inpS} /></label>
-            <label className="text-xs" style={{ color: C.sub }}>Motivo / observação<input value={deslig.obs} onChange={(e) => setDeslig((x) => ({ ...x, obs: e.target.value.toUpperCase() }))} className={inp} style={inpS} /></label>
-          </div>
-          <div className="flex gap-2 mt-2">
-            <button onClick={() => enviar("DESLIGAR", deslig)} disabled={!!st} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
-            <button onClick={() => setDeslig(null)} className="px-3 py-1.5 text-xs" style={{ color: C.sub }}>Cancelar</button>
-          </div>
-          <div className="text-[11px] mt-1" style={{ color: C.sub }}>Sai da Matriz ativa (fica no histórico), as contas de pessoal são recalculadas e o termo de rescisão pode ser anexado no carômetro.</div>
-        </div>
-      )}
       {erro && <div className="mt-3 p-2 rounded text-xs" style={{ background: C.redSoft, color: C.red }}>{erro}</div>}
     </Modal>
   );
 }
 
 /* ---------------- carômetro ---------------- */
+const SITUACOES = { EM_DESLIGAMENTO: ["em desligamento", C.yellowSoft, C.yellow], AFASTADO: ["afastado", C.blueSoft, C.blue], DESLIGADO: ["desligado", C.redSoft, C.red] };
+const Situacao = ({ s }) => (SITUACOES[s] ? <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ background: SITUACOES[s][1], color: SITUACOES[s][2] }}>{SITUACOES[s][0]}</span> : null);
+// v1815 — ativos (com quem está em desligamento), afastados e desligados
+const GRUPOS_SIT = [["ATIVOS", "Ativos", (p) => p.ativo !== false || p.situacao === "EM_DESLIGAMENTO"], ["AFASTADOS", "Afastados", (p) => p.situacao === "AFASTADO"], ["DESLIGADOS", "Desligados", (p) => p.situacao === "DESLIGADO"]];
+const noGrupo = (k, p) => GRUPOS_SIT.find(([g]) => g === k)[2](p);
 function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
   const [medalhas, setMedalhas] = useState(false);
   // v169 — números do card pelo período escolhido (padrão: ano atual até hoje)
@@ -349,7 +341,7 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
   const rotuloPer = `${dBR(periodo.de)} a ${dBR(periodo.ate)}`;
   const [emp, setEmp] = useState("TODAS");
   const [busca, setBusca] = useState("");
-  const [desl, setDesl] = useState(false);
+  const [sit, setSit] = useState("ATIVOS");
   const [aberto, setAberto] = useState(null);
   // v169.3 — ordenar e ver por setor
   const [ordem, setOrdem] = useState("nome");
@@ -362,7 +354,7 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
     tempo: [(a, b) => tempoDe(b) - tempoDe(a), "Tempo de casa (mais antigo primeiro)"],
     he: [(a, b) => (stats?.[b.id]?.he ?? -1) - (stats?.[a.id]?.he ?? -1), "Hora extra (mais horas primeiro)"],
   };
-  const lista = (d.pessoas || []).filter((p) => (desl ? p.ativo === false : p.ativo !== false) && (emp === "TODAS" || p.empresa === emp)
+  const lista = (d.pessoas || []).filter((p) => noGrupo(sit, p) && (emp === "TODAS" || p.empresa === emp)
     && (!busca || `${p.nome} ${p.nomeCompleto || ""} ${p.cargo}`.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(busca.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))))
     .sort((a, b) => ORDENS[ordem][0](a, b) || String(a.nome).localeCompare(String(b.nome)));
   const grupos = visao === "setor"
@@ -382,7 +374,9 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
           <Search size={14} className="absolute left-2.5 top-2" style={{ color: C.sub }} />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar…" className="rounded-lg pl-8 pr-3 py-1.5 text-xs outline-none" style={{ ...inpS, width: 200 }} />
         </div>
-        <label className="flex items-center gap-1.5 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={desl} onChange={(e) => setDesl(e.target.checked)} /> desligados</label>
+        <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
+          {GRUPOS_SIT.map(([k, t, f]) => <button key={k} onClick={() => setSit(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: sit === k ? "#E9EDF3" : C.panel, color: sit === k ? "#001E41" : C.sub }}>{t} ({(d.pessoas || []).filter((p) => f(p) && (emp === "TODAS" || p.empresa === emp)).length})</button>)}
+        </div>
         <div className="flex rounded-lg overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
           {[["cards", "Todos"], ["setor", "Por setor"]].map(([k, t]) => <button key={k} onClick={() => setVisao(k)} className="px-3 py-1.5 text-xs font-semibold" style={{ background: visao === k ? "#E9EDF3" : C.panel, color: visao === k ? "#001E41" : C.sub }}>{t}</button>)}
         </div>
@@ -410,13 +404,14 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
         )}
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
         {ps.map((p) => (
-          <button key={p.id} onClick={() => setAberto(p)} className="rounded-xl p-4 text-center transition-shadow hover:shadow-md" style={{ background: C.panel, border: `1px solid ${C.line}`, opacity: p.ativo === false ? 0.6 : 1 }}>
-            {p.foto ? <img src={p.foto} alt="" className="mx-auto rounded-full object-cover" style={{ width: 72, height: 72 }} />
-              : <div className="mx-auto rounded-full flex items-center justify-center text-xl font-bold" style={{ width: 72, height: 72, background: C.accentSoft, color: C.accent }}>{iniciais(p.nomeCompleto || p.nome)}</div>}
+          <button key={p.id} onClick={() => setAberto(p)} className="flex flex-col justify-start rounded-xl p-4 text-center transition-shadow hover:shadow-md" style={{ background: C.panel, border: `1px solid ${C.line}`, opacity: p.situacao === "DESLIGADO" ? 0.6 : 1 }}>
+            {p.foto ? <img src={p.foto} alt="" className="mx-auto shrink-0 rounded-full object-cover" style={{ width: 72, height: 72 }} />
+              : <div className="mx-auto shrink-0 rounded-full flex items-center justify-center text-xl font-bold" style={{ width: 72, height: 72, background: C.accentSoft, color: C.accent }}>{iniciais(p.nomeCompleto || p.nome)}</div>}
             <div className="font-bold text-sm mt-2" style={{ color: C.navy }}>{p.nome || "(vaga sem nome)"}</div>
             <div className="text-[11px] truncate" style={{ color: C.sub }} title={p.nomeCompleto || ""}>{p.nomeCompleto || "nome completo não cadastrado"}</div>
             <div className="text-xs mt-1" style={{ color: C.text }}>{p.cargo}</div>
             <div className="text-[10px] mt-0.5" style={{ color: C.sub }}>{p.empresa} · {nomeDepto(p.depto)}</div>
+            {p.situacao !== "ATIVO" && <div className="mt-1"><Situacao s={p.situacao} />{p.faltaDocs?.length > 0 && <div className="text-[10px] mt-0.5" style={{ color: C.red }}>falta {p.faltaDocs.join(", ")}</div>}</div>}
             <div className="text-[10px] mt-1 font-semibold" style={{ color: p.nDocs ? C.green : C.yellow }}>{p.nDocs ? `${p.nDocs} documento(s)` : "sem documentos"}</div>
             <div className="text-[10px] mt-0.5" style={{ color: p.horario?.entrada ? C.text : C.yellow }} title={p.horario?.pausas?.map((x) => `${x.nome || "pausa"} ${x.ini}–${x.fim}`).join(" · ") || ""}>
               {p.horario?.entrada ? `horário ${p.horario.entrada}–${p.horario.saida}${p.horario.pausas?.length ? ` · ${p.horario.pausas.length} pausa(s)` : ""}` : "horário não cadastrado"}
@@ -425,7 +420,7 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
             {/^https?:\/\//i.test(p.pastaLink || "") ? (
               <span role="link" tabIndex={0} onClick={(e) => { e.stopPropagation(); window.open(p.pastaLink, "_blank", "noopener"); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); window.open(p.pastaLink, "_blank", "noopener"); } }}
-                className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer hover:underline" style={{ background: C.accentSoft, color: C.accent }} title={p.pastaLink}>
+                className="self-center inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer hover:underline" style={{ background: C.accentSoft, color: C.accent }} title={p.pastaLink}>
                 <FolderOpen size={12} /> Pasta do funcionário
               </span>
             ) : <div className="text-[10px] mt-1" style={{ color: C.sub }}>sem link da pasta</div>}
@@ -444,17 +439,11 @@ function Carometro({ user, d, p: painel, onMudou, recarregarPainel }) {
 }
 
 function FichaModal({ user, pessoa, onClose }) {
-  const [deslig, setDeslig] = useState(null);   // { demissao, obs }
-  const [situacao, setSituacao] = useState(pessoa.ativo === false ? "DESLIGADO" : "ATIVO");
-  const desligar = async (acao) => {
-    setSt("Salvando…"); setErro("");
-    try {
-      const r = await api("/api/rh/pessoal", "POST", { usuarioId: user.id, acao, pessoa: acao === "DESLIGAR" ? { id: pessoa.id, ...deslig } : { id: pessoa.id } });
-      setSituacao(acao === "DESLIGAR" ? "DESLIGADO" : "ATIVO"); setDeslig(null);
-      setMsg(`${r.resumo}. Matriz atualizada${r.avisados ? ` · aviso a ${r.avisados} pessoa(s)` : ""}.`);
-    } catch (e) { setErro(e.message); }
-    setSt("");
-  };
+  // v1815 — desligar, afastar e reativar (rhDesligamento.jsx)
+  const [situacao, setSituacao] = useState(pessoa.situacao || (pessoa.ativo === false ? "DESLIGADO" : "ATIVO"));
+  const [mov, setMov] = useState(null);   // desligar | afastar | reativar | cancelar
+  const [versao, setVersao] = useState(0);
+  const feito = (sit, m) => { setSituacao(sit); setMov(null); setMsg(m); setVersao((n) => n + 1); carregar(); };
   const [f, setF] = useState(null);
   const [dados, setDados] = useState({});
   const [nomeCompleto, setNomeCompleto] = useState("");
@@ -494,8 +483,9 @@ function FichaModal({ user, pessoa, onClose }) {
   return (
     <Modal titulo={`${pessoa.nome || "Funcionário"} · ${pessoa.empresa} · ${nomeDepto(pessoa.depto)}`} icone={IdCard} onClose={onClose} largura={880}
       rodape={<>
-        {situacao === "ATIVO" && !deslig && <button onClick={() => setDeslig({ demissao: new Date().toISOString().slice(0, 10), obs: "" })} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.red }}><UserMinus size={15} /> Desligar</button>}
-        {situacao === "DESLIGADO" && <button onClick={() => desligar("REATIVAR")} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.blue }}><Undo2 size={15} /> Reativar</button>}
+        {!mov && ["ATIVO", "AFASTADO"].includes(situacao) && <button onClick={() => setMov("desligar")} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.red }}><UserMinus size={15} /> Desligar</button>}
+        {!mov && situacao === "ATIVO" && <button onClick={() => setMov("afastar")} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.navy }}><Clock size={15} /> Afastar</button>}
+        {!mov && ["AFASTADO", "DESLIGADO"].includes(situacao) && <button onClick={() => setMov("reativar")} className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm" style={{ color: C.blue }}><Undo2 size={15} /> {situacao === "AFASTADO" ? "Reativar" : "Readmitir"}</button>}
         <span className="text-xs mr-auto" style={{ color: C.green }}>{msg}</span>
         <button onClick={onClose} className="px-4 py-2 text-sm" style={{ color: C.sub }}>Fechar</button>
         <button onClick={salvar} disabled={!!st || !f} className="ce-bt ce-bt-p flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: C.accent, color: "#fff" }}>{st && <Loader2 size={14} className="animate-spin" />} Salvar dados</button>
@@ -511,24 +501,14 @@ function FichaModal({ user, pessoa, onClose }) {
               <div>{pessoa.cargo}</div>
               <div>{REGIMES[pessoa.regime] || pessoa.regime}</div>
               <div>Admissão: {dBR(pessoa.admissao)}</div>
-              {situacao === "DESLIGADO" && <div style={{ color: C.red }}>Desligado{pessoa.demissao ? ` em ${dBR(pessoa.demissao)}` : ""}</div>}
+              {situacao !== "ATIVO" && <div className="mt-1"><Situacao s={situacao} /></div>}
+              {situacao === "DESLIGADO" && pessoa.demissao && <div style={{ color: C.red }}>Desligado em {dBR(pessoa.demissao)}</div>}
             </div>
           </Soltar>
           <div className="flex-1">
-            {deslig && (
-              <div className="mb-3 p-3 rounded-lg" style={{ background: C.redSoft }}>
-                <div className="text-sm font-bold mb-2" style={{ color: C.red }}>Desligar {pessoa.nome}</div>
-                <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 3fr" }}>
-                  <label className="text-xs" style={{ color: C.sub }}>Data<input type="date" value={deslig.demissao} onChange={(e) => setDeslig((x) => ({ ...x, demissao: e.target.value }))} className={inp} style={inpS} /></label>
-                  <label className="text-xs" style={{ color: C.sub }}>Motivo / observação<input value={deslig.obs} onChange={(e) => setDeslig((x) => ({ ...x, obs: e.target.value.toUpperCase() }))} className={inp} style={inpS} /></label>
-                </div>
-                <div className="flex gap-2 mt-2">
-                  <button onClick={() => desligar("DESLIGAR")} disabled={!!st} className="ce-bt ce-bt-p ce-bt-r px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: C.red, color: "#fff" }}>Confirmar desligamento</button>
-                  <button onClick={() => setDeslig(null)} className="px-3 py-1.5 text-xs" style={{ color: C.sub }}>Cancelar</button>
-                </div>
-                <div className="text-[11px] mt-1" style={{ color: C.sub }}>A Matriz e as contas de pessoal são atualizadas e o financeiro e a operação recebem o aviso. Anexe o termo de rescisão aqui na ficha.</div>
-              </div>
-            )}
+            {mov === "desligar" && <Desligar user={user} pessoa={pessoa} onVoltar={() => setMov(null)} onFeito={feito} />}
+            {["afastar", "reativar", "cancelar"].includes(mov) && <Movimento key={mov} user={user} pessoa={{ ...pessoa, situacao }} tipo={mov} onVoltar={() => setMov(null)} onFeito={feito} />}
+            {!mov && <Andamento user={user} pessoa={pessoa} situacao={situacao} versao={versao} onFeito={feito} onCancelar={() => setMov("cancelar")} />}
             <label className="text-xs block mb-2" style={{ color: C.sub }}>Nome completo<input value={nomeCompleto} onChange={(e) => setNomeCompleto(e.target.value.toUpperCase())} className={inp} style={inpS} /></label>
             {/* v633 — link da pasta do funcionário (Drive, OneDrive, rede…) */}
             <label className="text-xs block mb-2" style={{ color: C.sub }}>Link da pasta do funcionário

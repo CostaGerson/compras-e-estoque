@@ -727,8 +727,10 @@ function Pessoal({ dados, calc, muda, cenario }) {
   const [todas, setTodas] = useState(false);
   const [verDeslig, setVerDeslig] = useState(false);
   const par = dados.parametros;
-  const lista = dados.pessoal.filter((p) => verDeslig || p.ativo !== false);
-  const deslig = dados.pessoal.filter((p) => p.ativo === false).length;
+  // v1815 — na oficial, desligado sai da lista (fica no carômetro); afastado e desconsiderado aparecem, fora da conta
+  const saiu = (p) => p.ativo === false && p.situacao !== "AFASTADO";
+  const lista = dados.pessoal.filter((p) => !saiu(p) || (cenario && verDeslig));
+  const deslig = cenario ? dados.pessoal.filter(saiu).length : 0;
   const salvarP = (p) => {
     muda("pessoal", (l) => (l.some((x) => x.id === p.id) ? l.map((x) => (x.id === p.id ? p : x)) : [...l, p]));
     setEdit(null);
@@ -738,7 +740,11 @@ function Pessoal({ dados, calc, muda, cenario }) {
     const copia = { ...p, id: novoId("p"), nome: `CÓPIA DE ${p.nome || p.cargo || "FUNCIONÁRIO"}`.toUpperCase() };
     return [...l.slice(0, i + 1), copia, ...l.slice(i + 1)];
   });
-  const alternar = (p) => muda("pessoal", (l) => l.map((x) => (x.id === p.id ? { ...x, ativo: x.ativo === false } : x)));
+  const alternar = (p) => muda("pessoal", (l) => l.map((x) => {
+    if (x.id !== p.id) return x;
+    const { situacao, desconsiderado, ...r } = x;
+    return x.ativo === false ? { ...r, ativo: true } : desconsiderado ? { ...r, ...(situacao ? { situacao } : {}) } : { ...x, desconsiderado: true };
+  }));
   const novo = () => setEdit({ id: novoId("p"), nome: "", cargo: "", depto: "COS", regime: "CLT", salario: 0, bonus: 0, vt: 287.5, descontaVt: true, vr: 100, ps: 54.9, assPct: 0.05, saldoLivre: 0, rFerias: 0, ativo: true, obs: "" });
   return (
     <div>
@@ -746,7 +752,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
         <div className="text-sm" style={{ color: C.sub }}>{calc.headcount} ativos · custo mensal <b style={{ color: C.navy }}>{moeda(calc.blocos.pessoal)}</b></div>
         <div className="flex-1" />
         <label className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} /> <Columns3 size={13} /> Todas as colunas</label>
-        {deslig > 0 && <label className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={verDeslig} onChange={(e) => setVerDeslig(e.target.checked)} /> Mostrar desligados ({deslig})</label>}
+        {deslig > 0 && <label className="flex items-center gap-1 text-xs" style={{ color: C.sub }}><input type="checkbox" checked={verDeslig} onChange={(e) => setVerDeslig(e.target.checked)} /> Mostrar quem saiu ({deslig})</label>}
         <ComoCalcula itens={FORMULAS.pessoal} />
         <button onClick={novo} className="ce-bt ce-bt-p flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: C.accent }}><Plus size={15} /> Funcionário</button>
       </div>
@@ -781,12 +787,12 @@ function Pessoal({ dados, calc, muda, cenario }) {
                   const c = calcFuncionario(p, par);
                   const enc = c.inssPatronal + c.inssFunc + c.fgts;
                   const ben = c.vt + c.vtDesc + c.vr + c.ps + c.ass + c.saldoLivre + c.consRh;
-                  const off = p.ativo === false;
+                  const off = p.ativo === false || !!p.desconsiderado, tag = p.situacao === "AFASTADO" ? "AFASTADO" : p.ativo === false ? "DESLIGADO" : p.desconsiderado ? "DESCONSIDERADO" : p.situacao === "EM_DESLIGAMENTO" ? "EM DESLIGAMENTO" : null;
                   return (
                     <tr key={p.id} style={{ borderTop: `1px solid ${C.line}`, opacity: off ? 0.45 : 1 }} className="hover:bg-gray-50">
                       <td className="px-3 py-1.5 sticky left-0" style={{ background: C.panel, minWidth: 200 }}>
                         <button onClick={() => setEdit(p)} className="text-left">
-                          <div className="font-semibold" style={{ color: C.navy }}>{p.nome || <i style={{ color: C.yellow }}>VAGA</i>}{off && " (desligado)"}{p.hipotetico && <span className="ml-1.5 px-1.5 rounded text-[9px] font-bold align-middle" style={{ background: C.yellowSoft || "#FFF6DD", color: C.yellow }} title={p.obs || ""}>HIPOTÉTICO</span>}</div>
+                          <div className="font-semibold" style={{ color: C.navy }}>{p.nome || <i style={{ color: C.yellow }}>VAGA</i>}{tag && <span className="ml-1.5 px-1.5 rounded text-[9px] font-bold align-middle" style={{ background: C.yellowSoft || "#FFF6DD", color: C.yellow }}>{tag}</span>}{p.hipotetico && <span className="ml-1.5 px-1.5 rounded text-[9px] font-bold align-middle" style={{ background: C.yellowSoft || "#FFF6DD", color: C.yellow }} title={p.obs || ""}>HIPOTÉTICO</span>}</div>
                           <div style={{ color: C.sub }}>{p.cargo}{p.adiantamento && <span className="ml-1 px-1 rounded text-[9px] font-semibold" style={{ background: C.blueSoft, color: C.blue }} title="Recebe adiantamento salarial (40% do salário base) no dia 20, abatido da folha do dia 5">ADIANT.</span>}</div>
                         </button>
                       </td>
@@ -806,7 +812,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
                       <td className="px-2 py-1.5 whitespace-nowrap">
                         <button onClick={() => setEdit(p)} title="Editar" className="mr-2" style={{ color: C.sub }}><Pencil size={14} /></button>
                         {cenario && <button onClick={() => duplicar(p)} title="Duplicar funcionário" className="mr-2" style={{ color: C.sub }}><Copy size={14} /></button>}
-                        <button onClick={() => alternar(p)} title={off ? "Reativar" : "Desligar (sai do cálculo)"} style={{ color: off ? C.green : C.sub }}>{off ? <UserCheck size={14} /> : <UserX size={14} />}</button>
+                        {(cenario || p.ativo !== false) && <button onClick={() => alternar(p)} title={off ? "Voltar a considerar no cálculo" : "Desconsiderar (sai do cálculo e continua no RH)"} style={{ color: off ? C.green : C.sub }}>{off ? <UserCheck size={14} /> : <UserX size={14} />}</button>}
                       </td>
                     </tr>
                   );
@@ -824,7 +830,7 @@ function Pessoal({ dados, calc, muda, cenario }) {
         </table>
       </div>
       {edit && <EditarFuncionario p={edit} par={par} onClose={() => setEdit(null)} onSalvar={salvarP}
-        onExcluir={dados.pessoal.some((x) => x.id === edit.id) ? async () => { if ((await confirmar("Excluir este funcionário da matriz? (para manter o histórico, prefira Desligar)"))) { muda("pessoal", (l) => l.filter((x) => x.id !== edit.id)); setEdit(null); } } : null} />}
+        onExcluir={dados.pessoal.some((x) => x.id === edit.id) ? async () => { if ((await confirmar("Excluir este funcionário da matriz? (ele some também do carômetro; para só tirar da conta, use Desconsiderar)"))) { muda("pessoal", (l) => l.filter((x) => x.id !== edit.id)); setEdit(null); } } : null} />}
     </div>
   );
 }

@@ -147,14 +147,23 @@ DETECTORES.push(
       const t = L.join("\n");
       const tag = t.match(/\b\d{8}\s+(\d{2})\/(\d{4})\s+([A-ZÁÉÍÓÚÇ]+)/);
       const linha = t.match(/(\d{2})\/(\d{4})\s+(\d+)\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})/);
+      // v1815 — guia com vários meses: vale a linha "Total FGTS"; sem a tag, multa ou FGTS rescisório dizem que é de rescisão
+      const tf = t.match(/Total FGTS:\s*([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})/i);
+      const partes = tf ? { mensal: num(tf[1]), rescisorio: num(tf[2]), indenizacao: num(tf[3]), encargos: num(tf[4]) }
+        : linha ? { mensal: num(linha[4]), rescisorio: num(linha[5]), indenizacao: num(linha[6]), encargos: num(linha[7]) } : null;
+      const resc = !tag && !!partes && partes.rescisorio + partes.indenizacao > 0;
       const tot = t.match(/Total da Guia:\s*([\d.]+,\d{2})/i);
       const empL = L.find((l) => /^\d{2}\.\d{3}\.\d{3}\s+\S/.test(l)) || "";
       return {
-        empresa: empresaCnpj(empL || t), comp: tag ? `${tag[2]}-${tag[1]}` : null,
+        empresa: empresaCnpj(empL || t), comp: tag ? `${tag[2]}-${tag[1]}` : resc && linha ? `${linha[2]}-${linha[1]}` : null,
         vencimento: dataBR(L.find((l) => /^\d{2}\/\d{2}\/\d{4}$/.test(l))),
-        natureza: tag ? normRegra(tag[3]) : "MENSAL", valor: tot ? num(tot[1]) : 0,
+        natureza: tag ? normRegra(tag[3]) : resc ? "RESCISORIA" : "MENSAL", valor: tot ? num(tot[1]) : 0,
         trabalhadores: linha ? Number(linha[3]) : null,
-        partes: linha ? { mensal: num(linha[4]), rescisorio: num(linha[5]), indenizacao: num(linha[6]), encargos: num(linha[7]) } : null,
+        partes, individual: !tag && !!linha && Number(linha[3]) === 1,   // guia de um funcionário só (regularização ou rescisão)
+        // uma linha por mês: { mes: "2026-11" | "13/2026", mensal, rescisorio, indenizacao, encargos }
+        linhas: [...t.matchAll(/^(13º|\d{2})\/(\d{4})\s+\d+\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})/gm)]
+          .map((m) => ({ mes: m[1] === "13º" ? `13/${m[2]}` : `${m[2]}-${m[1]}`, mensal: num(m[3]), rescisorio: num(m[4]), indenizacao: num(m[5]), encargos: num(m[6]) })),
+        pix: (t.match(/^000201\S.*$/m) || [])[0]?.trim() || null,
         guia: "FGTS",
       };
     },
@@ -602,13 +611,14 @@ export async function analisarDocumentos(docs) {
     const refTxt = d.comp ? nomeMes(d.comp) : "?";
     const avisos = [];
     let alvo = null;
-    if (!rescisoria && tipoG !== "DARF") {
+    if (!rescisoria && !d.individual && tipoG !== "DARF") {
       const chaves = nort ? [`NORT|${tipoG}`, "NORT|ENCARGOS"] : [`MATRIZ|pessoal|${tipoG}`];
       for (const k of chaves) if (!alvo && recG[k]) alvo = opcoes.find((t) => t.recorrenciaId === recG[k] && t.status !== "PAGO") || null;
-      if (!alvo) alvo = opcoes.find((t) => new RegExp(`(^| )${tipoG}( |$)`).test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(`${t.titulo} ${t.parceiro}`)) && t.status !== "PAGO") || null;
+      if (!alvo) alvo = opcoes.find((t) => new RegExp(`(^| )${tipoG}( |$)`).test(normRegra(t.titulo)) && !/RESCIS|ATRASAD/.test(normRegra(t.titulo)) && nort === /NORT/.test(normRegra(`${t.titulo} ${t.parceiro}`)) && t.status !== "PAGO") || null;
       if (alvo && Number(alvo.valor) > 0 && Math.abs(Number(alvo.valor) - d.valor) / Number(alvo.valor) > 0.15)
         avisos.push(`A guia (${d.valor.toFixed(2)}) está ${d.valor > alvo.valor ? "acima" : "abaixo"} da previsão (${Number(alvo.valor).toFixed(2)}) em mais de 15%.`);
     }
+    if (rescisoria || d.individual) avisos.push("Guia de um funcionário só: se for de desligamento, envie por RH › Carômetro › ficha do funcionário. Por lá a conta sai no nome dele e o valor é descontado da guia mensal do mês certo.");   // v1815
     if (tipoG === "DARF") avisos.push("DARF sem códigos previdenciários — escolha a conta de destino.");
     // rateio: NORT → INSS/FGTS da loja; Meridian → mesmo rateio do SALÁRIO do mês (setores da folha),
     // e no INSS a parte dos sócios (contribuinte individual: 1099 e 1138-04) vai para IMPOSTOS SOBRE PESSOAL ADM

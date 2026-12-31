@@ -1,13 +1,14 @@
 // v204 — RH › Rescisão pelo TRCT (Termo de Rescisão do Contrato de Trabalho)
 // lerTrct: lê o PDF pelas posições (rótulo em cima, valor embaixo; totais à direita)
 // analisarTrct: casa com o funcionário da Matriz e calcula a data limite de pagamento
-// aplicarTrct: conta a pagar (líquido, na data limite) + término do contrato (desligamento na Matriz)
-//              + TRCT nos documentos do funcionário + anexo na conta + aviso ao financeiro
+// aplicarTrct: com funcionário → entra no processo de desligamento (lib/rhDesligamento.js, v1815);
+//              sem funcionário → só a conta a pagar com o TRCT anexado
 import { prisma } from "@/lib/prisma";
 import { dataUTC, mesDe, r2 } from "@/lib/finTitulos";
 import { hashB64, jaImportados } from "@/lib/finHash";
+import { ehDiaUtil } from "@/lib/recorrencia";
 import { CONTA_DEPTO } from "@/lib/finMatrizRec";
-import { salvarPessoa, notificarFinanceiro, nomeUsuario, empresaDaPessoa } from "@/lib/rh";
+import { notificarFinanceiro, nomeUsuario, empresaDaPessoa } from "@/lib/rh";
 
 export const CNPJ_EMPRESA = { "48011287000181": "MERIDIAN", "55116246000115": "NORT" };
 export const ehTrct = (t) => /TERMO\s+DE\s+RESCIS[ÃA]O\s+DO\s+CONTRATO\s+DE\s+TRABALHO/i.test(String(t || ""));
@@ -78,13 +79,16 @@ export async function lerTrct(buf) {
   return r;
 }
 
-// ---------- prazo de pagamento: 10 dias corridos do término (art. 477 §6º CLT); se cair em dia não útil, antecipa ----------
-const FERIADOS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"];
-const util = (d) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !FERIADOS.includes(d.toISOString().slice(5, 10));
-export function dataLimite(afastamento) {
-  let d = new Date(new Date(`${afastamento}T00:00:00Z`).getTime() + 10 * 86400000);
-  while (!util(d)) d = new Date(d.getTime() - 86400000);
-  return d.toISOString().slice(0, 10);
+// ---------- prazo de pagamento: 10 dias corridos do término (art. 477 §6º CLT) ----------
+// v1815 — regra do Igor: a conta vence sempre um dia antes do prazo real; se esse dia não for útil, recua até o dia útil anterior.
+//   Se a véspera já passou e o prazo real ainda não, vence hoje.
+export const hojeBR = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+const maisDias = (s, n) => new Date(new Date(`${s}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+export const prazoLegal = (afastamento) => maisDias(afastamento, 10);
+export function vencimentoSeguro(real, hoje = hojeBR()) {
+  let d = maisDias(real, -1);
+  while (!ehDiaUtil(d)) d = maisDias(d, -1);
+  return d < hoje && real >= hoje ? hoje : d;
 }
 
 // ---------- casar com a Matriz ----------
@@ -109,7 +113,7 @@ export function casarTrct(t, pessoas) {
   return { pessoaId: null, por: null };
 }
 
-const chaveTrct = (t) => `TRCT|${t.cpf || semAcento(t.nome)}|${t.afastamento}`;
+export const chaveTrct = (t) => `TRCT|${t.cpf || semAcento(t.nome)}|${t.afastamento}`;
 
 // ---------- analisar (sem gravar) ----------
 export async function analisarTrct(arquivos) {
@@ -126,7 +130,7 @@ export async function analisarTrct(arquivos) {
       if (t.bruto != null && t.deducoes != null && Math.abs(r2(t.bruto - t.deducoes) - t.liquido) > 0.02) avisos.push(`Bruto − deduções (${brl(t.bruto - t.deducoes)}) ≠ líquido (${brl(t.liquido)}) — confira.`);
       if (!m.pessoaId) avisos.push("Funcionário não encontrado na Matriz: escolha na lista (sem escolher, a conta é lançada mas ninguém é desligado).");
       if (m.duvida) avisos.push("Casado só pelo primeiro nome — confira o funcionário.");
-      out.push({ nome: a.nome, trct: t, pessoaId: m.pessoaId, por: m.por, vencimento: dataLimite(t.afastamento), ja, avisos });
+      out.push({ nome: a.nome, trct: t, pessoaId: m.pessoaId, por: m.por, vencimento: vencimentoSeguro(prazoLegal(t.afastamento)), ja, avisos });
     } catch (e) { out.push({ nome: a.nome, erro: e.message }); }
   }
   return { itens: out, pessoas: pessoas.map(({ id, nome, depto, empresa, ativo, nomeCompleto }) => ({ id, nome, depto, empresa, ativo, nomeCompleto })) };
@@ -140,7 +144,12 @@ export async function aplicarTrct(b, u) {
   if (!a.conteudo) return { error: "Arquivo do TRCT não veio." };
   const t = await lerTrct(Buffer.from(String(a.conteudo), "base64"));
   const valor = r2(b.valor ?? t.liquido);
-  const venc = /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento || "") ? b.vencimento : dataLimite(t.afastamento);
+  const venc = /^\d{4}-\d{2}-\d{2}$/.test(b.vencimento || "") ? b.vencimento : vencimentoSeguro(prazoLegal(t.afastamento));
+  // v1815 — com o funcionário escolhido, o TRCT entra no processo de desligamento do carômetro (sai da Matriz só depois da baixa)
+  if (b.pessoaId && b.desligar !== false) {
+    const { trctNoProcesso } = await import("@/lib/rhDesligamento");
+    return trctNoProcesso({ pessoaId: b.pessoaId, arquivo: a, trct: t, valor, vencimento: venc }, u);
+  }
   if (!(valor > 0)) return { error: "Valor líquido inválido." };
   const chave = chaveTrct(t);
   if (await prisma.finTitulo.findFirst({ where: { chaveImport: chave, status: { not: "CANCELADO" } } })) return { error: `A rescisão de ${t.nome} com afastamento em ${dBR(t.afastamento)} já foi lançada.` };
@@ -148,7 +157,7 @@ export async function aplicarTrct(b, u) {
   if (velha) await prisma.finTitulo.update({ where: { id: velha.id }, data: { chaveImport: `${chave}|CANCELADA|${velha.id}`.slice(0, 190) } });
 
   const pessoas = await pessoasRH();
-  const p = b.pessoaId ? pessoas.find((x) => x.id === b.pessoaId) : null;
+  const p = b.pessoaId ? pessoas.find((x) => x.id === b.pessoaId) : null;   // só para o setor da conta
   const empresa = t.empresa || p?.empresa || "MERIDIAN";
   const nort = empresa === "NORT";
   const contas = await prisma.finConta.findMany({ select: { id: true, codigo: true } });
@@ -168,26 +177,7 @@ export async function aplicarTrct(b, u) {
   await prisma.finTituloAnexo.create({ data: { tituloId: tit.id, nome: nomeArq, mime: "application/pdf", tamanho: Math.floor(a.conteudo.length * 3 / 4), conteudo: a.conteudo, hash, criadoPorNome: quem } });
   await prisma.rhEnvio.create({ data: { competencia: mesDe(venc), empresa, categoria: "RESCISAO", arquivo: nomeArq, tituloId: tit.id, valor, hash, criadoPorNome: quem } }).catch(() => null);
 
-  let desligado = null, documento = false;
-  if (p) {
-    // documento nos arquivos do funcionário
-    const f = await prisma.rhFuncionario.upsert({ where: { pessoaId: p.id }, create: { pessoaId: p.id }, update: {} });
-    await prisma.rhDocumento.create({ data: { funcionarioId: f.id, tipo: "RESCISÃO", nome: nomeArq, mime: "application/pdf", tamanho: Math.floor(a.conteudo.length * 3 / 4), conteudo: a.conteudo, criadoPorNome: quem } });
-    documento = true;
-    // ficha: CPF e admissão se estavam vazios; data de término
-    const dados = { ...(f.dados || {}) };
-    if (t.cpf && !dados.cpf) dados.cpf = t.cpf;
-    if (t.admissao && !dados.admissao) dados.admissao = t.admissao;
-    dados.rescisao = { afastamento: t.afastamento, causa: t.causa, codigo: t.codigo, liquido: t.liquido, tituloId: tit.id };
-    await prisma.rhFuncionario.update({ where: { id: f.id }, data: { dados, ...(f.nomeCompleto ? {} : { nomeCompleto: t.nome }), atualizadoPorNome: quem } });
-    // término do contrato: desliga na Matriz na data de afastamento (o card vai para os desligados)
-    if (b.desligar !== false) {
-      const r = await salvarPessoa({ acao: "DESLIGAR", pessoa: { id: p.id, demissao: t.afastamento } }, u);
-      if (r.error) return { error: `Conta lançada, mas o desligamento falhou: ${r.error}`, tituloId: tit.id };
-      desligado = p.nome;
-    }
-  }
   await notificarFinanceiro(`RH · RESCISÃO de ${t.nome} (${empresa}) · afastamento ${dBR(t.afastamento)} · líquido R$ ${brl(valor)} · vence ${dBR(venc)}`
     + `${rateio.length ? "" : " · falta a conta-caixa (rateio)"}. TRCT anexado. Por ${quem}.`, u.id);
-  return { ok: true, tituloId: tit.id, titulo: tit.titulo, vencimento: venc, valor, desligado, documento };
+  return { ok: true, tituloId: tit.id, titulo: tit.titulo, vencimento: venc, valor, desligado: null, documento: false };
 }

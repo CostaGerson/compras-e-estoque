@@ -56,6 +56,7 @@ export async function acaoEmLote({ acao, ids, dataPagamento, quem }) {
       r.feitos++;
     }
   }
+  if (acao === "baixar") { try { await (await import("@/lib/rhDesligamento")).verificarDesligamentos(abertos.map((t) => t.id)); } catch (e) { console.log("rh/desligamento:", e.message); } }   // v1815
   // v186 — cobrança de antecipação paga → título original liquidado
   if (acao === "baixar" && abertos.some((t) => String(t.chaveImport || "").startsWith("RECOMPRA|"))) { const { sincronizarAntecipados } = await import("@/lib/finAntecipados"); await sincronizarAntecipados(quem).catch(() => null); }
   return r;

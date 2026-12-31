@@ -45,7 +45,7 @@ export default function RescisaoModal({ user, arquivo, onClose, onSalvo }) {
       const r = await api("/api/rh/rescisao", "POST", { usuarioId: user.id, acao: "aplicar", arquivo: { nome: arquivo.name, conteudo: b64 },
         pessoaId: f.pessoaId || null, vencimento: f.vencimento, valor: Number(String(f.valor).replace(",", ".")) });
       onSalvo(`Rescisão de ${d.item.trct.nome}: conta a pagar R$ ${brl(r.valor)} vencendo ${dBR(r.vencimento)}`
-        + (r.desligado ? ` · ${r.desligado} desligado(a) em ${dBR(d.item.trct.afastamento)}` : " · ninguém desligado (funcionário não escolhido)")
+        + (r.desligado ? ` · ${r.desligado} em processo de desligamento${r.faltaFgts ? ", falta a guia do FGTS (ficha no Carômetro)" : ""}` : " · ninguém desligado (funcionário não escolhido)")
         + (r.documento ? " · TRCT nos documentos do funcionário" : ""));
     } catch (e) { setErro(e.message); setSt(""); }
   };
@@ -88,7 +88,7 @@ export default function RescisaoModal({ user, arquivo, onClose, onSalvo }) {
                 {d.pessoas.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.nomeCompleto ? ` (${x.nomeCompleto})` : ""} · {x.depto} · {x.empresa}{x.ativo ? "" : " · DESLIGADO"}</option>)}
               </select>
             </label>
-            <label className="text-xs" style={{ color: C.sub }}>Data limite (pagamento)
+            <label className="text-xs" style={{ color: C.sub }}>Vencimento
               <input type="date" value={f.vencimento} onChange={(e) => setF((x) => ({ ...x, vencimento: e.target.value }))} className={inp} style={inpS} />
             </label>
             <label className="text-xs" style={{ color: C.sub }}>Valor (R$)
@@ -97,9 +97,9 @@ export default function RescisaoModal({ user, arquivo, onClose, onSalvo }) {
           </div>
           <div className="mt-3 text-xs" style={{ color: C.sub }}>
             <div className="font-semibold mb-1" style={{ color: C.navy }}>Ao lançar:</div>
-            <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> Conta a pagar "{t.empresa === "NORT" ? "NORT - " : ""}RESCISÃO {t.nome}" de R$ {brl(f.valor)} vencendo {dBR(f.vencimento)} (10 dias do término, art. 477 CLT), com o TRCT anexado</div>
+            <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> Conta a pagar "{t.empresa === "NORT" ? "NORT - " : ""}RESCISÃO {t.nome}" de R$ {brl(f.valor)} vencendo {dBR(f.vencimento)} (um dia antes do prazo de 10 dias do art. 477 da CLT), com o TRCT anexado</div>
             {p ? <>
-              <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> Término do contrato de {p.nome} em {dBR(t.afastamento)}: sai da Matriz e o card vai para os desligados</div>
+              <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> {p.nome} entra em processo de desligamento ({dBR(t.afastamento)}): sai da Matriz quando a guia do FGTS entrar e as contas forem pagas</div>
               <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> TRCT nos documentos do funcionário (tipo RESCISÃO)</div>
             </> : <div className="flex items-center gap-1.5"><AlertTriangle size={12} style={{ color: C.yellow }} /> Sem funcionário escolhido: ninguém é desligado e o TRCT fica só na conta a pagar</div>}
             <div className="flex items-center gap-1.5"><CheckCircle2 size={12} style={{ color: C.green }} /> Aviso ao financeiro</div>

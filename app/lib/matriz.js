@@ -65,7 +65,7 @@ export function calcFreelancer(tab) {
 export function calcularMatriz(d) {
   const par = d.parametros;
   const pr = d.producao;
-  const ativos = (d.pessoal || []).filter((p) => p.ativo !== false);
+  const ativos = (d.pessoal || []).filter((p) => p.ativo !== false && !p.desconsiderado);   // v1815 — desconsiderado: fora da conta, sem desligar no RH
   const pessoas = ativos.map((p) => ({ ...p, c: calcFuncionario(p, par) }));
   const totPessoal = soma(pessoas, (p) => p.c.total);
   const porDepto = Object.fromEntries(DEPTOS.map(([k]) => [k, soma(pessoas.filter((p) => p.depto === k), (p) => p.c.total)]));

@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 import { usuarioRHCompleto, negadoRH, salvarPessoa } from "@/lib/rh";
 
-// POST { usuarioId, acao: EDITAR | ADMITIR | DESLIGAR | REATIVAR, pessoa: {...}, nomeCompleto? }
+// POST { usuarioId, acao: EDITAR | ADMITIR | DESCONSIDERAR | CONSIDERAR, pessoa: {...}, nomeCompleto? }
 // grava na Matriz de custos oficial, atualiza as contas de pessoal e avisa financeiro e operação
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));

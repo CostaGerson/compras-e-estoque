@@ -138,7 +138,7 @@ export function conferirConsultoria({ fat, bol, dados, pessoas }) {
       if (vistos[k]) { erros.push(`${c.nome} foi cobrado(a) mais de uma vez.`); return; }
       vistos[k] = true;
       if (!p) { erros.push(`${c.nome} (${rs(c.valor)}) não está na Matriz.`); return; }
-      if (saiuAntes(p)) erros.push(`${c.nome} (${rs(c.valor)}) está desligado(a)${p.demissao ? ` desde ${dBR(p.demissao)}` : ""} e foi cobrado(a).`);
+      if (saiuAntes(p)) erros.push(`${c.nome} (${rs(c.valor)}) está ${p.situacao === "AFASTADO" ? "afastado(a)" : "desligado(a)"}${p.demissao ? ` desde ${dBR(p.demissao)}` : ""} e foi cobrado(a).`);
       else if (entrouDepois(p)) erros.push(`${c.nome} (${rs(c.valor)}) só entrou em ${dBR(p.admissao)}, depois do mês da fatura.`);
       if ((p.depto === "NORT") !== (c.empresa === "NORT")) erros.push(`${c.nome} foi cobrado(a) na ${c.empresa}, mas na Matriz está na ${p.depto === "NORT" ? "NORT" : "MERIDIAN"}.`);
       const esp = r2(taxa(p));

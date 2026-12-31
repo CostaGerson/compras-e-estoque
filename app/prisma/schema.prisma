@@ -1958,6 +1958,35 @@ model RhDocumento {
   @@index([funcionarioId])
 }
 
+// v1815 — desligamento, afastamento e reativação feitos pelo carômetro. Os arquivos ficam em RhDocumento.
+model RhProcesso {
+  id             Int       @id @default(autoincrement())
+  pessoaId       String
+  nome           String
+  empresa        String    @default("MERIDIAN")
+  tipo           String    // DESLIGAMENTO | AFASTAMENTO | REATIVACAO
+  status         String    @default("ABERTO") // ABERTO | CONCLUIDO | CANCELADO
+  forma          String?   // PEDIDO | EMPRESA | JUSTA_CAUSA (desligamento)
+  motivo         String
+  data           String    // AAAA-MM-DD
+  trctOk         Boolean   @default(false) // TRCT recebido (antes disso a conta é previsão)
+  fgtsOk         Boolean   @default(false) // guia recebida
+  semFgts        Boolean   @default(false) // desligamento sem guia de FGTS
+  trctTituloId   Int?
+  fgtsTituloId   Int?
+  guias          Json      @default("[]") // guias de FGTS do funcionário: [{ slot: FGTS | ATRASO, meses, valor, hash, tituloId }]
+  abatimentos    Json      @default("[]") // o que saiu das contas mensais do FGTS: [{ mes, tituloId, valor, depois, hash }]
+  atrasoDispensa String?   // FGTS em aberto já regularizado: explicação do RH
+  fimMotivo      String?   // justificativa do cancelamento ou da reativação
+  concluidoEm    DateTime?
+  criadoPorNome  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([pessoaId])
+  @@index([status])
+}
+
 // Documento mensal enviado (folha, guias, iFood, rescisão…) — base do calendário de obrigações do RH
 model RhEnvio {
   id            Int      @id @default(autoincrement())

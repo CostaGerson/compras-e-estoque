@@ -12,7 +12,7 @@ export const DESTINOS = {
   POSICAO: { rotulo: "Posição de contas (planilha)", desc: "Planilha de posição: importa e confere duplicidades das contas a pagar/receber", perms: ["contasPagar", "contasReceber"], porArquivo: true },
   HISTORICO: { rotulo: "Histórico de lançamentos (.txt)", desc: "Lançamentos antigos já identificados para a análise mensal", perms: ["docsFinanceiros"], porArquivo: true },
   OS: { rotulo: "Ordem de serviço (KM) — facção", desc: "Fechamento de OS de costura: lança no fechamento de terceirizados da semana (prestador, pedido, tipo de peça, prazo do cadastro) com a OS anexada", perms: ["contasPagar"] },
-  RESCISAO: { rotulo: "Rescisão (TRCT)", desc: "Vai para o RH: conta a pagar do líquido na data limite, término do contrato na Matriz e o TRCT nos documentos do funcionário", perms: ["docsRH"], porArquivo: true },
+  RESCISAO: { rotulo: "Rescisão (TRCT)", desc: "Vai para o RH: conta a pagar do líquido um dia antes do prazo, funcionário em processo de desligamento e o TRCT nos documentos dele", perms: ["docsRH"], porArquivo: true },
   PONTO: { rotulo: "Cartões de ponto", desc: "Vai para o RH: assiduidade, pontualidade e horas extras", perms: ["docsRH"] },
   OFX: { rotulo: "Extrato OFX", desc: "Vai para o pacote da contabilidade do mês (banco e mês identificados no arquivo)", perms: ["docsFinanceiros"], direto: true },
   SPED: { rotulo: "SPED", desc: "Vai para o pacote da contabilidade do mês", perms: ["docsFinanceiros"], direto: true },

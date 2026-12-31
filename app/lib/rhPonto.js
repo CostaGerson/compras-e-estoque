@@ -25,7 +25,7 @@ export async function pessoasParaPonto() {
   const { pessoas } = await lerPessoal();
   const fichas = await prisma.rhFuncionario.findMany({ select: { pessoaId: true, nomeCompleto: true, dados: true } });
   const f = Object.fromEntries(fichas.map((x) => [x.pessoaId, x]));
-  return pessoas.map((p) => ({ ...p, cpf: dig(f[p.id]?.dados?.cpf), admissaoFicha: f[p.id]?.dados?.admissao || null }));
+  return pessoas.map((p) => ({ ...p, demissao: p.demissao || p.desligamento?.data || null, cpf: dig(f[p.id]?.dados?.cpf), admissaoFicha: f[p.id]?.dados?.admissao || null }));
 }
 
 export function casar(cartao, pessoas) {

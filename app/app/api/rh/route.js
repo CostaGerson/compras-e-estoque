@@ -22,7 +22,7 @@ export async function GET(req) {
   const pf = await planoFerias(new Date().getFullYear()).catch(() => null);
   const feriasResumo = pf ? { agora: pf.agora.length, proximas: pf.proximas.length, alertasAltos: pf.alertas.filter((a) => a.nivel === "ALTO").length } : null;
   // v170 — quem entra só pelos documentos de RH (administrativo) não vê salários nem benefícios
-  if (!veRHCompleto(u)) pessoal.pessoas = pessoal.pessoas.map((p) => ({ id: p.id, nome: p.nome, nomeCompleto: p.nomeCompleto, cargo: p.cargo, depto: p.depto, empresa: p.empresa, ativo: p.ativo, admissao: p.admissao }));
+  if (!veRHCompleto(u)) pessoal.pessoas = pessoal.pessoas.map((p) => ({ id: p.id, nome: p.nome, nomeCompleto: p.nomeCompleto, cargo: p.cargo, depto: p.depto, empresa: p.empresa, ativo: p.ativo, situacao: p.situacao, admissao: p.admissao }));
   return Response.json({
     completo: veRHCompleto(u),
     ...pessoal, calendario: cal, competencia: comp, feriasResumo,

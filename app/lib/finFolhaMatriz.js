@@ -54,7 +54,13 @@ export async function conferirFolhaMatriz(funcionarios, empresa = "MERIDIAN") {
     if (p) { usadas.add(p.id); ok.push({ folha: f.nome, matriz: p.nome, depto: p.depto, apelido: true, pessoaId: p.id }); } else resto2.push(f);
   }
   // 3º vaga sem nome na Matriz que bate com a função
+  const inativos = (m.dados?.pessoal || []).filter((p) => p.ativo === false && (p.depto === "NORT") === nort);
+  const fichasI = resto2.length && inativos.length ? await prisma.rhFuncionario.findMany({ where: { pessoaId: { in: inativos.map((x) => x.id) } }, select: { pessoaId: true, nomeCompleto: true } }).catch(() => []) : [];
+  const completo = Object.fromEntries(fichasI.map((x) => [x.pessoaId, x.nomeCompleto]));
   for (const f of resto2) {
+    // v1815 — afastado ou desligado no RH: não é funcionário novo, não pode ser incluído de novo na Matriz
+    const fora = inativos.find((x) => (completo[x.id] ? normRegra(completo[x.id]) === normRegra(f.nome) : x.situacao === "AFASTADO" && x.nome && casaNome(x.nome, f.nome)));
+    if (fora) { ok.push({ folha: f.nome, matriz: fora.nome, depto: fora.depto, pessoaId: fora.id, situacao: fora.situacao === "AFASTADO" ? "AFASTADO" : "DESLIGADO" }); continue; }
     const vaga = f.funcao && pessoas.find((x) => !usadas.has(x.id) && !String(x.nome || "").trim()
       && tkCargo(x.cargo).filter((w) => tkCargo(f.funcao).some((y) => y.startsWith(w.slice(0, 5)))).length >= 2);
     if (vaga) {
