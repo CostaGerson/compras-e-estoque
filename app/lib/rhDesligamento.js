@@ -240,12 +240,15 @@ async function gravarConta({ proc, p, qual, tid, meses, valor, real, vencimento,
     if (t) await prisma.finTitulo.update({ where: { id: t.id }, data: { status: "CANCELADO", atualizadoPorNome: quem } });
     return null;
   }
+  // v1818 — documento oficial corrigido: a troca de valor fica registrada na conta
+  const corrigiu = t && oficial && !t.previsao && Math.abs(Number(t.valor) - valor) > 0.009 ? `${qual === "TRCT" ? "TRCT CORRIGIDO" : "GUIA CORRIGIDA"} EM ${dBR(hojeBR())}: VALOR DE R$ ${brl(t.valor)} PARA R$ ${brl(valor)}` : null;
   const observacao = [oficial ? (qual === "TRCT" ? "TRCT" : qual === "ATRASO" ? `FGTS ATRASADO DE ${nome}, REGULARIZADO ANTES DO DESLIGAMENTO: ${mesesTxt(meses)}` : "GUIA DO FGTS (RESCISÃO)") : `PREVISÃO DE ${qual} INFORMADA PELO RH, AGUARDANDO O DOCUMENTO`,
-    detalhe, `DESLIGAMENTO EM ${dBR(proc.data)}`, `PRAZO REAL ${dBR(real)}, VENCIMENTO ANTECIPADO`, `LANÇADA PELO RH (${quem})`].filter(Boolean).join(" · ").slice(0, 1000);
+    corrigiu, detalhe, `DESLIGAMENTO EM ${dBR(proc.data)}`, `PRAZO REAL ${dBR(real)}, VENCIMENTO ANTECIPADO`, `LANÇADA PELO RH (${quem})`].filter(Boolean).join(" · ").slice(0, 1000);
   const data = {
     titulo: `${nort}${qual === "TRCT" ? "RESCISÃO" : qual === "ATRASO" ? "FGTS ATRASADO" : "FGTS RESCISÓRIO"} ${nome}${qual === "ATRASO" ? ` · ${mesesTxt(meses)}` : ""}`.slice(0, 190), parceiro: qual === "TRCT" ? nome : "CAIXA ECONÔMICA FEDERAL",
     documento: qual === "TRCT" ? so(p.ficha?.dados?.cpf) || null : null, numeroDoc: qual === "TRCT" ? "TRCT" : "GFD",
     valor, previsao: !oficial, valorConfirmado: oficial, observacao, chaveImport: chave || t?.chaveImport || null,
+    ...(corrigiu ? { alteracoes: [...lista(t.alteracoes), { campo: "valor", texto: `${corrigiu}.`, em: new Date().toISOString(), por: quem, manual: true }].slice(-20) } : {}),
     ...(t?.vencimentoOriginal ? {} : { vencimento: dataUTC(vencimento), competencia: mesDe(vencimento) }),   // reprogramada pelo financeiro: a data dele fica
     ...(pix ? { chavePix: pix } : qual !== "TRCT" && oficial ? { chavePix: null } : {}),
   };
@@ -254,6 +257,17 @@ async function gravarConta({ proc, p, qual, tid, meses, valor, real, vencimento,
   return n.id;
 }
 
+// v1818 — documento corrigido no lugar do antigo: o antigo sai da conta (para não pagar pelo errado) e fica marcado na ficha do funcionário
+async function substituir(p, tituloId, hash) {
+  if (!tituloId || !hash) return;
+  const velhos = await prisma.rhEnvio.findMany({ where: { tituloId, categoria: "RESCISAO", hash: { not: hash } }, select: { id: true, hash: true, arquivo: true } });
+  const hs = [...new Set(velhos.map((x) => x.hash).filter(Boolean))];
+  if (!hs.length) return;
+  await prisma.finTituloAnexo.deleteMany({ where: { tituloId, hash: { in: hs }, tipo: null } });
+  for (const v of velhos) if (v.hash && !/\(SUBSTITUÍDO\)$/.test(v.arquivo)) await prisma.rhEnvio.update({ where: { id: v.id }, data: { arquivo: `${v.arquivo.slice(0, 180)} (SUBSTITUÍDO)` } });
+  const docs = await prisma.rhDocumento.findMany({ where: { funcionarioId: p.ficha.id, tipo: { in: ["TERMO DE RESCISÃO", "FGTS DA RESCISÃO", "FGTS EM ATRASO"] } }, select: { id: true, tipo: true, conteudo: true } });
+  for (const d of docs) if (hs.includes(hashB64(d.conteudo))) await prisma.rhDocumento.update({ where: { id: d.id }, data: { tipo: `${d.tipo} (SUBSTITUÍDO)` } });
+}
 async function guardarDocs(p, arquivos, tipos, quem) {
   for (let i = 0; i < (arquivos || []).length; i++) {
     const a = arquivos[i];
@@ -275,7 +289,7 @@ async function aplicarNoProcesso(proc, p, lido, arquivos, { previsao = {}, semFg
     p.nomeCompleto = p.ficha.nomeCompleto;
     up.trctTituloId = await gravarConta({ proc, p, qual: "TRCT", valor: ajuste?.valor ?? lido.trct.valor, real, vencimento: ajuste?.vencimento || lido.trct.vencimento, oficial: true, chave: chaveTrct(t),
       pix: String(dados.pix || "").trim() || null, detalhe: [t.causa && `${t.causa}${t.codigo ? ` (${t.codigo})` : ""}`, t.bruto != null && `BRUTO ${brl(t.bruto)}`, t.deducoes != null && `DEDUÇÕES ${brl(t.deducoes)}`].filter(Boolean).join(" · ") }, u);
-    if (up.trctTituloId) await anexarConta(up.trctTituloId, arquivo, hash, quem);
+    if (up.trctTituloId) { await substituir(p, up.trctTituloId, hash); await anexarConta(up.trctTituloId, arquivo, hash, quem); }
     up.trctOk = true;
     if (up.trctTituloId) await prisma.rhEnvio.create({ data: { competencia: mesDe(lido.trct.vencimento), empresa: p.empresa, categoria: "RESCISAO", arquivo: String(arquivo.nome).slice(0, 200), tituloId: up.trctTituloId, valor: lido.trct.valor, hash, criadoPorNome: quem } }).catch(() => null);
   } else if (!proc.trctOk && previsao.trct != null) {
@@ -286,7 +300,7 @@ async function aplicarNoProcesso(proc, p, lido, arquivos, { previsao = {}, semFg
   let guias = [...lista(proc.guias)];
   const guiaDoMes = {};
   const entrou = async (x, tituloId, slot) => {
-    if (tituloId) await anexarConta(tituloId, x.arquivo, x.hash, quem);
+    if (tituloId) { await substituir(p, tituloId, x.hash); await anexarConta(tituloId, x.arquivo, x.hash, quem); }
     await prisma.rhEnvio.create({ data: { competencia: mesDe(vencimentoSeguro(x.g.vencimento)), empresa: p.empresa, categoria: "RESCISAO", arquivo: String(x.arquivo.nome).slice(0, 200), tituloId, valor: x.g.valor, hash: x.hash, criadoPorNome: quem } }).catch(() => null);
     guias = [...guias.filter((g) => !(g.slot === slot && (slot === "FGTS" || mesesTxt(g.meses) === mesesTxt(x.meses)))), { slot, meses: x.meses, valor: x.g.valor, hash: x.hash, tituloId }];
     for (const m of x.meses) guiaDoMes[m] = { tituloId, valor: x.g.valor, hash: x.hash, arquivo: x.arquivo };
