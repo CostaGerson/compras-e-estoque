@@ -251,7 +251,7 @@ export async function calendario(comp = mesAtual()) {
       const emp = /^NORT\b/.test(String(r.titulo || "").toUpperCase()) ? "NORT" : "MERIDIAN";
       const feito = (t._count?.anexos || 0) > 0 || envios.some((e) => e.tituloId === t.id);
       const dias = Math.round((new Date(`${terceiro}T12:00:00Z`) - new Date(`${hoje}T12:00:00Z`)) / 86400000);
-      out.push({ empresa: emp, obrigacao: `ESTAGIO|${r.id}`, descricao: `Recibo do ${String(r.titulo || "estágio").toLowerCase()} (bolsa + passagem) · pago no 5º dia útil`, prazo: terceiro, dias, feito, parcial: false,
+      out.push({ empresa: emp, obrigacao: `ESTAGIO|${r.id}`, descricao: `Recibo do ${String(r.titulo || "estágio").replace(/^est[áa]gio/i, "estágio")} (bolsa + passagem) · pago no 5º dia útil`, prazo: terceiro, dias, feito, parcial: false,
         faltam: feito ? [] : ["ESTAGIO"], status: feito ? "OK" : dias < 0 ? "ATRASADO" : dias <= 2 ? "VENCENDO" : "PENDENTE",
         enviados: envios.filter((e) => e.tituloId === t.id).map((e) => ({ arquivo: e.arquivo, em: e.createdAt, por: e.criadoPorNome })), anexos: anexEst.filter((x) => x.tituloId === t.id), tituloId: t.id });
     }

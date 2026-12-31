@@ -521,24 +521,24 @@ function FinanceiroRH({ user, d, onSalvo, onAnexar }) {
         </div>
       </div>
       <Calendario user={user} versao={d} onAnexar={onAnexar} onMudou={() => onSalvo?.("Arquivo excluído.")} />
-      <div className="mt-4" />
-      <div className="rounded-xl overflow-hidden" style={{ background: C.panel, border: `1px solid ${C.line}` }}>
-        <div className="px-4 py-2.5 text-sm font-bold" style={{ background: C.panel2, color: C.navy }}>Documentos enviados · este mês e o anterior</div>
-        <table className="w-full text-xs">
-          <thead><tr style={{ color: C.sub }}>{["Data", "Empresa", "Tipo", "Arquivo", "Conta do mês", "Valor", "Por"].map((h) => <th key={h} className={`px-3 py-2 font-semibold ${h === "Valor" ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+      {/* v1817 — mesma cara da lista de pedidos da Operação */}
+      <div className="text-sm font-semibold mt-6 mb-2" style={{ color: C.navy }}>Documentos enviados · {envios.length} neste mês e no anterior</div>
+      <div className="rounded-lg" style={{ background: C.panel, border: `1px solid ${C.line}`, overflowX: "auto" }}>
+        <table className="w-full text-sm" style={{ minWidth: 1000 }}>
+          <thead style={{ background: C.panel2, color: C.sub }} className="text-xs"><tr>{["Empresa", "Enviado em", "Tipo", "Arquivo", "Conta do mês", "Valor", "Por"].map((h) => <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${["Conta do mês", "Valor", "Por"].includes(h) ? "text-center" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody>{envios.map((e) => (
-            <tr key={e.id} style={{ borderTop: `1px solid ${C.line}` }}>
-              <td className="px-3 py-1.5">{new Date(e.createdAt).toLocaleString("pt-BR")}</td>
-              <td className="px-3 py-1.5">{e.empresa}</td>
-              <td className="px-3 py-1.5">{CAT[e.categoria] || e.categoria}</td>
-              <td className="px-3 py-1.5">{e.arquivo}</td>
-              <td className="px-3 py-1.5">{e.competencia.split("-").reverse().join("/")}</td>
-              <td className="px-3 py-1.5 text-right">{e.valor != null ? brl(e.valor) : "—"}</td>
-              <td className="px-3 py-1.5">{e.criadoPorNome || "—"}</td>
+            <tr key={e.id} className="hover:bg-gray-50" style={{ borderTop: `1px solid ${C.line}` }}>
+              <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{ color: C.navy }}>{e.empresa}</td>
+              <td className="px-3 py-2 whitespace-nowrap" style={{ color: C.sub }}>{new Date(e.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+              <td className="px-3 py-2" style={{ color: C.text }}>{CAT[e.categoria] || e.categoria}</td>
+              <td className="px-3 py-2" style={{ color: C.text, overflowWrap: "anywhere" }}>{e.arquivo}</td>
+              <td className="px-3 py-2 text-center whitespace-nowrap">{e.competencia.split("-").reverse().join("/")}</td>
+              <td className="px-3 py-2 text-center tabular-nums whitespace-nowrap">{e.valor != null ? `R$ ${brl(e.valor)}` : "—"}</td>
+              <td className="px-3 py-2 text-center whitespace-nowrap">{e.criadoPorNome || "—"}</td>
             </tr>
           ))}</tbody>
         </table>
-        {!envios.length && <div className="p-6 text-center text-sm" style={{ color: C.sub }}>Nenhum documento enviado ainda.</div>}
+        {!envios.length && <div className="px-3 py-6 text-center text-sm" style={{ color: C.sub, borderTop: `1px solid ${C.line}` }}>Nenhum documento enviado ainda.</div>}
       </div>
       {ifood && <IfoodModal user={user} onClose={() => setIfood(false)} onSalvo={(m) => { setIfood(false); onSalvo(m); }} />}
       {conta && <ContaRHModal user={user} onClose={() => setConta(false)} onSalvo={(m) => { setConta(false); onSalvo(m); }} />}
